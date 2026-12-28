@@ -135,6 +135,11 @@ function jobKeys(entry) {
     }
     case 'periode-resume':                            // un appel IA sur la base : aucun clone, aucun dossier
       return keys;
+    /* L'avis de l'IA RAFRAÎCHIT les clones de la session (fetch, sous-modules) avant d'en sortir un worktree à lire
+       (`session/fil-depots.js`) : il réserve ces dépôts, comme une review — il attend la session qui y code. */
+    case 'fil-avis':
+      for (const tt of targetsOf(entry.taskId)) repo(tt.repo_id);
+      return keys;
     case 'periode': {
       /* Le rattrapage FETCH dans le clone de chaque dépôt visé (ou de tous les dépôts actifs) :
          il réserve ces clones comme une review le ferait. */

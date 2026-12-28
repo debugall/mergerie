@@ -7,6 +7,7 @@
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
 const { lectureRejouee } = require('../core/reessai');
+const joignable = require('../core/joignable');
 const { etatJobGitlab } = require('./journal-ci');
 
 // Agent TLS dédié aux requêtes GitLab (calculé une fois), scopé à ce client.
@@ -44,6 +45,7 @@ const request = (url, opts = {}) => httpreq.request(url, { ...opts, agent: gitla
 async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
   if (!cfg.access_token) throw new Error(t('err.token-gitlab-non-configure-configuration'));
   const url = `${apiBase(cfg)}${pathAndQuery}`;
+  await joignable.garde(url);   // forge injoignable (VPN ?) : refus immédiat, pas 30 s × 3 essais
   let res;
   try {
     res = await lectureRejouee(opts.method, () => request(url, {
@@ -70,9 +72,11 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
       DEPTH_ZERO_SELF_SIGNED_CERT: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
       ETIMEDOUT: 'délai dépassé : GitLab injoignable (réseau/proxy/VPN).',
     };
-    const hint = hints[code] || '';
-    throw new Error(t('err.gitlab-connection', { code: code || t('err.network'), url: cfg.gitlab_url, detail }));
+    joignable.noter(url, e);
+    // Le code réseau reste sur l'erreur : l'appelant distingue « injoignable » d'un refus sans lire le message.
+    throw Object.assign(new Error(t('err.gitlab-connection', { code: code || t('err.network'), url: cfg.gitlab_url, detail })), { code: code || undefined, reseau: joignable.codeReseau(e) });
   }
+  joignable.noter(url, null);
   if (res.status < 200 || res.status >= 300) {
     throw new Error(t('err.gitlab-http', { status: res.status, statusText: res.statusText, path: pathAndQuery, body: String(res.body).slice(0, 300) }));
   }
@@ -110,6 +114,9 @@ async function listOpenMRs(cfg, project, pattern) {
       web_url: m.web_url,
       sha: m.sha,
       created_at: m.created_at,
+      /* LA DERNIÈRE FOIS QUE LA MERGE REQUEST A BOUGÉ sur la forge (remarque, approbation, commit) : c'est ce qui
+         évite de relire ses remarques et ses approbations à chaque tour (`notes/nouvelles.js`). */
+      updated_at: m.updated_at || null,
       author: m.author ? (m.author.name || m.author.username || '') : '',
       /* CE QUE LA LISTE DIT DÉJÀ, et qu'on jetait. Le badge « en conflit » n'apparaissait
          qu'après une tentative de merge — donc jamais sur la merge request d'un collègue, où
@@ -309,7 +316,13 @@ async function getMergeRequest(cfg, project, iid) {
   /* `include_diverged_commits_count` : le RETARD de la branche sur sa cible vient avec le détail,
      au même prix — GitLab le calcule à la demande et le rend en `diverged_commits_count`. */
   const m = await gitlabFetch(cfg, `/projects/${enc}/merge_requests/${iid}?include_diverged_commits_count=true`);
-  return m && typeof m === 'object' ? { ...m, has_conflicts: conflitsDe(m), behind_by: retardDe(m), ...shasDe(m) } : m;
+  return m && typeof m === 'object' ? { ...m, has_conflicts: conflitsDe(m), behind_by: retardDe(m), ...shasDe(m), ended_by: quiAFini(m) } : m;
+}
+
+/* QUI l'a mergée, ou fermée : son identifiant, ou null. Sert à ne pas m'annoncer ce que j'ai fait moi-même. */
+function quiAFini(m) {
+  const u = m.merged_by || m.merge_user || m.closed_by || null;
+  return (u && u.username) || null;
 }
 
 /* LES QUATRE SHA D'UNE MERGE REQUEST, sous les mêmes noms que GitHub. `base_sha` est le
@@ -624,6 +637,18 @@ async function refPipeline(cfg, project, ref) {
   return { state: normaliserPipeline(p.status), url: p.web_url || null, label: `#${p.id || ''}`.trim(), raw: p.status || '', sha: p.sha || null, at: p.updated_at || p.created_at || null };
 }
 
+/* LES JOBS EN ÉCHEC DU DERNIER PIPELINE D'UNE BRANCHE — ceux qui le rendent rouge (`allow_failure` exclu) ; leur
+   journal se lit par `jobLog`. Deux appels (le pipeline, ses jobs). */
+async function refPipelineEchecs(cfg, project, ref) {
+  const enc = encodeProject(project);
+  const items = await gitlabFetch(cfg, `/projects/${enc}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`);
+  const p = Array.isArray(items) && items[0];
+  if (!p || !/^\d+$/.test(String(p.id))) return [];
+  const jobs = await fetchAllPages(cfg, `/projects/${enc}/pipelines/${p.id}/jobs`);
+  return jobs.filter((j) => etatJobGitlab(j.status) === 'failed' && !j.allow_failure)
+    .map((j) => ({ id: String(j.id), name: j.name || '', stage: j.stage || '', url: j.web_url || null, logs: true }));
+}
+
 /* LES PUSHS TELS QUE GITLAB LES A VUS (`events?action=pushed`) : `commit_from..commit_to` par
    push, ce qui rend EXACT le regroupement des commits directs là où l'heuristique (même auteur,
    moins de trente minutes) devine. GitHub n'expose pas les pushs hors webhooks : son client rend
@@ -793,6 +818,10 @@ async function listAllMRs(cfg, project, { updatedAfter = null } = {}) {
 
 /* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : `GET /personal_access_tokens/self` (GitLab ≥ 15.5). Un 404
    (GitLab plus ancien) ou un jeton d'un autre type rend `inconnu`, jamais une erreur : on signale, on ne refuse pas. */
+/* LA SONDE DE JOIGNABILITÉ (`core/joignable.js`) : un appel court, sans jeton ni réessai. Toute réponse HTTP vaut
+   « joignable » ; seule une erreur réseau remonte. */
+async function sonde(cfg) { await request(`${apiBase(cfg)}/version`, { method: 'GET', timeoutMs: 4000 }); }
+
 async function infoJeton(cfg) {
   if (!cfg.access_token) return null;
   const res = await request(`${apiBase(cfg)}/personal_access_tokens/self`, { headers: { 'PRIVATE-TOKEN': cfg.access_token } });
@@ -803,6 +832,6 @@ async function infoJeton(cfg) {
   return { valide: true, scopes: Array.isArray(d.scopes) ? d.scopes : null, expire_le: d.expires_at || null, nom: d.name || null };
 }
 
-module.exports = { infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
+module.exports = { sonde, apiBase, infoJeton, approveMergeRequest, unapproveMergeRequest, approvalState, mrThumbs, addMrThumb, removeMrThumb, normaliserPouces, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog, relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows, listOpenMRs, postMrNote, encodeProject, normalizeProject, listAccessibleProjects, listBranches, latestCommit, commitsBetween, commitsSince, getRef, createMergeRequest, markMergeRequestReady, retargetMergeRequest, mergeMergeRequest, getMergeRequest, divergence, postMrDiscussion, listMrDiscussions, replyToDiscussion, updateNote, currentUser,
   listBranchesFull, listTags, listProtectedBranches, listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits,
-  createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents };
+  createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents };

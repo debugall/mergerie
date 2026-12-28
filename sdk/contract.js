@@ -109,6 +109,8 @@ const CTX = {
 const EVENTS = {
   'app.ready': { version: 1, source: 'cœur', when: 'le serveur écoute et les plugins sont activés', payload: { port: 'number', host: 'string', demo: 'boolean' } },
   'app.shutdown': { version: 1, source: 'cœur', when: 'le serveur s’arrête (avant la désactivation des plugins)', payload: {} },
+  'forge.unreachable': { version: 1, source: 'cœur', when: 'une forge configurée ne répond plus au réseau (VPN déconnecté, panne) — une fois par coupure ; les tâches de fond qui la lisent sont suspendues', payload: { forge: 'string', host: 'string', code: 'string | null' } },
+  'forge.reachable': { version: 1, source: 'cœur', when: 'une forge qui était injoignable répond de nouveau — juste avant la découverte de reprise', payload: { forge: 'string', host: 'string' } },
   'repo.deleted': { version: 1, source: 'cœur', when: 'un dépôt suivi est retiré de Réglages → Dépôts', payload: { id: 'number', project: 'string' } },
   'session.started': { version: 1, source: 'cœur', when: 'une session (codage, exploration, hors dépôt, question) commence à tourner', payload: { kind: '"task" | "local" | "ask"', id: 'number', action: 'string' } },
   'session.finished': { version: 1, source: 'cœur', when: 'une session a fini de tourner (succès, erreur, arrêt, question posée)', payload: { kind: '"task" | "local" | "ask"', id: 'number', action: 'string', status: '"done" | "error" | "stopped" | "needs_input"' } },

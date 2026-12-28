@@ -136,3 +136,8 @@ button.pab:hover .pab-name { color: var(--accent); }
 }
 
 .search { width: 100%; background: var(--panel2) var(--icon-search) no-repeat 11px center; background-size: 15px; border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 9px 12px 9px 34px; font: inherit; margin: 4px 0 8px; }
+/* Le bilan d'équipe de l'aperçu : une liste, par dépôt, et son bouton « Copier ». */
+.dash-equipe h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.dash-equipe-liste { margin: 0; padding-left: 18px; }
+.dash-equipe-liste li { margin: 3px 0; }
+.dash-equipe-liste ul { margin: 2px 0 4px; padding-left: 18px; color: var(--muted); font-size: var(--fs-sm); }

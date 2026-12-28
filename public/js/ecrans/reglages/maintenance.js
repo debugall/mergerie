@@ -46,3 +46,53 @@ onEl($('#btnRetentionRun'), 'click', async () => {
     if (!$('#diskUsage').hidden) mesurerDisque(true);
   } catch (e) { toast(explainError(e.message), true); }
 });
+
+/* LES LENTEURS ET LES GESTES RÉPÉTÉS (`/api/mesures`, relevés par `transverse/mesure.js`). Une action se nomme par
+   ce qui est écrit dans la page : une clé de libellé est traduite ici, le reste est montré tel quel — c'est un
+   repère pour qui corrige, pas une phrase. */
+function mesureEcran(e) {
+  // Le LIBELLÉ de l'onglet, pas tout son texte : le bouton porte aussi ses compteurs (« Reviews196 »).
+  const libelle = $(`nav button[data-tab="${CSS.escape(e)}"] [data-i18n]`);
+  return (libelle && libelle.textContent.trim()) || e;
+}
+function mesureAction(a) {
+  return a.startsWith('i18n:') ? tr(a.slice(5)) : a;
+}
+function mesureDuree(ms) {
+  return ms >= 1000 ? `${(ms / 1000).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 })} s` : `${ms} ms`;
+}
+async function voirMesures({ vider = true } = {}) {
+  const box = $('#mesuresVue');
+  if (!box) return;
+  // Ce que le navigateur n'a pas encore envoyé part d'abord : on lit aussi la minute en cours.
+  if (vider) document.dispatchEvent(new CustomEvent('mergerie:mesures-vider'));
+  box.hidden = false;
+  box.innerHTML = `<p class="muted">${esc(tr('settings.disk.measuring'))}</p>`;
+  let d;
+  try { d = await api('/mesures?jours=7'); } catch (e) { box.innerHTML = `<p class="err">${esc(explainError(e.message))}</p>`; return; }
+  $('#btnMesuresEffacer').hidden = !d.gestes;
+  if (!d.gestes) { box.innerHTML = `<p class="muted" data-mesures-vide>${esc(tr('settings.mesures.vide'))}</p>`; return; }
+  const nombre = (x) => Number(x).toLocaleString(I18Nrt.currentLocale(), { maximumFractionDigits: 1 });
+  const ligneLente = (r) => `<tr data-mesure-lente="${esc(r.action)}">
+      <td>${esc(mesureEcran(r.ecran))}</td><td><code>${esc(mesureAction(r.action))}</code></td>
+      <td class="disk-size${r.moyenne_ms >= d.seuil_lent_ms ? ' mesure-lente' : ''}">${esc(mesureDuree(r.moyenne_ms))}</td>
+      <td class="disk-size muted">${esc(mesureDuree(r.max_ms))}</td><td class="disk-size muted">${esc(nombre(r.n))}</td></tr>`;
+  const ligneRepetee = (r) => `<tr data-mesure-repetee="${esc(r.action)}">
+      <td>${esc(mesureEcran(r.ecran))}</td><td><code>${esc(mesureAction(r.action))}</code></td>
+      <td class="disk-size">${esc(nombre(r.par_jour))}</td><td class="disk-size muted">${esc(nombre(r.clics))}</td><td class="disk-size muted">${esc(nombre(r.n))}</td></tr>`;
+  const tete = (...cles) => `<thead><tr>${cles.map((c, i) => `<th${i > 1 ? ' class="disk-size"' : ''}>${esc(tr(c))}</th>`).join('')}</tr></thead>`;
+  box.innerHTML = `<p class="field-note" data-mesures-total>${esc(tr('settings.mesures.total', { n: d.gestes, count: d.gestes, jours: d.jours_mesures, lents: d.gestes_lents }))}</p>
+    <h4>${esc(tr('settings.mesures.lents'))}</h4>
+    ${d.lents.length ? `<table class="disk-table mesures-table">${tete('settings.mesures.col.ecran', 'settings.mesures.col.action', 'settings.mesures.col.moyenne', 'settings.mesures.col.pire', 'settings.mesures.col.fois')}<tbody>${d.lents.map(ligneLente).join('')}</tbody></table>` : `<p class="muted">${esc(tr('settings.mesures.lents.rien'))}</p>`}
+    <h4>${esc(tr('settings.mesures.repetes'))}</h4>
+    ${d.repetes.length ? `<table class="disk-table mesures-table">${tete('settings.mesures.col.ecran', 'settings.mesures.col.action', 'settings.mesures.col.par-jour', 'settings.mesures.col.clics', 'settings.mesures.col.fois')}<tbody>${d.repetes.map(ligneRepetee).join('')}</tbody></table>` : `<p class="muted">${esc(tr('settings.mesures.repetes.rien'))}</p>`}`;
+}
+onEl($('#btnMesuresVoir'), 'click', () => voirMesures());
+onEl($('#btnMesuresEffacer'), 'click', async () => {
+  if (!await confirmDialog({ text: tr('settings.mesures.effacer.confirm'), confirmLabel: tr('settings.mesures.effacer') })) return;
+  try {
+    document.dispatchEvent(new CustomEvent('mergerie:mesures-oublier'));
+    await api('/mesures', { method: 'DELETE' });
+    await voirMesures({ vider: false });
+  } catch (e) { toast(explainError(e.message), true); }
+});

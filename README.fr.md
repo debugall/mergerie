@@ -29,7 +29,7 @@ documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie di
 d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
 **[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
 
-![démo](docs/demo.gif)
+![démo](docs/demo.fr.gif)
 
 ## Comment tourne l'usine
 
@@ -47,7 +47,7 @@ flowchart LR
 Chaque poste est un choix sur la session — *Planifier d'abord*, *…puis converger*, une chaîne de validation,
 les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**, chacun dans sa propre passe, qui
 sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
-**Pipelines** (expérimental, à activer dans Réglages) : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
+**Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
 un ticket, avec des approbations et des boucles bornées. La **Supervision** est la salle de contrôle : ce qui
 t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
 **Lancer ma journée** ouvre une session par ticket qui t'est assigné.
@@ -101,7 +101,12 @@ d'installation ; les rapports sont **simulés** et dits tels jusqu'à ce que ce 
 dans les deux cas. Un `.env` **dans le dossier d'où la commande est lancée** passe devant
 `~/.mergerie/.env`, et ce que le shell exporte passe devant les deux, comme partout avec Node.
 
-Au premier lancement, l'onglet **Reviews** affiche un assistant en **cinq étapes**, chacune avec son
+Au premier lancement, l'onglet **Reviews** s'ouvre sur **un champ** : colle l'adresse d'une **merge request**,
+d'un **ticket** ou d'un **dépôt**. Mergerie la reconnaît, ne demande que ce qui manque (un jeton, vérifié avant
+d'être enregistré, avec le lien pour le créer) et lance un premier résultat sur ton code — une **review**, une
+session qui rend d'abord son **plan**, ou une **exploration** sur ta question.
+
+En dessous, pour tout régler à ton rythme, un assistant en **cinq étapes**, chacune avec son
 bouton — **[Première review réelle en 5 minutes](./docs/guide.fr.md#première-review-réelle-en-5-minutes)**
 dans le guide les déroule :
 1. **L'agent IA** — trouvé, ou à régler (Réglages → Session IA, *Tester l'agent*).
@@ -160,6 +165,13 @@ code générés. Mergerie est ce cadre.
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble.
 - **Pilotage des agents** — ce qui tourne, ce qui attend une décision humaine, ce qui est terminé ; des
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
+- **D'une personne à une équipe** — inviter un collègue par une ligne à coller, envoyer une review à son auteur
+  en un message tout prêt, et lire la semaine de l'équipe par dépôt, jamais par personne.
+- **Les lenteurs, mesurées** — les dix attentes les plus longues de la semaine et les gestes que tu répètes le
+  plus, relevés sur ton poste seulement (Réglages → Général), pour corriger ce qui gêne vraiment.
+- **Un brief qui ouvre la journée** — ce qui est arrivé à tes merge requests depuis ton dernier passage
+  (remarques, approbations, CI en échec, merge par un collègue), qui attend ta relecture, ce qui réclame un
+  geste, et les défauts que la review a fait corriger avant les merges de la semaine.
 - **Connaissance du code** — un agent cartographie un sujet à travers les dépôts, en dessine le
   fonctionnement, et retrouve d'où vient un incident.
 - **Git multi-dépôts** — branches, tags, versions et merges sur vingt dépôts d'un seul geste, avec
@@ -174,6 +186,9 @@ code générés. Mergerie est ce cadre.
   la cartographie du code faite par un agent est payée une fois et réutilisée par tous.
 - **Le travail se partage et se reprend.** Sessions, rapports de review, notes et décisions circulent
   entre collègues ; une session commencée par l'un se poursuit chez l'autre.
+- **Personne ne travaille deux fois sur la même chose.** Avant de lancer une session, Mergerie dit qu'un collègue en
+  a déjà une sur ce ticket ; une session se **discute en équipe** avant d'être lancée — un fil sur sa carte, « C'est bon pour moi » de chacun —
+  un avis se **demande à quelqu'un, nommément**, dans son « À faire », ou **à l'IA**, dont la réponse entre dans le fil.
 - **Un objectif commun reste lisible.** Un *chantier* relie les tickets, merge requests, sessions et
   décisions d'un même sujet, et dit ce qui bloque.
 - **Chacun garde la main.** Chaque développeur lance, approuve et merge lui-même, avec son propre agent

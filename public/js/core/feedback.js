@@ -24,6 +24,24 @@ async function busy(btn, fn) {
 // Squelettes de chargement : évite le saut de mise en page et le « chargement… » gris.
 const skeleton = (n = 4) => `<div class="sk-wrap">${'<div class="sk"></div>'.repeat(n)}</div>`;
 
+/* PATIENTER SANS VIDER L'ÉCRAN. Revenir sur un onglet remplaçait ce qu'on y avait laissé par un squelette, le temps
+   de la relecture : l'écran clignotait pour réafficher, le plus souvent, la même chose. On garde donc ce qui est là
+   — marqué `en-relecture`, qui ne s'estompe que si la réponse tarde — et le rendu suivant le remplace. Le squelette
+   reste pour le premier affichage, et dès que le `contexte` change (un autre filtre, une autre période) : montrer la
+   liste d'avant sous le filtre d'après serait un mensonge, même bref. */
+function patienter(box, n = 4, contexte = '') {
+  if (!box) return;
+  const meme = box.dataset.patience === String(contexte);
+  box.dataset.patience = String(contexte);
+  const plein = box.firstElementChild && !box.querySelector(':scope > .sk-wrap, :scope > .err, :scope > .error');
+  if (!meme || !plein) { box.classList.remove('en-relecture'); box.innerHTML = skeleton(n); return; }
+  box.classList.add('en-relecture');
+  const fini = () => { obs.disconnect(); clearTimeout(filet); box.classList.remove('en-relecture'); };
+  const obs = new MutationObserver(fini);
+  obs.observe(box, { childList: true });
+  const filet = setTimeout(fini, 15000);    // une relecture qui n'écrit rien ne laisse pas l'écran estompé
+}
+
 // Toast avec annulation : remplace avantageusement un confirm() sur les actions
 // réversibles (l'utilisateur n'est pas interrompu, et peut revenir en arrière).
 // Un seul exemplaire de cette fonction : une seconde définition du même nom écraserait
@@ -126,7 +144,9 @@ function stagger(sel) {
   const nodes = $$(sel);
   nodes.forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10)));
   const list = nodes[0] && nodes[0].parentElement;
-  const animer = listeChargee;
+  /* Une liste dont `morph` a gardé des cartes est DÉJÀ à l'écran : rejouer l'entrée à chaque relecture la
+     faisait clignoter en entier. L'animation reste celle du premier affichage. */
+  const animer = listeChargee && !(list && list.morphStable);
   listeChargee = false;
   if (!list) return;
   list.classList.remove('animate-in');

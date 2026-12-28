@@ -94,7 +94,19 @@ function lancer(uid, { entrees = {}, definition = null, enregistrer = 'non', tri
   else if (definition && enregistrer === 'nouveau') {
     donnees.creer({ name: nomNouveau && String(nomNouveau).trim() ? nomNouveau : donnees.nomCopie(p.name), definition });
   }
-  return creerRun({ pipeline: p, definition: defn, entrees: saisie, ajuste, triggeredBy, sourceRunId, sortiesExtra });
+  /* LANCÉ À LA MAIN, UN PIPELINE À HEURE FIXE GARDE SES DÉPÔTS : ceux de son déclencheur, comme au créneau. Sans cela
+     « Lancer » partirait sur un périmètre vide — le pipeline tournerait à blanc, ou échouerait, alors qu'on veut
+     justement voir maintenant ce que le créneau de demain verra. Un périmètre saisi au formulaire l'emporte. */
+  let extra = sortiesExtra;
+  if (!extra && triggeredBy === 'manual') {
+    const depart = (defn.noeuds || []).find((x) => x.type === 'declencheur.horaire' && !x.inactif);
+    const fixes = depart && (depart.params || {}).depots;
+    const saisi = (defn.formulaire || []).some((c) => (c.type === 'perimetre' || c.type === 'mr') && saisie[c.cle]);
+    if (Array.isArray(fixes) && fixes.length && !saisi) {
+      try { extra = { perimetre: depots.perimetreDepuis(fixes) }; } catch (e) { throw refus(e.message, 400); }
+    }
+  }
+  return creerRun({ pipeline: p, definition: defn, entrees: saisie, ajuste, triggeredBy, sourceRunId, sortiesExtra: extra });
 }
 
 function creerRun({ pipeline, definition, entrees, ajuste = false, triggeredBy = 'manual', sourceRunId = null, sortiesExtra = null, parent = null }) {
@@ -116,6 +128,31 @@ function creerRun({ pipeline, definition, entrees, ajuste = false, triggeredBy =
 }
 
 /* ---------- Lire ---------- */
+
+/* LES SOUS-LANCEMENTS D'UN LANCEMENT, pour qu'on puisse y ALLER. Un « Pour chaque » joue son corps dans un
+   sous-lancement par élément : sur le dessin du parent, les nœuds du corps restent « à venir », et le résultat — la
+   CI rouge, le conflit, la question posée — n'est lisible que dans l'enfant. Pour chacun : l'élément, son état, et
+   le DERNIER nœud du corps qu'il a joué avec son issue (« CI ? : vert »), ce qui suffit souvent à ne pas l'ouvrir. */
+function sousLancements(run) {
+  return db.prepare('SELECT id, parent_node_key, item_json FROM pipeline_run WHERE parent_run_id = ? ORDER BY id').all(run.id).map((l) => {
+    const enfant = stock.lireRun(l.id);
+    if (!enfant) return null;
+    const g = modele.graphe(enfant.definition);
+    let item = null;
+    try { item = JSON.parse(l.item_json || 'null'); } catch { /* élément illisible : le numéro suffira */ }
+    // Le corps : ni le déclencheur ni le « Pour chaque », que l'enfant rejoue en tête.
+    const corps = stock.passages(l.id).filter((p) => {
+      const n = g.parCle.get(p.cle);
+      return n && p.cle !== l.parent_node_key && !String(n.type).startsWith('declencheur.') && p.issue != null && !String(p.issue).startsWith('_');
+    });
+    const dernier = corps[corps.length - 1] || null;
+    return {
+      id: l.id, cle: l.parent_node_key, nom: String((item && (item.nom || item.key || item.titre)) || `#${l.id}`),
+      etat: moteur.etatLancement(enfant).etat,
+      dernier: dernier ? { cle: dernier.cle, nom: (g.parCle.get(dernier.cle) || {}).nom || dernier.cle, issue: dernier.issue } : null,
+    };
+  }).filter(Boolean);
+}
 
 function vue(runId, { leger = false } = {}) {
   const run = stock.lireRun(runId);
@@ -165,7 +202,7 @@ function vue(runId, { leger = false } = {}) {
       .map((f) => ({ id: f.id, de: f.de, vers: f.vers, emprunts: run.compteurs.emprunts[f.id], max: f.max + (run.compteurs.accordes[f.id] || 0) })),
   };
   if (leger) return base;
-  return { ...base, definition: run.definition, passages: lus, noeuds, fleches, compteurs: run.compteurs };
+  return { ...base, definition: run.definition, passages: lus, noeuds, fleches, compteurs: run.compteurs, sous_lancements: sousLancements(run) };
 }
 
 function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = '' } = {}) {
@@ -174,6 +211,7 @@ function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = 
   if (uid) { where.push('pipeline_uid = ?'); args.push(uid); }
   if (etat === 'termine') where.push('finished_at IS NOT NULL');
   else if (etat === 'arrete') where.push('finished_at IS NULL AND stopped_at IS NOT NULL');
+  else if (etat === 'fini') where.push('(finished_at IS NOT NULL OR stopped_at IS NOT NULL)');   // terminé ou arrêté : l'historique d'un pipeline
   else if (etat === 'en_cours' || etat === 'a_toi' || etat === 'ouvert') where.push('finished_at IS NULL AND stopped_at IS NULL');
   const q = String(recherche || '').trim().toLowerCase();
   if (q) { where.push('(LOWER(pipeline_name) LIKE ? OR LOWER(inputs_json) LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
@@ -195,6 +233,13 @@ function lister({ etat = null, uid = null, limite = 50, depuis = 0, recherche = 
 function derniers() {
   const par = {};
   for (const r of db.prepare('SELECT pipeline_uid, MAX(id) id FROM pipeline_run WHERE parent_run_id IS NULL GROUP BY pipeline_uid').all()) par[r.pipeline_uid] = vue(r.id, { leger: true });
+  return par;
+}
+
+/* Combien de lancements finis ou arrêtés porte chaque pipeline : la liste les replie sous lui, et dit combien. */
+function comptesFinis() {
+  const par = {};
+  for (const r of db.prepare('SELECT pipeline_uid, COUNT(*) n FROM pipeline_run WHERE parent_run_id IS NULL AND (finished_at IS NOT NULL OR stopped_at IS NOT NULL) GROUP BY pipeline_uid').all()) par[r.pipeline_uid] = r.n;
   return par;
 }
 
@@ -374,6 +419,6 @@ function relancer(runId, { definition = null, entrees = null } = {}) {
 }
 
 module.exports = {
-  refus, normaliserEntrees, sortiesDepart, lancer, creerRun, vue, lister, derniers,
+  refus, normaliserEntrees, sortiesDepart, lancer, creerRun, vue, lister, derniers, comptesFinis,
   arreter, reprendre, rejouer, passer, repondre, confirmer, accorder, modifierSuite, relancer,
 };

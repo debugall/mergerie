@@ -9,6 +9,8 @@ const { t } = require('../../../core/i18n');
 
 module.exports = {
   type: 'pour_chaque',
+  sansLien: true,   // ne crée aucun objet : pas de sortie « lien » (voir `catalogue.sortiesDe`)
+  sansBase: true,   // ne lit pas la base d'un dépôt du périmètre (voir `catalogue.publier`)
   famille: 'controle',
   champs: [
     { cle: 'liste', type: 'choix', choix: ['depots', 'tickets'], defaut: 'depots', obligatoire: true },

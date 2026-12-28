@@ -87,6 +87,9 @@ function cancel(c) {
   }
 }
 
+/* Combien de processus lancés par Mergerie vivent encore : ce que l'arrêt tuerait. */
+const vivantsCount = () => vivants.size;
+
 /** À l'arrêt du serveur : aucun groupe ne doit survivre à celui qui l'a lancé. */
 function tuerTout(signal = 'SIGTERM') {
   for (const child of vivants) tuerGroupe(child, signal);
@@ -101,4 +104,4 @@ function reset() { ambient.cancelled = false; ambient.activeChild = null; }
 const courant = () => ctx();
 const dans = (c, fn) => als.run(c, fn);
 
-module.exports = { courant, dans, run, setActive, clearActive, isCancelled, cancel, reset, options, suivre, tuerGroupe, tuerTout };
+module.exports = { courant, dans, run, setActive, clearActive, isCancelled, cancel, reset, options, suivre, tuerGroupe, tuerTout, vivantsCount };

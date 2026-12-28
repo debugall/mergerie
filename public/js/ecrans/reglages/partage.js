@@ -1,5 +1,6 @@
 'use strict';
 /* Données partagées : le dépôt git d'équipe. */
+// @expose partageRejoindre
 /* ---------- DONNÉES PARTAGÉES ----------
  *
  * L'écran de la synchronisation : où l'on en est, un bouton pour rattacher ce poste, un pour
@@ -59,10 +60,35 @@ function rendrePolitiquePartage(p) {
   zone.innerHTML = lignes.join('');
 }
 
+/* L'INVITATION : `mergerie-equipe:<adresse>`. Le serveur en est la source (`notes/equipe.js`) ; ici on sait
+   seulement la reconnaître, pour qu'un collègue puisse la coller dans le champ « Dépôt de données ». */
+const PREFIXE_INVITATION = 'mergerie-equipe:';
+function adresseInvitation(texte) {
+  const s = String(texte || '').trim();
+  return s.toLowerCase().startsWith(PREFIXE_INVITATION) ? s.slice(PREFIXE_INVITATION.length).trim() : '';
+}
+async function rendreInvitation() {
+  const zone = $('#dataSyncInvite');
+  if (!zone) return;
+  let d = null;
+  try { d = await api('/equipe/invitation'); } catch { d = null; }
+  zone.hidden = !(d && d.ligne);
+  if (zone.hidden) return;
+  $('#dataSyncInviteLigne').textContent = d.ligne;
+  zone.dataset.texte = d.texte || d.ligne;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('#btnDataInvite');
+  if (!b) return;
+  await copyText($('#dataSyncInvite').dataset.texte || '');
+  toast(tr('datasync.invite.copie'));
+});
+
 /* LES POSTES DE L'ÉQUIPE : qui a commité en dernier dans le dépôt de données (`/api/data-sync/postes`).
    « Silencieux » = rien depuis N jours ouvrés : ses données sont peut-être périmées, c'est tout ce que la
    ligne dit. Une personne n'est pas un lien. */
 async function rendrePostes() {
+  rendreInvitation();
   const zone = $('#dataSyncPostes');
   if (!zone) return;
   let d;
@@ -157,10 +183,23 @@ function resumeApercu(a, pied) {
 }
 
 const btnDataAttach = $('#btnDataAttach');
-if (btnDataAttach) btnDataAttach.addEventListener('click', async () => {
+/* LE RATTACHEMENT, depuis le bouton de cet écran ou depuis l'assistant de démarrage (`partageRejoindre`) : le même
+   aperçu, la même confirmation, le même compte rendu — un seul chemin pour ouvrir son travail à d'autres. */
+async function rattacherPartage(recue, { invitation = false } = {}) {
+  // Une ligne d'invitation collée ici vaut son adresse.
+  const invitee = adresseInvitation(recue);
+  const url = invitee || recue;
   const btn = btnDataAttach;
-  const url = String(($('#configForm').data_repo_url || {}).value || '').trim();
-  if (!url) { toast(tr('datasync.err.url-required'), true); return; }
+  /* UNE ADRESSE QU'ON N'A PAS TAPÉE SOI-MÊME se confirme AVANT de joindre l'hôte : l'aperçu ci-dessous lance déjà
+     un `git ls-remote` vers elle. On la montre en entier, et on dit ce que rejoindre veut dire — ce dépôt recevra
+     ce que ce poste partage, et fournira les réglages et les règles de review de l'équipe. */
+  if ((invitation || invitee) && !await confirmDialog({
+    title: tr('datasync.invite.confirm.title'),
+    text: tr('datasync.invite.confirm.text'),
+    detail: url,
+    confirmLabel: tr('datasync.invite.confirm.go'),
+    danger: true,
+  })) return;
   /* L'APERÇU INTERROGE LE DÉPÔT DISTANT : un `ls-remote` sur un dépôt lointain prend
      facilement plusieurs secondes, et un bouton qui ne bouge pas se re-clique. Le bouton
      tourne, et la ligne d'état dit ce qu'on attend. */
@@ -187,6 +226,9 @@ if (btnDataAttach) btnDataAttach.addEventListener('click', async () => {
       data_repo_branch: ($('#configForm').data_repo_branch || {}).value || 'main',
       data_sync_seconds: ($('#configForm').data_sync_seconds || {}).value || '30',
     } });
+    /* Venu de l'assistant, le champ a été posé AVANT que la lecture des réglages lancée par l'ouverture du
+       sous-onglet ne réponde — avec l'adresse d'avant, vide. Enregistrée, c'est elle que le champ montre. */
+    if ($('#configForm').data_repo_url) $('#configForm').data_repo_url.value = url;
     const r = await api('/data-sync/attach', { method: 'POST', body: { url } });
     /* ON VIENT DE REJOINDRE UNE ÉQUIPE : ce qui était caché faute d'équipe doit apparaître sans
        recharger la page — la case « partager » d'une page de notes, l'exécutant d'un agent. */
@@ -197,9 +239,24 @@ if (btnDataAttach) btnDataAttach.addEventListener('click', async () => {
     $('#dataSyncInfo').textContent = r.mode === 'init'
       ? tr('datasync.done.init') : tr('datasync.done.clone', { n: emportes });
     await chargerDataSync();
+    /* Les réglages d'équipe viennent d'arriver (adresse de la forge comprise) : le formulaire les montre, et
+       l'assistant de démarrage relit où il en est — la proposition de rejoindre n'a plus lieu d'être. */
+    if (typeof loadConfig === 'function') await loadConfig();
+    rafraichirDemarrage();
   } catch (e) { $('#dataSyncInfo').textContent = ''; toast(explainError(e.message), true); }
   finally { btn.disabled = false; }
+}
+if (btnDataAttach) btnDataAttach.addEventListener('click', () => {
+  const url = String(($('#configForm').data_repo_url || {}).value || '').trim();
+  if (!url) { toast(tr('datasync.err.url-required'), true); return; }
+  rattacherPartage(url);
 });
+/* Depuis l'assistant : l'adresse est posée dans le champ (on voit ce qu'on rattache), puis le rattachement part. */
+function partageRejoindre(url, opts = {}) {
+  const champ = $('#configForm').data_repo_url;
+  if (champ) champ.value = url;
+  return rattacherPartage(url, opts);
+}
 
 /* TOUT RÉ-ENVOYER. « Synchroniser » n'envoie que ce qui a CHANGÉ — après un dépôt vidé à la
    main, il ne remet donc rien. Ce bouton-là réécrit tout ce qui se partage, et il montre d'abord

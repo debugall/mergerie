@@ -39,6 +39,7 @@ function cockpitLigne(l, { quoi = null, pret = false } = {}) {
   let pourquoi = '';
   if (quoi === 'question') pourquoi = tr('cockpit.why.question');
   else if (quoi === 'plan') pourquoi = tr('cockpit.why.plan');
+  else if (quoi === 'avis') pourquoi = `${tr('task.fil.avis.pour-moi', { who: (l.avis || {}).par || '?', step: (l.avis || {}).etape ? tr(`task.fil.etape.${l.avis.etape}`) : '' })}${(l.avis || {}).note ? ` — ${l.avis.note}` : ''}`;
   // Hors dépôt, l'erreur est dite par dossier (`erreurs`, plus bas) : pas de « Session en erreur : » vide au-dessus.
   else if (quoi === 'erreur' && !(l.erreurs || []).length) pourquoi = tr('cockpit.why.error', { detail: l.detail || '' });
   else if (quoi === 'chaine') pourquoi = (l.raisons || []).map(cockpitRaison).join(' · ');
@@ -54,6 +55,7 @@ function cockpitLigne(l, { quoi = null, pret = false } = {}) {
       ${cockpitActions(l, { pret })}
     </div>
     <div class="meta">${projets}</div>
+    ${l.demande ? `<div class="cockpit-pourquoi cockpit-demande">${svgIco('users')} ${esc(l.demande.pour_moi ? tr('task.ask.for-me', { who: l.demande.par || '?' }) : tr('task.ask.asked', { who: l.demande.a }))}${l.demande.note ? ` — ${esc(l.demande.note)}` : ''}</div>` : ''}
     ${pourquoi ? `<div class="cockpit-pourquoi">${esc(pourquoi)}</div>` : ''}${erreurs}
     ${l.workflow ? friseHtml({ id, kind: local ? 'local' : 'code', workflow: l.workflow }) : ''}
   </div>`;

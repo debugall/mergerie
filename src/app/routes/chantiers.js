@@ -11,8 +11,9 @@ const chantiers = require('../../notes/chantiers');
 const decisions = require('../../notes/chantiers-decisions');
 const { wrap, lienTicket } = require('../http');
 
-// Un ticket sans rien depuis 7 jours, une review sous 6/10 : les seuils des blocages d'un chantier.
-const seuils = () => ({ staleDays: 7, seuilNote: 6 });
+// Une review sous 6/10 : le seuil des blocages d'un chantier.
+// …et le seuil « prête à merger » de la prochaine étape : celui de la convergence (Réglages).
+const seuils = () => ({ seuilNote: 6, seuilPret: Number(getConfig().converge_threshold) || 8 });
 
 /* LA DÉMO NE LIT PAS JIRA : les enfants d'une epic viennent des tickets semés, comme Jira → Précisions. */
 const sourceDemo = (uid) => {

@@ -309,6 +309,27 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     await opt.first().click();
   }
 
+  /* « CI rouge » ne vérifie qu'UNE branche par dépôt : son déclencheur ne demande pas de base. Dès qu'un nœud du
+     dessin en lit une (une Approbation n'est pas déclarée « sans base »), elle revient ; et une base déjà enregistrée
+     n'est jamais cachée. */
+  test('Ch-depots — la base n’est demandée que si un nœud du dessin la lit', async () => {
+    const ci = (params) => doc([N('depart', 'declencheur.horaire', 0, 0, { nom: 'Chaque matin', params }), N('chaque', 'pour_chaque', 1, 0, { nom: 'Chaque', params: { liste: 'depots' } }), N('ci', 'ci', 2, 0, { nom: 'CI' }), N('todo', 'sortie', 3, 0, { nom: 'Todo', params: { variante: 'todo', titre: 'CI rouge', texte: 'x' } })],
+      [F('f1', 'depart', 'fait', 'chaque'), F('f2', 'chaque', 'chaque', 'ci'), F('f3', 'ci', 'rouge', 'todo')]);
+    await e.ouvrir(ci({ horaire: 'daily 07:00' }));
+    await e.selectionner('depart');
+    const ligne = (k) => champ('depots').locator(`.pl-depot[data-rang="${k}"]`);
+    await champ('depots').locator('[data-ajouter-depot]').click();
+    await ligne(0).locator('[data-combo="pl-depot-head"]').waitFor();
+    assert.equal(await ligne(0).locator('[data-combo="pl-depot-base"]').count(), 0, 'pas de champ « Base »');
+    await choisirCombo(ligne(0), 'pl-depot-id', 'paie', 'gitlab:grp/paiement');
+    await choisirCombo(ligne(0), 'pl-depot-head', 'main', 'main');
+    await attendreParam('depart', 'depots', [{ depot: 'gitlab:grp/paiement', head: 'main' }]);
+    // Une base déjà enregistrée reste visible, donc effaçable.
+    await e.ouvrir(ci({ horaire: 'daily 07:00', depots: [{ depot: 'gitlab:grp/paiement', base: 'develop', head: 'main' }] }));
+    await e.selectionner('depart');
+    assert.equal(await ligne(0).locator('[data-combo="pl-depot-base"]').inputValue(), 'develop');
+  });
+
   test('Ch-horaire / Ch-depots / nombre — l’horaire, les dépôts (base, retirer une ligne) et « − » d’un déclencheur horaire, relus par l’API', async () => {
     await e.ouvrir(doc([N('depart', 'declencheur.horaire', 0, 0, { nom: 'Chaque matin' }), N('ok', 'approbation', 1, 0, { nom: 'OK', params: { texte: 'On continue ?' } })], [F('f1', 'depart', 'fait', 'ok')]));
     await e.selectionner('depart');
@@ -471,6 +492,8 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     await champ('texte').locator('[data-var]').click();
     const menu = page.locator(`${R} .pl-menu`);
     await menu.waitFor();
+    // Un libellé se lit en entier : aucun n'est coupé par « … », et le menu tient dans la fenêtre.
+    assert.deepEqual(await menu.evaluate((m) => { const r = m.getBoundingClientRect(); return [[...m.querySelectorAll('.pl-menu-el > span:first-child')].filter((s) => s.scrollWidth > s.clientWidth + 1 || getComputedStyle(s).textOverflow === 'ellipsis').length, r.left >= 0 && r.right <= window.innerWidth]; }), [0, true]);
     await menu.locator('[data-cherche$=" verif.verdict"]').click();
     await menu.waitFor({ state: 'detached' });
     await attendreParam('ok', 'texte', 'A{{verif.verdict}}B');
@@ -480,6 +503,17 @@ describe('Pipelines — l’aide de la palette à l’écran', { skip: dispo ? f
     assert.equal(await pastille.getAttribute('data-connue'), '1');
     assert.equal(await pastille.textContent(), 'Vérification.verdict', 'montrée par le NOM du nœud');
     assert.equal(await page.locator(`${R} .pl-plein`).count(), 0, 'sans passer par le plein écran');
+    /* LA ZONE DONNE DE LA PLACE : elle grandit avec le texte, et une hauteur tirée à la main survit au panneau
+       réécrit (choisir un autre nœud, revenir) — elle repartait à sa taille de départ. */
+    const haut = () => champ('texte').locator('[data-v]').evaluate((t) => Math.round(t.getBoundingClientRect().height));
+    const depart = await haut();
+    await zone.fill(Array.from({ length: 14 }, (_, i) => `ligne ${i + 1}`).join('\n'));
+    await page.waitForFunction(({ sel, h }) => document.querySelector(sel).getBoundingClientRect().height > h + 100, { sel: `${R} [data-champ="texte"] [data-v]`, h: depart });
+    await zone.evaluate((t) => { t.style.height = '333px'; });   // ce que fait le coin tiré
+    await page.waitForFunction((sel) => document.querySelector(sel).hasAttribute('data-tire'), `${R} [data-champ="texte"] [data-v]`);
+    await e.selectionner('verif');
+    await e.selectionner('ok');
+    await page.waitForFunction((sel) => { const t = document.querySelector(sel); return t && Math.round(t.getBoundingClientRect().height) === 333; }, `${R} [data-champ="texte"] [data-v]`);
   });
 
   test('Ch-conditions — ajouter et retirer une ligne de règle, « toutes » / « au moins une », relu par l’API', async () => {

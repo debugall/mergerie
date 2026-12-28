@@ -18,11 +18,11 @@ const identite = require('../core/identite');
 const jira = require('../integrations/jira');
 const confluence = require('../integrations/confluence');
 const { getConfig } = require('../data/config');
+const equipe = require('./chantiers-equipe');
 
 const STATUTS = ['actif', 'termine', 'archive'];
 const GENRES_LIEN = ['task', 'local_task', 'question', 'note', 'todo', 'mr', 'plan'];
 const CLE_TICKET = /^[A-Z][A-Z0-9]+-\d+$/;
-const JOUR_MS = 24 * 3600 * 1000;
 const maintenant = () => new Date().toISOString();
 const lireJson = (j, d) => { try { const v = JSON.parse(j || ''); return v == null ? d : v; } catch { return d; } };
 
@@ -550,7 +550,7 @@ function blocagesAcceptes(w, res, opts = {}) {
   return out;
 }
 
-function blocagesBruts(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
+function blocagesBruts(w, res, { seuilNote = 6 } = {}) {
   const out = [];
   const ids = (m) => [...m.keys()];
   const enIn = (arr) => arr.map(() => '?').join(',');
@@ -588,24 +588,8 @@ function blocagesBruts(w, res, { staleDays = 7, seuilNote = 6 } = {}) {
       if (m.note_value != null && m.note_value * 10 < seuilNote) out.push({ type: 'note', kind: 'mr', id: m.id, titre: quoi, projet: m.project, note: Math.round(m.note_value * 100) / 10 });
     }
   }
-  // Un ticket ouvert du chantier que rien ne porte encore — ni MR ni session —, au-delà de N jours.
-  if (Date.now() - new Date(w.created_at).getTime() > staleDays * JOUR_MS) {
-    const portes = new Set();
-    for (const m of mids.length ? db.prepare(`SELECT title, source_branch, ticket_jira_key FROM mr WHERE id IN (${enIn(mids)})`).all(...mids) : []) {
-      const k = m.ticket_jira_key || jira.ticketKey(m.title, m.source_branch);
-      if (k) portes.add(k);
-    }
-    for (const tk of tids.length ? db.prepare(`SELECT jira_key FROM task WHERE id IN (${enIn(tids)})`).all(...tids) : []) if (tk.jira_key) portes.add(tk.jira_key);
-    for (const c of tids.length ? db.prepare(`SELECT branch FROM task_target WHERE task_id IN (${enIn(tids)})`).all(...tids) : []) {
-      const k = jira.ticketKey('', c.branch);
-      if (k) portes.add(k);
-    }
-    for (const tk of ticketsDe(w.uid)) {
-      if (tk.status_category !== 'done' && !w.criteria.epics.includes(tk.ticket_key) && !portes.has(tk.ticket_key)) {
-        out.push({ type: 'ticket', kind: 'ticket', id: tk.ticket_key, titre: `${tk.ticket_key} — ${tk.summary}`.slice(0, 100), jours: staleDays });
-      }
-    }
-  }
+  /* UN TICKET QUE RIEN NE PORTE N'EST PAS UN BLOCAGE : rien n'est arrêté, il reste à commencer. Il se lit dans
+     « Qui tient quoi » (la ligne « personne ») et devient, à son tour, la prochaine étape (`chantiers-equipe.js`). */
   return out;
 }
 
@@ -682,15 +666,22 @@ function page(uid, opts = {}) {
     const arr = [...ids.keys()];
     if (arr.length) derniere.push(db.prepare(`SELECT MAX(updated_at) m FROM ${table} WHERE id IN (${arr.map(() => '?').join(',')})`).get(...arr).m);
   }
+  /* LA VUE D'ÉQUIPE (`chantiers-equipe.js`) : chaque blocage reçoit son porteur, et la page dit qui tient quoi et
+     quelle est la prochaine étape. */
+  const av = avancement(w, res);
+  const tickets = ticketsDe(w.uid);
+  const vue = equipe.vue(w, res, { blocages: blocages(w, res, opts), tickets, avancement: av, seuilPret: opts.seuilPret });
   return {
     ...w,
     derniere_activite: derniere.filter(Boolean).sort().pop() || w.updated_at,
-    avancement: avancement(w, res),
-    blocages: blocages(w, res, opts),
+    avancement: av,
+    blocages: vue.blocages,
+    qui: vue.qui,
+    prochaine: vue.prochaine,
     blocages_acceptes: blocagesAcceptes(w, res, opts),
     depots: depotsDe(w, res),
     contenu: contenu(res),
-    tickets: ticketsDe(w.uid),
+    tickets,
     tickets_sortis: ticketsSortisDe(w),
     appels_rafraichir: appelsRafraichir(w),
     agent: agentDe(w),

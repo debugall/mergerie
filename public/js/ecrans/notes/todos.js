@@ -134,7 +134,7 @@ async function loadTodos() {
   /* Le filtre restauré doit se VOIR : afficher « Faites » avec « À faire » en surbrillance
      ferait douter de la liste avant de douter du bouton. */
   $$('#tab-notes .todo-filter button').forEach((x) => x.classList.toggle('active', x.dataset.tfilter === NOTES.filter));
-  box.innerHTML = skeleton(4);
+  patienter(box, 4, NOTES.filter);
   /* Le bouton « partager » dépend de l'état du partage : sans lui, une première visite
      directe des todos ne le montrait pas. */
   await Promise.all([notesIndex(), partageActif().catch(() => null)]);

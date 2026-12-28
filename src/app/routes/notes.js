@@ -15,6 +15,8 @@ const jira = require('../../integrations/jira');
 const notes = require('../../notes/notes');
 const plugins = require('../../plugins');
 const brief = require('../../notes/brief');
+const nouvelles = require('../../notes/nouvelles');
+const equipe = require('../../notes/equipe');
 const attentes = require('../../jobs/attentes');
 const demoMode = require('../../demo/mode');
 const path = require('path');
@@ -305,6 +307,7 @@ app.get('/api/brief', wrap(async (req, res) => {
     staleDays: cfgB.stale_mr_days,
     seuilPret: cfgB.converge_threshold,
     moi: req.query.moi === '1' ? noms : null,
+    identite: noms,
     leger: req.query.leger === '1',
     // « Ce qui t'attend » : les plus urgentes de la liste commune (Supervision, pastille, Live), et le total.
     attentes: attentes.extrait(BRIEF_ATTENTES),
@@ -314,7 +317,7 @@ app.get('/api/brief', wrap(async (req, res) => {
   d.mine_available = noms.length > 0;
   /* LES CHANTIERS ACTIFS OÙ QUELQUE CHOSE BLOQUE : une ligne chacun, qui mène au chantier. Pas pour la
      pastille de l'en-tête (`leger`), qui ne lit que ses compteurs. */
-  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ staleDays: 7, seuilNote: 6 })
+  d.chantiers = req.query.leger === '1' ? [] : chantiers.resume({ seuilNote: 6 })
     .filter((w) => w.status === 'actif' && w.blocages > 0).map((w) => ({ uid: w.uid, name: w.name, blocages: w.blocages }));
   /* Les lignes de todo du brief sont les MÊMES que celles de la liste : elles portent donc le
      même état de merge request. Enrichi ici et pas dans `brief.js`, qui compose le brief et
@@ -327,6 +330,21 @@ app.get('/api/brief', wrap(async (req, res) => {
     todos: (d.todos || []).map(poser),
     now: (d.now || []).map((x) => (x.type === 'reminder' || x.type === 'todo' ? { ...x, item: poser(x.item) } : x)),
   });
+}));
+/* Une nouvelle de mes merge requests est VUE : une seule (`id`), toutes celles d'une merge request (`mr_id`, quand
+   on l'ouvre depuis le brief), ou toutes (`all`). */
+app.post('/api/brief/news/seen', wrap(async (req, res) => {
+  const b = req.body || {};
+  const id = Number(b.id) || null;
+  const mrId = Number(b.mr_id) || null;
+  // Une nouvelle d'ÉQUIPE se désigne par sa clé (`reprise:<session>`, `regle:<uid>`…) ; « tout » vaut pour les deux.
+  const cle = typeof b.cle === 'string' && /^[a-z_]+:[\w-]+$/.test(b.cle) ? b.cle : null;
+  if (!id && !mrId && !cle && b.all !== true) throw new Error(t('err.brief-nouvelle-invalide'));
+  const tout = b.all === true;
+  const noms = cle || tout ? (demoMode.isDemo() ? DEMO_MOI : await mesNoms().catch(() => [])) : [];
+  const vues = (id || mrId || tout ? nouvelles.marquerVues({ id, mr_id: mrId, tout }) : 0)
+    + (cle || tout ? equipe.marquerVues({ cle, tout }, { noms }) : 0);
+  res.json({ ok: true, seen: vues });
 }));
 /* Écarter une ligne du brief. On garde l'objet ÉCARTÉ, pas le sujet : cette vérification-ci,
    cette MR-là. Le `kind` est validé contre la liste du brief — une clé inventée resterait

@@ -528,6 +528,18 @@ describe('Pipelines — l’écran d’un lancement', { skip: SAUT }, () => {
     await ecran(enfant).waitFor();
     await page.locator(`#plLancement .pl-run-tete [data-action="pl-ouvrir-lancement"][data-run="${parent}"]`).click();
     await ecran(parent).waitFor();
+    /* ET DANS L'AUTRE SENS, SANS « À TOI » : le panneau du « Pour chaque » liste ses sous-lancements — le corps ne se
+       joue jamais dans le parent, c'était le seul écran d'où un sous-lancement terminé restait introuvable. */
+    await page.locator('#plLancement .pl-noeud[data-cle="r24c"]').click();
+    const ligne = page.locator(`#plLancement .pl-run-panneau .pl-run-sous-lien[data-run="${enfant}"]`);
+    await ligne.waitFor();
+    assert.equal(await page.locator('#plLancement .pl-run-panneau .pl-run-sous-lien').count(), 1, 'un dépôt, une ligne');
+    assert.match(await ligne.innerText(), /pl-chacun|grp\//, 'la ligne nomme l’élément');
+    assert.deepEqual((await e.lire(parent)).sous_lancements.map((s) => [s.id, s.cle, s.etat]), [[enfant, 'r24c', 'a_toi']]);
+    await ligne.click();
+    await ecran(enfant).waitFor();
+    await page.locator(`#plLancement .pl-run-tete [data-action="pl-ouvrir-lancement"][data-run="${parent}"]`).click();
+    await ecran(parent).waitFor();
     await e.arreter(parent);
   });
 

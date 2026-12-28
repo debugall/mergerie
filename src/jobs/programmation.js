@@ -21,6 +21,7 @@
 const db = require('../db');
 const { pref } = require('../data/localstate');
 const { t } = require('../core/i18n');
+const joignable = require('../core/joignable');
 const { startLocalJob, startTaskJob } = require('./ordonnanceur');
 const { envoyerSuiviEnAttente } = require('./apres-session');
 
@@ -82,9 +83,18 @@ function dus(now = new Date()) {
 
 /* Un tick. Chaque programmation due est EFFACÉE puis honorée — dans cet ordre, pour qu'un
    échec ne la fasse pas revenir à chaque minute. Rend les jobs lancés. */
+const reportees = new Set();   // dit une fois par programmation reportée, pas à chaque minute
 function tick(now = new Date(), onLog = () => {}) {
   const lances = [];
+  /* FORGE INJOIGNABLE : une session SUR DÉPÔT programmée n'est pas effacée — elle partirait pour échouer, sans
+     seconde chance. Elle reste due et part au retour de la forge ; une session hors dépôt n'attend personne. */
+  const coupee = joignable.unInjoignable();
   for (const p of dus(now)) {
+    if (coupee && p.kind !== 'local_task') {
+      if (!reportees.has(p.uid)) { reportees.add(p.uid); onLog(t('log.programmation.reportee', { kind: p.kind, uid: p.uid })); }
+      continue;
+    }
+    reportees.delete(p.uid);
     pref.ecrire(p.kind, p.uid, CLES[p.quoi], null);
     const session = db.prepare(`SELECT id, uid FROM ${p.kind} WHERE uid = ?`).get(p.uid);
     if (!session) { onLog(t('log.programmation.disparue', { kind: p.kind, uid: p.uid })); continue; }

@@ -109,6 +109,12 @@
 </div>
 <!-- LA POLITIQUE DE L'ORGANISATION, QUAND ELLE RESTREINT OU VA EXPIRER (js/transverse/politique.js) : le
      mode restreint refuse toute écriture, l'écran dit pourquoi avant qu'on ne clique. -->
+<!-- LA FORGE INJOIGNABLE (VPN pas encore connecté, panne) : dit en bannière, avec « Réessayer ». Le serveur sonde tout
+     seul toutes les 20 s ; elle disparaît d'elle-même au retour (js/transverse/jobs/statut.js). -->
+<div id="forgeBanner" hidden>
+    <span id="forgeBannerText"></span>
+    <button type="button" class="btn btn-sm" id="forgeBannerRetry" data-i18n="ui.forge-banner.retry">Réessayer</button>
+</div>
 <div id="politiqueBanner" hidden><span id="politiqueBannerText"></span></div>
 <!--@include html/sprite.html-->
 
@@ -267,10 +273,12 @@
 <script src="/js/transverse/palette.js"></script>
 <script src="/js/transverse/kit.js"></script>
 <script src="/js/transverse/presence.js"></script>
+<script src="/js/transverse/mesure.js"></script>
 <script src="/js/transverse/frise.js"></script>
 <script src="/js/transverse/activite-entete.js"></script>
 <script src="/js/transverse/chantiers.js"></script>
 <script src="/js/transverse/politique.js"></script>
+<script src="/js/transverse/premier-pas.js"></script>
 <script src="/js/ecrans/reviews/liste.js"></script>
 <script src="/js/ecrans/reviews/merge.js"></script>
 <script src="/js/ecrans/reviews/rapports.js"></script>
@@ -349,6 +357,7 @@
 <script src="/js/ecrans/sessions/connaissance.js"></script>
 <script src="/js/ecrans/sessions/cartes.js"></script>
 <script src="/js/ecrans/sessions/groupes.js"></script>
+<script src="/js/ecrans/sessions/fil.js"></script>
 <script src="/js/ecrans/git/actions.js"></script>
 <script src="/js/ecrans/git/explorateur.js"></script>
 <script src="/js/ecrans/git/navigation.js"></script>
@@ -446,6 +455,7 @@
 <script src="/js/ecrans/chantiers/page.js"></script>
 <script src="/js/ecrans/chantiers/plan.js"></script>
 <script src="/js/ecrans/chantiers/plan-resultat.js"></script>
+<script src="/js/ecrans/chantiers/equipe.js"></script>
 <!-- Le bundle de chaque plugin actif (/plugins/<nom>/bundle.js) : après tous les écrans, avant le câblage. -->
 <!--@plugins:scripts-->
 <script src="/js/demarrage.js"></script>

@@ -155,6 +155,8 @@ function supprimerTask(id) {
   require('./pass').removeTask('task', n);
   require('./pieces').removeOwner('task', n);
   db.prepare('DELETE FROM verif_chaine WHERE task_id = ?').run(n);
+  // Le fil de discussion part avec sa session (désigné par son uid).
+  db.prepare('DELETE FROM session_message WHERE session_uid = (SELECT uid FROM task WHERE id = ?)').run(n);
   db.prepare('DELETE FROM task WHERE id = ?').run(n);
   try { fs.rmSync(path.join(TASKS_DIR, String(n)), { recursive: true, force: true }); } catch { /* rien */ }
 }

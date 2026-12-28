@@ -249,10 +249,14 @@ function adfToMarkdown(adf, opts) {
 
 // Déduit la clé de ticket (ex. PROJ-21977) : d'abord entre crochets dans le titre,
 // sinon depuis la branche source. Partagé par discover et server.
+/* UNE DATE OU UN HORODATAGE N'EST PAS UN NUMÉRO DE TICKET. `ci/fix-ci-2026-12-27` donnait le ticket « CI-2026 », affiché
+   sur la session avec son lien Jira ; `fix-ci-1798412345` aurait donné « CI-1798412345 ». On écarte un nombre suivi
+   de `-MM-JJ`, et tout nombre de plus de sept chiffres. La même règle vit dans `sessions/soumission.js`. */
+const CLE_DE_BRANCHE = /(?<![A-Za-z0-9])([A-Za-z]+-(?!\d{4}-\d{2}-\d{2}(?!\d))\d{1,7})(?!\d)/;
 function ticketKey(title, branch) {
   let m = /\[([A-Za-z]+-\d+)\]/.exec(title || '');
   if (m) return m[1].toUpperCase();
-  m = /([A-Za-z]+-\d+)/.exec(branch || '');
+  m = CLE_DE_BRANCHE.exec(branch || '');
   return m ? m[1].toUpperCase() : null;
 }
 

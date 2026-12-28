@@ -94,13 +94,17 @@ const dashRequete = (section) => `?days=${statsJours}${statsProjet ? `&project=$
 
 async function loadDashboard() {
   const el = $('#dashboard');
-  el.innerHTML = skeleton(4);
+  patienter(el, 4, dashRequete(statsSousOnglet));
+  /* L'écran d'avant reste cliquable pendant la relecture : un sous-onglet choisi entre-temps gagne, et cette
+     réponse-ci — celle d'une autre section — ne doit pas venir peindre son panneau. */
+  const sub = statsSousOnglet;
+  const jeton = ++dashChargement;
   let s;
-  try { s = await api(`/stats${dashRequete(statsSousOnglet)}`); } catch (e) { el.innerHTML = errorBox(e.message); return; }
+  try { s = await api(`/stats${dashRequete(sub)}`); } catch (e) { if (jeton === dashChargement) el.innerHTML = errorBox(e.message); return; }
   /* Le combo des dépôts lit `repoOptions`, que d'autres écrans chargent : ouvert en premier,
      Stats n'offrait que « Tous les dépôts ». */
   if (!repoOptions.length) await loadRepoOptions();
-  if (!$('#dashboard')) return;
+  if (!$('#dashboard') || jeton !== dashChargement) return;
 
   /* La barre de période, en tête : c'est elle qui donne son sens à tout ce qui suit. Le
      dépôt vient de la liste déjà chargée — pas d'appel de plus pour remplir un menu. */
@@ -118,7 +122,7 @@ async function loadDashboard() {
     `<button type="button" role="tab" data-stats-sub="${id}" class="${id === statsSousOnglet ? 'active' : ''}" title="${esc(tr(k.title))}">${esc(tr(k.label))}</button>`).join('')}</div>`;
 
   el.innerHTML = barre + sousNav + '<div id="dashPanel"></div>';
-  dashRendreSection(statsSousOnglet, s);
+  dashRendreSection(sub, s);
 
   $$('#dashboard [data-stats-jours]').forEach((b) => b.addEventListener('click', () => {
     statsJours = Number(b.dataset.statsJours) || 0;
@@ -154,6 +158,11 @@ async function showStatsSub(sub) {
   if (!panneau) { loadDashboard(); return; }
   panneau.innerHTML = skeleton(3);
   const jeton = ++dashChargement;
+  /* Une relecture de tout l'écran était peut-être en vol : elle vient d'être dépassée, et n'ôtera donc plus
+     l'estompe qu'elle avait posée. */
+  const ecran = $('#dashboard');
+  ecran.classList.remove('en-relecture');
+  ecran.dataset.patience = dashRequete(sub);
   let s;
   try { s = await api(`/stats${dashRequete(sub)}`); } catch (e) {
     if (jeton === dashChargement && $('#dashPanel')) $('#dashPanel').innerHTML = errorBox(e.message);

@@ -9,7 +9,7 @@
    Un item : `{ genre, source, id, titre, depuis, urgence, lien, detail }`.
    — `genre` : question (une session s'est arrêtée sur une question), plan (son plan attend ton approbation), chaine
      (sa chaîne de validation est arrêtée), erreur (une session en erreur que rien ne fait tourner), pipeline (un
-     lancement de pipeline arrêté sur toi) ;
+     lancement de pipeline arrêté sur toi), avis (l'auteur d'une session d'équipe demande mon avis — `session/fil.js`) ;
    — `source` : code, local (hors dépôt), explore, ask (question libre), pipeline ;
    — `urgence` : 3 pour ce qui bloque sur une réponse (question, plan, pipeline), 2 une chaîne arrêtée, 1 une erreur ;
    — `lien` : l'adresse de l'objet (`#/sessions/<saveur>/<id>`), null pour un lancement de pipeline (il s'ouvre
@@ -22,9 +22,11 @@
 const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
+const demande = require('../session/demande');
+const fil = require('../session/fil');
 
 const FENETRE_JOURS = 3;
-const URGENCE = { question: 3, plan: 3, pipeline: 3, chaine: 2, erreur: 1 };
+const URGENCE = { avis: 4, question: 3, plan: 3, pipeline: 3, chaine: 2, erreur: 1 };
 const court = (v, n = 120) => String(v || '').split('\n')[0].trim().slice(0, n);
 
 /* La règle d'une session sur dépôt (code) — partagée avec Supervision, qui range ses lignes par elle. */
@@ -47,13 +49,22 @@ function genreLocale(lt, { job = null, jobVal = null, chaine = null, dossierEnEr
   return null;
 }
 
+/* « DEMANDÉ À UN COLLÈGUE » (`session/demande.js`). Une session adressée à quelqu'un n'attend plus chez tout le
+   monde : elle compte chez la personne désignée (en tête, au nom du demandeur) et chez son auteur, pas chez les
+   autres. `avecDemande` pose sur l'item ce que l'écran en dit ; l'urgence 4 passe devant une question ordinaire. */
+function avecDemande(it, tache) {
+  const d = demande.lire(tache);
+  if (!d) return it;
+  return { ...it, urgence: d.pour_moi ? 4 : it.urgence, demande: { a: d.a, par: d.par, note: d.note, pour_moi: d.pour_moi } };
+}
+
 const item = (genre, source, id, titre, depuis, detail = '') => ({
   genre, source, id, titre: court(titre), depuis: depuis || null, urgence: URGENCE[genre] || 0, detail: court(detail, 300),
   lien: source === 'pipeline' ? null : `#/sessions/${source}/${id}`,
 });
 
 function sessionsSurDepot(depuis) {
-  const lignes = db.prepare(`SELECT t.id, t.status, t.label, t.prompt, t.last_error, t.updated_at,
+  const lignes = db.prepare(`SELECT t.id, t.uid, t.status, t.label, t.prompt, t.last_error, t.updated_at, t.asked_to, t.asked_by, t.asked_at, t.asked_note, t.handed_to,
       CASE WHEN t.verify_chain IS NOT NULL THEN (SELECT v.status FROM verif_chaine v WHERE v.task_id = t.id LIMIT 1) END chaine,
       EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input') cible_question
     FROM task t WHERE t.kind = 'code' AND t.local_task_id IS NULL
@@ -69,7 +80,7 @@ function sessionsSurDepot(depuis) {
   const out = [];
   for (const t of lignes) {
     const g = genreTache(t, { job: jobEnCoursPour(t.id), chaine: t.chaine, cibleQuestion: !!t.cible_question });
-    if (g) out.push(item(g, 'code', t.id, t.label || t.prompt, t.updated_at, g === 'erreur' ? t.last_error : ''));
+    if (g && demande.meConcerne(t)) out.push(avecDemande(item(g, 'code', t.id, t.label || t.prompt, t.updated_at, g === 'erreur' ? t.last_error : ''), t));
   }
   return out;
 }
@@ -99,9 +110,9 @@ function sessionsHorsDepot(depuis) {
 
 /* Les explorations et les questions libres : elles ne modifient rien, seule une question ou un plan les arrête. */
 function lecturesSeules() {
-  const explorations = db.prepare(`SELECT id, status, label, prompt, updated_at FROM task WHERE kind = 'explore'
-    AND status IN ('needs_input', 'planned')`).all()
-    .map((t) => item(t.status === 'planned' ? 'plan' : 'question', 'explore', t.id, t.label || t.prompt, t.updated_at));
+  const explorations = db.prepare(`SELECT id, uid, status, label, prompt, updated_at, asked_to, asked_by, asked_at, asked_note, handed_to FROM task WHERE kind = 'explore'
+    AND status IN ('needs_input', 'planned')`).all().filter((t) => demande.meConcerne(t))
+    .map((t) => avecDemande(item(t.status === 'planned' ? 'plan' : 'question', 'explore', t.id, t.label || t.prompt, t.updated_at), t));
   let questions = [];
   try {
     questions = db.prepare("SELECT id, prompt, updated_at FROM question WHERE status = 'needs_input'").all()
@@ -110,10 +121,21 @@ function lecturesSeules() {
   return [...explorations, ...questions];
 }
 
+/* « L'AVIS DE L'ÉQUIPE EST DEMANDÉ » (`fil.demanderAvis`) : la session d'un collègue où je suis participant et où je
+   n'ai pas encore écrit depuis sa demande — QUEL QUE SOIT son état (elle peut tourner, être mergée). L'item dit qui
+   demande, sur quelle étape, avec quel mot. Il passe devant ce que la session aurait montré autrement (sa question,
+   son plan) : c'est à moi qu'on parle. */
+function avisDemandes() {
+  return fil.avisPourMoi().map(({ tache, fil: f }) => ({
+    ...item('avis', tache.kind === 'explore' ? 'explore' : 'code', tache.id, tache.label || tache.prompt, f.avis.at, f.avis.note),
+    avis: { par: f.proprietaire, etape: f.avis.etape, note: f.avis.note },
+  }));
+}
+
 /* Les lancements de pipeline arrêtés sur quelqu'un : un item par point d'arrêt, comme Supervision les montre. */
 function pipelines() {
   // eslint-disable-next-line global-require
-  if (!require('./pipeline/actif').actif()) return [];   // fonction expérimentale coupée : l'écran n'existe pas
+  if (!require('./pipeline/actif').actif()) return [];   // coupés par la politique : l'écran n'existe pas
   /* Le calcul d'un lancement (`vue`) relit ses nœuds : on ne le paie que s'il y a un lancement ouvert — le cas
      courant, aucun, coûte une requête sur un index. */
   try {
@@ -131,7 +153,11 @@ function pipelines() {
 /** Toute la liste, la plus urgente d'abord, puis celle qui attend depuis le plus longtemps. */
 function lister({ maintenant = new Date() } = {}) {
   const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * 86400000).toISOString();
-  const items = [...sessionsSurDepot(depuis), ...sessionsHorsDepot(depuis), ...lecturesSeules(), ...pipelines()];
+  const avis = avisDemandes();
+  // Une session dont on me demande l'avis ne compte qu'UNE fois, à ce titre.
+  const dejaLa = new Set(avis.map((x) => `${x.source}:${x.id}`));
+  const items = [...avis, ...[...sessionsSurDepot(depuis), ...lecturesSeules()].filter((x) => !dejaLa.has(`${x.source}:${x.id}`)),
+    ...sessionsHorsDepot(depuis), ...pipelines()];
   items.sort((a, b) => (b.urgence - a.urgence) || String(a.depuis || '').localeCompare(String(b.depuis || '')));
   return { total: items.length, items };
 }
@@ -142,4 +168,4 @@ function extrait(n = 5, opts) {
   return { total, items: items.slice(0, n) };
 }
 
-module.exports = { lister, compter, extrait, lecturesSeules, genreTache, genreLocale, FENETRE_JOURS, URGENCE };
+module.exports = { lister, compter, extrait, lecturesSeules, avisDemandes, genreTache, genreLocale, FENETRE_JOURS, URGENCE };

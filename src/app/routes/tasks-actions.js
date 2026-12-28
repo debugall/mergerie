@@ -248,6 +248,13 @@ app.post('/api/tasks/:id/targets/:tid/update-base', wrap((req, res) => {
   }
   res.json(jobs.startTaskJob(Number(req.params.id), 'update-base', { targetId: tg.id }));
 }));
+/* Récupérer la branche de départ dans la branche du projet (un merge), puis pousser — sans forçage. */
+app.post('/api/tasks/:id/targets/:tid/merge-base', wrap((req, res) => {
+  const tg = targetById(Number(req.params.id), Number(req.params.tid));
+  if (!tg) throw new Error(t('err.projet-introuvable-pour-cette-session'));
+  if (tg.status !== 'pushed') throw new Error(t('err.base.merge-not-pushed'));
+  res.json(jobs.startTaskJob(Number(req.params.id), 'merge-base', { targetId: tg.id }));
+}));
 // Crée la MR d'UN projet de la session.
 /* Pousser toutes les branches d'une session qui ne le sont pas encore, en UN job. Sur une
    session de dix dépôts, pousser à la main dix fois est un travail de scribe — et on en oublie. */

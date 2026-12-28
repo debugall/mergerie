@@ -128,6 +128,37 @@ onEl($('#agentBannerRetry'), 'click', async () => {
   await refreshStatus();
   if (typeof rafraichirDemarrage === 'function') rafraichirDemarrage();
 });
+/* ---------- La forge injoignable ----------
+   Derrière un VPN pas encore connecté, la forge ne répond pas : le serveur le sait (`core/joignable.js`), suspend ses
+   tâches de fond et refuse tout de suite ce qui la demande. L'écran le DIT — une bannière, le nom de la forge, un
+   « Réessayer » qui sonde sans attendre les 20 s du serveur. Au retour : un mot, et les listes relues dès que la
+   découverte de reprise a fini (`lastDiscoveryAt` change). */
+let forgesCoupees = '';
+let forgeRevenue = null;   // la dernière découverte connue au moment du retour : les listes sont relues quand elle change
+function afficherBanniereForge(s) {
+  const b = $('#forgeBanner');
+  if (!b) return;
+  const coupees = (s.forges || []).filter((f) => f.etat === 'injoignable');
+  const noms = coupees.map((f) => f.nom).join(', ');
+  b.hidden = !coupees.length;
+  if (coupees.length) $('#forgeBannerText').textContent = tr('ui.forge-banner.text', { forges: noms, hote: coupees.map((f) => f.hote).join(', ') });
+  if (forgesCoupees && !coupees.length) { toast(tr('ui.forge-banner.back', { forges: forgesCoupees })); forgeRevenue = { avant: s.lastDiscoveryAt || null }; }
+  forgesCoupees = noms;
+  if (forgeRevenue && (s.lastDiscoveryAt || null) !== forgeRevenue.avant) {
+    forgeRevenue = null;
+    if (typeof loadToReview === 'function') loadToReview().catch(() => {});
+    if (typeof rafraichirApresDecouverte === 'function') rafraichirApresDecouverte().catch(() => {});
+  }
+}
+onEl($('#forgeBannerRetry'), 'click', async () => {
+  const bouton = $('#forgeBannerRetry');
+  bouton.disabled = true;
+  try {
+    const r = await api('/forges/sonder', { method: 'POST' });
+    if ((r.forges || []).some((f) => f.etat === 'injoignable')) toast(tr('ui.forge-banner.still'), true);
+  } catch { /* le statut suivant dira */ } finally { bouton.disabled = false; }
+  await refreshStatus();
+});
 /* ---------- Une découverte à l'ouverture de Reviews, quand la dernière est vieille ----------
    Le rafraîchissement tourne à intervalle ; entre deux tours, ouvrir l'onglet ne montrait que ce
    que le dernier avait rapporté. Si le dernier tour date de plus d'un intervalle (ou n'a jamais
@@ -135,7 +166,7 @@ onEl($('#agentBannerRetry'), 'click', async () => {
 let decouverteEnVol = false;
 async function decouvrirSiPerime() {
   const min = Number(statutAgent.autoRefreshMinutes) || 0;
-  if (min <= 0 || decouverteEnVol) return;
+  if (min <= 0 || decouverteEnVol || forgesCoupees) return;   // forge injoignable : le serveur relancera au retour
   const last = statutAgent.lastDiscoveryAt ? Date.parse(statutAgent.lastDiscoveryAt) : 0;
   if (Date.now() - last < min * 60000) return;
   if (typeof setupState !== 'undefined' && setupState.checked && !setupState.hasRepos) return;
@@ -162,6 +193,27 @@ function suivreVersionDonnees(v) {
   if (v === versionDonneesVue) return;
   versionDonneesVue = v;
   rafraichirApresSynchro().catch(() => { /* un écran qui ne se recharge pas n'est pas une panne */ });
+}
+/* LE POULS D'UNE DISCUSSION. Hors discussion, `/api/status` (5 s) suffit à voir qu'une synchro a posé des lignes.
+   Pendant une discussion — le serveur le dit (`syncVif`), ou un fil est affiché ici —, on relit chaque seconde le seul
+   numéro des données : un message de collègue arrive à l'écran dans la seconde qui suit sa réception. `?fil=1` dit au
+   serveur qu'un fil est sous les yeux de quelqu'un : il écoute alors le dépôt de près. Le battement s'arrête de
+   lui-même quand la discussion retombe ; `syncVif: null` = pas de partage, rien à écouter. */
+let poulsTimer = null;
+let poulsEnVol = false;
+const filALEcran = () => !document.hidden && !!document.querySelector('#tab-task.active [data-fil-messages], #tab-task.active .fil-vide');
+function suivrePouls(vif) {
+  if (vif === null || vif === undefined || poulsTimer) return;
+  if (vif || filALEcran()) poulsTimer = setInterval(battrePouls, 1000);
+}
+async function battrePouls() {
+  if (document.hidden || poulsEnVol) return;
+  poulsEnVol = true;
+  try {
+    const p = await api(`/data-sync/pouls${filALEcran() ? '?fil=1' : ''}`);
+    suivreVersionDonnees(p.version);
+    if (!p.vif) { clearInterval(poulsTimer); poulsTimer = null; }
+  } catch { /* le prochain battement réessaiera */ } finally { poulsEnVol = false; }
 }
 async function rafraichirApresSynchro() {
   const actif = (id) => { const t = $(`#tab-${id}`); return !!(t && t.classList.contains('active')); };
@@ -211,17 +263,19 @@ async function refreshStatus() {
   try {
     const s = await api('/status');
     suivreVersionDonnees(s.dataVersion);
+    suivrePouls(s.syncVif);
     // Le binaire configuré : c'est lui qui décide si un profil d'agent s'applique en entier
     // (claude) ou seulement par son modèle (copilot). L'éditeur le dit avant la sauvegarde.
     copilotBinCourant = s.copilotBin || '';
     agentBackendCourant = s.agentBackend || '';
     statutAgent = { ok: !!s.copilotAvailable, force: !!s.dryRunForced, bin: s.copilotBin || '', lastDiscoveryAt: s.lastDiscoveryAt || null, autoRefreshMinutes: s.autoRefreshMinutes };
     afficherBanniereAgent(s);
+    afficherBanniereForge(s);
     marquerEnCours(s.running ? s.targets : null);
     jiraConfigured = !!s.jiraConfigured;
     setupAutoRefreshPolling(s.autoRefreshMinutes); // (re)configure le polling front si besoin
     $('#dryBadge').hidden = !s.dryRun;
-    poserPipelinesActifs(!!s.pipelinesActifs);   // fonction expérimentale : le sous-onglet suit le réglage
+    poserPipelinesActifs(!!s.pipelinesActifs);   // le sous-onglet suit (la politique peut le couper)
     /* La pastille ORANGE de Dev IA : ce que le cockpit range « à toi ». Le badge bleu, lui, compte les
        sessions jamais lancées — l'un dit ce qui reste à faire, l'autre ce qui t'attend maintenant. */
     const aToi = $('#navATOiTask');

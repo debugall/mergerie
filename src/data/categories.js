@@ -33,7 +33,7 @@ const CATALOGUE = [
     contenu: 'lots de livraison', retention: 'tant que le lot sert' },
   { cle: 'agents', tables: ['agent', 'agent_knowledge'], requiert: [], sensibilite: 'autorisee',
     contenu: 'profils d’agents et connaissances (cartes de domaine)', retention: 'versions conservées' },
-  { cle: 'sessions', tables: ['task', 'question', 'local_task', 'agent_pass', 'piece_jointe'], requiert: [], sensibilite: 'sensible',
+  { cle: 'sessions', tables: ['task', 'question', 'local_task', 'agent_pass', 'piece_jointe', 'session_message'], requiert: [], sensibilite: 'sensible',
     contenu: 'sessions cochées « partager » : prompts, sorties d’agents, pièces jointes', retention: '`retention.categories.sessions`' },
   { cle: 'specs', tables: ['ticket_spec', 'ticket_spec_version'], requiert: ['sessions'], sensibilite: 'autorisee',
     contenu: 'spécifications de tickets', retention: 'versions conservées' },

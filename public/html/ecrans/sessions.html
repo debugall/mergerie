@@ -51,6 +51,9 @@
             <!-- LA SOURCE D'UNE SESSION DE CODAGE : un dépôt de la forge ou un dossier de ce poste. Un seul onglet
                  « Codage » les montre ensemble ; ces trois boutons rendent la vue séparée quand on la veut. -->
             <div id="taskSourceFiltre" class="chips" role="group" hidden></div>
+            <!-- L'ÉTAT : toutes, à lancer, en cours, terminées — chaque bouton avec son compte. Retrouver d'un clic la
+                 session préparée et jamais lancée, enfouie sous les terminées. -->
+            <div id="taskEtatFiltre" class="chips" role="group" data-i18n-aria="task.etat.aria" aria-label="État des sessions" hidden></div>
         </div>
         <div class="list-head">
             <label class="inline-check"><input type="checkbox" id="taskShowHidden" /> <span data-i18n="task.hidden.show">Afficher les sessions masquées</span></label>

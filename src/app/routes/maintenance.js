@@ -4,6 +4,7 @@ const { app } = require('../app');
 const { wrap } = require('../http');
 const retention = require('../../session/retention');
 const { getConfig } = require('../../data/config');
+const mesures = require('../../data/mesures');
 
 /* MESURÉE À LA DEMANDE, jamais par le polling : un parcours des clones prend des secondes sur un
    gros poste, et c'est un bouton qui le demande. Une minute de cache — deux clics ne mesurent pas
@@ -21,4 +22,17 @@ app.post('/api/retention/run', wrap(async (req, res) => {
   const bilan = await retention.menage({ jours: cfg.retention_days, mrJours: cfg.mr_retention_days, onLog: (m) => lignes.push(m) });
   cache = null;   // la jauge change avec le ménage
   res.json({ ok: true, bilan, lignes });
+}));
+
+/* MESURER AVANT DE CORRIGER (`data/mesures.js`). L'écran envoie ses totaux une fois par minute ; Réglages → Général
+   montre les dix pires attentes et les dix gestes les plus répétés de la semaine, et peut tout effacer. Rien de
+   tout cela ne quitte le poste. */
+app.post('/api/mesures', wrap((req, res) => {
+  res.json({ ok: true, gardees: mesures.enregistrer((req.body || {}).lignes) });
+}));
+app.get('/api/mesures', wrap((req, res) => {
+  res.json(mesures.resume({ jours: req.query.jours }));
+}));
+app.delete('/api/mesures', wrap((req, res) => {
+  res.json({ ok: true, effacees: mesures.effacer() });
 }));

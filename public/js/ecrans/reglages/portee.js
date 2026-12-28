@@ -104,6 +104,7 @@ async function loadConfig() {
   if (f.review_explain) f.review_explain.checked = c.review_explain !== '0'; // défaut : activé
   if (f.review_check_findings) f.review_check_findings.checked = c.review_check_findings !== '0'; // défaut : activé
   if (f.review_security) f.review_security.checked = c.review_security === '1'; // défaut : désactivé
+  if (f.review_signature) f.review_signature.checked = c.review_signature === '1'; // défaut : désactivé
   // Publication automatique : défaut DÉSACTIVÉ — le test est donc `=== '1'`, pas `!== '0'`.
   if (f.auto_post_review) f.auto_post_review.checked = c.auto_post_review === '1';
   if (f.auto_post_blocking_only) f.auto_post_blocking_only.checked = c.auto_post_blocking_only === '1';
@@ -187,8 +188,6 @@ async function loadConfig() {
   // La carte des entités (sem) : DÉCOCHÉE d'office, le chemin du binaire de ce poste.
   if (f.sem_enabled) f.sem_enabled.checked = String(c.sem_enabled) === '1';
   if (f.sem_bin) f.sem_bin.value = c.sem_bin || '';
-  // Les pipelines (expérimental) : décochés d'office, de ce poste.
-  if (f.pipelines_enabled) f.pipelines_enabled.checked = String(c.pipelines_enabled) === '1';
   majAvertSem();
   majMotifsTests();
   syncReviewAutoMax();

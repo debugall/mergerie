@@ -71,6 +71,8 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
       const d = catalogue.types.find((t) => t.type === type);
       const params = (await e.noeud(cle)).params;
       const visibles = d.champs.filter((c) => {
+        // Le champ « CLI » ne s'offre que s'il existe un autre binaire sur le poste (`pipeline-cli`) : ici, aucun.
+        if (c.type === 'cli') return false;
         if (!c.visibleSi) return true;
         const v = params[c.visibleSi.cle] !== undefined ? params[c.visibleSi.cle] : d.champs.find((x) => x.cle === c.visibleSi.cle).defaut;
         return c.visibleSi.parmi ? c.visibleSi.parmi.includes(v) : v === c.visibleSi.vaut;
@@ -370,6 +372,24 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
     const p = (await app.api('GET', `/api/pipelines/${uid}`)).body;
     assert.deepEqual(Object.keys(p.definition).sort(), ['fleches', 'format', 'formulaire', 'noeuds']);
     assert.ok(!/zoom|"z"|vue/.test(JSON.stringify(p.definition)));
+    /* UNE VUE GARDÉE QUI NE MONTRE AUCUN NŒUD N'EST PAS REPRISE : le fond glissé loin hors champ rouvrait l'éditeur —
+       de CE pipeline et de tous les autres, la vue est commune au poste — sur une grille vide. */
+    const visibles = () => page.evaluate((sel) => {
+      const z = document.querySelector(`${sel} .pl-zone`).getBoundingClientRect();
+      return [...document.querySelectorAll(`${sel} .pl-noeud`)].filter((b) => { const r = b.getBoundingClientRect(); return r.right > z.left && r.left < z.right && r.bottom > z.top && r.top < z.bottom; }).length;
+    }, R);
+    const f2 = await e.zone.boundingBox();
+    await e.glisser({ x: f2.x + 60, y: f2.y + f2.height - 140 }, { x: f2.x + 60 + 3000, y: f2.y + f2.height - 140 + 1500 });
+    await page.waitForFunction(() => { try { return Object.values(JSON.parse(localStorage.getItem('mergerie_pl_vue'))).some((v) => v.x > 2000); } catch { return false; } });
+    assert.equal(await visibles(), 0, 'le dessin est bien sorti du champ');
+    await e.fermer();
+    await page.locator(`#plListe [data-action="pl-modifier"][data-uid="${uid}"]`).click();
+    await page.locator(`${R}.pl-editeur .pl-zone`).waitFor();
+    await page.waitForFunction((sel) => {
+      const z = document.querySelector(`${sel} .pl-zone`).getBoundingClientRect();
+      const b = [...document.querySelectorAll(`${sel} .pl-noeud`)];
+      return b.length > 0 && b.every((x) => { const r = x.getBoundingClientRect(); return r.left >= z.left && r.right <= z.right && r.top >= z.top && r.bottom <= z.bottom; });
+    }, R);
   });
 
   test('E-EDT-18 — tout refaire sans souris : poser, relier (« Ensuite → »), régler, supprimer — mêmes effets en base', async () => {

@@ -19,7 +19,7 @@ function rendreVide(el, html) {
 function renderIfChanged(el, sig, html) {
   if (domSig.get(el.id) === sig) return false;
   domSig.set(el.id, sig);
-  el.innerHTML = html;
+  morph(el, html);           // carte par carte : seules celles qui ont changé sont refaites, puis câblées (`$$f`)
   titrerTextesTronques(el);
   // Le repère « ça tourne » vit sur les cartes : un re-rendu l'effacerait jusqu'au
   // prochain sondage de statut. On le repose tout de suite (cf. marquerEnCours).

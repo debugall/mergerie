@@ -1,6 +1,16 @@
 'use strict';
 /* `api` : la langue voyage avec la requête, le code du refus quand le serveur en donne un. */
+/* LES APPELS EN VOL. `transverse/mesure.js` pose ici deux fonctions pour dater « l'écran a fini de répondre » ; sans
+   elles (elle se charge après), rien ne se passe. Une mesure ne doit jamais faire échouer un appel. */
+const apiEnVol = { debut: null, fin: null };
 async function api(path, opts = {}) {
+  let suivi = null;
+  try { suivi = apiEnVol.debut ? apiEnVol.debut(path) : null; } catch { suivi = null; }
+  try { return await apiSansSuivi(path, opts); } finally {
+    try { if (suivi && apiEnVol.fin) apiEnVol.fin(suivi); } catch { /* idem */ }
+  }
+}
+async function apiSansSuivi(path, opts = {}) {
   const res = await fetch(`/api${path}`, {
     cache: 'no-store', // jamais de cache : on veut toujours le contenu à jour
     /* LA LANGUE VOYAGE AVEC LA REQUÊTE. Elle vit dans le navigateur (localStorage), le serveur

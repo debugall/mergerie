@@ -427,6 +427,16 @@
                 <div id="diskUsage" hidden></div>
                 <p id="retentionBilan" class="field-note" hidden></p>
             </div>
+            <!-- OÙ L'INTERFACE FAIT ATTENDRE, QUELS GESTES SE RÉPÈTENT : un relevé local, lu au clic. Les dix pires
+                 attentes et les dix gestes les plus répétés des sept derniers jours ; rien ne quitte le poste. -->
+            <div class="mesures-box">
+                <div class="disk-actions">
+                    <button type="button" class="btn" id="btnMesuresVoir"><svg class="ico"><use href="#i-clock"/></svg><span data-i18n="settings.mesures.voir">Voir les lenteurs et les gestes répétés</span></button>
+                    <button type="button" class="btn" id="btnMesuresEffacer" hidden><svg class="ico"><use href="#i-trash"/></svg><span data-i18n="settings.mesures.effacer">Effacer le relevé</span></button>
+                </div>
+                <p class="field-note" data-i18n="settings.mesures.note">Mergerie relève, sur ce poste seulement, le temps entre un clic et l'affichage, et les actions répétées. Des totaux par jour, sans aucun contenu ; gardés trente jours.</p>
+                <div id="mesuresVue" hidden></div>
+            </div>
             <!-- Sauvegarde : la seule chose que Mergerie ne sait pas reconstruire. -->
             <div class="backup-row">
                 <button type="button" id="btnBackup" class="btn"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="settings.backup.btn">Exporter une sauvegarde</span></button>
@@ -442,14 +452,6 @@
                 <button type="button" id="navPrefsReset" class="btn btn-sm" data-i18n="settings.nav.reset">Rétablir les menus d'origine</button>
                 <div id="navPrefs" class="nav-prefs"></div>
             </div>
-        </div>
-
-        <!-- LES FONCTIONS EXPÉRIMENTALES : ce qui évolue encore, à activer sur CE poste. Décoché, l'écran n'existe
-             pas et rien ne part tout seul. -->
-        <div class="form">
-            <h3 data-i18n="settings.experimental.titre">Fonctions expérimentales</h3>
-            <label class="inline-check"><input form="configForm" name="pipelines_enabled" type="checkbox" /> <span data-i18n="settings.lbl.pipelines-enabled">Pipelines : dessiner, lancer et suivre des enchaînements d'opérations</span>
-                <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.tip.pipelines-enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
         </div>
 
         <!-- ENREGISTRER, DEPUIS GÉNÉRAL AUSSI. Ce sous-onglet porte huit réglages de base (brief
@@ -510,6 +512,13 @@
                  pas une présence (`src/data/postes.js`). -->
             <h3 data-i18n="datasync.group.team">Postes de l'équipe</h3>
             <div id="dataSyncPostes" class="datasync-postes"></div>
+            <!-- INVITER UN COLLÈGUE : la ligne qu'il colle au premier lancement (ou dans le champ ci-dessus). Sans
+                 identifiants, même si l'adresse enregistrée en porte. Cachée tant qu'aucun dépôt n'est rattaché. -->
+            <div id="dataSyncInvite" class="datasync-invite" hidden>
+                <button class="btn" type="button" id="btnDataInvite"><svg class="ico"><use href="#i-users"/></svg><span data-i18n="datasync.invite.btn">Inviter un collègue</span></button>
+                <code id="dataSyncInviteLigne"></code>
+                <p class="muted" data-i18n="datasync.invite.hint">Copie un message avec cette ligne : ton collègue la colle au premier lancement, et ce poste rejoint le dépôt de l'équipe. Elle ne porte aucun identifiant.</p>
+            </div>
             <label><span data-i18n="datasync.lbl.team-quiet-days">Poste silencieux après N jours ouvrés</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="datasync.tip.team-quiet-days" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button> <input form="configForm" name="team_quiet_days" type="number" min="0" max="365" step="1" placeholder="2" /></label>
         </div>
         </div><!-- /sub-datasync -->
@@ -713,6 +722,11 @@
                 <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-check"><svg class="ico"><use href="#i-info"/></svg></button></label>
             <label class="inline-check"><input form="configForm" name="review_security" type="checkbox" /> <span data-i18n="settings.lbl.review-security">Passe sécurité après la review</span>
                 <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-security"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <!-- LA SIGNATURE : une ligne « Relu avec Mergerie » sous ce qui est publié sur la forge. Décochée d'office. -->
+            <label class="inline-check"><input form="configForm" name="review_signature" type="checkbox" /> <span data-i18n="settings.lbl.review-signature">Signer les commentaires de review publiés sur la forge</span>
+                <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-signature"><svg class="ico"><use href="#i-info"/></svg></button></label>
+            <label><span data-i18n="settings.lbl.review-signature-text">Texte de la signature</span> <button type="button" class="hint" tabindex="-1" aria-label="" data-tip="" data-i18n-tip="settings.tip.review-signature-text"><svg class="ico"><use href="#i-info"/></svg></button>
+                <input form="configForm" name="review_signature_text" maxlength="300" placeholder="_Relu avec [Mergerie](https://mergerie.dev)_" data-i18n-placeholder="report.signature" /></label>
             <!-- LA CARTE DES ENTITÉS (sem) : un binaire externe, de CE poste, décoché d'office. « Tester »
                  refuse le `sem` de GNU Parallel, qui porte le même nom. -->
             <label class="inline-check"><input form="configForm" name="sem_enabled" type="checkbox" /> <span data-i18n="settings.lbl.sem-enabled">Joindre la carte des entités (sem) à la review</span>

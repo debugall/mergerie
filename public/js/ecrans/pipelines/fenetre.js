@@ -142,6 +142,8 @@ async function plOuvrirEditeur({ uid = null, nouveau = false, modele = null } = 
   }
   try {
     await plCatalogue();
+    // Les autres binaires de CE poste, relus à chaque ouverture : le champ « CLI » d'un nœud ne s'offre que s'il y en a.
+    PL.clis = await api('/agent-clis').then((r) => (r.items || []).map((c) => c.name), () => []);
     if (modele) {
       if (!PL.modeles) PL.modeles = (await api('/pipeline-models')).modeles || [];
       const m = PL.modeles.find((x) => x.cle === modele);

@@ -1,5 +1,7 @@
 #!/bin/sh
-# Le GIF du README, à partir de l'enregistrement produit par `npm run record:demo`.
+# Les GIF des README, à partir de la visite COURTE (`npm run record:demo -- --court`, ~50 s) :
+# `docs/demo.gif` en anglais pour README.md, `docs/demo.fr.gif` en français pour README.fr.md.
+# La visite longue (3 min 30) reste la vidéo de présentation ; en GIF, on n'en voyait que le début.
 #
 # Pourquoi un script et non une ligne de commande à retrouver : ces réglages ont été calés
 # pour tenir sous ~4,5 Mo — un GIF que GitHub recharge à chaque visite de la page d'accueil
@@ -10,16 +12,25 @@
 # privilégie ce qui bouge d'une image à l'autre), puis l'encodage avec cette palette. Sans
 # elle, un GIF 256 couleurs sur une interface à dégradés vire au marron par bandes.
 #
-#   npm run demo:gif                     # depuis demo-recordings/mergerie-demo-fr.webm
-#   sh scripts/demo-gif.sh <src> <dst>   # à la main
+#   npm run demo:gif                     # les deux, depuis demo-recordings/mergerie-demo-court-{en,fr}.webm
+#   sh scripts/demo-gif.sh <src> <dst>   # un seul, à la main
 set -eu
 
-SRC="${1:-demo-recordings/mergerie-demo-fr.webm}"
+# Sans argument : les deux langues, chacune par un appel à ce même script.
+if [ $# -eq 0 ]; then
+  sh "$0" demo-recordings/mergerie-demo-court-en.webm docs/demo.gif
+  sh "$0" demo-recordings/mergerie-demo-court-fr.webm docs/demo.fr.gif
+  exit 0
+fi
+SRC="$1"
 DST="${2:-docs/demo.gif}"
 # 6 im/s : en dessous, le faux curseur saccade et la démo paraît cassée plutôt que rapide.
 FPS="${FPS:-6}"
 # 640 px : la largeur d'affichage du README. Au-delà, on paie des pixels que personne ne voit.
-LARGE="${LARGE:-640}"
+# PUIS 800 px, avec la visite courte : quatre fois moins d'images à payer, et à 640 px les
+# libellés des boutons ne se lisaient plus. Mesuré sur 51 s, 32 couleurs : 640 → 2349 Ko,
+# 800 → 3585 Ko (64 couleurs à 800 px : 5023 Ko, hors budget).
+LARGE="${LARGE:-800}"
 # 32 couleurs plutôt que 256. C'est le réglage qui rapporte le plus sans toucher à la
 # lisibilité : l'interface est en aplats, et sur une capture de l'onglet Notes le texte reste
 # aussi lisible qu'à 128. Mesuré sur la visite guidée de 163 s : 256 → hors sujet,
@@ -33,7 +44,7 @@ LARGE="${LARGE:-640}"
 # qui a été resserrée. À 640 px de large, 32 couleurs restent lisibles — légendes comprises.
 COULEURS="${COULEURS:-32}"
 
-[ -f "$SRC" ] || { echo "Enregistrement absent : $SRC (lance d'abord « npm run record:demo »)" >&2; exit 1; }
+[ -f "$SRC" ] || { echo "Enregistrement absent : $SRC (lance d'abord « npm run record:demo -- --court »)" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg est nécessaire (brew install ffmpeg)" >&2; exit 1; }
 
 PAL="$(dirname "$DST")/.palette-$$.png"

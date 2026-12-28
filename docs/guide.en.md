@@ -29,7 +29,19 @@ security model. For a quick start, stay on the [README](../README.md).
 1. **An agent CLI, logged in.** Claude Code (`npm i -g @anthropic-ai/claude-code`, then `claude` once
    to sign in) or Copilot CLI (`npm i -g @github/copilot`, then `copilot`). Your subscription pays:
    Mergerie has no key and no quota of its own.
-2. **`npx mergerie`** — http://localhost:4319. The Reviews tab opens on the five-step assistant. The
+2. **`npx mergerie`** — http://localhost:4319. The Reviews tab opens on the start-up assistant.
+   **Ctrl-C stops it**; if work is still running (review, coding, verification, a queued job), the terminal
+   lists it and asks “Stop anyway? [y/N]” — Enter alone means no, a second Ctrl-C stops without confirming.
+   Started without a terminal (service, `kill`), it stops without asking.
+   **The shortest way: its top field.** Paste the address of a merge request (`…/-/merge_requests/12`,
+   `…/pull/12`), a ticket (`…/browse/PROJ-12`) or a repository: what was recognised shows in one line, what is
+   missing is asked right below — the forge token with the link to the page that creates it, or the Jira e-mail
+   and token, and for a ticket the repository it is coded in. The token is **checked before it is saved**; the
+   repository is tracked for you. Then the first result starts: the **review** of the merge request (its report
+   opens when ready), a **coding session that returns its plan first** for the ticket, or an **exploration** on
+   the question you ask the repository. With no agent found, the field refuses rather than show a simulated
+   result. An address on another host than the forge already connected is set in Settings → Git. The rest of
+   this list is the step-by-step way, below the field: five steps. The
    first step says whether the agent was found; if not, Settings → AI session → *Agent binaries*, then
    **Test** on the default line.
 3. **Connect the forge** — GitLab (URL + token, scopes `api` and `read_repository`) **or** GitHub
@@ -387,6 +399,11 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   the latest verification is red **and attributable to these branches**: an already-red base is
   not your doing, and asking the agent to fix what it did not break would send it into unrelated
   code.
+- **Branch behind its starting branch.** A pushed session sometimes waits for review while `main` moves on. The
+  project's line says so — **“4 commits behind main”**, with “conflicts” when the merge would not go through alone — and
+  the **`Bring in main`** button merges those commits into the branch then **pushes, without forcing**: the branch's
+  history is not rewritten. On conflict, the agent's session does the merge, and Mergerie pushes after its pass. The
+  lag is measured at each discovery, for pushed, unmerged projects.
 - **Catch up with the starting branch.** The session produced its branch and its merge request,
   then `main` moved on: the forge shows conflicts. The **`Update with main`** button then appears on the
   project's line — **only when the forge reports conflicts**, never permanently — and **replays
@@ -671,7 +688,10 @@ overridden at launch**. A
   check** section at the end of the report says what was dropped and why, and flags a refuted finding the
   review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
   checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
-  calls per review.
+  calls per review. A finding **outside the diff** — its file is modified nowhere in the merge request,
+  even when the re-review only reads the delta — may be true, and the checker then confirms it: it stays in
+  the report **for information**, marked *(outside the diff)* and listed in the check section: it **does not
+  count in the score**, leaves the list of tracked findings, and convergence does not fix it.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
   default). One more call, read-only and outside the review session, that looks only for **exploitable
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
@@ -696,6 +716,14 @@ overridden at launch**. A
   come from a structured block the AI emits alongside the report (invisible when reading); **your review
   prompt template is not modified**, the instruction is added on the fly. The Stats tab turns this into
   a **resolution rate per project**.
+- **A message for the author.** In the report’s “⋯” menu, **Copy a message for the author** puts in the
+  clipboard what the review found on their merge request (the score, at most three open findings, the most
+  severe first, without those you rejected), the address of the report when the data repository has a web page,
+  then how to open it on their side: `npx mergerie` and, if your team shares a repository, the invitation line.
+  Nothing is sent: you paste the message wherever you want.
+- **Sign what is published** (Settings → Merge requests, **off by default**): adds a “Reviewed with Mergerie”
+  line under the report or the link published on the forge. Unticked, nothing is added to what you publish.
+  The **signature text** is changed right below (Markdown, one line); empty, it is the application's.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every
   pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
   has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is
@@ -1691,6 +1719,11 @@ with the ticket.
   folders”, **New session** opens the local window directly. In the creation window, a **Forge repositories / Local
   folders** switch changes the source without losing the label or the request already written (an edit keeps its
   own). The *Coding* counter counts both.
+  **State filter** — above the Coding and Exploration lists, four buttons **All · To run · In progress ·
+  Finished**, each with its count: “To run” keeps only the sessions prepared and never started, which the date
+  order buries under the finished ones; “In progress” gathers everything started and not finished (running,
+  waiting for an answer, a plan to approve, a commit to push, an error). The choice is remembered, and landing
+  on a specific session (link, notification) lifts it.
   The AI carries out the prompt **directly in local folders**, **in place** and
   **without git**: no branch, no commit, no push. Handy for folders that are not repositories of a forge
   (scripts, experiments, a local mono-repo…). The working folder is no longer **typed in**: you pick a
@@ -1854,7 +1887,9 @@ a name from the subject (a number is added if it is taken). In *Where to look*, 
 **does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
 (the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
 branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,
-groups, verifiers, Git → Explorer and plan verification. On the agent's card, version,
+groups, verifiers, Git → Explorer and plan verification. When **repository groups** exist (Settings → Groups), their
+chips sit above the list: a click ticks the group's repositories, which can then be unticked one by one — the agent
+keeps the ticked repositories, not the group. On the agent's card, version,
 size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
 paths, gaps, a version to validate) are in colour.
 
@@ -1977,6 +2012,53 @@ there are none, one line says so.
 click on a counter unfolds its section, a second folds it, and the brief **remembers** from one day to the
 next (whoever always reads *Dormant MRs* finds it open). A line shown in *To do now* is never repeated in
 its section.
+
+**News for you, before everything else.** At the top of the brief, what happened to the merge
+requests you authored and that you have not seen yet: **new comments** (“3 new comments from Claire, Bob”), an
+**approval**, a **failing CI** or one that is green again, a **merge** or a **close** by someone else. One line
+per merge request and per kind: three comments that arrived at three different times are counted on the same
+line. Opening the line leads to the merge request's card and marks its news as seen; **View on the forge** opens
+it there; the tick marks that single line, **Mark all as seen** empties the block. News never seen goes away by
+itself after fourteen days. The block only exists when it has something to say.
+
+Mergerie records these facts each time it looks for merge requests, by comparing with what it read the time
+before. As a result:
+- **the first reading says nothing** — it is the starting point, otherwise installing the feature would announce
+  every comment ever written at once; only a merge request opened less than a day ago starts from zero;
+- **what you do yourself is not news**: your comments, your approval, a merge you made (from Mergerie or from
+  the forge);
+- **a CI fixed before you saw it was red is not announced**: the two cancel out;
+- comments and approvals are only read again when the forge says the merge request moved, the CI at most every
+  five minutes, twenty merge requests per round: news can therefore arrive one round later;
+- with the machine off, nothing is recorded: everything arrives at the first search after you open it.
+
+**Waiting on you.** A section lists the merge requests where **your review is requested** and that you have not
+approved — not drafts, not your own —, oldest first, with their author. The two oldest also rise into *To do
+now*, right after stopped sessions; a fresh merge request listed there is not repeated under *MRs to review*.
+The line leads to the card to review (or to the report when there is one), and can be dismissed like any merge
+request of the brief. This block is about you whether the filter is on *Mine* or *Whole team*. Two limits: the
+age shown is the merge request's, not the review request's; and on GitLab you stay “requested” until you
+approve, even after leaving comments.
+
+**Your teammates in the news block.** With a shared data repository, the same block also says what the others
+did for you in Mergerie: a teammate **resumed your session**, **replied** in its thread, **added or changed a
+review rule** (it changes your next reviews), **reviewed your merge request**. One line per object, the same
+“seen” tick; opening the line leads to the session, the report or the rules. The first reading says nothing: it
+is the starting point. A reply that arrives after your tick brings the line back.
+
+**Fixed before the merge.** A section lists the merge requests **merged in the last seven days** on which the
+review found a defect that was then fixed: `!208 — Redis cache on the catalogue · 1 blocking defect, 1 major
+defect · merged 2 days ago`. A click opens the report, where resolved findings read one by one. When your own
+merge request is merged by someone else, the news says it too: “Merged by Paul — the review got 1 blocking defect
+fixed”. The count is deliberately strict:
+- only **resolved** findings, hence a fix verified in git by the following review — never a finding that is
+  merely “gone”;
+- only **blocking** and **major** ones;
+- only what a review made **before the merge** established;
+- neither a finding that came back and is still open at the last review, nor one rejected by hand.
+
+It therefore takes at least **two reviews before the merge**: a review never run again after the fixes cannot
+claim anything. A week with nothing does not show the section. *Mine* filters it like the rest.
 
 **Mine or the whole team.** When your account is known on the forge (the GitLab or GitHub token gives it),
 two chips under the date: **Mine** (the default) keeps, for fresh merge requests and those that overlap,
@@ -2140,7 +2222,10 @@ renderer as the review reports, hence the same escaping).
   nothing leaves the machine) and is loaded only **on the first diagram met** — a page holding none does
   not pay its five megabytes. The colours follow the theme, and switching themes redraws the diagrams,
   whose colours are baked into the SVG. A diagram that **does not compile keeps its source on screen**,
-  with the error above it: a typo does not take the page down.
+  with the error above it: a typo does not take the page down. A diagram that would **load an external
+  image or style** is not drawn either — its source stays, with the reason — and, more generally, the
+  browser only loads images from Mergerie and the configured Jira server. The diagrams of an **agent's
+  knowledge** (Agents → the agent's card) are drawn the same way.
 - **Pin** keeps a page at the top of the list.
 - **Full screen.** A button next to *Rendered / Two columns / Markdown* drops the page list and expands the
   editor to the whole window; the three view buttons stay, so the display can still be switched while reading.
@@ -3029,6 +3114,12 @@ link in a new tab, an internal object in its own place.
   Only the *answer* is capped — at twelve rows, which is what a dropdown can show.
 
 ### Stats
+**The team, over seven days** (at the top of the Overview). What the review got fixed before a merge (blocking
+and major defects, counted as in the brief), the number of team review rules and those added in the last thirty
+days, what the agents know about the code, the merge requests without a first review for longer than the
+stale-MR threshold, and the active coding sessions — **by repository, never by person**: no name appears in it.
+**Copy** gives the text, to paste in a status report.
+
 **Four sub-tabs, one question each**, under a period and repository bar that applies to all four
 (browser preferences, like the open sub-tab): **Overview** ("where does the team stand?" — a strip of six
 tiles: to review, reviewed, done, average score, share of touched-up MRs, the period's tokens; then the
@@ -3319,6 +3410,27 @@ follows from section to section. The column stays visible while
 scrolling; on a narrow screen it turns back into a bar at the top. Forms take the reading width, a number
 field keeps the width of a number.
 
+<a id="forge-injoignable"></a>
+#### The forge behind a VPN: when it is unreachable
+
+If GitLab or GitHub is only reachable through a VPN, you can start Mergerie before connecting: nothing waits
+for the forge at startup, and there is nothing to tick. Mergerie probes each configured forge at launch, then
+keeps itself up to date on every call.
+
+- **You are told.** A banner “GitLab unreachable — VPN disconnected?” stays at the top of the screen while the
+  forge does not answer, with a **Retry** button. Mergerie probes again on its own every 20 seconds: the
+  banner goes away once you are connected.
+- **Nothing goes wrong meanwhile.** The merge request refresh is skipped — none is taken for closed, no
+  baseline is erased. Scheduled pipelines, recurring sessions and scheduled sessions are **postponed**: their
+  slot is not consumed.
+- **What you start by hand is refused right away**, with a message naming the forge — instead of waiting for
+  a network timeout. Run it again once connected. What does not need the forge (reading a report, an
+  out-of-repo session without push, notes) keeps working.
+- **When it is back**, a discovery starts at once, and each postponed slot is played **once** (a scheduled
+  pipeline within twelve hours of its time; beyond that, it waits for the next one).
+
+Plugins receive `forge.unreachable` and `forge.reachable`.
+
 #### Repository groups
 
 Twenty micro-services of one team share the same review rules, the same verification commands,
@@ -3508,7 +3620,7 @@ else**: no search, no dialog, no open report, because a stale state is worse tha
 **keyboard shortcuts** (`1`-`9` then `0` for the ten tabs, `/` search, `n` new todo, `r` fetch MRs, `l` logs, `?` help, `Esc` closes) · a
 **dynamic favicon** during a job · error messages **translated into actions** (certificate, token, CLI not
 found, timeout, network — including **“Mergerie is not responding”** with a *Try again* button when the
-server is down) · a **five-step start-up assistant** (agent, forge — GitLab or GitHub —, repositories, what your
+server is down) · a **start-up assistant**: one field to paste a merge request, a ticket or a repository for a first result (review, plan, exploration), then **five steps** (agent, forge — GitLab or GitHub —, repositories, what your
 team uses, first fetch) as long as the connection and the repositories are not configured, **with the steps
 ticked off as you go** — once the forge is connected, an unnumbered line offers to **encrypt the tokens** (“Encrypt my tokens” opens the vault in Settings → Security, its form already open; “Later” removes the line, blocking nothing) —, and as long as nothing is configured that is the screen the app opens on (the morning brief takes over from the next day) · every form field carries an
 **i icon** whose hover (or keyboard focus) explains what it is for · **no counter is shown before its
@@ -3989,11 +4101,6 @@ In both cases the refusal is immediate and says which of the two reasons applies
 
 ## Pipelines
 
-> **An experimental feature, to switch on.** Pipelines are still evolving: they only appear once ticked in
-> **Settings → General → Experimental features** (a setting of this machine). Unticked, the sub-tab disappears and no
-> automatic trigger (schedule, event, ticket) fires — nothing is deleted: saved pipelines stay, and a run already
-> started finishes. A machine that had already drawn or run a pipeline before this setting keeps it ticked.
-
 **AI Dev → Pipelines.** A pipeline is a sequence of operations you **draw**: **nodes** placed on a canvas,
 linked by arrows, run on an input — a ticket, repositories and their branches, a merge request. Each node
 is an operation Mergerie already knows, and the object it produces is the usual one: a session in AI Dev, a
@@ -4178,9 +4285,13 @@ An identical run already in progress is refused, and names it.
 
 ### Following a run, and answering
 
-**At the top of the tab**: **Your turn** (the stopped runs, with their reason and the answer in place),
-**Running** (one compact line per run: the nodes gone through, in order) and **Finished**; `See all` opens
-the run history, with a search (pipeline, ticket, repository) and a filter by state. The AI Dev menu badge
+**At the top of the tab**: **Your turn** (the stopped runs, with their reason and the answer in place)
+and **Running** (one compact line per run: the nodes gone through, in order). Finished or stopped runs sit
+**under their pipeline**: the “N finished” chip on its line unfolds the last ten (open, resume, run again), and
+beyond that leads to that pipeline's history. `History`, at the top of the list, opens the history of every run,
+with a search (pipeline, ticket, repository) and a filter by state. An action shows at the click: answering makes
+the card leave, stopping takes the run out of “Running”, launching closes the window — if the server refuses, the
+screen goes back to the true state and says so. The AI Dev menu badge
 counts the “Your turn” items, **Supervision** puts them in its “Your turn” column and lists the running
 pipelines, and a desktop notification goes out for each “Your turn” and at the end of a run (Settings →
 Notifications: three boxes, including the Output node's).
@@ -4243,11 +4354,15 @@ Nothing fires in demo mode.
 
 ### Duplicating, exporting, importing, history
 
-- **Built-in templates.** Under the list, three templates: **“Ticket → MR ready”** (coding, review and
+- **Built-in templates.** Under the list, five templates: **“Ticket → MR ready”** (coding, review and
   feedback in a loop, verification, diagnosis, tests, then Jira and a notification), **“New MR → review +
   verification”** (on every merge request opened: a review, the verifiers, then a comment on the MR when
-  everything is green) and **“Nightly release”** (every weeknight, if something moved: merge develop into
-  release, verification, tag, notification). A template cannot be edited: you create a copy of it, to
+  everything is green), **“Nightly release”** (every weeknight, if something moved: merge develop into
+  release, verification, tag, notification) and **“Branches up to date”** (every weekday morning, for each
+  repository and its own pair of branches: behind without conflict, an approval then the merge; in conflict,
+  a todo, only one per repository and pair — repositories and their pairs are chosen in the trigger, and
+  “Writes allowed” is ticked before arming). And **“Red CI”** (every weekday morning, for each repository,
+  the CI of the chosen branch: red, a todo, only one per repository and branch; green, nothing). A template cannot be edited: you create a copy of it, to
   complete with your repositories and verifiers — it stays a draft while any are missing.
 - **`Duplicate`**: a full copy named “&lt;name&gt; (copy)”. It is born with its trigger **disarmed** —
   two identical pipelines must not answer the same event — and with no runs.
@@ -4316,6 +4431,19 @@ first node to play; with no arrow, the run ends at once.
 Schedule, Event and Ticket carry the caps and the “Writes allowed” box described in
 [Automatic triggers and guard rails](#automatic-triggers-and-guard-rails).
 
+<a id="pipelines-cli"></a>
+**Choosing the CLI of an AI node.** When the machine has agent binaries other than the default one (Settings → AI
+session → other binaries), a **CLI** field shows on the nodes that start the AI: Coding (new session), Out-of-repo
+coding, Agent, Review and Convergence. You can code with one binary and review with another. The same field on the
+**trigger** sets the pipeline's default CLI. The order: the node's field, otherwise the trigger's, otherwise the
+machine's default binary; the node's log names the one that ran.
+
+- A node that **continues a session** — Coding in “follow-up” mode, Tests and Diagnosis after a Coding node — keeps
+  that session's binary: one binary's conversation cannot be resumed by another. With no Coding node upstream, the
+  session opened by Tests or Diagnosis takes the pipeline's default CLI.
+- The pipeline stores the profile's **name**, not the binary: profiles belong to each machine. On a machine without
+  that name (a shared or imported pipeline), the editor warns and the node runs on the default binary.
+
 <a id="pipelines-codage"></a>
 #### Coding
 
@@ -4343,6 +4471,37 @@ merge request if you ask for it.
   `failure`: the session ended in error, or the requested merge request could not be opened; the scope
   returned keeps only the projects that succeeded; with no arrow, “Your turn”. An AI question or a plan
   to approve are not outcomes: the node waits on “Your turn”.
+
+<a id="pipelines-codage-local"></a>
+#### Out-of-repo coding
+
+An out-of-repo coding session: the AI works in **folders of your machine**, not in Mergerie's clones.
+With a branch, it commits, pushes, and opens the merge request if the folder is a clone of a tracked
+repository.
+
+- **When to use it.** To code where you already work: your clone, with its dependencies installed and
+  your uncommitted files. Or in a folder that is not a tracked repository.
+- **When not to use it.** For a pipeline that starts on its own for everyone, or on a branch nobody has
+  locally, use Coding: it works in Mergerie's clones and never touches your folders. A folder exists on
+  one machine only: a shared or imported pipeline naming a missing one is saved as a **draft** on the
+  colleague's machine, and says which.
+- **It needs.** One or more folders, picked from your local directories (Settings → Repositories — a
+  folder outside them is refused), and a prompt (variables allowed). Optional: a working branch (`{date}`
+  and `{timestamp}` allowed) — without it the agent writes in the folder and nothing is committed —, a
+  commit message, push, open the merge request, plan first, questions allowed.
+- **It returns.** `perimetre` — one repository per **attached** folder (branch pushed, remote recognised
+  as a tracked repository), with its base, branch, commit and MR, in the same shape as a Coding node's:
+  Review, CI?, Verification, Convergence plug into it as is; `resume`; `dossiers` (one line per folder:
+  what became of it, and why it is not in the scope).
+- **What it writes elsewhere.** Always: the agent writes in your folders, outside Mergerie's clones — a
+  pipeline that starts on its own therefore needs "Writes allowed". With a branch, it pushes it to the
+  folder's remote and opens the requested merge request; without a branch, nothing leaves your machine.
+- **Outcomes.** `done`: at least one folder is attached. `no repository`: the session ended, but no
+  folder is attached — no branch, branch not pushed, or remote unknown to Mergerie; the scope is empty,
+  only wire a node that does without one (Output, Condition, Approval). `failure`: a folder ended in
+  error (a branch requested in a folder without git, for instance), or the merge request could not be
+  opened; with no arrow, "Your turn". A question from the AI or a plan to validate are not outcomes: the
+  node waits on "Your turn", and you answer in Dev IA, on the session.
 
 <a id="pipelines-review"></a>
 #### Review
@@ -4516,7 +4675,8 @@ tag, or run a saved command.
 - **When not to use it.** To merge a merge request on the forge, use Merge request “merge”. For the
   working branch of a Coding node, nothing to do: it creates it itself. To commit code, use Coding.
 - **It needs.** A scope, and depending on the operation: a branch or tag name (optional: from which ref,
-  a message); a source branch and a target branch for a merge (optional: the message); a command saved in
+  a message); a source branch and a target branch for a merge (optional: the message; left empty, each
+  repository merges its scope’s base into its branch); a command saved in
   Git → Commands, run in the local clone of each repository. Names accept variables and `{date}`.
 - **It returns.** `perimetre`, updated — the branch created, or the merge target, becomes its branch —
   and `sortie` (the command's output).
@@ -4583,7 +4743,8 @@ Says it is done, inside Mergerie: a desktop notification, a text added to a note
 - **When not to use it.** To write outside Mergerie: a comment on the merge request is Merge request
   “comment”; on the ticket, Jira “comment”. To stop the pipeline and ask for a decision, use Approval.
 - **It needs.** A text (variables allowed). For a notes page or a todo: a title — a page that already
-  bears that title is appended to, otherwise it is created.
+  bears that title is appended to, otherwise it is created. For a todo, the **“Only one todo per title”**
+  box updates the existing one (or reopens it if it was ticked) instead of creating one at every run.
 - **Outcomes.** `done`: it is notified or written; it is usually the last node. `failure`: the page or
   the todo could not be written (title empty once variables are filled in, for instance); with no arrow,
   “Your turn”.
@@ -4624,6 +4785,61 @@ answer: continue, or refuse.
   refused; it is usually left with no arrow — this path of the pipeline ends there, with no further “Your
   turn” — or wired to an Output that keeps a record.
 
+<a id="pipelines-a-jour"></a>
+#### Up to date?
+
+Says, for each repository of the scope, whether a branch has everything its reference branch carries —
+and, if not, whether the merge would go through without conflict. Writes nothing: the merge is a dry run.
+
+- **When to use it.** To keep branches up to date without surprise: Schedule or Manual → For each
+  repository → Up to date? → Approval → Git “merge”. A conflict goes to an Output “todo” ticked “Only one
+  todo per title”. This is the **“Branches up to date”** template.
+- **When not to use it.** To merge without asking, Git “merge” is enough: “already up to date” counts as
+  done there. To know whether a merge request is mergeable, the forge says so, in Reviews.
+- **It needs.** A scope where each repository has its **base** (the reference) and its **branch** (the one
+  to keep up to date): each repository may have its own pair. Optional: two branches in the node’s fields,
+  which then apply to every repository. Git 2.38 or later.
+- **It returns.** `etat` (each repository’s lag, and the conflicting files), `branches` (the repositories
+  and pairs concerned, for a title), `retard` (the number of repositories behind), and `perimetre`, reduced
+  to the repositories of the outcome — ready for a Git “merge” left without branches.
+- **Outcomes.** The worst one wins over the scope; inside a For each, every repository gets its own.
+  `up to date`: no commit is missing. `behind`: commits are missing and the merge would go through without
+  conflict; connect it to an Approval, then to Git “merge”. `conflict`: the merge would conflict, or the two
+  branches share no common ancestor; connect it to an Output “todo”. `failure`: branch not found, incomplete
+  pair, unreachable repository; with no arrow, “Your turn”.
+
+<a id="pipelines-ci"></a>
+#### CI?
+
+Reads, on the forge, where the CI of a branch stands in each repository of the scope: the last pipeline
+run on it, on GitLab as on GitHub. Writes nothing, reruns nothing.
+
+- **When to use it.** To learn in the morning that a branch is red: Schedule → For each repository → CI? →
+  Output “todo” ticked “Only one todo per title”. This is the **“Red CI”** template.
+- **When not to use it.** To run a branch’s checks yourself, use Verification. For the CI of a merge
+  request, Reviews shows it on its card.
+- **It needs.** A scope where each repository has its **branch**: each may have its own. Optional: a
+  branch in the node’s field, which then applies to every repository. A repository’s **base** is of no use
+  to it: in a pipeline that only reads CI, the trigger asks for the branch alone.
+- **It returns.** `etat` (each repository’s state, with the link to its pipeline), `branches` (the
+  repositories and branches concerned, for a title), `rouges` (the number of red repositories), `journal`
+  (on red: the failing passages of the failed jobs’ logs), `pipeline_url` (the pipeline’s URL on the forge; this
+  node creates nothing, so it has no `lien` output), and `perimetre`, reduced to the repositories of the outcome.
+- **Outcomes.** The worst one wins over the scope; inside a For each, every repository gets its own.
+  `red`: the last pipeline failed; connect it to an Output “todo”. `running`: CI is still running or
+  waiting. `nothing`: no pipeline on this branch, or the last one was canceled. `green`: it succeeded.
+  With no arrow, these three stop this branch of the pipeline, normally. `failure`: the forge does not
+  answer, or no branch is given; with no arrow, “Your turn”.
+- **Having the red fixed.** Wire `red` to a **Coding** node and fill **“Fix branch”** in CI? (for example
+  `ai/fix-ci-{date}`: one branch a day; `{timestamp}`, the Unix second, gives one per run): on red, the scope handed over is the red repository, the checked branch as base and
+  that one as working branch — without the field, Coding would inherit the red branch and push to it. In
+  its prompt, quote `{{ci.journal}}`: the failing passages of each failed job’s log — a few lines around each
+  recognized error wherever it sits in the log, then its end; with no recognized error, the end alone (three
+  jobs at most, 5,500 characters each, tolerated jobs excluded, tokens masked) —, given to the agent as data, not as an instruction. A Coding node that
+  pushes needs “Writes allowed” on a schedule trigger. With the same branch name day after day, the
+  session picks up the work already pushed. Leave Coding’s “Forced repositories” field empty: filled, it
+  overrides the scope received. Without a fix branch, the editor warns on CI?.
+
 <a id="pipelines-pour-chaque"></a>
 #### For each
 
@@ -4641,7 +4857,8 @@ a list. It is “Start my day”.
 - **It returns.** In the body, `ticket` and `element` refer to the current item; `en_echec` lists the
   items that did not end green; `perimetre`.
 - **Outcomes.** `each`: the body — what is wired here is played once per item, each in its own sub-run
-  (opened from the node); with no arrow, there is no body. `done`: every sub-run has finished, all of
+  (opened from the node: in the parent run, its panel lists one line per item, with the last node played and its
+  outcome); with no arrow, there is no body. `done`: every sub-run has finished, all of
   them green; wire it to what comes after the list, often an Output. `failure`: at least one item did not
   end green; with no arrow, “Your turn”; wire it to an Output that reports them, or to what follows to
   carry on with the others.
@@ -4689,6 +4906,15 @@ the time it takes to verify them together. A workspace says **why**: a goal, eve
 repositories, tickets, MRs, sessions, batches included — and what the team decided along the way; it ends when
 the goal is reached.
 
+**The overview, as a team view.** It opens on **the next step** — one only, picked in a fixed order: what waits
+for someone (an agent's question, a plan to approve), then what prevents merging (conflict, failed verification,
+review under the threshold), then what can move (an MR rated high enough to merge, an MR never reviewed), last
+what is missing (tickets never read from Jira, a ticket nothing carries). Each line of “What is blocking” names
+**who can unblock it**: the author of the session or the MR, the teammate the session was
+asked to — or, in so many words, **nobody**. “Who holds what” gives one line per person: open sessions, open MRs,
+tickets to finish, blockers. A workspace defined by epics or tickets that were never read does not show “0%” but
+“tickets to read”, with the button.
+
 ### Creating a workspace
 
 **New workspace**: a name (unique), a goal, then **criteria** —
@@ -4734,8 +4960,8 @@ is fetched on display.
 ### The page
 
 In the **list**, each workspace shows its **progress percentage**: tickets done out of the total, or, with no
-ticket, merged MRs among its MRs; with neither, no figure. The workspace's epic stays listed (marked
-*workspace epic*) but does not count among its tickets.
+ticket, merged MRs among its MRs; with neither, no figure. The workspace's epic reads in its criteria: it is
+neither listed nor counted in the Tickets tab, which shows only the tickets to carry out.
 
 The page reads in **tabs**, each with its count: **Overview** (progress and what is blocking — the tab carries
 the number of blockers), **Merge requests**, **Tickets**, **Sessions** (and verifications), **Decisions**,
@@ -4748,9 +4974,10 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
 - **Merge requests**: a merged MR says **into which branch and on which day** (time on hover); the list title
   gives the **first and last merge** and the number of days between them — the workspace's actual duration.
 - **What is blocking**: a session waiting for an answer or a plan to approve, a verification chain needing
-  attention, a failed verification, an MR in conflict or behind its target, a review under 6/10, an open ticket
-  nothing has carried (no MR, no session) for more than 7 days. Each line leads to the object and says
-  what it is, with a label before its title: *MR*, *Session*, *Local session* or *Ticket*.
+  attention, a failed verification, an MR in conflict or behind its target, a review under 6/10. An open ticket
+  nothing carries is **not** a blocker: it shows in “Who holds what” (the “nobody” line) and becomes the next step
+  when nothing else waits. Each line leads to the object and says what it is, with a label before its title:
+  *MR*, *Session* or *Local session*.
   The section keeps itself up to date while the overview is shown — re-read every 30 s and when you come back to
   the window, without calling Jira, redrawn only when something changed — and **↻** re-reads it at once.
   **Accept** a blocker to say it does not block this workspace — a review at 5.5/10 deemed good enough, a ticket
@@ -5003,7 +5230,8 @@ settings above are applied to git as well.
 npm i -D playwright && npx playwright install chromium   # once
 npm run record:demo                                       # both languages, one after the other
 npm run record:demo -- --lang=en                          # → demo-recordings/mergerie-demo-en.webm
-npm run demo:gif                                          # → docs/demo.gif (the README one)
+npm run record:demo -- --court                            # the 50 s tour: from ticket to verified MR
+npm run demo:gif                                          # → docs/demo.gif (README) and docs/demo.fr.gif (README.fr)
 ```
 
 `scripts/record-demo.js` is self-contained: it launches the app in demo mode itself, waits for port 4319,
@@ -5026,11 +5254,14 @@ You saw the cursor click, then the value change on its own — the least intelli
 video. The stand-in is built from the element's real options; it is a recording device, living in
 `scripts/record-demo.js` and nowhere else.
 
-**The README's GIF** comes from the same recording: `npm run demo:gif`. Its settings (6 fps, 640 px,
-32 colours, palette computed on the video) are tuned to stay under ~4.5 MB — a file GitHub reloads
-on every visit to the landing page — without making the interface unreadable. The palette dropped
-from 64 to 32 colours the day the tour gained the Agents tab and the dark theme: at 64, the same
-GIF weighed 6.7 MB. They live in
+**The README's GIF** comes from a **short tour** (`npm run record:demo -- --court`, ~50 s) that does
+not walk the tabs: it tells one story in five shots — the Jira ticket and its technical brief, the
+plan to approve, the merge request reviewed and scored, the verifiers' verdict, and Supervision,
+where what is left to decide waits. Cut from the long tour, the GIF only showed its first seconds,
+hence only the review. `npm run demo:gif` builds both languages: `docs/demo.gif` (English,
+README.md) and `docs/demo.fr.gif` (README.fr.md). Its settings (6 fps, 800 px, 32 colours, palette
+computed on the video) are tuned to stay under ~4.5 MB — a file GitHub reloads on every visit to the
+landing page — without making the interface unreadable. They live in
 `scripts/demo-gif.sh` rather than in a command to be rediscovered: working them out again costs half
 an hour and yields a file twice too heavy.
 
@@ -5069,6 +5300,65 @@ instance, **their** tokens and **their** AI CLI subscription: requests leave the
 billed to them, and it is the result that is shared. There is nothing to install and nothing to
 administer: the team already has a forge, permissions, backups and a history.
 
+**From the first launch**, the first line of the start-up assistant takes the address of that repository (“Join
+the team”) — same preview, same confirmation as in Settings → Shared data; “I start alone” puts it away.
+
+**Not working twice on the same thing.** The new-session window warns as soon as the ticket key — typed, or read
+from the branch name — is already carried by a coding session, yours or a teammate's received from the repository:
+who, in what state, and a button to see it or take it over. It is a warning, not a refusal.
+
+**The team session: discussing around a session.** A session is still driven by **one** person — its author, on
+whose machine the agent runs. What becomes common is the discussion. At creation, “Discuss it with the team before
+starting” creates the session **shared, its thread open, and not started** (the button becomes “Create and open the
+discussion”, and “Share with the team” is ticked and locked); on a session already shared, “Open the
+discussion” does the same at any time, with the participants you tick. The **thread** is on the card, for
+everyone: each one writes in it (Ctrl/⌘ + Enter sends), and a message is signed by whoever wrote it. Participants
+say **“Fine by me”**; the card counts (“2 of 3 agree”) and names who is missing. If the author **changes the
+prompt or the repositories**, the thread says so and agreements given before must be given again. Agreement
+**never prevents starting**: the author decides. Nothing written in the thread goes to the agent without an action
+of the author. A message reaches the others at the next synchronisation (sending triggers one; ↻ on the thread
+re-reads at once). The thread opens on its latest message and keeps your place when the card refreshes.
+
+**On a teammate's session, you drive nothing.** Its card can be read — plan, AI output, diff —, discussed (the
+thread, your AI's opinion), put away, copied, and **taken over on this machine** once its branch is pushed. It
+offers no run, follow-up, plan approval, push, merge request, merge or edit: the agent and the branch live on the
+author's machine, and the server refuses those actions. A remark on their plan goes in the thread, where they pick
+it up.
+
+**Following the steps.** Each message carries the **step** the session was at when it was written — preparation,
+plan, AI question, code, review, tests, merge request — and the thread reads step by step. At any time the author
+can **“Ask the team's opinion”** with a word (“what do you think of the plan?”): the session lands in each
+participant's “To do” — badge, brief, Supervision, Live — **until they have written** in the thread, a message or
+“Fine by me”. The author's card counts the answers and names who is missing; “Close the request” removes it for
+everyone. To **take a message into account**, the author has a button on each one that puts it, quoted, in the
+field sent to the agent: “Use in the prompt” before starting, “Add to my remark on the plan” when a plan waits,
+“Use in a follow-up” afterwards. The field is pre-filled, nothing goes without the author's action.
+
+**Ask the AI's opinion.** In the thread, **anyone** — not only the author — can “Ask the AI's opinion”, with a
+question if they have one. **Your** agent answers, on **your** machine and subscription (one call): it reads the
+prompt, the discussion and what the step produced — the plan that waits, the agent's questions, its last output
+and the diff — and **the session's code**: each repository your machine has already cloned is refreshed, then
+checked out aside on the **working branch** (yours if you are the author, otherwise the pushed one), failing that
+on the **source branch** — the agent is then told it reads the code from before. Your clone does not move, and the
+copy is removed after the call. Nothing is cloned for an opinion: without a clone it bears on the text alone; with
+the forge unreachable, on what the clone had. The request waits its turn if a session or a review is already
+working in that repository. The agent runs **read-only**, in a folder of its own, and carries nothing out. Its
+answer joins the thread as a message “AI · asked by Claire”, seen by the whole team, and can be used in a
+follow-up like any other. It **counts neither as agreement nor as an answer** to an opinion request: whoever asked
+is still expected. While the AI reads, the card says so; a failure shows there, and you ask again.
+
+**Ask a teammate.** A session stopped on a question or a plan waits for someone: “Ask a colleague”, on its card,
+says **who**, with a word (once a thread is open, that button gives way to “Ask the team's opinion”, in the
+thread). The request is written in the thread; for the named person the session goes to the top
+of “To do” (“Claire is asking you”), for the other teammates it no longer counts there. They **answer in the
+thread** — for them it is then answered — and **you** answer the agent, in your session. The request is cleared
+when the session starts again, or with “Withdraw the request”.
+
+**After a takeover.** Taking over a teammate's session always creates a session of your own, on another branch,
+shared or not as you choose. The original author is **always told**: a line “took this session over on their
+machine” enters their thread. If they were waiting, their card offers **“Hand over to Claire”**: the session no
+longer counts in “To do” (“Take it back” puts it back). Nothing is closed automatically.
+
 **Taking over a colleague's session on this machine.** A coding session received from the repository is
 *read*: the agent handle, the clone and the follow-ups live on the other machine — when Claire is away, the
 session her agent left waiting for an answer waits with her — her question is read on her card (its options,
@@ -5090,6 +5380,13 @@ repository** received from another machine, whose branch was pushed (`branch not
 otherwise) and is not merged (`branch merged (!214)`); the forge is re-read when the dialog opens (`branch
 missing from the forge`), and the header says when it is `N commits past the last known pass`. Out of a
 repository, explorations, free questions: nothing to take over in v1.
+
+**Invite a teammate.** Once this machine is attached, **Invite a teammate** copies a message carrying a
+`mergerie-equipe:<data repository address>` line. Your teammate runs `npx mergerie` and pastes that line in the
+start field (or in the *Data repository* field above): Mergerie shows what comes in and what goes out, then
+attaches their machine. They get the team's rules, repository groups and settings; only their own tokens are left
+to set. The line **never carries credentials**, even when the address saved here contains some; a machine already
+attached to another repository does not switch through an invitation — that is decided here.
 
 **The team's workstations.** Under *Team workstations*, one line per author of the data repository: their
 last sync, and `quiet` when they have committed nothing for more than N working days (weekends not counted;
@@ -5222,6 +5519,13 @@ same rule would wipe everything at once. A pass that would remove more than half
 repository holds (and at least ten documents) is therefore **refused**: nothing is deleted, and the
 indicator turns red with the reason. A “Clone / attach” then rewrites what is missing.
 
+**How long before a teammate sees what I write?** What you write goes to the repository as soon as it is saved (a
+few seconds), without waiting for the round set in *Settings → Shared data*. That round remains the pace at which
+your machine **fetches** other people's work — except during a discussion: as soon as a session thread is on your
+screen, or a message was just written or received in one, Mergerie asks the repository every two seconds whether it
+moved, and the screen shows the message within seconds. Ten minutes without an exchange, and the machine goes back
+to its set pace.
+
 **What if two people change the same thing?** It is rare by construction — one file per object,
 named by an identifier that depends on no machine: two machines only meet if they really changed
 the same object. When it happens, **the remote version wins**, and yours is **kept**:
@@ -5289,6 +5593,15 @@ demand — off by default, because an agent that reads many files pays a round t
 the sessions, the verification worktrees, the tickets, the notes, the data repository and the temporary
 folder weigh; “Clean up now” runs the daily pass right away — behind a confirmation, since what it deletes
 (old job logs, slimmed merge requests, compacted clones) does not come back — and says what left.
+
+**Slow spots and repeated gestures.** Right below, “Show slow spots and repeated gestures” shows two tables over
+seven days: the ten actions that make you wait the most (average time between the click and the display, server
+answer included; at least three measures, and the average turns amber above one second), and the actions made
+more than ten times in a single day, with the number of clicks it took to reach them from the moment you entered
+the screen. It is the list of what deserves to be made faster or shorter. The record **never leaves the
+machine**: it is neither shared with the team nor sent anywhere. It keeps daily totals only, by screen and by
+action — an action is the name of a button, never a merge request title or typed text — for thirty days; “Clear
+the record” empties it at once.
 
 To run tests without touching your database: `MERGERIE_DATA_DIR=/tmp/my-test npm start`.
 

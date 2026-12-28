@@ -4,11 +4,16 @@
 const db = require('../../db');
 const { reviewMr, modifyReview, askReview, explainMr } = require('../../review/reviewer');
 const proc = require('../../core/proc');
+const cli = require('../../agent/cli');
 const notify = require('../../core/notify');
 const { t } = require('../../core/i18n');
 const { enregistrer, logLine, setJob } = require('../file');
 
-async function processList(jobId, rows, kind, opts = {}) {
+/* `opts.cli` : le binaire choisi par l'appelant (un nœud de pipeline), posé sur le contexte du job ; absent, le défaut. */
+function processList(jobId, rows, kind, opts = {}) {
+  return cli.avecSession(opts.cli, (msg) => logLine(jobId, null, msg), () => traiterListe(jobId, rows, kind, opts));
+}
+async function traiterListe(jobId, rows, kind, opts = {}) {
   const startedAt = new Date().toISOString();
   setJob(jobId, { status: 'running', total: rows.length, done_count: 0, started_at: startedAt, message: t('job.msg.starting') });
   try {

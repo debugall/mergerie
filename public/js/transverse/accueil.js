@@ -1,5 +1,6 @@
 'use strict';
-/* L'assistant de démarrage : les trois étapes, ce qui les fait basculer, les portes des états vides. */
+/* L'assistant de démarrage : le premier pas en un champ (`premier-pas.js`), puis les étapes, ce qui les fait
+   basculer, les portes des états vides. */
 // Onboarding : tant que GitLab n'est pas connecté ou qu'aucun dépôt n'est suivi,
 // on remplace la liste par les 3 étapes de démarrage, chacune avec son action directe.
 let setupState = { agent: null, configured: false, hasRepos: false, outils: false, hasMrs: false, checked: false };
@@ -14,6 +15,12 @@ const outilsChoisis = () => { try { return !!localStorage.getItem(ONBOARD_OUTILS
    « Plus tard » la retire de CE navigateur ; elle reste dans Réglages → Sécurité. */
 const ONBOARD_COFFRE_KEY = 'mergerie_onboard_coffre';
 const coffreRemisAPlusTard = () => { try { return !!localStorage.getItem(ONBOARD_COFFRE_KEY); } catch { return true; } };
+/* REJOINDRE UNE ÉQUIPE, AVANT TOUT LE RESTE. Le dépôt de données d'une équipe porte déjà ses règles de review, ses
+   vérificateurs, ses agents et ses groupes de dépôts : le deuxième poste n'a pas à les refaire à la main. Une
+   proposition en tête de l'assistant, sans numéro, tant que ce poste n'est rattaché à aucun dépôt de données ;
+   « Je démarre seul » la retire de CE navigateur — elle reste dans Réglages → Données partagées. */
+const ONBOARD_EQUIPE_KEY = 'mergerie_onboard_equipe';
+const equipeRemiseAPlusTard = () => { try { return !!localStorage.getItem(ONBOARD_EQUIPE_KEY); } catch { return true; } };
 async function checkSetup() {
   try {
     /* `hasMrs` couvre la DERNIÈRE étape. Sans elle, l'assistant disparaissait dès la
@@ -23,9 +30,11 @@ async function checkSetup() {
        pas comme une progression.
        Le compte porte sur TOUS les stades : une file vide après une découverte est un état
        légitime (« tout est traité »), à ne pas confondre avec « on n'a jamais cherché ». */
-    const [cfg, repos, stats, statut, coffre] = await Promise.all([api('/config'), api('/repos'), api('/stats'), api('/status'),
+    const [cfg, repos, stats, statut, coffre, partage] = await Promise.all([api('/config'), api('/repos'), api('/stats'), api('/status'),
       // Illisible, on ne propose rien : mieux vaut se taire que proposer de chiffrer ce qui l'est déjà.
-      api('/coffre').catch(() => null)]);
+      api('/coffre').catch(() => null),
+      // Pareil pour l'équipe : sans réponse, on ne propose pas de rejoindre un dépôt peut-être déjà rattaché.
+      api('/data-sync').catch(() => null)]);
     const f = (stats && stats.funnel) || {};
     const hasMrs = ((f.to_review || 0) + (f.reviewed || 0) + (f.done || 0)) > 0;
     if (hasMrs && !outilsChoisis()) { try { localStorage.setItem(ONBOARD_OUTILS_KEY, 'skip'); } catch { /* ignore */ } }
@@ -41,6 +50,7 @@ async function checkSetup() {
       hasRepos: Array.isArray(repos) && repos.length > 0,
       outils: outilsChoisis(),
       coffreAProposer: !!(coffre && !coffre.actif),
+      equipeAProposer: !!(partage && !partage.configure),
       hasMrs,
       checked: true,
     };
@@ -74,6 +84,13 @@ function onboardingHtml() {
       <span class="step-txt"><span class="step-t">${esc(tr('onboard.vault.title'))}</span><br><span class="step-s">${esc(tr('onboard.vault.text'))}</span></span>
       <span class="step-actions"><button class="btn btn-sm" data-empty-act="go-vault">${esc(tr('onboard.vault.btn'))}</button><button class="btn btn-sm btn-ghost" data-empty-act="vault-later">${esc(tr('onboard.vault.later'))}</button></span>
     </div>` : '';
+  /* La proposition de l'équipe : tout en haut, tant que ce poste n'a pas de dépôt de données. */
+  const equipeHtml = s.equipeAProposer && !equipeRemiseAPlusTard() ? `
+    <div class="step step-conseil" data-step="equipe">
+      <span class="step-n">${svgIco('users')}</span>
+      <span class="step-txt"><span class="step-t">${esc(tr('onboard.team.title'))}</span><br><span class="step-s">${esc(tr('onboard.team.text'))}</span></span>
+      <span class="step-actions step-equipe"><input type="text" data-equipe-url aria-label="${esc(tr('onboard.team.url'))}" placeholder="${esc(tr('onboard.team.ph'))}" autocomplete="off" spellcheck="false" /><button class="btn btn-sm" data-empty-act="join-team">${esc(tr('onboard.team.btn'))}</button><button class="btn btn-sm btn-ghost" data-empty-act="team-later">${esc(tr('onboard.team.later'))}</button></span>
+    </div>` : '';
   const btn = (act, label, primaire) => `<button class="btn btn-sm ${primaire ? 'btn-primary' : ''}" data-empty-act="${act}">${label}</button>`;
   const ag = s.agent || { bin: '', ok: false, force: false };
   const agentTexte = ag.force ? tr('onboard.s0.dryrun')
@@ -98,7 +115,10 @@ function onboardingHtml() {
     <svg class="ico"><use href="#i-bot"/></svg>
     <div class="empty-t">${tr('onboard.title')}</div>
     <p class="empty-s">${tr('onboard.subtitle')}</p>
+    ${premierPasHtml()}
+    <p class="pp-ou">${esc(tr('onboard.pp.ou'))}</p>
     <div class="steps">
+      ${equipeHtml}
       ${step(0, agentPret(), tr('onboard.s0.title'), esc(agentTexte),
     btn('go-agent', tr('onboard.s0.btn'), prochaine === 0) + btn('agent-retry', tr('onboard.s0.retry')))}
       ${step(1, forgeFaite, tr('onboard.s1.title'), tr('onboard.s1.text'),
@@ -149,6 +169,19 @@ document.addEventListener('click', (e) => {
     case 'go-config-github': closeBulk(); go('admin'); showAdminSub('gitcfg'); viser('[name="github_token"]'); break;
     /* Le coffre : droit sur le formulaire ouvert, curseur dans le mot de passe. */
     case 'go-vault': closeBulk(); secuProposerCoffre(); go('admin'); showAdminSub('security'); break;
+    /* L'équipe : l'adresse saisie part dans le rattachement de Réglages → Données partagées, qui montre ce qui
+       arrive et ce qui part AVANT d'écrire quoi que ce soit. Sans adresse, on reste sur le champ. */
+    case 'join-team': {
+      const champ = b.closest('.step').querySelector('[data-equipe-url]');
+      const url = String(champ.value || '').trim();
+      if (!url) { champ.focus(); toast(tr('datasync.err.url-required'), true); break; }
+      closeBulk(); go('admin'); showAdminSub('datasync'); partageRejoindre(url);
+      break;
+    }
+    case 'team-later':
+      try { localStorage.setItem(ONBOARD_EQUIPE_KEY, 'later'); } catch { /* ignore */ }
+      if (currentSeg === 'to_review') renderToReview();
+      break;
     case 'vault-later':
       try { localStorage.setItem(ONBOARD_COFFRE_KEY, 'later'); } catch { /* ignore */ }
       if (currentSeg === 'to_review') renderToReview();

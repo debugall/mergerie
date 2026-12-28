@@ -14,6 +14,9 @@
 .pl-saisie:focus-visible, .pl-editeur .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .pl-saisie:disabled { opacity: .6; cursor: not-allowed; }
 textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
+/* Elle suit son contenu jusqu'à la moitié de la fenêtre ; au-delà, elle défile — ou se tire à la main, sans plafond. */
+textarea.pl-saisie-longue { field-sizing: content; max-height: 50vh; }
+textarea.pl-saisie-longue[data-tire] { max-height: none; }
 .pl-mono { font-family: var(--ff-mono); font-size: var(--fs-xs); }
 .pl-editeur .search { width: 100%; box-sizing: border-box; margin: 0; }
 .pl-puce { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); line-height: 1.5; padding: 0 8px; border-radius: var(--r-full); border: 1px solid var(--line); color: var(--muted-text); white-space: nowrap; }
@@ -171,13 +174,15 @@ textarea.pl-saisie { resize: vertical; min-height: 44px; line-height: 1.4; }
 .pl-question-champ input { width: 70px; padding: 5px 8px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; text-align: center; }
 .pl-question-erreur { color: var(--danger-text, var(--red-text)); font-size: var(--fs-xs); }
 .pl-question-pied { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.pl-menu { position: fixed; z-index: var(--z-menu); width: 250px; max-height: min(420px, 70vh); display: flex; flex-direction: column; gap: 6px; padding: 9px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--sh-3); font-size: var(--fs-sm); }
+.pl-menu { position: fixed; z-index: var(--z-menu); width: min(440px, calc(100vw - 16px)); max-height: min(420px, 70vh); display: flex; flex-direction: column; gap: 6px; padding: 9px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--sh-3); font-size: var(--fs-sm); }
 .pl-menu-titre { margin: 0; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 600; }
 .pl-menu-liste { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
 .pl-menu-el { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 5px 7px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .pl-menu-el:hover, .pl-menu-el:focus-visible { background: var(--panel2); outline: none; }
 .pl-menu-el:not([data-teinte])::before { display: none; }
-.pl-menu-el > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Un libellé se lit EN ENTIER (« CI ? · Zones d'échec du journal de chaque job rouge ») : il passe à la ligne, sans « … ». */
+.pl-menu-el > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pl-menu-el { align-items: flex-start; }
 .pl-menu-indice { color: var(--muted); font-size: var(--fs-2xs); flex: none; }
 .pl-bulle { position: absolute; z-index: 6; max-width: 300px; padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--sh-3); font-size: var(--fs-xs); pointer-events: none; }
 .pl-bulle p { margin: 5px 0 0; line-height: 1.4; }

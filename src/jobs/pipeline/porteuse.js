@@ -16,6 +16,7 @@ const tasks = require('../../agent/tasks');
 const { champsDeSession } = require('../../session/champs');
 const scenario = require('../chaine-scenario');
 const depots = require('./depots');
+const { cliDe } = require('./cli-noeud');
 
 const MARQUE = 'pipeline-porteuse';
 const estPorteuse = (task) => !!task && task.triggered_by === MARQUE;
@@ -54,6 +55,9 @@ async function obtenir(ctx, perimetre, { ticket } = {}) {
     prompt: t('pl.porteuse.prompt', { branches: lignes.map((l) => `${l.repo.project} · ${l.head}`).join(', ') }),
     targets: lignes.map((l) => ({ repo_id: l.repo.id, branch: l.head, base_branch: l.base || '' })),
   });
+  // Une porteuse par lancement, partagée par Tests et Diagnostic : elle prend le CLI par défaut du PIPELINE.
+  const cli = cliDe(ctx, {});
+  if (cli) { champs.cliId = cli.cli_id; champs.cliName = cli.cli_name; }
   champs.triggeredBy = MARQUE;
   const taskId = tasks.creerTask(champs);
   const now = new Date().toISOString();

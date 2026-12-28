@@ -51,6 +51,7 @@ function runEntry(e) {
   if (e.kind === 'merge-ai') return RUNNERS['merge-ai'](e.jobId, e.mergeId);
   if (e.kind === 'periode') return RUNNERS['periode'](e.jobId, e.periodeId);
   if (e.kind === 'periode-resume') return RUNNERS['periode-resume'](e.jobId, e.periodeId);
+  if (e.kind === 'fil-avis') return RUNNERS['fil-avis'](e.jobId, e.taskId, e.opts);
   return RUNNERS.review(e.jobId, e.rows, e.kind, e.opts);
 }
 /* Exécute un job dans SON contexte d'annulation. `lane` distingue la voie séquentielle de
@@ -275,6 +276,18 @@ function startPeriodeResumeJob(periodeId) {
   setImmediate(pump);
   return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
 }
+/* L'avis de l'IA dans le fil d'une session d'équipe (`session/fil-ia.js`) : un appel en lecture seule, dans un
+   dossier à lui. Sa cible est le FIL (`fil`), pas la session : la carte ne doit pas se dire « en cours », et la
+   session peut tourner pendant qu'on demande. Pas de relance d'ici : on redemande depuis le fil. */
+function startFilAvisJob(taskId, opts = {}) {
+  const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
+    VALUES ('fil-avis', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
+  const jobId = info.lastInsertRowid;
+  setJobTarget(jobId, 'fil', taskId);
+  queue.push({ jobId, kind: 'fil-avis', taskId: Number(taskId), opts });
+  setImmediate(pump);
+  return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
+}
 function startReconcileJob(taskId, opts = {}) {
   const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
     VALUES ('reconcile', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
@@ -414,5 +427,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

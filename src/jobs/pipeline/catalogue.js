@@ -19,8 +19,8 @@ function nomType(type) {
   return nom && nom !== vraie ? nom : String(type);
 }
 
-const TYPES_CHAMP = ['texte', 'texte_long', 'prompt', 'nombre', 'case', 'choix', 'depots', 'branche', 'verificateurs',
-  'profil', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill',
+const TYPES_CHAMP = ['texte', 'texte_long', 'prompt', 'nombre', 'case', 'choix', 'depots', 'dossiers', 'branche', 'verificateurs',
+  'profil', 'cli', 'noeud', 'conditions', 'formulaire', 'horaire', 'evenement', 'skill',
   // Les champs dynamiques d'un nœud de plugin : un formulaire { nom: valeur } et une liste, décrits par le plugin.
   'valeurs', 'choix_dynamique'];
 const TYPES_FORMULAIRE = ['ticket', 'perimetre', 'texte', 'mr', 'tickets'];
@@ -68,7 +68,9 @@ function sortiesDe(noeud, definition) {
   const d = declaration(noeud && noeud.type);
   if (!d) return [];
   const propres = typeof d.sorties === 'function' ? d.sorties(noeud, definition || {}) : d.sorties;
-  return [...propres, ...SORTIES_COMMUNES.filter((c) => !propres.some((p) => p.cle === c.cle))];
+  /* `lien` (l'objet créé : session, MR, todo…) n'est PAS proposé pour un type qui ne crée jamais rien (`sansLien`) :
+     `{{ci.lien}}` se choisissait dans la liste, puis arrêtait le lancement — « sans valeur au moment de démarrer ». */
+  return [...propres, ...SORTIES_COMMUNES.filter((c) => !propres.some((p) => p.cle === c.cle) && !(c.cle === 'lien' && d.sansLien))];
 }
 const issuesDe = (type) => { const d = declaration(type); return d ? d.issues : []; };
 const premiereIssue = (type) => { const i = issuesDe(type)[0]; return i ? i.cle : null; };
@@ -102,6 +104,9 @@ function publier() {
       sorties: typeof d.sorties === 'function' ? d.sorties({ params: {} }, { formulaire: [] }) : d.sorties, sortiesDynamiques: d.type === 'declencheur.manuel',
       issues: d.issues, aide: d.aide, ecritDehors: ecrit,
       exigeMr: !!d.exigeMr, exigeSession: !!d.exigeSession, donneSession: !!d.donneSession,
+      // Ne lit jamais la BASE d'un dépôt du périmètre : quand tous les nœuds d'un dessin sont ainsi, l'éditeur ne la demande pas.
+      sansBase: !!d.sansBase,
+      sansLien: !!d.sansLien,
       // Un nœud de plugin : ses libellés, lus dans le dictionnaire du serveur (où `ctx.i18n.register` les a posés), langue par langue.
       ...(d.plugin ? { plugin: d.plugin, libelles: d.libelles, textes: textesDe(d.libelles) } : {}),
     };

@@ -58,6 +58,11 @@ try { db.exec('ALTER TABLE task_target ADD COLUMN session_note TEXT'); } catch {
    jamais). Rempli par la passe de découverte qui interroge DÉJÀ ces merge requests une par
    une : le bouton « Mettre à jour avec … » ne coûte donc aucun appel d'API de plus. */
 try { db.exec('ALTER TABLE task_target ADD COLUMN mr_conflicts INTEGER'); } catch { /* déjà présente */ }
+/* Le retard de la branche sur sa branche de départ (`session/retard-base.js`) : combien de commits à récupérer, si le
+   merge serait en conflit, et quand on l'a mesuré. NULL = pas encore mesuré. De poste : chaque poste mesure lui-même. */
+for (const col of ['base_behind INTEGER', 'base_behind_conflict INTEGER', 'base_behind_at TEXT']) {
+  try { db.exec(`ALTER TABLE task_target ADD COLUMN ${col}`); } catch { /* déjà présente */ }
+}
 /* RATTRAPAGE D'UN LIEN PERDU AVANT CE CORRECTIF (voir discover.js, boucle des MR disparues).
  * Une merge request mergée ailleurs qu'ici (GitLab, un merge en différé) sans que
  * `task_target.mr_iid` ait jamais été posé perdait tout lien avec sa session dès que la

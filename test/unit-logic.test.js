@@ -191,6 +191,12 @@ describe('jira : clé de ticket et conversion ADF → Markdown', () => {
     assert.equal(jira.ticketKey('Ajout [PROJ-21977] du calcul', 'feature/AUTRE-1'), 'PROJ-21977');
     assert.equal(jira.ticketKey('Ajout du calcul', 'feature/proj-42-calcul'), 'PROJ-42');
     assert.equal(jira.ticketKey('Rien', 'chore/menage'), null);
+    // Une date ou un horodatage dans la branche n'est pas un ticket (vu : « CI-2026 » sur `ci/fix-ci-2026-12-27`).
+    assert.equal(jira.ticketKey('', 'ci/fix-ci-2026-12-27'), null);
+    assert.equal(jira.ticketKey('', 'ci/fix-ci-1798412345'), null);
+    assert.equal(jira.ticketKey('', 'feature/PROJ-42-2026-12-27'), 'PROJ-42');
+    assert.equal(jira.ticketKey('', 'fix-PROJ-2026-calcul'), 'PROJ-2026');
+    assert.equal(jira.ticketKey('', 'PROJ-7'), 'PROJ-7');
     assert.equal(jira.ticketKey(null, null), null);
   });
 

@@ -3,6 +3,7 @@
    Extrait de jobs.js (réorganisation de src/ par couches) : les corps sont ceux d'origine, au mot près. */
 const db = require('../../db');
 const taskrunner = require('../../session/taskrunner');
+const retardBase = require('../../session/retard-base');
 const { apresRun } = require('../../agent/profile/apres');
 const spec = require('../../session/spec');
 const planJira = require('../../session/plan');
@@ -53,6 +54,8 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
       else if (action === 'approve-plan') await taskrunner.runTaskApprovePlan(task, opts.targetIds, opts.instruction, onLog);
       else if (action === 'revise-plan') await taskrunner.runTaskRevisePlan(task, opts.targetIds, opts.instruction, onLog);
       else if (action === 'update-base') await taskrunner.mettreAJourDepuisBase(task.id, opts.targetId, onLog);
+      // Récupérer la branche de départ par un MERGE, puis pousser sans forçage (`session/retard-base.js`).
+      else if (action === 'merge-base') await retardBase.recuperer(task, opts.targetId, onLog, taskrunner);
       else await taskrunner.runTask(task, onLog, { targetIds: opts.targetIds });
     });
     setJob(jobId, { status: 'done', done_count: 1, current_mr_id: null, finished_at: new Date().toISOString(), message: '' });
@@ -105,7 +108,7 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
         if (chaineVerif.idsChaine(fraiche).length) await chaineVerif.apresSession(task.id, onLog);
         else await verifierApresSession(fraiche, onLog);
       }
-    } else if ((action === 'followup' || action === 'push' || action === 'push-all' || action === 'update-base') && task.kind !== 'explore') {
+    } else if ((action === 'followup' || action === 'push' || action === 'push-all' || action === 'update-base' || action === 'merge-base') && task.kind !== 'explore') {
       /* LA CHAÎNE, ELLE, SUIT AUSSI LES CORRECTIFS : un suivi ou un push qui apporte un commit rend
          la branche à revérifier (la base, déjà verte, ne bouge pas). Sans chaîne, ou sans commit
          nouveau : rien ne repart. */

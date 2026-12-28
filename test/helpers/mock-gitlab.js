@@ -143,7 +143,8 @@ function handleGitlab(req, res, pathname, query, body) {
     const mr = mrsOf().find((x) => x.iid === iid);
     if (!mr) return json(res, 404, { message: '404 Merge Request Not Found' });
     const key = `${project}!${iid}`;
-    if (sub === '' && req.method === 'GET') return json(res, 200, mr);
+    // Comme la liste (et comme GitLab) : le détail dit de quel projet la merge request vient, sauf si le test pose autre chose.
+    if (sub === '' && req.method === 'GET') return json(res, 200, { source_project_id: 1, target_project_id: 1, ...mr });
     if (sub === '' && req.method === 'PUT') {
       if (body.title != null) { mr.title = body.title; mr.draft = /^\s*(draft|wip)\s*:/i.test(mr.title); }
       if (body.target_branch != null) mr.target_branch = body.target_branch;

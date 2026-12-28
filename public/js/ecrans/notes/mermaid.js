@@ -1,5 +1,6 @@
 'use strict';
 /* Les diagrammes Mermaid des notes, le thème des diagrammes, un autolien dit ce qu'il désigne. */
+// @expose planifierMermaid
 /* ---------- Les diagrammes Mermaid des notes ----------
    Un bloc ```mermaid devient un SVG. La bibliothèque fait 5,4 Mo : elle n'est PAS chargée avec
    l'application, mais au premier diagramme rencontré, une seule fois pour la session (la
@@ -34,6 +35,26 @@ function planifierMermaid(delai = 250) {
   mermaidTimer = setTimeout(() => { mermaidTimer = null; rendreMermaid(); }, delai);
 }
 
+/* UN DIAGRAMME NE VA RIEN CHERCHER DEHORS. Sa source est écrite à la main ou par un agent qui a lu des
+   dépôts ; or Mermaid sait poser une image distante (`A@{ img: "https://…" }`) ou une feuille de style
+   (`themeCSS`, `url(…)`), et le navigateur la demande PENDANT le rendu — nettoyer le SVG arrive trop
+   tard. L'adresse demandée peut porter ce que la page affiche. On refuse donc de dessiner : la source
+   reste lisible, la raison est dite. Une barre oblique inverse dans un bloc de forme ou de configuration
+   est refusée aussi : c'est par elle qu'une clé s'écrit autrement (`"im\u0067"`). */
+function mermaidExterne(source) {
+  const s = String(source || '');
+  /* Aucun découpage en blocs : un `}` dans un libellé entre guillemets fermait le bloc avant la clé `img`.
+     On juge la source ENTIÈRE, quitte à refuser un diagramme honnête — il reste lisible en texte. */
+  if (/<\s*(img|image|iframe|object|embed|link|style|svg)\b/i.test(s) || /\bstyle\s*=/i.test(s)) return true;
+  if (/(url|image-set|cross-fade|element)\s*\(/i.test(s) || /themecss|themevariables|fontfamily/i.test(s)) return true;
+  // Une forme `@{…}`, une directive `%%{…` ou un en-tête `---` : ni clé `img`, ni barre oblique inverse nulle part.
+  const configure = s.includes('@{') || s.includes('%%{') || /^\s*-{3}\s*[\r\n]/.test(s);
+  if (configure && /img|\\/i.test(s)) return true;
+  // Les styles du diagramme : des couleurs et des longueurs, pas d'échappement ni d'autre fonction que rgb()/hsl().
+  return s.split(/\r?\n/).filter((l) => /^\s*(style|classDef|linkStyle)\b/.test(l))
+    .some((l) => l.includes('\\') || [...l.matchAll(/([a-z-]+)\s*\(/gi)].some((m) => !/^(rgba?|hsla?)$/i.test(m[1])));
+}
+
 let mermaidSeq = 0;
 async function rendreMermaid() {
   const blocs = [...document.querySelectorAll('[data-mermaid]:not([data-mermaid-done])')];
@@ -49,6 +70,10 @@ async function rendreMermaid() {
     /* `strict` : le contenu d'une note est écrit à la main ou par un agent. Les libellés sont
        nettoyés, aucun HTML ne s'y exécute, aucun gestionnaire de clic n'est posé. */
     securityLevel: 'strict',
+    /* Ce qu'un diagramme ne peut pas régler lui-même (directive, en-tête) : les valeurs par défaut de Mermaid,
+       plus tout ce qui porterait une feuille de style ou une police venue d'ailleurs. */
+    secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
+      'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily'],
     /* Sans ça, un diagramme fautif laisse SA PROPRE bannière d'erreur greffée dans la page,
        hors de notre bloc, et on ne peut plus l'enlever. On préfère montrer la source. */
     suppressErrorRendering: true,
@@ -58,6 +83,7 @@ async function rendreMermaid() {
     const source = pre ? pre.textContent : '';
     bloc.setAttribute('data-mermaid-done', '');
     if (!source.trim()) continue;
+    if (mermaidExterne(source)) { marquerMermaidKo(bloc, tr('notes.mermaid.external')); continue; }
     try {
       mermaidSeq += 1;
       const { svg } = await mermaid.render(`mmd-${mermaidSeq}`, source);

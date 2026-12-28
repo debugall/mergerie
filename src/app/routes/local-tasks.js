@@ -27,6 +27,7 @@ const git = require('../../git/git');
 const localcoder = require('../../session/localcoder');
 const { enTeteSkillsLocale } = require('../../session/champs');
 const localgit = require('../../session/localgit');
+const { lireGit, creerLocalTask } = require('../../session/local-creer');
 const pieces = require('../../agent/pieces');
 const path = require('path');
 const fs = require('fs');
@@ -37,25 +38,6 @@ const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
 const { applySessionId, chapeauReponse, coutParSession, diffDePasse, dureeParSession, envoyerSuivi, envoyerSuiviCible, lireCliSession, lireLibelle, localDirsFor, localTaskById, normalizeDirIds, normalizeSessionId, poserSuivi, poserSuiviUnite } = require('../lib/sessions');
 const { viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
 
-
-/* Les choix GIT d'une session hors dépôt, lus du corps. Un nom de branche vide = pas de git du tout :
-   les autres cases n'ont alors rien à dire, on les ramène à zéro plutôt que de les garder armées. */
-function lireGit(body, actuel = null) {
-  const b = body || {};
-  const branch = b.branch !== undefined ? String(b.branch || '').trim() : (actuel ? actuel.branch || '' : '');
-  if (branch && !localgit.brancheValide(branch)) throw new Error(t('err.local.branch-invalid', { branch }));
-  const pris = (k) => (b[k] !== undefined ? !!b[k] : !!(actuel && actuel[k]));
-  const converge = !!branch && pris('converge_after');
-  const mr = !!branch && (pris('create_mr') || converge);   // converger passe par la MR
-  return {
-    branch: branch || null,
-    commit_message: b.commit_message !== undefined ? (String(b.commit_message || '').trim() || null)
-      : (actuel ? actuel.commit_message || null : null),
-    auto_push: branch && (pris('auto_push') || mr) ? 1 : 0,   // la MR lit la forge : il faut pousser
-    create_mr: mr ? 1 : 0,
-    converge_after: converge ? 1 : 0,
-  };
-}
 
 /* LA CHAÎNE DE VALIDATION d'une session hors dépôt : les vérificateurs dans l'ordre, le skill de diagnostic,
    l'étape tests — comme sur dépôt. Elle vérifie une branche POUSSÉE : sans branche, pas de chaîne ; avec,
@@ -122,7 +104,6 @@ app.post('/api/local-tasks', wrap((req, res) => {
   const list = (Array.isArray(dirs) ? dirs : []).map((d) => String(d || '').trim()).filter(Boolean);
   if (!list.length) throw new Error(t('err.local-dirs-required'));
   const connaissance = connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);   // avant toute écriture
-  const now = new Date().toISOString();
   const g = lireGit(req.body);
   const ch = lireChaine(req.body, g);
   /* UN REJEU : `replays` = { chemin: SHA } — le commit d'où chaque dossier repartira, sur une branche neuve. Sans
@@ -137,28 +118,16 @@ app.post('/api/local-tasks', wrap((req, res) => {
   if (replays.size && !g.branch) throw new Error(t('err.local.replay-needs-branch'));
   // Les skills cochés ouvrent la demande, comme sur dépôt — à la création seulement, comme sur dépôt.
   const enTete = enTeteSkillsLocale(req.body.skills, cliChoisi.cliId);
-  const id = db.prepare(`INSERT INTO local_task (prompt, label, ask_questions, plan_first, commune, shared, cli_id, cli_name, status,
-      branch, commit_message, auto_push, create_mr, converge_after, verify_chain, verify_chain_skill, verify_chain_scenario, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run((enTete ? `${enTete}\n\n` : '') + prompt.trim(), lireLibelle(label), ask_questions ? 1 : 0, plan_first ? 1 : 0, commune ? 1 : 0,
-      req.body && req.body.shared ? 1 : 0, cliChoisi.cliId || null, cliChoisi.cliName || null,
-      g.branch, g.commit_message, g.auto_push, g.create_mr, g.converge_after,
-      ch.verify_chain, ch.verify_chain_skill, ch.verify_chain_scenario, now, now).lastInsertRowid;
-  // Même principe que pour les sessions sur dépôt : la session fournie est rangée comme
-  // si la première passe l'avait créée, `localcoder` la reprend alors sans rien savoir.
-  /* `path` reste à la chaîne vide : la colonne est `NOT NULL` depuis l'origine, et elle est
-     GELÉE — le chemin vit désormais dans `local_dir_map`, sur le poste qui le connaît. */
-  const ins = db.prepare(`INSERT INTO local_task_dir (task_id, path, dir_hash, dir_label, owner, status, updated_at, replay_sha)
-    VALUES (?, '', ?, ?, ?, 'new', ?, ?)`);
-  const moi = identite.nom() || null;
-  for (const p of [...new Set(list)]) {
-    const { dir_hash: h, dir_label: lbl } = localdirs.declarer(p);
-    const rowid = ins.run(id, h, lbl, moi, now, replays.get(p) || null).lastInsertRowid;
-    /* Le handle fourni à la création est rangé comme si la première passe l'avait produit :
-       `localcoder` le reprend alors sans rien savoir. Il vit dans `local_session` — il ne vaut
-       que sur cette machine. */
-    if (sessionId) {
-      const uid = db.prepare('SELECT uid FROM local_task_dir WHERE id = ?').get(rowid).uid;
+  const { id, lignes } = creerLocalTask({
+    prompt: (enTete ? `${enTete}\n\n` : '') + prompt.trim(), label: lireLibelle(label), ask_questions, plan_first, commune,
+    shared: req.body && req.body.shared, cliId: cliChoisi.cliId, cliName: cliChoisi.cliName, git: g, chaine: ch, dirs: list, replays,
+  });
+  /* Le handle fourni à la création est rangé comme si la première passe l'avait produit :
+     `localcoder` le reprend alors sans rien savoir. Il vit dans `local_session` — il ne vaut
+     que sur cette machine. */
+  if (sessionId) {
+    for (const l of lignes) {
+      const uid = db.prepare('SELECT uid FROM local_task_dir WHERE id = ?').get(l.rowid).uid;
       // Le backend du binaire CHOISI pour cette session, pas celui du défaut du moment.
       const backend = cliLib.avec(cliLib.deSession({ cli_id: cliChoisi.cliId }), () => agentsession.backendName());
       localsession.ecrire('local_task_dir', uid, { session_key: sessionId, session_backend: backend });

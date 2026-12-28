@@ -134,6 +134,9 @@ describe('Reprendre la session d’un collègue sur ce poste', () => {
     const r = await app.api('POST', `/api/tasks/${t.id}/reprise/${tgClaire.id}`, { consigne: 'Termine : migre les factures émises.', reponse: 'Non : annuel seulement.', passes_incluses: 2, diff: true });
     assert.equal(r.status, 200, r.text);
     repriseId = r.body.id;
+    // L'autrice d'origine est prévenue, toujours : une ligne « a repris cette session » dans le fil de SA session.
+    const filOrigine = (await app.api('GET', `/api/tasks/${t.id}/fil`)).body;
+    assert.deepEqual(filOrigine.messages.filter((x) => x.kind === 'reprise').map((x) => x.mine), [true]);
     assert.equal(r.body.resumed_from_uid, t.uid); assert.equal(r.body.resumed_target_uid, tgClaire.uid);
     assert.equal(r.body.auto_push, 0, 'ma valeur par défaut, pas celle de Claire (1)');
     assert.equal(r.body.prompt, 'Termine : migre les factures émises.');

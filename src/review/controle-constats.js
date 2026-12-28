@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { t } = require('../core/i18n');
+const { nonFiable } = require('../core/nonfiable');
 
 const VERDICTS = ['confirmed', 'refuted', 'uncertain'];
 const START = (nonce) => `<<<VERDICTS ${nonce}`;
@@ -47,6 +48,65 @@ async function controleMecanique(findings, lire, racines = []) {
     if (f.line > n) out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.line-out', { line: f.line, n }), source: 'mecanique' });
   }
   return out;
+}
+
+/* HORS DIFF. Le contrôleur dit si un constat est VRAI, pas s'il est dans le périmètre : un défaut réel
+   dans un fichier que la merge request ne touche pas ressortait « confirmé » et pesait sur la note
+   d'un changement qui n'y est pour rien. On le marque ici, sans IA : son fichier n'est dans aucun
+   en-tête du diff de TOUTE la MR (pas du delta d'une re-review). Il reste dans le rapport — un
+   appelant cassé par la MR se signale ainsi —, mais la note se fait sans lui. Un constat sans
+   fichier, ou réfuté, n'est pas marqué ; sans liste de fichiers (diff illisible), personne ne l'est. */
+/* LES FICHIERS DE LA MR, LUS DANS SON DIFF — OU RIEN. Cette liste écarte des constats de la note et du
+   suivi : la lire de travers ferait sortir un vrai constat. Un nom que git a mis entre guillemets
+   (accents, espaces en fin, octets hors UTF-8) ou un en-tête ambigu ne se devine pas — `null`, et
+   personne n'est marqué. Seuls les en-têtes d'un bloc comptent (avant son premier `@@`) : une ligne
+   supprimée « -- a/x » se lit `--- a/x` dans le corps. */
+function fichiersDuDiff(diff) {
+  const out = new Set();
+  for (const bloc of String(diff || '').split(/^(?=diff --git )/m)) {
+    if (!bloc.startsWith('diff --git ')) continue;
+    const lignes = bloc.split('\n');
+    const fin = lignes.findIndex((l) => l.startsWith('@@'));
+    const tete = fin === -1 ? lignes : lignes.slice(0, fin);
+    if (tete.some((l) => /^(diff --git|---|\+\+\+|rename (from|to)|copy (from|to)) "/.test(l))) return null;
+    let n = 0;
+    for (const l of tete.slice(1)) {
+      const m = /^(?:--- a\/|\+\+\+ b\/|rename from |rename to |copy from |copy to )(.+)$/.exec(l);
+      // git termine `---`/`+++` par une TABULATION quand le nom a une espace ; une vraie tabulation serait entre guillemets.
+      if (m) { out.add(/^(---|\+\+\+) /.test(l) ? m[1].replace(/\t$/, '') : m[1]); n += 1; }
+    }
+    if (n) continue;
+    // Ni contenu ni renommage (droits changés, binaire, fichier vide) : l'en-tête, s'il dit deux fois le même nom.
+    const reste = tete[0].slice('diff --git '.length);
+    const p = reste.slice(2, 2 + (reste.length - 5) / 2);
+    if (!p || reste !== `a/${p} b/${p}`) return null;
+    out.add(p);
+  }
+  return [...out];
+}
+
+const cheminNet = (f) => String(f || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+function marquerHorsDiff(verdicts, fichiersMr) {
+  const dans = new Set([...(fichiersMr || [])].map(cheminNet));
+  if (!dans.size) return verdicts;
+  return verdicts.map((v) => (v.file && v.verdict !== 'refuted' && !dans.has(cheminNet(v.file)) ? { ...v, horsDiff: true } : v));
+}
+
+/* …ET ILS NE SONT LÀ QU'À TITRE D'INFORMATION : la convergence corrige ce que la merge request change.
+   Le rapport qu'on lui passe est complet — sans cette consigne, elle irait modifier un fichier que
+   la MR ne touche pas. `detail` : le détail JSON de la dernière passe contrôlée (`review_version`). */
+function blocHorsDiff(detail) {
+  let d = detail;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return ''; } }
+  /* Le détail vient d'une IA qui a lu la MR, et peut venir d'un autre poste : une DONNÉE, sur une ligne,
+     bornée, dans sa clôture à nonce — jamais une consigne de plus dans le prompt de correction. */
+  const uneLigne = (x, max) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, max);
+  const lignes = ((d && Array.isArray(d.items) && d.items) || [])
+    .filter((i) => i && i.hors_diff === true && typeof i.file === 'string' && uneLigne(i.file, 300))
+    .slice(0, 50)
+    .map((i) => `- ${uneLigne(i.file, 300)}${Number.isInteger(i.line) && i.line > 0 ? `:${i.line}` : ''} — ${uneLigne(i.title, 200)}`);
+  if (!lignes.length) return '';
+  return `${t('review.check.fix-outside')}\n\n${nonFiable(t('review.check.fix-outside-label'), lignes.join('\n'))}`;
 }
 
 /* LE PROMPT DU CONTRÔLEUR. Il reçoit les constats numérotés et le brouillon comme une donnée — le
@@ -101,8 +161,9 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
 /* `demande` : la demande du relecteur, quand ce contrôle suit « Régénérer le rapport ». Elle est
    RAPPELÉE ici : la réécriture après contrôle ne doit pas la défaire — c'est elle qui a motivé le run. */
 function promptRevision({ verdicts, brouillonRel, demande = '' }) {
-  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
-  const base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}${v.horsDiff ? ` · ${t('review.check.v.outside')}` : ''}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
+  let base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  if (verdicts.some((v) => v.horsDiff)) base += `\n\n${t('review.check.revision-outside')}`;
   return demande ? `${base}\n\n${t('review.modify.revision-reminder', { demande })}` : base;
 }
 
@@ -126,7 +187,7 @@ function sansSection(md) {
 function gardeFous(finaux, verdicts, note10) {
   const refutes = new Set(verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint));
   const reintroduits = finaux.filter((f) => refutes.has(f.fingerprint));
-  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker'
+  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker' && !v.horsDiff
     && finaux.some((f) => f.fingerprint === v.fingerprint));
   return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && bloquantConfirme };
 }
@@ -150,6 +211,11 @@ function section({ verdicts, garde, statut }) {
   if (incertains.length) {
     out.push('', `**${t('review.check.section.uncertain')}**`, '');
     for (const v of incertains) out.push(`- ${v.file ? `\`${v.file}${v.line ? `:${v.line}` : ''}\` — ` : ''}${v.title} — _${v.raison}_`);
+  }
+  const dehors = verdicts.filter((v) => v.horsDiff);
+  if (dehors.length) {
+    out.push('', `**${t('review.check.section.outside')}**`, '');
+    for (const v of dehors) out.push(`- \`${v.file}${v.line ? `:${v.line}` : ''}\` — ${v.title}`);
   }
   if (garde.reintroduits.length) {
     out.push('', `⚠ **${t('review.check.section.reintroduced')}**`, '');
@@ -214,4 +280,4 @@ function statistiques(lignes) {
   };
 }
 
-module.exports = { statistiques, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+module.exports = { statistiques, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

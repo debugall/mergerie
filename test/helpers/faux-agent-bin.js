@@ -12,6 +12,7 @@
 
    LES MODES :
      bien          répond au format demandé, au bon nonce ; en code, modifie un fichier du dossier
+     hors-diff     comme `bien`, plus, en review, un constat sur `c.txt` — un fichier hors du diff
      question      pose ses questions (bloc QUESTIONS valide) au lieu de coder
      tronque       ouvre le bloc demandé et s'arrête au milieu, code de sortie 0
      sans-balise   de la prose, sans le bloc demandé
@@ -95,6 +96,7 @@ function corps() {
     if (chemin) { try { diff = fs.readFileSync(path.resolve(cwd, chemin.replace(/[`'"]/g, '')), 'utf8'); } catch { /* diff illisible */ } }
     const fichiers = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]).filter((f) => !f.startsWith('ai-dev-tools-internal/'));
     for (const f of fichiers.slice(0, 3)) lignes.push(`major | ${f} | 1 | Point relevé par le faux agent sur ${f}`);
+    if (mode === 'hors-diff' && chemin) lignes.push('blocker | c.txt | 1 | Défaut d’un fichier que la MR ne touche pas');
     if (lignes.length || chemin) return lignes;
     // La révision après contrôle : pas de diff, la liste des verdicts. On garde ce qui n'est pas réfuté.
     for (const m of prompt.matchAll(/^- \[([^\]]+)\] (\S+?)(?::(\d+))? — (.+?) : /gm)) {
@@ -137,6 +139,7 @@ function sortie() {
   const nonce = nomBloc() ? nonceDe(nomBloc()) : null;
   switch (mode) {
     case 'bien': return sortieBien();
+    case 'hors-diff': return sortieBien();
     case 'question':
       if (genre !== 'questions') return sortieBien();
       return `J’ai besoin d’une décision.\n${bloc(nonce, corps())}`;

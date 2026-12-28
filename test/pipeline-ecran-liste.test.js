@@ -1,9 +1,9 @@
 'use strict';
 /* DEV IA → PIPELINES : LA LISTE, À L'ÉCRAN (catalogue E-LST de `pipeline/pipeline.md`).
  *
- * L'état vide et ses modèles, les sections « à toi / en cours / finis », la recherche qui masque, le badge du menu
- * et du sous-onglet, la réponse sur place, la ligne compacte d'un lancement, dupliquer, supprimer, l'historique,
- * importer et exporter. Lancements sans agent ni forge : `test.etape` (son état est posé par le test) et le vrai
+ * L'état vide et ses modèles, les sections « à toi / en cours », les finis dépliés sous leur pipeline, la recherche
+ * qui masque, le badge du menu et du sous-onglet, la réponse sur place, la ligne compacte d'un lancement, dupliquer,
+ * supprimer, l'historique, importer et exporter — et les gestes qui se voient au clic, avant la réponse du serveur. Lancements sans agent ni forge : `test.etape` (son état est posé par le test) et le vrai
  * nœud Approbation. Tout état est relu par l'API ; l'écran s'attend sur son effet. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,15 +30,17 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     assert.equal(await page.locator('#plListe [data-sec="a_toi"]').isHidden(), true);
   });
 
-  test('E-LST-01 Dev IA → Pipelines : le sous-onglet, puis « à toi », « en cours », « finis » et les pipelines', async () => {
+  test('E-LST-01 Dev IA → Pipelines : le sous-onglet, puis « à toi », « en cours » et les pipelines — sans section « finis »', async () => {
     const p = outil.creer([['l1a']], [['depart', 'fait', 'l1a']], { nom: 'Liste un' });
     await relire(page);
     await ligne(p.uid).waitFor();
     assert.equal(await page.locator('#tab-task .subnav [data-vue="pipelines"]').isVisible(), true);
     assert.equal(await page.locator('#tab-task .subnav [data-vue="pipelines"].active').count(), 1);
-    for (const sec of ['a_toi', 'en_cours', 'finis', 'pipelines']) {
+    for (const sec of ['a_toi', 'en_cours', 'pipelines']) {
       assert.equal(await page.locator(`#plListe [data-sec="${sec}"]`).isVisible(), true, `section ${sec}`);
     }
+    assert.equal(await page.locator('#plListe [data-sec="finis"]').count(), 0, 'les finis vivent sous leur pipeline');
+    assert.equal(await ligne(p.uid).locator('[data-action="pl-finis"]').count(), 0, 'jamais lancé : rien à déplier');
     assert.equal(await page.locator('#taskList').isHidden(), true, 'la liste des sessions cède la place');
   });
 
@@ -140,17 +142,33 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     await attendreServeur(async () => !(await e.pipelines()).some((x) => x.uid === p.uid), 'le pipeline est supprimé');
   });
 
-  test('E-LST-08 « Finis » : vingt affichés au plus ; « Tout voir » ouvre l’historique, avec recherche et filtre par état', async () => {
+  test('E-LST-08 les finis sous leur pipeline : dix au plus, repliables ; la suite ouvre l’historique de CE pipeline, avec filtre par état', async () => {
     const p = outil.creer([['l8a']], [['depart', 'fait', 'l8a']], { nom: 'Vingt-deux fois' });
     outil.programmer('l8a', { issue: 'fait' });
     for (let i = 0; i < 22; i += 1) await outil.lancer(p.uid);
     const total = (await e.app.api('GET', `/api/pipeline-runs?uid=${p.uid}&etat=termine`)).body.total;
     assert.equal(total, 22);
     await relire(page);
-    await page.waitForFunction(() => document.querySelectorAll('#plListe [data-sec="finis"] .pl-fini').length === 20);
-    await page.locator('#plListe [data-action="pl-tout-voir"]').click();
+    const bascule = ligne(p.uid).locator('[data-action="pl-finis"]');
+    assert.match(await bascule.innerText(), /\b22\b/);
+    assert.equal(await bascule.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('#plListe .pl-fini').count(), 0, 'repliés tant qu’on ne demande rien');
+    await bascule.click();
+    await page.waitForFunction((uid) => document.querySelectorAll(`#plListe .pl-pl[data-uid="${uid}"] .pl-finis .pl-fini`).length === 10, p.uid);
+    assert.equal(await ligne(p.uid).locator('[data-action="pl-finis"]').getAttribute('aria-expanded'), 'true');
+    // Déplié, il le reste à la relecture de l'écran.
+    await relire(page);
+    assert.equal(await ligne(p.uid).locator('.pl-finis .pl-fini').count(), 10);
+    // Replier, redéplier.
+    await ligne(p.uid).locator('[data-action="pl-finis"]').click();
+    await ligne(p.uid).locator('.pl-finis').waitFor({ state: 'detached' });
+    await ligne(p.uid).locator('[data-action="pl-finis"]').click();
+    await ligne(p.uid).locator('.pl-finis .pl-fini').first().waitFor();
+    // Les douze autres : l'historique, déjà filtré sur ce pipeline.
+    assert.match(await ligne(p.uid).locator('.pl-finis-pied [data-action="pl-tout-voir"]').innerText(), /\b12\b/);
+    await ligne(p.uid).locator('.pl-finis-pied [data-action="pl-tout-voir"]').click();
     await page.locator('#plHistoModal:not([hidden])').waitFor();
-    await page.locator('#plHistoRecherche').fill('Vingt-deux');
+    assert.equal(await page.locator('#plHistoRecherche').inputValue(), 'Vingt-deux fois');
     await page.waitForFunction((uid) => {
       const rs = [...document.querySelectorAll('#plHistoListe .pl-rang')];
       return rs.length === 22 && rs.every((r) => r.dataset.uid === uid && r.dataset.etat === 'termine');
@@ -190,7 +208,12 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
 
   const R = '#plEditeurCorps';
   const lancement = (id) => page.locator(`#plLancement[data-run="${id}"]:not([hidden])`);
-  const finie = (run) => page.locator(`#plListe [data-sec="finis"] .pl-fini[data-run="${run}"]`);
+  const finie = (run) => page.locator(`#plListe .pl-finis .pl-fini[data-run="${run}"]`);
+  const HISTORIQUE = '#plListe [data-sec="pipelines"] .pl-tete-sec [data-action="pl-tout-voir"]';
+  async function deplier(uid) {
+    await ligne(uid).locator('[data-action="pl-finis"][aria-expanded="false"]').click();
+    await ligne(uid).locator('.pl-finis .pl-fini').first().waitFor();
+  }
   async function retourListe() {
     await page.locator('#plLancement [data-action="pl-retour-liste"]').click();
     await page.locator('#plListe:not([hidden])').waitFor();
@@ -343,7 +366,7 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     await fermerEditeur();
   });
 
-  test('E-LST L25 L26 « Arrêter » depuis « en cours » : arrêté, la ligne passe aux finis ; « Reprendre » le fait repartir', async () => {
+  test('E-LST L25 L26 « Arrêter » depuis « en cours » : arrêté, son pipeline se déplie sur lui ; « Reprendre » le fait repartir', async () => {
     const p = outil.creer([['l25a']], [['depart', 'fait', 'l25a']], { nom: 'Arrêter et reprendre' });
     outil.poser('l25a', { etat: 'en_cours' });
     const run = await outil.lancer(p.uid);
@@ -365,6 +388,7 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     const run = await outil.lancer(p.uid, { note: 'Bonjour la liste' });
     assert.equal((await e.lire(run)).etat, 'termine');
     await relire(page);
+    await deplier(p.uid);
     await finie(run).locator('[data-action="pl-relancer"]').click();
     await page.locator('#plLancerModal:not([hidden])').waitFor();
     await page.waitForFunction(() => { const t = document.querySelector('#plLancerForm [data-champ="note"] .pl-f-texte'); return t && t.value === 'Bonjour la liste'; });
@@ -377,6 +401,7 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     outil.programmer('l28a', { issue: 'fait' });
     const run = await outil.lancer(p.uid);
     await relire(page);
+    await deplier(p.uid);
     await finie(run).locator('.pl-lien-titre').click();
     await lancement(run).waitFor();
     await retourListe();
@@ -394,8 +419,9 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     for (let i = 0; i < 51; i += 1) await outil.lancer(p.uid);
     assert.equal((await e.app.api('GET', `/api/pipeline-runs?uid=${p.uid}`)).body.total, 51);
     await relire(page);
-    await page.locator('#plListe [data-action="pl-tout-voir"]').click();
+    await page.locator(HISTORIQUE).click();
     await page.locator('#plHistoModal:not([hidden])').waitFor();
+    assert.equal(await page.locator('#plHistoRecherche').inputValue(), '', 'depuis l’en-tête : tout l’historique');
     await page.locator('#plHistoRecherche').fill('Cinquante et un');
     // Le total dit 51 : c'est la réponse de LA recherche (sans elle, il en compte bien plus).
     await page.waitForFunction((uid) => {
@@ -418,7 +444,7 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     const premier = await outil.lancer(p.uid);
     const second = await outil.lancer(p.uid);
     const ouvrirHisto = async () => {
-      await page.locator('#plListe [data-action="pl-tout-voir"]').click();
+      await page.locator(HISTORIQUE).click();
       await page.locator('#plHistoModal:not([hidden])').waitFor();
       await page.locator('#plHistoRecherche').fill('Historique ouvrir');
       await page.waitForFunction((uid) => {
@@ -441,6 +467,123 @@ describe('Pipelines — la liste, à l’écran', { skip: SAUT }, () => {
     await page.waitForFunction((id) => PL_LAN.source === id, second);
     assert.match(await page.locator('#plLancerTitre').innerText(), new RegExp(`#${second}\\b`));
     await fermerLancer();
+  });
+
+  /* ---------- Un geste se voit au clic : l'écran n'attend pas la réponse du serveur ---------- */
+
+  /* Retenir les requêtes d'un chemin : `lacher()` les laisse passer, `refuser(statut, corps)` y répond à la place du serveur. */
+  async function retenir(motif) {
+    const tenues = [];
+    await page.route(motif, async (route) => { if (route.request().method() !== 'POST') return route.continue(); return new Promise((ok) => { tenues.push({ route, ok }); }); });
+    const attendre = async () => { while (!tenues.length) await new Promise((r) => setImmediate(r)); return tenues.shift(); };
+    return {
+      async lacher() { const t = await attendre(); await t.route.continue(); t.ok(); await page.unroute(motif); },
+      async refuser(statut, corps) { const t = await attendre(); await t.route.fulfill({ status: statut, contentType: 'application/json', body: JSON.stringify(corps) }); t.ok(); await page.unroute(motif); },
+    };
+  }
+  function approbation(prefixe, nom) {
+    const p = outil.creer([[`${prefixe}a`], [`${prefixe}ok`, 'approbation', { texte: 'Continuer ?' }], [`${prefixe}b`]],
+      [['depart', 'fait', `${prefixe}a`], [`${prefixe}a`, 'fait', `${prefixe}ok`], [`${prefixe}ok`, 'continuer', `${prefixe}b`]], { nom });
+    outil.programmer(`${prefixe}a`, { issue: 'fait' });
+    outil.poser(`${prefixe}b`, { etat: 'en_cours' });
+    return p;
+  }
+
+  test('E-LST I1 « Continuer » : la carte part et le badge retombe AU CLIC, avant la réponse ; le lancement se lit « en cours »', async () => {
+    const p = approbation('i1', 'Immédiat continuer');
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    const carte = page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"]`);
+    await carte.waitFor();
+    await page.waitForFunction(() => document.querySelector('#plCompteAToi').textContent === '1');
+    const porte = await retenir('**/api/pipeline-runs/*/nodes/*/answer');
+    await carte.locator('[data-action="pl-continuer"]').click();
+    // Le serveur n'a encore rien reçu : c'est l'écran qui a pris les devants.
+    await page.waitForFunction((id) => !document.querySelector(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${id}"]`), run);
+    await page.waitForFunction(() => document.querySelector('#plCompteAToi').hidden);
+    await page.locator(`#plListe [data-sec="en_cours"] .pl-run[data-run="${run}"]`).waitFor();
+    assert.equal((await e.lire(run)).etat, 'a_toi', 'la réponse n’est pas encore arrivée au serveur');
+    // Une relecture pendant l'attente ne ramène pas la carte.
+    await page.evaluate(() => plCharger());
+    assert.equal(await page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"]`).count(), 0);
+    await porte.lacher();
+    await e.attendreRun(run, (x) => x.etat === 'en_cours', 'le lancement est reparti');
+    await page.waitForFunction(() => PL.partis.size === 0);
+    await e.arreter(run);
+  });
+
+  test('E-LST I2 réponse refusée par le serveur : la carte revient, le badge aussi, et le refus est dit', async () => {
+    const p = approbation('i2', 'Immédiat refusé');
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    const carte = page.locator(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${run}"]`);
+    await carte.waitFor();
+    const porte = await retenir('**/api/pipeline-runs/*/nodes/*/answer');
+    await carte.locator('[data-action="pl-continuer"]').click();
+    await page.waitForFunction((id) => !document.querySelector(`#plListe [data-sec="a_toi"] .pl-atoi[data-run="${id}"]`), run);
+    await porte.refuser(500, { error: 'Le serveur dit non.' });
+    await carte.waitFor();
+    await page.waitForFunction(() => document.querySelector('#plCompteAToi').textContent === '1' && !document.querySelector('#plCompteAToi').hidden);
+    await page.locator('.toast', { hasText: 'Le serveur dit non.' }).first().waitFor();
+    assert.equal((await e.lire(run)).etat, 'a_toi');
+    assert.equal(await page.evaluate(() => PL.partis.size), 0);
+    await e.arreter(run);
+  });
+
+  test('E-LST I3 « Arrêter » : la ligne quitte « en cours » au clic ; refusé, elle y revient', async () => {
+    const p = outil.creer([['i3a']], [['depart', 'fait', 'i3a']], { nom: 'Immédiat arrêter' });
+    outil.poser('i3a', { etat: 'en_cours' });
+    const run = await outil.lancer(p.uid);
+    await relire(page);
+    const enCours = page.locator(`#plListe [data-sec="en_cours"] .pl-run[data-run="${run}"]`);
+    await enCours.waitFor();
+    let porte = await retenir('**/api/pipeline-runs/*/stop');
+    await enCours.locator('[data-action="pl-arreter"]').click();
+    await enCours.waitFor({ state: 'detached' });
+    assert.equal((await e.lire(run)).etat, 'en_cours', 'l’arrêt n’est pas encore arrivé au serveur');
+    await porte.refuser(500, { error: 'Arrêt impossible.' });
+    await enCours.waitFor();
+    assert.equal(await page.evaluate(() => PL.arretes.size), 0);
+    // Cette fois le serveur répond : arrêté pour de bon, et son pipeline déplié sur lui.
+    porte = await retenir('**/api/pipeline-runs/*/stop');
+    await enCours.locator('[data-action="pl-arreter"]').click();
+    await enCours.waitFor({ state: 'detached' });
+    await porte.lacher();
+    await e.attendreRun(run, (v) => v.etat === 'arrete', 'le lancement est arrêté');
+    await finie(run).locator('[data-action="pl-reprendre"]').waitFor();
+  });
+
+  test('E-LST I4 « Lancer » : la fenêtre s’efface au clic, « démarrage… » tient la place ; refusé, la fenêtre revient avec sa saisie', async () => {
+    const p = outil.creer([['i4a']], [['depart', 'fait', 'i4a']], { nom: 'Immédiat lancer', formulaire: [{ cle: 'note', type: 'texte', libelle: 'Note' }] });
+    outil.poser('i4a', { etat: 'en_cours' });
+    await relire(page);
+    await ligne(p.uid).locator('[data-action="pl-lancer"]').click();
+    await page.locator('#plLancerModal:not([hidden])').waitFor();
+    await page.locator('#plLancerForm [data-champ="note"] .pl-f-texte').fill('Gardée');
+    const go = page.locator('#plLancerModal [data-action="pl-lan-go"][data-enregistrer="non"]');
+    let porte = await retenir(`**/api/pipelines/${p.uid}/runs`);
+    await go.click();
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+    const partant = page.locator('#plListe [data-sec="en_cours"] .pl-partant', { hasText: 'Immédiat lancer' });
+    await partant.waitFor();
+    assert.equal((await e.app.api('GET', `/api/pipeline-runs?uid=${p.uid}`)).body.total, 0, 'rien n’est encore lancé');
+    await porte.refuser(400, { error: 'Lancement refusé.' });
+    await page.locator('#plLancerModal:not([hidden])').waitFor();
+    await partant.waitFor({ state: 'detached' });
+    assert.match(await page.locator('#plLancerRefus').innerText(), /Lancement refusé\./);
+    assert.equal(await page.locator('#plLancerForm [data-champ="note"] .pl-f-texte').inputValue(), 'Gardée');
+    // Second essai, accepté : l'écran du lancement s'ouvre.
+    porte = await retenir(`**/api/pipelines/${p.uid}/runs`);
+    await go.click();
+    await page.locator('#plLancerModal').waitFor({ state: 'hidden' });
+    await partant.waitFor();
+    await porte.lacher();
+    await page.locator('#plLancement:not([hidden])').waitFor();
+    const run = Number(await page.locator('#plLancement').getAttribute('data-run'));
+    assert.equal((await e.lire(run)).entrees.note, 'Gardée');
+    assert.equal(await page.evaluate(() => PL.partants.length), 0);
+    await retourListe();
+    await e.arreter(run);
   });
 
   test('E-LST F12 un clic au fond de l’éditeur, dessin modifié : la confirmation ; « Annuler » garde la fenêtre et le dessin', async () => {

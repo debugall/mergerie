@@ -308,8 +308,6 @@ db.prepare(`UPDATE config SET gitlab_url = ?, access_token = '', jira_url = ?, a
   .run('https://gitlab.demo', 'https://jira.demo',
     // Des consignes permanentes remplies : un champ vide ne montrerait pas à quoi il sert.
     'Commente en français.\nLance `npm run check` avant de committer.\nN’ajoute aucune dépendance sans le demander.');
-// Les pipelines sont expérimentaux (décochés d'office) : la démo les montre, cochés dans Réglages → Général.
-db.prepare("UPDATE local_config SET pipelines_enabled = '1' WHERE id = 1").run();
 
 // Un autre binaire que le défaut : la modale de session montre alors son sélecteur « Binaire ».
 const cliOllama = db.prepare(`INSERT INTO agent_cli (name, bin, args, env, timeout_ms, backend, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 'claude', ?, ?)`)
@@ -935,6 +933,64 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   // eslint-disable-next-line global-require
   const moiDemo = require('../src/core/identite').nom();
   if (moiDemo) etatDemo.ecrire('author', cheminTache(tR.lastInsertRowid), 'name', moiDemo);
+  /* « DEMANDER À UN COLLÈGUE » : Claire ne s'est pas contentée de partager sa session en attente, elle me l'a
+     DEMANDÉE — la carte dit « Claire te demande », avec son mot. Je l'ai reprise (ci-dessus) : pour moi c'est
+     répondu, elle ne compte plus dans « À faire ». Sans nom git sur le poste, pas de demande : elle ne serait
+     adressée à personne. */
+  if (moiDemo) {
+    db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ? WHERE id = ?')
+      .run(moiDemo, 'Claire', at(1.2), 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', tC.lastInsertRowid);
+    /* LA SESSION D'ÉQUIPE : la discussion est ouverte sur la session de Claire, j'y participe. Son fil raconte
+       l'histoire — sa demande, ma réponse, puis ma reprise. L'auteur d'un message est celui de son fichier
+       (`data/auteurs.js`) : semé dans l'état local, comme pour la session. */
+    db.prepare('UPDATE task SET discussion = 1, participants_json = ? WHERE id = ?').run(JSON.stringify([moiDemo, 'Ali']), tC.lastInsertRowid);
+    const msg = db.prepare("INSERT INTO session_message (uid, session_uid, kind, body, cible, etape, created_at, updated_at) VALUES (?,?,?,?,?,'question',?,?)");
+    const fil = (kind, body, cible, jours, auteur) => {
+      // eslint-disable-next-line global-require
+      const uid = require('../src/core/ulid').ulid();
+      msg.run(uid, uidC, kind, body, cible, at(jours), at(jours));
+      etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', auteur);
+      return uid;
+    };
+    fil('demande', 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', moiDemo, 1.2, 'Claire');
+    fil('message', 'Oui, plafonné à 20 % : au-delà le service facturation refuse la ligne.', null, 1.15, moiDemo);
+    fil('message', 'Attention au Portugal, le plafond y est à 15 %.', null, 1.1, 'Ali');
+    fil('reprise', '', null, 1, moiDemo);
+    /* Ali a demandé l'avis de SON agent sur la question : la réponse est un message comme un autre, marqué IA. */
+    const avisIa = fil('message', '**Un plafond par pays**, lu dans une table plutôt qu’en dur.\n\n- Le code compare déjà `pays` pour la TVA : le plafond y a sa place.\n- Risque non relevé : les remises déjà émises au-delà de 15 % au Portugal.\n- À trancher : qui tient la table à jour.', null, 0.6, 'Ali');
+    db.prepare('UPDATE session_message SET ia = 1, question = ? WHERE uid = ?').run('Plafond unique ou par pays ?', avisIa);
+    /* Puis Claire demande l'avis de TOUTE l'équipe sur la question de l'agent : la session est dans mon « À faire »
+       à ce titre, jusqu'à ce que j'écrive dans le fil. */
+    fil('demande', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', null, 0.2, 'Claire');
+    /* UNE NOUVELLE D'ÉQUIPE DANS LE BRIEF (`notes/equipe.js`) : Claire a répondu dans le fil de MA session (la
+       reprise). Le point de départ des nouvelles d'équipe est posé deux jours plus tôt, sans quoi la première
+       lecture ne dirait rien. */
+    {
+      // eslint-disable-next-line global-require
+      const uid = require('../src/core/ulid').ulid();
+      msg.run(uid, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR.lastInsertRowid).uid, 'message', 'Vu ta reprise : les tests par pays passent chez moi aussi.', null, at(0.1), at(0.1));
+      etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', 'Claire');
+      etatDemo.ecrire('equipe', 'poste', 'init', at(2));
+    }
+    /* Le relevé des lenteurs (Réglages → Général) : quelques jours de totaux, dont une vraie lenteur et deux gestes
+       répétés — sans quoi l'écran dirait « rien de relevé ». */
+    {
+      // eslint-disable-next-line global-require
+      const mesures = require('../src/data/mesures');
+      const gestes = [
+        ['review', '#btnDiscover', 6, 2300, 4100, 1.2], ['review', '[data-seg=reviewed]', 14, 140, 420, 2.4],
+        ['review', 'button.card-open', 12, 380, 900, 3.1], ['task', '[data-tab=review]', 9, 210, 600, 1],
+        ['admin', '[data-sub=rules]', 4, 640, 1300, 2], ['mrModal', '#aMore', 5, 60, 110, 1.5],
+      ];
+      for (const j of [3, 2, 1, 0]) {
+        mesures.enregistrer(gestes.map(([ecran, action, n, moy, max, clics]) => ({
+          ecran, action, n, ms: n * moy, max, lents: moy >= 1000 ? n : 0, clics: Math.round(n * clics),
+        })), new Date(Date.now() - j * 86400e3));
+      }
+    }
+    db.prepare('UPDATE task SET avis_at = ?, avis_etape = ?, avis_note = ? WHERE id = ?')
+      .run(at(0.2), 'question', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', tC.lastInsertRowid);
+  }
   // compté plus bas, avec les autres (`counts` n'existe pas encore ici)
 }
 
@@ -2724,9 +2780,6 @@ function semerChantiers() {
   // PROJ-890 est dans l'epic mais pas dans l'objectif : Karim l'a SORTI du chantier (« Remettre » le ramène).
   db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
     .run(JSON.stringify([{ kind: 'ticket', ref: 'PROJ-890', mode: 'exclude', added_by: 'Karim', added_at: at(4) }]), pg);
-  // PROJ-880 ne bloque pas : l'équipe l'a ACCEPTÉ (« Ce qui bloque » → Accepter), la doc s'écrira après la bascule.
-  db.prepare('UPDATE workspace SET accepted_json = ? WHERE uid = ?')
-    .run(JSON.stringify([{ cle: 'ticket:ticket:PROJ-880', etat: null, by: 'Claire', at: at(2) }]), pg);
   const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
     pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const remplacante = ulid();
@@ -2816,6 +2869,31 @@ function semerLive() {
       WHERE t.kind = 'code' AND tt.status <> 'new'`).all()) {
     db.prepare('UPDATE task_target SET start_sha = ?, start_ref = ? WHERE id = ?')
       .run(crypto.createHash('sha1').update(`demo-depart-${tg.id}`).digest('hex'), `origin/${tg.base_branch || 'main'}`, tg.id);
+  }
+  /* DU NOUVEAU SUR MES MERGE REQUESTS (`notes/nouvelles.js`) : en démo la forge n'existe pas, la découverte ne relève
+     rien — on pose donc trois nouvelles sur les merge requests ouvertes de l'auteur de la démo, pour que le bloc
+     de tête du brief se voie. « On t'attend », lui, se lit sur les relecteurs déjà semés. */
+  const miennes = db.prepare("SELECT id FROM mr WHERE author = 'amady' AND COALESCE(closed_seen, 0) = 0 ORDER BY id LIMIT 3").all();
+  const nouvelle = db.prepare('INSERT INTO mr_nouvelle (mr_id, genre, qui, n, at) VALUES (?, ?, ?, ?, ?)');
+  [['remarque', 'lina, karim', 3, 0.05], ['approuvee', 'sofia', 1, 0.2], ['ci_rouge', '', 1, 0.4]]
+    .forEach(([genre, qui, combien, jours], i) => { if (miennes[i]) nouvelle.run(miennes[i].id, genre, qui, combien, at(jours)); });
+  /* CE QUE LA REVIEW A FAIT GAGNER (`review/gain.js`) : une merge request mergée dont deux défauts relevés à la
+     première passe ont été corrigés avant le merge — son rapport le dit en tête. Une seconde passe, une heure
+     avant le merge, les marque résolus. */
+  const gagnee = db.prepare(`SELECT mr.id, mr.merged_at FROM mr WHERE mr.merged_at IS NOT NULL AND mr.iid = 208
+    AND EXISTS (SELECT 1 FROM review_version rv WHERE rv.mr_id = mr.id AND rv.version = 1)
+    AND NOT EXISTS (SELECT 1 FROM review_version rv WHERE rv.mr_id = mr.id AND rv.version = 2)`).get();
+  if (gagnee) {
+    const avantMerge = new Date(Date.parse(gagnee.merged_at) - 3600 * 1000).toISOString();
+    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared)
+      SELECT mr_id, 2, md_path, note_value, reviewed_sha, kind, ?, 0, 0, 2, 0 FROM review_version WHERE mr_id = ? AND version = 1`).run(avantMerge, gagnee.id);
+    const pose = db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)');
+    [['blocker', 'src/catalogue/cache.js', 31, 'clé de cache sans le pays : un client lit le catalogue d’un autre pays'],
+      ['major', 'src/catalogue/cache.js', 58, 'aucune expiration : un prix modifié reste servi depuis le cache']]
+      .forEach(([sev, fichier, ligne, titre], i) => {
+        pose.run(gagnee.id, 1, `demo-gain-${i}`, fichier, ligne, sev, titre, 'new', avantMerge);
+        pose.run(gagnee.id, 2, `demo-gain-${i}`, fichier, ligne, sev, titre, 'resolved', avantMerge);
+      });
   }
   /* La durée de chaque review, affichée au-dessus du rapport : de 40 s à 8 min environ, stable d'un semis à l'autre. */
   for (const v of db.prepare('SELECT id FROM review_version').all()) {

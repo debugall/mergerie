@@ -9,6 +9,9 @@
    boutons. Elle disparaît d'elle-même dès que le binaire répond. */
 #agentBanner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); background: var(--panel2); color: var(--amber-text); border-bottom: 2px solid var(--amber); padding: 6px 12px; font-size: var(--fs-sm); }
 #agentBanner[hidden] { display: none; }
+/* La forge injoignable : même forme, même couleur d'alerte — un état à connaître, pas une erreur à corriger ici. */
+#forgeBanner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); background: var(--panel2); color: var(--amber-text); border-bottom: 2px solid var(--amber); padding: 6px 12px; font-size: var(--fs-sm); }
+#forgeBanner[hidden] { display: none; }
 #agentBanner .agent-banner-install { font-family: var(--mono, monospace); font-size: var(--fs-xs); color: var(--muted); }
 
 .onboard-mode { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); }

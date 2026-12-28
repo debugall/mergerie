@@ -2,9 +2,8 @@
 /* Les objets partagés entre collègues : qui est l’auteur d’une ligne, qui a le droit de la retirer, et la présentation des passes d’agent.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
 const db = require('../../db');
-const { etat: etatLocal, pref: prefLocale } = require('../../data/localstate');
+const { pref: prefLocale } = require('../../data/localstate');
 const store = require('../../data/store');
-const datasync = require('../../data/datasync');
 const identite = require('../../core/identite');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
@@ -100,33 +99,8 @@ function passesPayload(scope, unitId, taskId, wantedN, title, legacyOutputPath) 
     } : null,
   };
 }
-/* « PAR <NOM> » — sans colonne `author`, et c'est le point.
- *
- * Le fichier d'un objet partagé a été commité par quelqu'un : git le sait, et le redemander ne
- * coûte rien puisque `datasync` garde le nom en cache. Tenir une colonne à côté, ce serait une
- * seconde vérité à aligner — et elle mentirait le jour où quelqu'un corrige le fichier à la main.
- *
- * `null` quand le partage n'est pas configuré : en mono-poste, « par moi » sur chaque carte
- * n'apprendrait rien à personne. */
-function auteurs(table, rows) {
-  /* EN DÉMO, pas de dépôt de données : la session partagée « de Claire » porte son auteur dans
-     l'état local, semé par `scripts/demo-seed.js` — le même tableau que celui que la synchro remplit. */
-  if (process.env.MERGERIE_DEMO === '1' && rows.length) {
-    const noms = etatLocal.carte('author', 'name');
-    return new Map(rows.map((r) => { const c = store.cheminSur(table, r); return [r.id, (c && noms.get(c)) || null]; }));
-  }
-  if (!datasync.estConfigure() || !rows.length) return new Map();
-  const chemins = new Map();
-  for (const r of rows) {
-    const c = store.cheminSur(table, r);
-    if (c) chemins.set(r.id, c);
-  }
-  /* Une page ou une todo partagée se corrige à plusieurs : son auteur est celui qui l'a PARTAGÉE
-     (le premier à avoir écrit son fichier), pas le dernier à l'avoir touchée. Sinon une
-     correction de Claire faisait d'elle l'autrice de ma page — et m'interdisait de la retirer. */
-  const parFichier = datasync.auteursDe([...new Set(chemins.values())], { createur: table === 'note_page' || table === 'todo' });
-  return new Map([...chemins].map(([id, c]) => [id, parFichier.get(c) || null]));
-}
+/* « PAR <NOM> » : l'auteur d'un objet partagé est celui qui a commité son fichier (`data/auteurs.js`). */
+const { auteurs } = require('../../data/auteurs');
 /* SEUL L'AUTEUR BASCULE OU SUPPRIME CE QUI EST PARTAGÉ.
  *
  * L'auteur n'est pas une colonne : c'est celui qui a commité le fichier, et git le sait
@@ -146,6 +120,17 @@ function exigerProprietaire(table, row) {
   e.status = 403;
   throw e;
 }
+/* SEUL SON AUTEUR PILOTE UNE SESSION : l'agent et la branche vivent sur son poste. Le garde des routes
+   `/api/tasks/:id/…` (`middleware/pilote.js`) passe par ici, et les routes qui atteignent une session par un autre
+   chemin — le plan ou la spec d'un ticket, qui relancent LEUR session — l'appellent elles-mêmes. */
+function exigerPilote(row) {
+  const auteur = row ? auteurDeLigne('task', row) : null;
+  const moi = identite.nom() || null;
+  if (!auteur || !moi || auteur === moi) return;
+  const e = new Error(t('session.err.not-pilot', { who: auteur }));
+  e.status = 403; e.code = 'SESSION_PAS_PILOTE';
+  throw e;
+}
 /* La bascule « partager / ne plus partager » d'une session, pour les trois saveurs.
    LES ENFANTS SUIVENT : passes et pièces jointes n'ont pas de case à elles, mais leurs fichiers
    doivent apparaître (ou disparaître) avec la session. Rien ne les a touchés, donc rien ne les a
@@ -162,6 +147,10 @@ function basculerPartage(table, scope, row, shared) {
     .run(scope, row.id);
   db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'piece_jointe', rowid FROM piece_jointe WHERE scope = ? AND owner_id = ?")
     .run(scope, row.id);
+  // …et le fil de discussion d'une session sur dépôt (`session_message`, désigné par l'uid de sa session).
+  if (table === 'task' && row.uid) {
+    db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'session_message', rowid FROM session_message WHERE session_uid = ?").run(row.uid);
+  }
   store.ecouler();
   return v;
 }
@@ -189,5 +178,5 @@ const avecRangement = (kind, row, carte = null, prog = undefined) => {
 };
 
 module.exports = {
-  sansChangement, recalculable, unitesAvecRetour, passesPayload, auteurs, auteurDeLigne, exigerProprietaire, basculerPartage, rangement, avecRangement, programmations,
+  sansChangement, recalculable, unitesAvecRetour, passesPayload, auteurs, auteurDeLigne, exigerProprietaire, exigerPilote, basculerPartage, rangement, avecRangement, programmations,
 };

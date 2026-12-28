@@ -9,6 +9,7 @@ module.exports = [
   declencheurs.evenement,
   declencheurs.ticket,
   require('./codage'),
+  require('./codage-local'),
   require('./review'),
   require('./convergence'),
   require('./verification'),
@@ -21,5 +22,7 @@ module.exports = [
   require('./sortie'),
   require('./condition'),
   require('./approbation'),
+  require('./a-jour'),
+  require('./ci'),
   require('./pour-chaque'),
 ];

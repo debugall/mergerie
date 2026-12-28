@@ -134,3 +134,10 @@
 
 /* Les deux cases d'une rangée de dépôt tiennent sur UNE ligne : « récupérer les MR » se coupait en deux dans chaque rangée. */
 .repo-case { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; }
+/* Le relevé des lenteurs et des gestes répétés (Réglages → Général). */
+.mesures-box { margin: 12px 0; }
+.mesures-box h4 { margin: 12px 0 4px; font-size: var(--fs-sm); }
+.mesures-table th { text-align: left; font-weight: 500; color: var(--muted); font-size: var(--fs-xs); padding: 2px 8px 2px 0; }
+.mesures-table th.disk-size { text-align: right; }
+.mesures-table code { overflow-wrap: anywhere; }
+.mesures-table .mesure-lente { color: var(--amber); font-weight: 550; }

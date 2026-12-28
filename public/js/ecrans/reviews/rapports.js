@@ -150,9 +150,11 @@ function renderReports() {
     </div>`).join('') + pied;
   if (!renderIfChanged(el, sig, html)) return;
   stagger('#reportList .card');
-  $$('#reportList .card').forEach((c) => c.addEventListener('click', () => openReport(Number(c.dataset.id))));
+  // Une carte gardée par `morph` peut porter un `active` posé à la main (`openReport`) : on le réaligne.
+  $$('#reportList .card').forEach((c) => c.classList.toggle('active', Number(c.dataset.id) === selectedMr));
+  $$f('#reportList .card').forEach((c) => c.addEventListener('click', () => openReport(Number(c.dataset.id))));
   // Le bouton vit DANS une carte cliquable : sans cette coupure, vérifier ouvrirait aussi le rapport.
-  $$('#reportList [data-verify-report]').forEach((b) => b.addEventListener('click', (e) => {
+  $$f('#reportList [data-verify-report]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     busy(b, () => lancerVerification([Number(b.dataset.verifyReport)]));
   }));

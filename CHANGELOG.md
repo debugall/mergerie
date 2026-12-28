@@ -17,6 +17,167 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-28
+
+### Added
+- **Domain agents: pick a repository group in one click.** In *New domain agent*, a group's chip ticks its
+  repositories; the boxes stay free afterwards.
+- **Sessions: a branch behind its starting branch says so, and catches up in one click.** A pushed project's line
+  shows “N commits behind main”; **Bring in main** merges them into the branch and pushes, without forcing. On
+  conflict, the agent's session does the merge.
+- **Pipelines: choose the CLI of each AI node.** Coding, Out-of-repo coding, Agent, Review and Convergence nodes take
+  one of the machine's other agent binaries, and the trigger sets a default for the whole pipeline — code with one,
+  review with another. A name missing on a colleague's machine falls back to their default binary, with a warning.
+- **A forge behind a VPN no longer trips Mergerie up.** Started before the VPN is connected, it shows an
+  “unreachable” banner with Retry, pauses refreshes and postpones scheduled pipelines and sessions instead of
+  failing them, refuses manual actions at once with a clear message, and resumes on its own once connected.
+- **Pipelines: an “Out-of-repo coding” node.** The AI works in folders of your machine (your own clones) instead of
+  Mergerie's; with a branch it commits, pushes and opens the merge request, and hands the repository, branch and
+  MR to the next node (Review, CI?, Verification). A folder attached to no tracked repository takes a “no repository” outcome.
+- **Pipelines: `{timestamp}` in a branch name**, next to `{date}`: the Unix second, so each run gets its own branch.
+- **Pipelines: “CI?” can hand a red branch to a Coding node.** A “Fix branch” field makes the red repository
+  come out with the checked branch as base and that branch to work on, and `{{ci.journal}}` carries the failing passages
+  of the failed jobs’ logs into the prompt (GitLab and GitHub).
+- **Dev IA: a state filter on the session list.** *All · To run · In progress · Finished*, each with its count — one
+  click brings back the session you prepared and never started.
+
+- **The brief opens on what happened to your merge requests.** New comments, approvals, a failing CI, a merge by
+  someone else: each stays at the top of the brief until you have seen it. Nothing is announced on the first reading.
+- **Invite a teammate in one line.** Settings → Shared data gives a `mergerie-equipe:…` line: pasted in the start
+  field, it joins the team repository after showing what comes in and what goes out. It never carries credentials.
+- **A review report, as a message for its author.** “Copy a message for the author” puts what the review found on
+  their merge request in the clipboard, with how to open the report on their side. Nothing is sent for you.
+- **Your teammates in the brief.** The news block also says when a teammate resumed your session, replied in its
+  thread, added or changed a review rule, or reviewed your merge request in Mergerie.
+- **The team’s week, by repository.** Stats → Overview shows the defects fixed before a merge, the team’s review
+  rules, the merge requests still waiting for a first review and the active sessions — never by person — and
+  copies it as text.
+- **Optional signature on published reviews.** A “Reviewed with Mergerie” line under the report or link posted on
+  the forge. Off by default, and its text is yours to change (Settings → Merge requests).
+- **Pipelines: keep branches up to date, repository by repository.** A new “Up to date?” node says whether a
+  branch is behind its reference and whether the merge would conflict, without writing anything. The “Branches up
+  to date” template runs every weekday morning, asks before merging, and files a single todo per repository when
+  there is a conflict. “Skip the slot if nothing moved” now watches both branches of a repository.
+- **Pipelines: a todo when a branch’s CI is red.** A new “CI?” node reads the last pipeline of a branch on GitLab
+  or GitHub. The “Red CI” template checks the repositories and branches you choose every weekday morning and
+  files a single todo per repository and branch when it is red. A scheduled pipeline launched by hand now runs on
+  its trigger’s repositories, and a merge without named branches refuses the branch of a fork’s merge request.
+- **Where the interface makes you wait.** Settings → General → “Show slow spots and repeated gestures” lists the ten
+  longest waits of the week and the actions you repeat more than ten times a day. Recorded on this machine only,
+  as daily totals with no content, kept thirty days, and erasable.
+- **“Fixed before the merge” in the brief.** The merge requests merged this week on which the review found a
+  blocking or major defect that was then fixed — only fixes the following review verified in the code. The news of
+  your own merge request merged by someone else says it too.
+- **“Waiting on you” in the brief.** The merge requests where your review is requested and that you have not
+  approved, oldest first; the two oldest also show in “To do now”.
+- **A first result from one pasted address.** The start-up assistant opens on a single field: paste a merge request,
+  a ticket or a repository. Mergerie recognises it, asks only for what is missing (a token, checked before it is
+  saved), and starts a review, a session that returns its plan first, or an exploration on your question.
+- **Join your team from the start-up assistant.** Its first line takes the address of the team's data repository:
+  rules, verifiers, agents and shared sessions arrive before you configure anything else. “I start alone” puts it away.
+- **“There is already a session on this ticket.”** The new-session window says so as soon as the ticket key or the
+  branch names a ticket that a coding session already carries — yours or a teammate's — and takes you to it.
+- **Team sessions: discuss around a session.** “Discuss it with the team before starting” creates a session shared,
+  with a thread on its card, and not started: teammates read the prompt, suggest, say “Fine by me”, and you start
+  when you decide. Changing the prompt makes earlier agreements void. Only the author drives the agent.
+- **Team sessions follow the steps.** Messages are grouped by step (plan, code, review, tests, merge request). “Ask
+  the team's opinion” puts the session in each participant's “To do” until they answer, and a teammate's message
+  can be dropped into the prompt, the plan remark or a follow-up in one click.
+- **Ask the AI's opinion in a team session.** Anyone in the thread can ask their own agent, with a question or
+  without: it reads the prompt, the discussion, the plan or diff and the session's working branch, read-only, and its answer joins the thread as a
+  message signed “AI · asked by …”. It never counts as someone's agreement.
+- **Ask a teammate.** On a session stopped on a question or a plan, “Ask a colleague” names who should give an
+  opinion, with a word: the session lands at the top of their “To do”, they answer in the thread, you keep driving.
+- **You are told when a teammate takes your session over.** A line enters its thread, and “Hand over” removes your
+  waiting session from “To do”.
+- **A workspace says who holds what.** Its overview opens on the next step, names who can unblock each blocker (or
+  that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
+
+### Changed
+- **Pipelines are no longer experimental.** *AI Dev → Pipelines* is there for everyone, last sub-tab; the
+  tick box in *Settings → General* is gone, and a machine that had left it unticked gets the tab back — its
+  automatic triggers disarmed, to re-arm by hand.
+- **Diagrams never load anything from outside.** A Mermaid diagram that would fetch an external image or
+  style (notes, agent knowledge) is not drawn: its source stays, with the reason.
+- **Images only come from Mergerie and the configured Jira server.** The browser no longer loads an image
+  from any other site, whatever a note, a report or a diagram contains.
+- **Reviews: a finding outside the diff no longer weighs on the score.** A finding whose file the merge
+  request does not modify is kept in the report for information, marked *outside the diff*: left out of the
+  score, of the tracked findings and of convergence.
+- **Pipelines: a trigger asks for a repository’s base only when a node reads it.** In “Red CI”, each repository now
+  shows the branch alone.
+- **Ctrl-C asks before interrupting running work.** When a review, a coding session, a verification or a queued job
+  is in progress, the terminal lists it and asks “Stop anyway? [y/N]”; a second Ctrl-C stops without confirming.
+
+- **“Mark done” sits in the report’s action bar.** It was two clicks away in the “⋯” menu.
+- **Pipelines: finished runs sit under their pipeline.** The “Finished” section is gone: the “N finished” chip on a
+  pipeline's line unfolds its last ten runs, and “History” at the top of the list opens them all.
+- **Pipelines: an action shows at the click.** Answering a “Your turn”, stopping a run or launching one changes the
+  screen at once, without waiting for the server; if it refuses, the screen goes back and says why.
+- **Team sessions: a teammate's session can no longer be driven from your machine.** Its card no longer offers
+  to run it, send a follow-up, approve its plan, push, open or merge its merge request, or edit it — and the server
+  refuses those actions. You read it, write in its thread, ask your AI, put it away, copy it or take it over.
+- **Team sessions: clearer buttons.** With “Discuss it with the team before starting” ticked, the button reads
+  “Create and open the discussion” and “Share with the team” is ticked and locked. Once a thread is open, “Ask a colleague” gives way to “Ask the team's opinion”.
+- **Team sessions: the thread opens on its latest message** and keeps your place when the card refreshes.
+- **Shared data: what you write leaves at once, and a discussion is followed live.** A change is pushed as soon as
+  it is saved instead of waiting for the next round. While a session thread is on screen or active, your machine
+  checks the repository every two seconds: a teammate's message shows up within seconds, without clicking “Sync”.
+- **Lists no longer redraw when nothing changed.** While a session runs, only the cards that changed are refreshed:
+  the others keep your scroll position, hover, open details and what you were typing. Sessions and Reviews.
+- **Coming back to a tab shows what you left.** Statistics, to-dos, the brief and the agent list stay on screen
+  while they refresh, instead of blanking to placeholders.
+
+- **A ticket nothing carries is no longer a blocker.** A workspace counts as blocking only what is stopped; a ticket
+  still to start shows under “nobody” in “Who holds what” and becomes the next step when nothing else waits.
+- **A workspace's header reads in three tiers.** Managing it (share, edit, finish, archive) sits next to the title;
+  its criteria are grouped by kind — epics, tickets, branches, repositories — with long lists folded; what you
+  launch (new session, local repository, schedule) has its own line.
+- **Unknown progress is no longer “0%”.** A workspace whose tickets were never read from Jira says so, with the
+  button to read them.
+
+- **The README's animation tells the whole story in 50 seconds.** It showed only reviews; it now goes from the
+  Jira ticket to the plan to approve, the scored review, the verifiers' verdict and what waits for your decision —
+  in English on the English page, in French on the French one.
+
+### Fixed
+- **Domain agents: diagrams of the knowledge are drawn.** A Mermaid block in an agent's knowledge showed its
+  source instead of the diagram.
+- **Todos: the row aimed at with `j` / `k` survives a refresh of the list.** The ring no longer jumps back to the first
+  todo when the list redraws between two key presses.
+- **Workspaces: the epic no longer shows among the tickets.** A workspace's Tickets tab lists and counts only the
+  tickets to carry out, under *All* as under *To do / In progress / Done*; the epic reads in the workspace's criteria.
+- **A network cut no longer damages data**: a merge request is not marked closed when the connection drops
+  mid-refresh, news baselines and token expiry are kept, and re-cloning refuses before deleting the clone.
+- **Pipelines: a merge request just opened by a node is no longer refused as “of unknown origin”** by a “CI?” or
+  “Branches up to date” node wired right behind it.
+- **A session project no longer fails on “could not lock config file”.** A background refresh of the clone could
+  collide with the session’s own push; the clone’s address is now rewritten only when it changed.
+- **Pipelines: long text fields of a node give room to write.** They grow with their content, and a height dragged by
+  hand is kept when you come back to the node.
+- **A date in a branch name is no longer read as a Jira ticket.** `ci/fix-ci-2026-12-27` showed a “CI-2026” ticket on
+  its session.
+- **Pipelines: “Link to the object created” is no longer offered on nodes that create nothing** (CI?, Up to date?,
+  Condition, Approval, For each). Picking it stopped the run with “no value at start time”; it is now refused when
+  saving. “CI?” gives the pipeline’s URL as `pipeline_url`.
+- **Pipelines: “Insert a variable” shows each label in full.** The list is wider and long labels wrap instead of
+  being cut.
+- **Pipelines: a run now leads to its sub-runs.** The panel of a “For each” node lists one line per element —
+  its name, the last node it played and its outcome — and opens it. A finished sub-run could not be reached before.
+- **The pipeline editor no longer reopens on an empty grid.** A drawing dragged out of view was remembered and
+  restored as such, for every pipeline; a saved view that shows no node is now reframed.
+- **A follow-up you started typing in “AI output” survives looking at another iteration.** Clicking an iteration in
+  the left list emptied and closed the field; it now only resets when another session is opened.
+
+- **Git → Local repository: push and fetch use the repository's own SSH key.** A repository configured with
+  `core.sshCommand` (one key per project) failed with “Could not read from remote repository” while the same push
+  worked in a terminal. A refused push now also says why (“Permission denied (publickey)”).
+
+### Security
+
+- **A published review can never run a GitLab quick action.** A line such as `/merge` or `/approve` in a report, a
+  link template or a signature is posted as plain text instead of being executed with your token.
+
 ## [4.5.1] - 2026-12-25
 
 ### Security
@@ -437,7 +598,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.5.1...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.0...HEAD
+[4.6.0]: https://github.com/debugall/mergerie/compare/v4.5.1...v4.6.0
 [4.5.1]: https://github.com/debugall/mergerie/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/debugall/mergerie/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/debugall/mergerie/compare/v4.3.0...v4.4.0

@@ -258,6 +258,7 @@ function plLanSaisieDepuis(definition, entrees) {
 /* `source` : l'id d'un lancement passé — « Relancer avec modifications ». */
 async function plOuvrirLancer(uid, { source = null } = {}) {
   const fen = $('#plLancerModal');
+  if (PL_LAN.envoi) return;   // un lancement part de cette fenêtre : masquée seulement, on ne la rebâtit pas dessous
   // La même fenêtre, réduite ou restée ouverte : on la reprend où elle en était.
   if (PL_LAN.uid === uid && PL_LAN.source === source && (fen.dataset.reduite || !fen.hidden) && PL_LAN.pipeline !== null) { fen.hidden = false; return; }
   try {
@@ -306,13 +307,22 @@ PL_ACTIONS['lan-go'] = async (b) => {
   const enregistrer = b.dataset.enregistrer || 'non';
   const ajuste = PL_LAN.ajustements.length > 0;
   const refus = $('#plLancerRefus');
+  /* LA FENÊTRE S'EFFACE AU CLIC, et la ligne « démarrage… » prend place dans « En cours » : on ne regarde pas un
+     bouton tourner. Masquée, pas défaite — refusé, elle revient telle quelle, avec ce que le serveur en dit. */
+  const fen = $('#plLancerModal');
+  if (PL_LAN.envoi) return;
+  PL_LAN.envoi = true;
+  fen.hidden = true;
+  const partant = plPartir(PL_LAN.nom);
   try {
     let run;
-    if (PL_LAN.source) {
-      run = await busy(b, () => api(`/pipeline-runs/${PL_LAN.source}/rerun`, { method: 'POST', body: { definition: plLanDefinition(), entrees } }));
-    } else {
-      run = await busy(b, () => api(`/pipelines/${PL_LAN.uid}/runs`, { method: 'POST', body: { entrees, ...(ajuste ? { definition: plLanDefinition() } : {}), enregistrer: ajuste ? enregistrer : 'non' } }));
-    }
+    try {
+      if (PL_LAN.source) {
+        run = await api(`/pipeline-runs/${PL_LAN.source}/rerun`, { method: 'POST', body: { definition: plLanDefinition(), entrees } });
+      } else {
+        run = await api(`/pipelines/${PL_LAN.uid}/runs`, { method: 'POST', body: { entrees, ...(ajuste ? { definition: plLanDefinition() } : {}), enregistrer: ajuste ? enregistrer : 'non' } });
+      }
+    } catch (e) { fen.hidden = false; throw e; } finally { PL_LAN.envoi = false; partant(); }
     toast(tr(enregistrer === 'pipeline' ? 'plui.toast.lance-enregistre' : (enregistrer === 'nouveau' ? 'plui.toast.lance-nouveau' : 'plui.toast.lance'), { id: run.id, nom: PL_LAN.nom }));
     plFermerLancer();
     await plOuvrirLancement(run.id, { vue: run });

@@ -377,6 +377,13 @@ function contexte() {
         () => db.prepare(`SELECT shared FROM ${table} WHERE id = ?`).get(Number(id)));
       return Boolean(r && r.shared);
     },
+    /* …et la même question posée par l'UID de la session : un message du fil (`session_message`) désigne sa
+       session ainsi, pour ne pas dépendre de l'ordre d'arrivée des fichiers. */
+    sessionPartageeParUid(uid) {
+      if (!uid) return false;
+      const r = memoise(`spu:${uid}`, () => db.prepare('SELECT shared FROM task WHERE uid = ?').get(String(uid)));
+      return Boolean(r && r.shared);
+    },
     /* CE CHANTIER SE PARTAGE-T-IL ? Ses décisions n'ont pas de case à elles : elles suivent leur
        chantier, comme une passe suit sa session. */
     chantierPartage(uid) {
@@ -789,7 +796,7 @@ const GROUPES_APERCU = {
   mr: 'mrs', review: 'reviews', review_version: 'reviews', finding: 'reviews',
   convergence_run: 'reviews', review_rule: 'rules', verifier: 'verifiers', verification: 'verifiers',
   agent: 'agents', agent_knowledge: 'agents', task: 'sessions', local_task: 'sessions',
-  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions',
+  question: 'sessions', agent_pass: 'sessions', piece_jointe: 'sessions', session_message: 'sessions',
   note_page: 'notes', todo: 'todos', lot: 'lots', config: 'settings',
   repo_group: 'repo_groups', ticket_spec: 'specs', ticket_spec_version: 'specs',
 };
@@ -1303,6 +1310,15 @@ function hydraterFichiers(relatifs) {
     if (doc === null) { disparus.push({ e, table, relatif }); continue; }
     const invalide = validerDocument(table, doc) || filtre.importer(table, canonique(e, relatif), doc);
     if (invalide) { bilan.orphelins.push(`${relatif} : refusé — ${invalide}`); continue; }
+    if (e.cheminExact) {
+      const m = motifDe(e).exec(canonique(e, relatif));
+      const champs = (e.chemin.match(/\{(\w+)\}/g) || []).map((x) => x.slice(1, -1));
+      // Des identifiants sans surprise : un nom que git citerait entre guillemets ne retrouverait pas son auteur.
+      if (!m || champs.some((c, i) => String(doc[c]) !== m[i + 1] || !/^[0-9A-Za-z_-]{1,64}$/.test(m[i + 1]))) {
+        bilan.orphelins.push(`${relatif} : refusé — le document ne désigne pas ce fichier`);
+        continue;
+      }
+    }
     if (corpsAjoutSeul(table)) {
       const md = versMd(relatif);
       const sha = empreinte(doc[e.corps]);

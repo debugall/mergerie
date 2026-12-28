@@ -29,6 +29,7 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
     poserIdentiteGit(distant);
     fs.writeFileSync(path.join(distant, 'a.txt'), 'base\n');
     fs.writeFileSync(path.join(distant, 'b.txt'), 'base\n');
+    fs.writeFileSync(path.join(distant, 'c.txt'), 'jamais touché par la MR\n');
     git(distant, 'add', '-A'); git(distant, 'commit', '-qm', 'base');
     git(distant, 'checkout', '-q', '-b', 'feat');
     fs.writeFileSync(path.join(distant, 'a.txt'), 'tete\n');
@@ -147,6 +148,26 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
       let restants = '';
       try { restants = execFileSync('pgrep', ['-f', faux.bin], { stdio: 'pipe' }).toString().trim(); } catch { /* aucun : pgrep sort en 1 */ }
       assert.equal(restants, '', 'le faux agent a été tué');
+    });
+
+    /* Le contrôleur CONFIRME un défaut réel hors de la MR : c'est l'application qui le marque, d'après le diff
+       de toute la MR, et la révision l'apprend. */
+    test('un constat vrai sur un fichier hors de la MR : confirmé, mais marqué hors diff dans le rapport', async () => {
+      faux.oublier();
+      const m = await reviewer('hors-diff');
+      assert.equal(m.last_error, null);
+      const v = versionCourante();
+      const ligne = app.db.prepare('SELECT findings_check, findings_check_detail FROM review_version WHERE mr_id = ? AND version = ?').get(mrId, v);
+      assert.equal(ligne.findings_check, 'verified');
+      const items = JSON.parse(ligne.findings_check_detail).items;
+      assert.deepEqual(items.map((i) => [i.file, i.verdict, i.hors_diff === true]),
+        [['a.txt', 'confirmed', false], ['b.txt', 'confirmed', false], ['c.txt', 'confirmed', true]]);
+      assert.match(rapport(), /Hors diff — à titre d'information[^\n]*\n\n- `c\.txt:1`/);
+      assert.ok(!app.db.prepare('SELECT file FROM finding WHERE mr_id = ? AND version = ?').all(mrId, v).some((f) => f.file === 'c.txt'), 'pas dans la liste suivie');
+      const correction = require('../src/review/converge').promptCorrection(require('../src/data/config').getConfig(), mr(), rapport());
+      assert.match(correction, /Ne les corrige pas[^]*- c\.txt:1/, 'la convergence ne le corrige pas');
+      const revision = faux.appels().filter((a) => a.genre === 'review').pop();
+      assert.match(revision.prompt || JSON.stringify(revision), /hors diff\] c\.txt/, 'la révision sait lequel sort de la note');
     });
   });
 

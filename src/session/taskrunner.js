@@ -36,6 +36,7 @@ const pieces = require('../agent/pieces');
 const mrsSession = require('./mrs');
 const verifyrun = require('../verify/verifyrun');
 const commune = require('./commune');
+const demande = require('./demande');
 const espace = require('./espace');
 const { t, deNom } = require('../core/i18n');
 
@@ -121,6 +122,8 @@ function syncTaskStatus(taskId) {
   }
   db.prepare('UPDATE task SET status = ?, updated_at = ? WHERE id = ?')
     .run(status, new Date().toISOString(), taskId);
+  // « Demandé à un collègue » ne survit pas à l'attente : la session repart, la demande n'a plus d'objet.
+  demande.solder(taskId, status);
 }
 
 /* Les pièces jointes de la session, copiées dans le dossier de travail de l'agent : il ne voit

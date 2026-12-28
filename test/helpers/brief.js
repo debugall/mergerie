@@ -4,7 +4,7 @@
    helper pose les deux préférences, comme un utilisateur qui les aurait choisies. À appeler après
    le premier `page.goto` (le stockage local appartient à l'origine). */
 const SECTIONS_BRIEF = ['reminders', 'todos', 'sessions', 'verifications', 'drafts', 'followups', 'pending',
-  'git', 'agents', 'fresh', 'stale', 'overlaps', 'no-tests', 'new-deps', 'ready', 'cleanup', 'activity'];
+  'git', 'agents', 'waiting', 'fresh', 'stale', 'overlaps', 'no-tests', 'new-deps', 'ready', 'cleanup', 'gains', 'activity'];
 
 async function briefToutDeplie(page, autres = []) {
   await page.evaluate((cles) => {
@@ -23,7 +23,8 @@ async function ouvrirBrief(page) {
   });
   await page.locator('#aFaireBtn').click();
   await page.locator('#aFairePanel [data-afaire-brief]').click();
-  await page.waitForSelector('#briefModal:not([hidden]) #briefBox .brief-head');
+  /* Rouvert, le brief garde un instant ce qu'il montrait (`en-relecture`) : c'est le rendu d'APRÈS qu'on attend. */
+  await page.waitForSelector('#briefModal:not([hidden]) #briefBox:not(.en-relecture) .brief-head');
 }
 async function fermerBrief(page) {
   await page.evaluate(() => { document.querySelector('#briefModal').hidden = true; });

@@ -4,7 +4,7 @@
 export type ApiVersion = '1';
 export type Permission = 'events' | 'settings' | 'secrets' | 'db' | 'http' | 'sse' | 'schedule' | 'exec' | 'net' | 'repos' | 'ui.tab' | 'ui.actions' | 'ui.palette' | 'notify' | 'demo' | 'env' | 'services' | 'jobs' | 'agent' | 'pipelines' | 'storage';
 export type Target = 'mr' | 'mr-badge' | 'session-target' | 'session-target-badge' | 'branch' | 'branch-badge' | 'verification' | 'repo-sheet' | 'repo-row' | 'verify-launch' | 'mr-detail' | 'jira-ticket';
-export type EventName = 'app.ready' | 'app.shutdown' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'tag.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
+export type EventName = 'app.ready' | 'app.shutdown' | 'forge.unreachable' | 'forge.reachable' | 'repo.deleted' | 'session.started' | 'session.finished' | 'mr.created' | 'mr.merged' | 'tag.created' | 'review.completed' | 'converge.finished' | 'verify.finished' | 'jenkins.job.started' | 'jenkins.job.finished' | (string & {});
 
 /** le serveur écoute et les plugins sont activés (cœur) */
 export interface AppReadyPayload {
@@ -20,6 +20,23 @@ export interface AppShutdownPayload {
   /** la version de l'événement dans le contrat */
   version: number;
 
+}
+
+/** une forge configurée ne répond plus au réseau (VPN déconnecté, panne) — une fois par coupure ; les tâches de fond qui la lisent sont suspendues (cœur) */
+export interface ForgeUnreachablePayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  forge: string;
+  host: string;
+  code: string | null;
+}
+
+/** une forge qui était injoignable répond de nouveau — juste avant la découverte de reprise (cœur) */
+export interface ForgeReachablePayload {
+  /** la version de l'événement dans le contrat */
+  version: number;
+  forge: string;
+  host: string;
 }
 
 /** un dépôt suivi est retiré de Réglages → Dépôts (cœur) */
@@ -142,6 +159,8 @@ export interface JenkinsJobFinishedPayload {
 export interface EventPayloads {
   'app.ready': AppReadyPayload;
   'app.shutdown': AppShutdownPayload;
+  'forge.unreachable': ForgeUnreachablePayload;
+  'forge.reachable': ForgeReachablePayload;
   'repo.deleted': RepoDeletedPayload;
   'session.started': SessionStartedPayload;
   'session.finished': SessionFinishedPayload;

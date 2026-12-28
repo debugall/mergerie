@@ -89,7 +89,57 @@ function releaseNocturne() {
   };
 }
 
-const MODELES = { 'ticket-mr': ticketMr, 'mr-review-verif': mrReviewVerif, 'release-nocturne': releaseNocturne };
+/* « Branches à jour » : pour chaque dépôt, sa branche a-t-elle tout ce que porte sa base ? En retard et fusionnable :
+   on demande, puis on merge. En conflit : un todo, un seul par dépôt et par paire de branches, quel que soit le
+   nombre de lancements. Refuser l'approbation arrête la branche du pipeline là, sans todo.
+   Il part SEUL, chaque matin de semaine : les dépôts et leurs paires se choisissent dans le déclencheur. Un créneau
+   est sauté quand aucune des deux branches n'a bougé, et ignoré tant qu'une approbation de la veille attend. Le
+   merge est une écriture : « Écritures autorisées » se coche à la main avant d'armer, comme pour tout pipeline. */
+function branchesAJour() {
+  return {
+    format: 1,
+    formulaire: [],
+    noeuds: [
+      n('depart', 'declencheur.horaire', 0, 0, { horaire: 'weekly mon,tue,wed,thu,fri 09:00', depots: [], sauter_si_inchange: true, max_par_jour: 2, simultanes: 1, si_occupe: 'ignorer', ecritures_autorisees: false }),
+      n('chaque', 'pour_chaque', 1, 0, { liste: 'depots', ordre: 'parallele' }),
+      n('etat', 'a_jour', 2, 0),
+      n('accord', 'approbation', 3, 0, { texte: t('pl.modele.texte-accord'), a_relire: '{{etat.etat}}' }),
+      n('merge', 'git', 4, 0, { variante: 'merge' }),
+      n('todo', 'sortie', 3, 1, { variante: 'todo', unique: true, titre: t('pl.modele.titre-todo'), texte: '{{etat.etat}}' }),
+    ],
+    fleches: [
+      { id: 'f1', de: 'depart', issue: 'fait', vers: 'chaque' },
+      { id: 'f2', de: 'chaque', issue: 'chaque', vers: 'etat' },
+      { id: 'f3', de: 'etat', issue: 'en_retard', vers: 'accord' },
+      { id: 'f4', de: 'accord', issue: 'continuer', vers: 'merge' },
+      { id: 'f5', de: 'etat', issue: 'conflit', vers: 'todo' },
+    ],
+  };
+}
+
+/* « CI rouge » : chaque matin de semaine, pour chaque dépôt, la CI de SA branche. Rouge : un todo, un seul par dépôt
+   et par branche. Verte, en cours ou sans verdict : la branche du pipeline s'arrête là. Il ne lit que la forge —
+   rien à cocher pour l'armer — et ne saute pas un créneau « si rien n'a bougé » : une CI passe au rouge sans
+   nouveau commit (pipeline planifié, test instable). */
+function ciRouge() {
+  return {
+    format: 1,
+    formulaire: [],
+    noeuds: [
+      n('depart', 'declencheur.horaire', 0, 0, { horaire: 'weekly mon,tue,wed,thu,fri 09:00', depots: [], sauter_si_inchange: false, max_par_jour: 2, simultanes: 1, si_occupe: 'ignorer', ecritures_autorisees: false }),
+      n('chaque', 'pour_chaque', 1, 0, { liste: 'depots', ordre: 'parallele' }),
+      n('ci', 'ci', 2, 0),
+      n('todo_ci', 'sortie', 3, 0, { variante: 'todo', unique: true, titre: t('pl.modele.titre-todo-ci'), texte: '{{ci.etat}}' }),
+    ],
+    fleches: [
+      { id: 'f1', de: 'depart', issue: 'fait', vers: 'chaque' },
+      { id: 'f2', de: 'chaque', issue: 'chaque', vers: 'ci' },
+      { id: 'f3', de: 'ci', issue: 'rouge', vers: 'todo_ci' },
+    ],
+  };
+}
+
+const MODELES = { 'ticket-mr': ticketMr, 'mr-review-verif': mrReviewVerif, 'release-nocturne': releaseNocturne, 'branches-a-jour': branchesAJour, 'ci-rouge': ciRouge };
 
 const lister = () => Object.keys(MODELES).map((cle) => ({ cle, nom: t(`pl.modele.${cle}.nom`), description: t(`pl.modele.${cle}.description`), definition: MODELES[cle]() }));
 function lire(cle) {

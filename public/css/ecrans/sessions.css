@@ -12,6 +12,14 @@
 #taskModal :is(.target-row, .target-head-row) .combo { flex: 2 1 150px; }
 /* Champ « ticket Jira » : occupe la largeur restante avant le bouton Récupérer. */
 #taskModal .task-jira .jira-fetch { flex-wrap: nowrap; }
+/* « Déjà une session sur ce ticket » : un avertissement, pas une erreur — bordure d'accent, fond discret. */
+#taskModal .task-deja { display: flex; gap: var(--s-2); align-items: flex-start; margin: var(--s-2) 0; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--panel2); font-size: var(--fs-sm); }
+#taskModal .task-deja[hidden] { display: none; }
+#taskModal .task-deja-corps { flex: 1 1 auto; min-width: 0; }
+#taskModal .task-deja ul { list-style: none; margin: var(--s-1) 0; padding: 0; display: grid; gap: var(--s-1); }
+#taskModal .task-deja li { display: flex; gap: var(--s-2); align-items: center; justify-content: space-between; }
+#taskModal .task-deja li > span { min-width: 0; overflow-wrap: anywhere; }
 #taskModal .task-jira .jira-fetch input { flex: 1 1 auto; min-width: 160px; }
 #taskModal .task-jira .task-jira-combo { flex: 1 1 auto; display: inline-flex; }
 #taskModal .task-jira .task-jira-combo input { width: 100%; }
@@ -257,3 +265,57 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 /* Une seule ligne dans le groupe : elle se montre nue, sans cadre ni titre à replier. */
 .task-groupe.task-groupe-nu { border: 0; padding: 0; margin: 0; }
 .task-groupe.task-groupe-nu > summary { display: none; }
+
+/* « Demander à un collègue » sur la carte d'une session en attente : une ligne, discrète tant que personne n'est
+   désigné, accentuée quand c'est à moi qu'on demande. */
+.task-demande { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.task-demande > .ico { flex: 0 0 auto; width: 14px; height: 14px; }
+.task-demande-moi { padding: var(--s-2) var(--s-3); border-left: 3px solid var(--accent); background: var(--panel2); border-radius: var(--r-sm); color: var(--text); }
+.task-demande-mot { font-style: italic; }
+.demander-champ { display: grid; gap: var(--s-1); margin-top: var(--s-3); }
+.demander-champ select, .demander-champ textarea { width: 100%; }
+
+/* Le fil de discussion d'une session d'équipe, sur sa carte. */
+.task-fil { margin: var(--s-3) 0 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.task-fil .fil-pli { font-weight: 600; }
+.fil-qui-participe { margin: var(--s-1) 0 0; font-size: var(--fs-xs); }
+.fil-messages { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); max-height: 320px; overflow: auto; }
+.fil-message { font-size: var(--fs-sm); padding-left: var(--s-2); border-left: 2px solid var(--line); }
+.fil-message.fil-mien { border-left-color: var(--accent); }
+.fil-qui { font-weight: 600; margin-right: var(--s-2); }
+.fil-quand { font-size: var(--fs-xs); }
+.fil-corps { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fil-systeme { color: var(--muted-text); font-style: italic; }
+.fil-accord { display: inline-flex; align-items: center; gap: 4px; color: var(--ok-text); font-weight: 600; }
+.fil-accord .ico { width: 14px; height: 14px; }
+.fil-perime { color: var(--amber-text); }
+.fil-accords, .fil-main { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.fil-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--amber-text); }
+.fil-main > .ico { width: 14px; height: 14px; flex: none; }
+.fil-vide { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.fil-saisie { margin-top: var(--s-2); display: grid; gap: var(--s-2); }
+.fil-saisie textarea { width: 100%; resize: vertical; }
+.fil-gestes { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.fil-gestes .spacer { flex: 1; }
+.fil-participants { display: grid; gap: var(--s-1); margin-top: var(--s-3); max-height: 240px; overflow: auto; }
+/* Lot 2 : les étapes dans le fil, l'avis demandé à l'équipe, « reprendre » un message. */
+.fil-etape { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-text); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.fil-avis { margin: var(--s-2) 0 0; padding: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.fil-avis > .ico { width: 14px; height: 14px; flex: none; }
+.fil-avis > span { flex: 1; min-width: 0; }
+.fil-avis-moi { border-color: var(--accent); border-left-width: 3px; }
+.fil-reprendre { float: right; padding: 0 var(--s-2); font-size: var(--fs-xs); }
+.fil-reprendre .ico { width: 12px; height: 12px; }
+/* Lot 3 : l'avis de l'IA dans le fil. */
+.fil-message.fil-ia { border-left-color: var(--violet-text, var(--accent)); border-left-style: dashed; }
+.fil-ia .fil-qui .ico { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.fil-ia-question { margin: 0 0 var(--s-1); font-style: italic; }
+.fil-ia-texte { white-space: normal; }
+.fil-ia-texte > :first-child { margin-top: 0; }
+.fil-ia-texte > :last-child { margin-bottom: 0; }
+.fil-ia-attente, .fil-ia-erreur { margin: var(--s-2) 0 0; font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s-2); }
+
+/* Le filtre d'état de la liste : le compte de chaque bouton, en retrait du libellé — lisible sur la pastille active
+   comme sur les autres, dans les deux thèmes (il hérite de la couleur du bouton). */
+.task-etat-n { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: .72; }
+.task-etat-vide { display: flex; align-items: center; gap: 10px; }

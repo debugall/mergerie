@@ -265,7 +265,16 @@ function plEditeurMonter(racine, options) {
     const v = lireVues()[cleVue];
     // La position gardée ne vaut que pour une fenêtre de la même taille ; sinon le zoom seul est repris, le dessin recentré.
     const meme = v && Math.abs((v.w || 0) - ed.els.zone.clientWidth) < 60 && Math.abs((v.h || 0) - ed.els.zone.clientHeight) < 60;
-    if (v && Number(v.z) > 0 && meme) { ed.vue = { z: Number(v.z), x: Number(v.x) || 0, y: Number(v.y) || 0 }; ed.appliquerVue(false); ed.vuePosee = true; }
+    /* UNE VUE GARDÉE QUI NE MONTRE AUCUN NŒUD N'EST PAS REPRISE. La position est mémorisée pour le poste, tous
+       pipelines confondus : un fond glissé trop loin (ou la vue d'un grand dessin, rouverte sur un petit) rouvrait
+       chaque éditeur sur une grille vide — « je ne vois plus le schéma ». Dans ce cas on recadre tout. */
+    const montre = (vue) => {
+      const W = ed.els.zone.clientWidth, H = ed.els.zone.clientHeight, m = 40;
+      return Object.values((ed.route || {}).boites || {}).some((b) => b.x * vue.z + vue.x < W - m && (b.x + b.w) * vue.z + vue.x > m && b.y * vue.z + vue.y < H - m && (b.y + b.h) * vue.z + vue.y > m);
+    };
+    const gardee = v && Number(v.z) > 0 && meme ? { z: Number(v.z), x: Number(v.x) || 0, y: Number(v.y) || 0 } : null;
+    if (gardee && !montre(gardee)) ed.vuePosee = ed.toutVoir(false);
+    else if (gardee) { ed.vue = gardee; ed.appliquerVue(false); ed.vuePosee = true; }
     else if (v && Number(v.z) > 0) {
       const W = ed.els.zone.clientWidth, H = ed.els.zone.clientHeight, z = Number(v.z);
       ed.vue = { z, x: Math.max(16, (W - ed.route.largeur * z) / 2), y: Math.max(16, (H - 60 - ed.route.hauteur * z) / 2) };

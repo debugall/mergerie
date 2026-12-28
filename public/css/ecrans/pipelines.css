@@ -51,6 +51,15 @@ button.pl-tag.pl-bascule:hover, button.pl-tag.pl-bascule:focus-visible { border-
 .pl-qui > span { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-modele .pl-qui > span { white-space: normal; }
 .pl-decl, .pl-dernier { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); }
+/* Sous un pipeline déplié : ses lancements finis, en retrait, sur toute la largeur de sa ligne. */
+.pl-finis { grid-column: 1 / -1; margin: 2px 0 0 14px; border-left: 2px solid var(--line); background: var(--panel2); border-radius: 0 var(--r-md) var(--r-md) 0; }
+.pl-finis .pl-rang { padding: 7px 12px; }
+.pl-finis-pied { padding: 4px 8px 6px; border-top: 1px solid var(--line-soft); }
+button.pl-finis-bascule[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+.pl-rang.pl-partant { opacity: .7; }
+.pl-rang.pl-partant .pl-qui > span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: pl-tourne .8s linear infinite; vertical-align: -1px; }
+@keyframes pl-tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pl-rang.pl-partant .pl-qui > span::before { animation: none; } }
 .pl-desert .pl-sec[data-sec="pipelines"] .pl-tete-sec .pl-recherche { display: none; }
 
 /* La ligne compacte d'un lancement : ses nœuds parcourus, dans l'ordre. */
@@ -212,3 +221,11 @@ button.pl-tag.pl-bascule:hover, button.pl-tag.pl-bascule:focus-visible { border-
   .pl-run-panneau, .pl-lan-gauche { flex: none; max-width: none; border-left: 0; border-right: 0; border-top: 1px solid var(--line); max-height: 44%; }
   .pl-tiroir { flex: none; border-left: 0; border-top: 1px solid var(--line); max-height: 40%; }
 }
+
+/* Les sous-lancements d'un « Pour chaque », dans le panneau du lancement parent : une ligne cliquable par élément. */
+.pl-run-sous { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pl-run-sous-lien { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 8px;
+  font: inherit; font-size: var(--fs-xs); text-align: left; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.pl-run-sous-lien:hover, .pl-run-sous-lien:focus-visible { border-color: var(--accent); }
+.pl-run-sous-nom { font-weight: 600; overflow-wrap: anywhere; }
+.pl-run-sous-fin { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

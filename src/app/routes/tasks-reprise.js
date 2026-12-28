@@ -8,6 +8,8 @@ const identite = require('../../core/identite');
 const { getConfig } = require('../../data/config');
 const jobs = require('../../jobs');
 const reprise = require('../../session/reprise');
+const fil = require('../../session/fil');
+const store = require('../../data/store');
 const { gardeConfigAgent, wrap } = require('../http');
 const { auteurDeLigne } = require('../lib/partage');
 const { lireCliSession, lireLibelle, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
@@ -73,6 +75,10 @@ app.post('/api/tasks/:id/reprise/:tid', wrap(async (req, res) => {
     auteur, consigne: o.consigne, reponse: o.reponse, passesIncluses: o.passesIncluses, diff: o.diff, branch,
     label: lireLibelle(b.label) || t('task.reprise.label', { de_who: deNom(auteur), id: tache.id }), cli: lireCliSession(b), defauts: defauts(cfg),
   });
+  /* L'AUTEUR D'ORIGINE EST PRÉVENU, TOUJOURS : une ligne « a repris cette session » dans le fil de SA session, que
+     je partage ma reprise ou non — sans quoi il attendrait pour rien, ou répondrait de son côté. */
+  fil.noterReprise(tache);
+  store.ecouler();
   const job = jobs.startTaskJob(id, 'run');
   res.json({ ...taskById(id), targets: taskTargets(id), context_repos: taskContextRepos(id), job });
 }));

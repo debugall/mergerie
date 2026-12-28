@@ -41,7 +41,7 @@ describe('U-NOE — les adaptateurs : la lecture d’état', () => {
 
   test('U-NOE-01 chaque type déclare champs, entrées, sorties, issues (avec leur valeur sans flèche), aide, `ecritDehors`', () => {
     const types = catalogue.tous().filter((d) => !d.test);
-    assert.equal(types.length, 18);
+    assert.equal(types.length, 21);
     for (const d of types) {
       assert.ok(Array.isArray(d.champs) && Array.isArray(d.entrees), d.type);
       assert.ok(Array.isArray(d.sorties) || typeof d.sorties === 'function', d.type);

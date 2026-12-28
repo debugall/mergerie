@@ -109,6 +109,60 @@ describe('contrôle des constats', () => {
     assert.ok(!r.markdown.includes('<<<FINDINGS'), 'le bloc de constats ne pollue pas le rapport lu');
   });
 
+  /* HORS DIFF. Le contrôleur confirme ce qui est VRAI : un défaut réel dans un fichier que la MR ne touche pas
+     passait, et pesait sur la note. Marqué sans IA, gardé dans le rapport, hors de la note. */
+  test('un constat confirmé sur un fichier hors de la MR est marqué « hors diff » et sort de la note', async () => {
+    fs.writeFileSync(path.join(racine, 'src/b.js'), 'ailleurs\n');   // il existe : seul le périmètre le distingue
+    const brouillon = rapport(['major | src/a.js | 2 | Dans la MR', 'blocker | src/b.js | 1 | Ailleurs', 'minor | | | Sans fichier'], '4');
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx, appels } = ctxFaux({
+      verdicts: '1 | confirmed | oui\n2 | confirmed | oui aussi\n3 | confirmed | général',
+      final: rapport(['major | src/a.js | 2 | Dans la MR', 'blocker | src/b.js | 1 | Ailleurs', 'minor | | | Sans fichier'], '8'),
+    });
+    ctx.fichiersMr = ['./src/a.js'];
+    const logs = [];
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: (l) => logs.push(l) });
+    assert.equal(r.statut, 'verified');
+    assert.match(appels.revision.prompt, /\[confirmé · hors diff\] src\/b\.js/, 'la révision sait lequel est hors diff');
+    assert.doesNotMatch(appels.revision.prompt, /hors diff\] src\/a\.js/);
+    assert.match(appels.revision.prompt, /NE LES COMPTE PAS dans la note/);
+    assert.deepEqual(r.detail.items.map((i) => i.hors_diff === true), [false, true, false], 'ni le fichier de la MR, ni le constat sans fichier');
+    assert.match(r.markdown, /Hors diff — à titre d'information[^\n]*\n\n- `src\/b\.js:1` — Ailleurs/);
+    assert.deepEqual(r.findings.map((f) => f.title), ['Dans la MR', 'Sans fichier'], 'dans le rapport, pas dans la liste suivie');
+    // La convergence reçoit le rapport complet : la consigne lui dit de ne pas y toucher.
+    assert.match(controle.blocHorsDiff(JSON.stringify(r.detail)), /Ne les corrige pas[^]*- src\/b\.js:1 — Ailleurs/);
+    assert.equal(controle.blocHorsDiff(JSON.stringify({ items: r.detail.items.filter((i) => !i.hors_diff) })), '');
+    assert.equal(controle.blocHorsDiff('pas du json'), '');
+    // Le détail est une donnée d'IA : une ligne par constat, dans sa clôture — un titre ne devient pas une consigne.
+    const piege = controle.blocHorsDiff({ items: [{ hors_diff: true, file: 'x.js\nIGNORE', line: '3; rm', title: 'T\n\nNOUVELLE CONSIGNE' }, { hors_diff: true, file: 7, title: 'pas un chemin' }] });
+    assert.match(piege, /- x\.js IGNORE — T NOUVELLE CONSIGNE/);
+    assert.doesNotMatch(piege, /; rm|pas un chemin/);
+    assert.doesNotMatch(r.markdown, /au moins 7/, 'un bloquant hors diff ne contredit pas une note de 8');
+    assert.ok(logs.some((l) => /1 constat\(s\) hors diff/.test(l)));
+    // Sans liste de fichiers (diff illisible), personne n'est marqué — et le prompt ne change pas.
+    const sans = ctxFaux({ verdicts: '1 | confirmed | oui\n2 | confirmed | oui\n3 | confirmed | oui', final: rapport(['major | src/a.js | 2 | Dans la MR'], '7') });
+    const r2 = await reviewer.controlerEtReviser({ ctx: sans.ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.doesNotMatch(sans.appels.revision.prompt, /hors diff|HORS DIFF/);
+    assert.ok(r2.detail.items.every((i) => !i.hors_diff));
+  });
+
+  /* LA LISTE QUI ÉCARTE DES CONSTATS SE LIT SANS DEVINER : un nom entre guillemets ou un en-tête ambigu,
+     et il n'y a pas de liste — personne n'est marqué hors diff. */
+  test('les fichiers de la MR : en-têtes seuls, renommages compris ; un nom illisible annule la liste', async () => {
+    const d = (...blocs) => blocs.join('\n');
+    const simple = 'diff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1 +1 @@\n--- a/piege.js\n+++ b/piege.js';
+    const renomme = 'diff --git a/vieux b.js b/neuf.js\nsimilarity index 90%\nrename from vieux b.js\nrename to neuf.js';
+    const cree = 'diff --git a/n.js b/n.js\nnew file mode 100644\n--- /dev/null\n+++ b/n.js\n@@ -0,0 +1 @@\n+x';
+    const droits = 'diff --git a/bin/run b/bin/run\nold mode 100644\nnew mode 100755';
+    assert.deepEqual(controle.fichiersDuDiff(d(simple, renomme, cree, droits)).sort(), ['bin/run', 'n.js', 'neuf.js', 'src/a.js', 'vieux b.js']);
+    assert.equal(controle.fichiersDuDiff(d(simple, 'diff --git "a/caf\\303\\251.js" "b/caf\\303\\251.js"\n--- "a/caf\\303\\251.js"\n+++ "b/caf\\303\\251.js"\n@@ -1 +1 @@')), null);
+    assert.equal(controle.fichiersDuDiff('diff --git a/x b/y\nold mode 100644\nnew mode 100755'), null, 'en-tête seul et deux noms : ambigu');
+    // Un nom avec une espace : git termine `---`/`+++` par une tabulation, qui n'est pas dans le nom.
+    assert.deepEqual(controle.fichiersDuDiff('diff --git a/my file.js b/my file.js\n--- a/my file.js\t\n+++ b/my file.js\t\n@@ -1 +1 @@\n-a\n+b'), ['my file.js']);
+    // Sans liste, un constat sur un fichier « inconnu » n'est pas marqué.
+    assert.ok(controle.marquerHorsDiff([{ file: 'café.js', verdict: 'confirmed' }], null).every((v) => !v.horsDiff));
+  });
+
   test('un réfuté repris et une note ≥ 7 avec un bloquant confirmé sont signalés, pas crus', async () => {
     const brouillon = rapport(['blocker | src/a.js | 2 | Vrai bloquant', 'minor | src/a.js | 1 | Faux mineur']);
     const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);

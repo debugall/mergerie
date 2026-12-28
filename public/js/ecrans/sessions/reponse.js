@@ -64,7 +64,9 @@ function targetLine(t, tg, frise = '') {
   const showDiff = !!tg.has_diff && ['committed', 'pushed'].includes(tg.status);
   // La session de validation d'une session hors dépôt ne pousse, ne relance ni n'ouvre rien par ses lignes.
   const validation = !!t.local_task_id;
-  const showPush = !validation && tg.status === 'committed';
+  // La session d'un collègue ne se pilote pas d'ici (`jePilote`, carte.js) : ni push, ni MR, ni merge, ni relance.
+  const pilote = jePilote(t);
+  const showPush = !validation && pilote && tg.status === 'committed';
   /* Le rattrapage s'offre dans deux cas — un bouton qui réécrit une branche n'a pas à être
      proposé en permanence, donc ni l'un ni l'autre par défaut :
      - la merge request est réellement en conflit, la forge le dit (`mr_conflicts`, relevé par
@@ -74,18 +76,21 @@ function targetLine(t, tg, frise = '') {
        la branche distante a juste avancé, sans que la forge ait besoin de flaguer quoi que ce
        soit sur la MR. Même remède (rejouer nos commits par-dessus), sinon le bouton « Rattraper
        la base » de l'errbox promet un geste que cette carte ne propose pas encore. */
-  const peutRattraper = !validation && !!tg.branch && ['committed', 'pushed', 'error'].includes(tg.status)
+  // Le retard ne vaut que pour un projet POUSSÉ et non mergé : c'est ce qui est sur la forge qu'on a mesuré.
+  const depart = tg.base_branch || 'main';
+  const enRetard = tg.status === 'pushed' && !tg.mr_merged && Number(tg.base_behind) > 0;
+  const peutRattraper = !validation && pilote && !!tg.branch && ['committed', 'pushed', 'error'].includes(tg.status)
     && (tg.mr_conflicts === 1 || pushDivergent(tg.last_error));
   // une MR peut préexister sur la branche (session lancée depuis une MR) :
   // dans ce cas il ne faut pas proposer d'en créer une seconde.
   const mrIid = tg.mr_iid || tg.existing_mr_iid;
   const mrUrl = tg.mr_url || tg.existing_mr_url;
-  const canMr = !validation && tg.status === 'pushed' && !mrIid;
+  const canMr = !validation && pilote && tg.status === 'pushed' && !mrIid;
   /* Lancer UN projet d'une session multi-dépôts. Absent quand le projet est déjà en cours ou en
      attente de réponses : relancer par-dessus perdrait la question posée. Le bouton ne s'affiche
      que sur une session à plusieurs projets — sur un seul, il ferait doublon avec « Relancer ». */
   // Session commune : une seule passe pour tous les dépôts — pas de « Lancer » par ligne.
-  const runTarget = !validation && !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
+  const runTarget = !validation && pilote && !t.commune && (t.targets || []).length > 1 && !['running', 'needs_input', 'planned'].includes(tg.status);
   /* Corriger CE projet. Une remarque porte presque toujours sur un dépôt précis : l'envoyer à
      toute la session coûtait un appel IA par dépôt et faisait repasser l'agent sur du code
      qu'on ne voulait plus voir toucher. Comme « Lancer », le bouton n'apparaît qu'à partir de
@@ -95,7 +100,7 @@ function targetLine(t, tg, frise = '') {
   const enCoursIci = tg.status === 'running';
   // Session commune : le bandeau de la carte dit qu'un agent travaille partout — aucune ligne n'est mise en avant.
   const misEnAvant = enCoursIci && !t.commune;
-  const followTarget = !validation && (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
+  const followTarget = !validation && pilote && (t.targets || []).length > 1 && (['committed', 'pushed'].includes(tg.status) || enCoursIci);
   const sessionTourne = t.status === 'running' || (t.targets || []).some((x) => x.status === 'running');
   const defaultMrTitle = t.commit_message || `${tg.branch}: ${(t.prompt || '').split('\n')[0].slice(0, 72)}`;
   /* UN BLOC PAR PROJET : sa ligne, son suivi enregistré, ses questions, son plan. Frères dans
@@ -117,6 +122,9 @@ function targetLine(t, tg, frise = '') {
           flagué par la forge (`mr_conflicts`), pas sur un simple push non-fast-forward : le
           mot « conflit » doit rester vrai, la seconde moitié de `peutRattraper` n'en est pas un. */''}
     ${tg.mr_conflicts === 1 ? `<span class="tag conflict-info" title="${esc(tr('task.tag.conflict-title', { base: tg.base_branch || 'main' }))}">${svgIco('alert')} ${esc(tr('mr.tag.conflict'))}</span>` : ''}
+    ${/* EN RETARD SUR LA BRANCHE DE DÉPART (mesuré par la découverte, `base_behind`) : dit sur la ligne, avec le geste
+          juste à côté. Le rebase de « Mettre à jour avec … » reste pour un conflit de MR ou un push refusé. */''}
+    ${enRetard ? `<span class="tag behind-info" data-retard="${tg.base_behind}" title="${esc(tr('task.tag.behind-title', { base: depart }))}">${svgIco('alert')} ${esc(tr('task.tag.behind', { n: tg.base_behind, count: tg.base_behind, base: depart }))}${tg.base_behind_conflict ? ` · ${esc(tr('task.tag.behind-conflict'))}` : ''}</span>` : ''}
     ${/* B5 — L'ÉTAT DU TICKET sur la ligne de projet. La ligne disait la note, le verdict et
           les brouillons ; le ticket, jamais — alors qu'« il est repassé en cours » change ce
           qu'on fait de la branche autant qu'un test rouge. */''}
@@ -148,7 +156,7 @@ function targetLine(t, tg, frise = '') {
     ${tg.has_output ? `<button class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-output'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${tr('task.btn.view-output')}</button>` : ''}
     ${showDiff ? `<button class="btn btn-sm" data-tgdiff="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.view-diff'))}"><svg class="ico ico-sm"><use href="#i-eye"/></svg>${tr('mr.btn.diff')}</button>` : ''}
     ${runTarget ? `<button class="btn btn-sm" data-tgrun="${tg.id}" data-task="${t.id}" title="${esc(tg.status === 'new' ? tr('task.title.run-target') : tr('task.title.rerun-target'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${tr('task.btn.run-target')}</button>` : ''}
-    ${tg.status === 'error' && tg.followup_failed ? `<button class="btn btn-sm" data-tgreplay="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.replay-followup', { instruction: tg.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}
+    ${pilote && tg.status === 'error' && tg.followup_failed ? `<button class="btn btn-sm" data-tgreplay="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.replay-followup', { instruction: tg.followup_failed }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('local.btn.replay-followup')}</button>` : ''}
     ${followTarget ? `<button class="btn btn-sm" data-tgfollow="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.request-fix-target', { project: tg.project }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr(enCoursIci ? 'task.btn.draft-followup' : 'task.btn.request-fix')}</button>` : ''}
     ${peutRattraper ? (() => {
       /* RATTRAPER LA BRANCHE DE DÉPART. Le cas : la merge request existe, la branche de départ
@@ -156,9 +164,10 @@ function targetLine(t, tg, frise = '') {
       const dep = tg.base_branch || 'main';
       return `<button class="btn btn-sm" data-tgrebase="${tg.id}" data-task="${t.id}" data-branch="${esc(tg.branch || '')}" data-base="${esc(dep)}" title="${esc(tr('task.title.update-base', { base: dep }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('task.btn.update-base', { base: dep })}</button>`;
     })() : ''}
+    ${enRetard && pilote && !validation ? `<button class="btn btn-sm" data-tgmergebase="${tg.id}" data-task="${t.id}" data-branch="${esc(tg.branch || '')}" data-base="${esc(depart)}" title="${esc(tr('task.title.merge-base', { base: depart }))}"><svg class="ico ico-sm"><use href="#i-download"/></svg>${esc(tr('task.btn.merge-base', { base: depart }))}</button>` : ''}
     ${showPush ? `<button class="btn btn-sm btn-primary" data-tgpush="${tg.id}" data-task="${t.id}" data-project="${esc(tg.project)}" data-branch="${esc(tg.branch || '')}" data-force="${tg.force_push ? '1' : ''}" title="${esc(tg.force_push ? tr('task.title.push-force') : tr('task.btn.push-title'))}"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${tr('task.btn.push')}</button>` : ''}
     ${canMr ? `<button class="btn btn-sm btn-primary" data-tgmr="${tg.id}" data-task="${t.id}" data-project="${esc(tg.project || '')}" data-title="${esc(defaultMrTitle)}" data-branch="${esc(tg.branch || '')}" data-target="${esc(tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" title="${esc(tr('task.title.open-mr'))}"><svg class="ico ico-sm"><use href="#i-branch"/></svg>${tr('task.btn.create-mr')}</button>` : ''}
-    ${mrIid && !tg.mr_merged ? `<button class="btn btn-sm btn-danger" data-tgmerge="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-target="${esc(tg.mr_target || tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" data-project="${esc(tg.project || '')}" title="${esc(tr('task.title.merge-mr'))}"><svg class="ico ico-sm"><use href="#i-merge"/></svg>${tr('task.btn.merge')}</button>` : ''}
+    ${pilote && mrIid && !tg.mr_merged ? `<button class="btn btn-sm btn-danger" data-tgmerge="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-target="${esc(tg.mr_target || tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" data-project="${esc(tg.project || '')}" title="${esc(tr('task.title.merge-mr'))}"><svg class="ico ico-sm"><use href="#i-merge"/></svg>${tr('task.btn.merge')}</button>` : ''}
     ${tg.last_error ? `<span class="t-err" title="${esc(tg.last_error)}">${svgIco('alert')} ${tr('task.failed')}</span>` : ''}
     ${frise}
   </div>${lignesReprises(t, tg)}${followTarget ? `
@@ -221,9 +230,17 @@ function questionsLecture(t, tg) {
 const planApprouveEnFileHtml = () => `<p class="field-note plan-en-file" role="status">${svgIco('clock')} ${esc(tr('task.plan.approved-queued'))}</p>`;
 function planForm(t, tg) {
   if (tg.approbation_en_file) return planApprouveEnFileHtml();
+  /* LE PLAN D'UN COLLÈGUE SE LIT, IL NE S'APPROUVE PAS D'ICI : une remarque se dit dans le fil, d'où son auteur la
+     reprend dans ses retours. */
+  if (!jePilote(t)) {
+    return `<div class="mr-create followup plan-approve plan-lecture" data-planlecture="${tg.id}">
+    <button type="button" class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
+    <span class="muted">${esc(tr('task.plan.foreign', { who: t.author || tr('task.reprise.someone') }))}</span>
+  </div>`;
+  }
   return `<div class="mr-create followup plan-approve" data-planform="${tg.id}">
     <button type="button" class="btn btn-sm" data-tgout="${tg.id}" data-task="${t.id}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('task.btn.read-plan'))}</button>
-    <textarea class="plan-remark" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
+    <textarea class="plan-remark" data-garde-texte="plan:${tg.id}" placeholder="${esc(tr('task.plan.remark-ph'))}"></textarea>
     <div class="plan-actions">
       <button type="button" class="btn" data-tgplanrevise="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.revise-plan'))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${esc(tr('task.btn.revise-plan'))}</button>
       <button type="button" class="btn btn-primary" data-tgplanok="${tg.id}" data-task="${t.id}" title="${esc(tr('task.title.approve-plan'))}"><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('task.btn.approve-plan'))}</button>
@@ -365,7 +382,7 @@ document.addEventListener('click', async (e) => {
 
 function wireTaskActions() {
   /* Les cartes hors dépôt partagent la liste (`[data-local]`) et ont leurs propres gestes (`wireLocalTasks`). */
-  const on = (sel, fn) => $$(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
+  const on = (sel, fn) => $$f(`#taskList ${sel}`).filter((b) => !b.closest('[data-local]')).forEach((b) => b.addEventListener('click', () => fn(b)));
 
   /* `loadTasks()` sans attendre le prochain sondage : le serveur a déjà soldé l'échec à la mise
      en file, la carte doit cesser d'afficher « erreur » dans la seconde où l'on clique. */
@@ -601,7 +618,7 @@ function wireTaskActions() {
      pousser en forçant — était de remarquer, sur une carte qui se redessine toutes les secondes
      et demie, qu'un bouton avait changé de libellé tout seul. On guette donc CE job précis
      jusqu'à sa fin pour le dire — succès ou échec, jamais un silence qui laisserait deviner. */
-  async function suivreRattrapage(jobId, branch, base) {
+  async function suivreRattrapage(jobId, branch, base, fini = 'toast.update-base.done') {
     /* 800 × 1,5 s ≈ 20 min : jusqu'à `REBASE_MAX_PASSES` (5) passes IA sur des conflits, au
        même rythme que le reste de l'écran (« se redessine toutes les secondes et demie »). Passé
        ça, on se tait plutôt que de continuer à interroger un job qu'on n'attend plus — le
@@ -610,7 +627,7 @@ function wireTaskActions() {
       let d;
       try { d = await api(`/jobs/${jobId}/log?after=0`); } catch { return; }
       if (d.finished_at) {
-        if (d.status === 'done') toast(tr('toast.update-base.done', { branch, base }));
+        if (d.status === 'done') toast(tr(fini, { branch, base }));
         else if (d.status === 'error') toast(explainError(d.message || branch), true);
         refreshStatus(); loadTasks();
         return;
@@ -634,6 +651,17 @@ function wireTaskActions() {
       refreshStatus(); loadTasks();
       if (job && job.id) suivreRattrapage(job.id, branch, base);
     } catch (e) { toast(e.message, true); }
+  });
+  /* RÉCUPÉRER LA BRANCHE DE DÉPART : un merge poussé sans forçage — rien n'est réécrit, donc pas de confirmation.
+     Le job peut passer par l'agent (conflits) : on guette sa fin pour le dire, comme le rattrapage. */
+  on('[data-tgmergebase]', async (b) => {
+    const { branch, base } = b.dataset;
+    try {
+      const job = await busy(b, () => api(`/tasks/${b.dataset.task}/targets/${b.dataset.tgmergebase}/merge-base`, { method: 'POST' }));
+      toast(tr('toast.merge-base.started', { branch, base }));
+      refreshStatus(); loadTasks();
+      if (job && job.id) suivreRattrapage(job.id, branch, base, 'toast.merge-base.done');
+    } catch (e) { toast(explainError(e.message), true); }
   });
   on('[data-followcancel]', (b) => {
     const form = $(`#taskList .followup[data-followform="${b.dataset.followcancel}"]`);

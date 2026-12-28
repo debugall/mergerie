@@ -14,15 +14,25 @@ const { app } = require('../app');
  * Mergerie dans un cadre pour faire cliquer à travers.
  * `nosniff` : un fichier servi n'est lu que selon son type déclaré. `no-referrer` : l'adresse
  * d'un écran de Mergerie ne part pas vers les liens qu'on y suit. */
-const POLITIQUE = [
+/* LES IMAGES NE VIENNENT QUE D'ICI — et du serveur Jira configuré, pour l'icône d'un type de ticket.
+   `https:` tout court laissait n'importe quel rendu (un diagramme écrit par un agent, une note) faire
+   DEMANDER une image à un site tiers : l'adresse demandée peut porter ce que la page affiche. L'origine
+   Jira est relue à chaque réponse (le réglage change sans redémarrage) ; réglage illisible — coffre
+   fermé, base pas prête — : aucune origine extérieure. */
+function origineJira() {
+  try {
+    const u = new URL(String(require('../../data/config').getConfig().jira_url || ''));
+    // `origin` est refait par l'analyseur : schéma, hôte, port — rien qui puisse ajouter une directive.
+    return (u.protocol === 'https:' || u.protocol === 'http:') && /^[a-z]+:\/\/[a-z0-9.\-[\]:]+$/i.test(u.origin) ? u.origin : '';
+  } catch { return ''; }
+}
+const politique = (jira) => [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-  /* `https:` pour les images SEULEMENT : l'icône d'un type de ticket vient du serveur Jira, et une
-     image ne s'exécute pas. Les scripts, eux, ne viennent que d'ici. */
-  "img-src 'self' data: blob: https:", "object-src 'none'", "base-uri 'none'",
+  `img-src 'self' data: blob:${jira ? ` ${jira}` : ''}`, "object-src 'none'", "base-uri 'none'",
   "frame-ancestors 'none'", "form-action 'self'",
 ].join('; ');
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', POLITIQUE);
+  res.setHeader('Content-Security-Policy', politique(origineJira()));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();

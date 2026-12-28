@@ -94,6 +94,8 @@ function renderChantiers() {
     return `<button type="button" class="chantier-carte${w.uid === CHANTIERS.ouvert ? ' active' : ''}" data-chantier="${esc(w.uid)}">
       <span class="chantier-carte-nom">${esc(w.name)} <span class="chantier-statut chantier-statut-${esc(w.status)}">${esc(tr(`chantier.statut.${w.status}`))}</span>${w.shared ? ` <svg class="ico chantier-carte-partage" aria-label="${esc(tr('chantier.ui.partage'))}"><title>${esc(tr('chantier.ui.partage'))}</title><use href="#i-users"/></svg>` : ''}</span>
       ${(() => {
+    /* Des critères Jira jamais lus : l'avancement est inconnu, pas nul — « tickets à lire » plutôt que « 0 % ». */
+    if (chantierTicketsALire(w)) return `<span class="chantier-carte-avance"><span class="chantier-carte-pc chantier-carte-a-lire" title="${esc(tr('chantier.equipe.a-lire'))}">${esc(tr('chantier.equipe.a-lire-court'))}</span></span>`;
     const p = chantierPourcentage(av);
     // Sans ticket, la barre suit les MR mergées : même forme, une seule couleur.
     const barre = chantierBarreHtml(av) || (p ? `<div class="chantier-barre" title="${esc(p.titre)}"><span class="fait" style="width:${p.pc}%"></span></div>` : '');

@@ -291,6 +291,8 @@ function valider(definition, { nom } = {}) {
       } else if (c.type === 'depots') {
         if (!Array.isArray(v) || v.some((x) => !x || !(x.depot || x.repo_id))) err('champ-depots', ou, { champ: c.cle });
         else for (const x of v) for (const k of ['base', 'head']) for (const vv of valeurs.variablesDe(x[k])) verifierVariable(n, vv, c.cle);
+      } else if (c.type === 'dossiers') {
+        if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim())) err('champ-dossiers', ou, { champ: c.cle });
       } else if (c.type === 'verificateurs') {
         if (!Array.isArray(v)) err('champ-liste', ou, { champ: c.cle });
       } else if (c.type === 'valeurs') {
@@ -403,6 +405,25 @@ function valider(definition, { nom } = {}) {
         if (memes) avert('codages-paralleles', { cle: b.cle }, { autre: a.nom || a.cle });
       }
     }
+  }
+  /* UN CODAGE RELIÉ AU « ROUGE » D'UN « CI ? » SANS BRANCHE DE CORRECTIF travaillerait SUR la branche rouge — `develop`,
+     `main` — et y pousserait : il hérite du périmètre, où la branche vérifiée est la branche de travail. Vu en vrai :
+     une session « plan à approuver » sur `develop`, auto-push. On le dit sur « CI ? », là où est le champ. Rien à
+     dire si le Codage a ses propres dépôts, ou lit son périmètre ailleurs. */
+  for (const f of fleches) {
+    const ci = g.parCle.get(f.de), codage = g.parCle.get(f.vers);
+    if (!ci || !codage || ci.type !== 'ci' || f.issue !== 'rouge' || codage.type !== 'codage' || ci.inactif || codage.inactif) continue;
+    const p = codage.params || {};
+    const lien = (codage.entrees || {}).perimetre;
+    if (p.mode === 'suite' || (Array.isArray(p.depots) && p.depots.length) || (lien && lien.de != null && aliasDepart(lien.de) !== ci.cle)) continue;
+    if (!String((ci.params || {}).branche_correctif || '').trim()) avert('codage-sur-branche-rouge', { cle: ci.cle, champ: 'branche_correctif' }, { codage: codage.nom || codage.cle });
+  }
+  /* IL PART SEUL, IL ÉCRIT, ET LA CASE N'EST PAS COCHÉE : il ne pourra pas être armé (`declencheurs.controlerActivation`).
+     On le dit ICI, sur le déclencheur, pendant qu'on dessine — pas seulement au moment d'armer, où le refus
+     renvoie à l'éditeur. Un avertissement, pas une erreur : le dessin est valable, et se lance à la main. */
+  if (depart && depart.type !== 'declencheur.manuel' && !(depart.params || {}).ecritures_autorisees) {
+    const ecrivent = ecrituresDehors(definition);
+    if (ecrivent.length) avert('ecritures-non-cochees', { cle: depart.cle }, { noeuds: ecrivent.map((c) => (noeuds.find((n) => n.cle === c) || {}).nom || c).join(', ') });
   }
   return { erreurs, avertissements };
 }

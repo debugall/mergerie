@@ -260,6 +260,15 @@ function mockReport(prompt, cwd, meta = {}) {
     }).join('\n');
   }
 
+  /* L'AVIS DE L'IA dans le fil d'une session d'équipe (dry-run) : un avis court, qui dit ce qu'il a lu — la file
+     complète (job → message du fil → écran) s'exerce sans agent, et la démo montre autre chose qu'un rapport de revue. */
+  if (kind === 'avis') {
+    const precise = /te demande précisément>>>/.test(String(prompt || ''));
+    return ['**Avis (dry-run)** — aucun agent n’a réellement lu la session.', '',
+      precise ? 'Sur la question posée : je trancherais pour l’option la plus simple à défaire.' : 'Le prompt se tient ; je préciserais le critère de fin avant de lancer.',
+      '', '- Risque non relevé : aucun test ne couvre le cas limite.', '- À trancher : qui valide avant le merge.'].join('\n');
+  }
+
   if (kind === 'explain') {
     return [
       `# Explication (mock)`,

@@ -69,7 +69,7 @@ const ALLOWED = [
   'gitlab_url', 'access_token', 'clone_path', 'jira_url',
   'github_url', 'github_token',
   'prompt_review', 'prompt_explain', 'prompt_fix', 'language', 'ai_extra_instructions',
-  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'review_security', 'converge_threshold', 'converge_max_passes',
+  'jira_email', 'jira_token', 'review_explain', 'review_check_findings', 'review_security', 'review_signature', 'review_signature_text', 'converge_threshold', 'converge_max_passes',
   'brief_on_open', 'auto_post_review', 'auto_post_blocking_only', 'auto_post_review_link',
   'review_link_template', 'jira_notify_template', 'jira_notify_merge', 'jira_merge_template',
   'auto_review_new', 'review_auto_max', 'auto_rereview_stale',
@@ -226,8 +226,8 @@ function updateConfig(patchRecu) {
   // La carte des entités : décochée d'office, le chemin du binaire tel quel (de ce poste).
   next.sem_enabled = String(next.sem_enabled) === '1' ? '1' : '0';
   next.sem_bin = String(next.sem_bin || '').trim();
-  // Les pipelines, fonction expérimentale : décochés sauf choix contraire (de ce poste).
-  next.pipelines_enabled = String(next.pipelines_enabled) === '1' ? '1' : '0';
+  // Les pipelines sont là pour tous : plus de choix de poste. Seule la politique les coupe, à la lecture.
+  next.pipelines_enabled = '1';
   if ('registry_urls' in patch) next.registry_urls = require('../core/registres').normaliserUrls(patch.registry_urls);
   // La page Équipe : un poste silencieux après N jours ouvrés (2).
   if ('team_quiet_days' in patch) {
@@ -258,7 +258,12 @@ function updateConfig(patchRecu) {
   // Explication : booléen stocké en texte, normalisé à '0'/'1' (défaut '1').
   next.review_explain = next.review_explain === '0' ? '0' : '1';
   next.review_check_findings = next.review_check_findings === '0' ? '0' : '1';
-  next.review_security = next.review_security === '1' ? '1' : '0';   // défaut inverse : un appel de plus
+  next.review_security = next.review_security === '1' ? '1' : '0';
+  next.review_signature = next.review_signature === '1' ? '1' : '0';   // décochée d'office : on ne signe pas chez les autres sans l'avoir voulu   // défaut inverse : un appel de plus
+  // Son texte, en Markdown, sur une ligne : vide = celui de l'application. Borné — il part sous chaque commentaire.
+  next.review_signature_text = String(next.review_signature_text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  // Jamais une action rapide de GitLab (« /merge ») : elle s'exécuterait à la publication. `reviewer.js` le refuse aussi.
+  if (next.review_signature_text.startsWith('/')) next.review_signature_text = '';
   /* Publication automatique du rapport sur la merge request : même stockage, DÉFAUT INVERSE.
      Le doute profite au silence — un réglage illisible ne doit pas se mettre à écrire chez
      les collègues à la prochaine review. */
@@ -412,6 +417,8 @@ function updateConfig(patchRecu) {
       review_explain = @review_explain,
       review_check_findings = @review_check_findings,
       review_security = @review_security,
+      review_signature = @review_signature,
+      review_signature_text = @review_signature_text,
       auto_post_review = @auto_post_review,
       auto_post_blocking_only = @auto_post_blocking_only,
       auto_post_review_link = @auto_post_review_link,

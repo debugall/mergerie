@@ -162,7 +162,7 @@ function promptBlock(prompt) {
    mise en page d'abord, toutes les ÉCRITURES ensuite : intercalées, elles forceraient un
    recalcul par carte. */
 function wirePromptToggles(root) {
-  const wraps = $$(`${root} .task-prompt-wrap`);
+  const wraps = $$f(`${root} .task-prompt-wrap`);
   const overflowing = wraps.filter((w) => {
     const p = w.querySelector('.task-prompt');
     return p.scrollHeight > p.clientHeight + 2;

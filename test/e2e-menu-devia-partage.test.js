@@ -147,7 +147,7 @@ describe('Menu Dev IA — en équipe (dépôt de données partagé)', { skip: di
 
   /* ------------------------------------------------------------ la session d'un collègue ---- */
 
-  test('préparation : Claire reprend une session partagée — git dit qu’elle est à elle', async () => {
+  test('préparation : Claire publie une session copiée de la mienne — git dit qu’elle est à elle', async () => {
     await app.api('POST', `/api/tasks/${ids.claire}/share`, { shared: 1 });
     await app.api('POST', '/api/data-sync/now');
     const uid = app.db.prepare('SELECT uid FROM task WHERE id = ?').get(ids.claire).uid;
@@ -155,15 +155,23 @@ describe('Menu Dev IA — en équipe (dépôt de données partagé)', { skip: di
 
     const chezClaire = path.join(racine, 'claire');
     execFileSync('git', ['clone', nu, chezClaire], { stdio: 'ignore' });
-    const fichier = path.join(chezClaire, 'sessions', uid, 'session.json');
-    const doc = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    doc.label = 'Reprise par Claire';
-    fs.writeFileSync(fichier, `${JSON.stringify(doc, null, 2)}\n`);
+    /* L'AUTEUR D'UNE SESSION EST CELUI QUI A CRÉÉ SON FICHIER, pas le dernier à l'avoir réécrit (`data/auteurs.js`) :
+       la session de Claire est donc un fichier à ELLE, copié de la mienne sous un autre identifiant. */
+    const doc = JSON.parse(fs.readFileSync(path.join(chezClaire, 'sessions', uid, 'session.json'), 'utf8'));
+    const uidClaire = `${uid.slice(0, 18)}CLA1RE01`;
+    doc.uid = uidClaire; doc.label = 'Reprise par Claire';
+    (doc.targets || []).forEach((tg, i) => { tg.uid = `${uid.slice(0, 18)}CLA1RET${i}`; });
+    fs.mkdirSync(path.join(chezClaire, 'sessions', uidClaire), { recursive: true });
+    fs.writeFileSync(path.join(chezClaire, 'sessions', uidClaire, 'session.json'), `${JSON.stringify(doc, null, 2)}\n`);
     for (const args of [['add', '-A'], ['-c', 'user.name=Claire', '-c', 'user.email=claire@exemple.test',
       'commit', '-m', 'session de Claire', '--author=Claire <claire@exemple.test>'], ['push', 'origin', 'main']]) {
       execFileSync('git', ['-C', chezClaire, ...args], { stdio: 'ignore' });
     }
     await app.api('POST', '/api/data-sync/now');
+    await attendreServeur(async () => !!app.db.prepare('SELECT id FROM task WHERE uid = ?').get(uidClaire), 'la session de Claire est arrivée');
+    // Mon modèle a servi : il part, et la suite parle de celle de Claire.
+    assert.equal((await app.api('DELETE', `/api/tasks/${ids.claire}`)).status, 200);
+    ids.claire = app.db.prepare('SELECT id FROM task WHERE uid = ?').get(uidClaire).id;
     await attendreServeur(async () => (await app.api('GET', '/api/tasks')).body.some((x) => x.id === ids.claire && x.author === 'Claire'),
       'la session est reconnue comme celle de Claire');
   });

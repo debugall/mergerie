@@ -43,7 +43,7 @@ flowchart LR
 
 Each station is a choice on the session — *Plan first*, *then converge*, a validation chain, the tests to
 write — and one session covers **N repositories or local folders**, each in its own pass, told which share is
-its own. When the line you need is not that one, **draw it** in **Pipelines** (experimental, to switch on in Settings): nodes linked by arrows,
+its own. When the line you need is not that one, **draw it** in **Pipelines**: nodes linked by arrows,
 started by hand, on a schedule, on an event or from a ticket, with approvals and bounded loops.
 **Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
 what runs, what finished. **Start my day** opens one session per ticket assigned to you.
@@ -92,7 +92,12 @@ variables, a *Test* button each), one being the default, as many others as you l
 a local Ollama next to your Claude Max), and a session picks its own — with no restart. If no agent is found, a banner says so, with the install commands; reports are **simulated**
 and say so until it is fixed.
 
-The **Reviews** tab opens on a five-step assistant: the agent, the forge (GitLab **or** GitHub — once it is connected, the assistant offers to encrypt your tokens with a master password), your
+The **Reviews** tab opens on **one field**: paste the address of a **merge request**, a **ticket** or a
+**repository**. Mergerie recognises it, asks only for what is missing (a token, checked before it is saved, with the
+link to create it) and starts a first result on your code — a **review**, a session that returns its **plan** first,
+or an **exploration** on your question.
+
+Below it, to set everything up at your own pace, a five-step assistant: the agent, the forge (GitLab **or** GitHub — once it is connected, the assistant offers to encrypt your tokens with a master password), your
 repositories, what your team uses (Jira, and the plugins you install — ticked menus unfold, the
 others stay folded), and the first fetch of merge requests, which then refreshes every 5 minutes by
 default. **[First real review in 5 minutes](./docs/guide.en.md#first-real-review-in-5-minutes)** in
@@ -145,6 +150,13 @@ and code are really worth. Mergerie is the frame.
   verdict, not an opinion. Several repositories verified together.
 - **Supervising the agents** — what is running, what waits for a human decision, what is done; custom
   pipelines with approvals and guardrails when the standard sequence is not yours.
+- **From one person to a team** — invite a teammate with one line to paste, send a review to its author as a
+  ready-made message, and read the team’s week by repository, never by person.
+- **Slow spots, measured** — the ten longest waits of the week and the gestures you repeat most, recorded on your
+  machine only (Settings → General), to fix what actually gets in the way.
+- **A brief that opens the day** — what happened to your merge requests since you last looked (comments,
+  approvals, a failing CI, a merge by a teammate), who is waiting for your review, what needs a gesture, and the
+  defects the review got fixed before this week's merges.
 - **Knowing the code** — an agent maps a subject across repositories, draws how it works, and finds where
   an incident comes from.
 - **Git across repositories** — branches, tags, versions and merges on twenty repositories in one
@@ -158,6 +170,9 @@ and code are really worth. Mergerie is the frame.
   one click; the map of the code an agent drew is paid for once and reused by all.
 - **Work is shared and picked up.** Sessions, review reports, notes and decisions travel between
   colleagues; a session one person started continues at another's desk.
+- **Nobody works twice on the same thing.** Before a session starts, Mergerie says that a teammate already has
+  one on that ticket; a session is **discussed with the team** before it starts — a thread on its card, “Fine by me” from each — and
+  an opinion can be **asked to someone by name**, landing in their “To do”, or **to the AI**, whose answer joins the thread.
 - **A common goal stays readable.** A *workspace* links the tickets, merge requests, sessions and
   decisions of one subject, and says what is blocking.
 - **Everyone keeps the wheel.** Each developer launches, approves and merges themselves, with their own

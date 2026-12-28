@@ -16,6 +16,7 @@
 const { t } = require('../core/i18n');
 const httpreq = require('../core/httpreq');
 const { lectureRejouee } = require('../core/reessai');
+const joignable = require('../core/joignable');
 
 // Agent TLS dédié (GitHub Enterprise à CA interne), scopé à ce client comme pour GitLab.
 const githubAgent = httpreq.makeAgentFactory('GITHUB_CA_CERT', 'GITHUB_INSECURE_TLS');
@@ -64,6 +65,7 @@ function isConfigured(cfg) {
 async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   if (!cfg.github_token) throw new Error(t('err.token-github-non-configure'));
   const url = /^https?:\/\//.test(pathAndQuery) ? pathAndQuery : `${apiBase(cfg)}${pathAndQuery}`;
+  await joignable.garde(url);   // forge injoignable (VPN ?) : refus immédiat
   let res;
   try {
     res = await lectureRejouee(opts.method, () => request(url, {
@@ -82,8 +84,10 @@ async function githubFetchRaw(cfg, pathAndQuery, opts = {}) {
   } catch (e) {
     const code = (e && e.code) || '';
     const detail = (e && e.message) || String(e);
-    throw new Error(t('err.github-connection', { code: code || t('err.network'), url: webBase(cfg), detail }));
+    joignable.noter(url, e);
+    throw Object.assign(new Error(t('err.github-connection', { code: code || t('err.network'), url: webBase(cfg), detail })), { code: code || undefined, reseau: joignable.codeReseau(e) });
   }
+  joignable.noter(url, null);
   if (res.status < 200 || res.status >= 300) {
     // Un quota épuisé se présente comme un 403 : le dire, plutôt que « token invalide ».
     const remaining = res.headers['x-ratelimit-remaining'];
@@ -166,6 +170,8 @@ function toMr(pr) {
     squash_commit_sha: null,
     closed_at: pr.closed_at || null,
     updated_at: pr.updated_at || null,
+    // Qui l'a mergée (GitHub ne dit pas qui a fermé une pull request sans merge) : même champ que GitLab.
+    ended_by: (pr.merged_by && pr.merged_by.login) || null,
     /* CONFLITS. `mergeable` est calculé de façon ASYNCHRONE par GitHub : il vaut `null` tant
        que le calcul n'a pas tourné, et il n'est renvoyé que par la route d'une PR unique —
        jamais par la liste. On rend donc trois valeurs et pas deux : `true` (conflits), `false`
@@ -205,6 +211,8 @@ async function listOpenMRs(cfg, project, pattern) {
       return {
         iid: m.iid, title: m.title, source_branch: m.source_branch, target_branch: m.target_branch,
         web_url: m.web_url, sha: m.sha, created_at: m.created_at, author: m.author,
+        // Même champ que GitLab : la dernière fois que la pull request a bougé (`notes/nouvelles.js`).
+        updated_at: m.updated_at || null,
         /* ⚠ GitHub ne calcule `mergeable` QUE sur le détail d'une pull request, jamais dans la
            liste : `has_conflicts` vaut donc presque toujours `null` ici, et c'est exact — on
            ne sait pas. Le champ est quand même transmis pour ne pas dépendre de ce détail
@@ -518,6 +526,16 @@ async function refPipeline(cfg, project, ref) {
   if (!head) return { state: 'none', url: null, label: '', sha: null, at: null };
   const r = await pipelineDuSha(cfg, enc, head, `${webBase(cfg)}/${enc}/commits/${encodeURIComponent(ref)}`);
   return { ...r, sha: head, at: null };
+}
+
+/* Les check-runs en échec de la tête de la branche ; seul un job GitHub Actions a un journal (`jobLog`, même id). */
+async function refPipelineEchecs(cfg, project, ref) {
+  const enc = encodeProject(project);
+  const c = await githubFetch(cfg, `/repos/${enc}/commits/${encodeURIComponent(ref)}`);
+  if (!c || !c.sha) return [];
+  const runs = await githubFetch(cfg, `/repos/${enc}/commits/${c.sha}/check-runs?per_page=100`);
+  return ((runs && runs.check_runs) || []).filter((r) => etatCheckRun(r) === 'failed')
+    .map((r) => ({ id: String(r.id), name: r.name || '', stage: (r.app && r.app.name) || '', url: r.html_url || r.details_url || null, logs: !!(r.app && r.app.slug === 'github-actions') }));
 }
 
 /* GitHub n'expose pas les pushs hors webhooks (les `events` du dépôt sont partiels et expirent
@@ -1037,6 +1055,9 @@ async function appartenanceOrganisation({ hote, token, organisation }) {
 
 /* CE QUE LE JETON PEUT, ET JUSQU'À QUAND (P8, action 3) : un `GET /user`, dont on lit les en-têtes — `X-OAuth-Scopes`
    (jetons classiques ; absent pour un jeton fin) et `github-authentication-token-expiration` (absent : sans date). */
+/* La sonde de joignabilité (`core/joignable.js`) : un appel court, sans jeton ni réessai. */
+async function sonde(cfg) { await request(`${apiBase(cfg)}/zen`, { method: 'GET', headers: { 'User-Agent': 'mergerie' }, timeoutMs: 4000 }); }
+
 async function infoJeton(cfg) {
   if (!cfg.github_token) return null;
   const res = await request(`${apiBase(cfg)}/user`, { headers: {
@@ -1068,7 +1089,7 @@ module.exports = {
   approveMergeRequest, unapproveMergeRequest, approvalState, resolveDiscussion, pipelineStatus, pipelineDetail, jobLog,
   relancerJob, annulerJob, lancerJob, relancerEchecs, annulerPipeline, lancerPipeline, listerWorkflows,
   mrThumbs, addMrThumb, removeMrThumb, normaliserPouces,
-  listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, pushEvents,
+  listProtectedTags, listMrChangedPaths, listMrChanges, listMrCommits, createBranch, deleteBranch, createTag, deleteTag, listAllMRs, mrHeadRef, mergeRequestsOfCommit, refPipeline, refPipelineEchecs, pushEvents,
   // propres à GitHub
-  isConfigured, testConnection, apiBase, webBase, refWebUrl,
+  isConfigured, testConnection, apiBase, webBase, refWebUrl, sonde,
 };

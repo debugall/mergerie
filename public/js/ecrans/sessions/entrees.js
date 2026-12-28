@@ -191,6 +191,7 @@ async function openLocalTaskForJira(key) {
   const md = String((sp && sp.spec && sp.spec.markdown) || '').trim();
   $('#taskJiraKey').value = key;
   cleJiraDeLaSession = key;
+  majDejaSurTicket(key);
   await proposerPiecesJira(issue);   // les captures du ticket, à cocher
   proposerCommentairesJira(issue);   // et ses commentaires
   const blocs = [];
@@ -245,6 +246,7 @@ async function openTaskForJira(key) {
     if (f.commit_message) f.commit_message.value = `${key} ${issue.summary || ''}`.trim();
   }
   cleJiraDeLaSession = key;
+  majDejaSurTicket(key);
   /* B10 — LES CAPTURES DU TICKET, SANS PASSER PAR LE DOSSIER TÉLÉCHARGEMENTS. Un bug
      d'affichage vient avec sa capture : on la téléchargeait depuis Jira, on la retrouvait dans
      Téléchargements, on la collait dans la modale — pour chaque ticket. Elles sont proposées
@@ -283,6 +285,7 @@ async function openTaskForSpec(pre) {
   f.prompt.value = `${pre.prompt || ''}\n\n---\n\n`;
   if (f.commit_message) f.commit_message.value = `${pre.key} `;
   cleJiraDeLaSession = pre.key;
+  majDejaSurTicket(pre.key);
   await majVerificateursSession('');
   await appliquerDefautsSession(f);
   $('#taskModalTitle').textContent = tr('jira.code-modal-title', { key: pre.key });
@@ -466,6 +469,7 @@ function deplierAvanceSiRempli(f) {
 }
 function boutonsCreation() {
   launchAfterCreate = true;
+  delete $('#taskSubmit').dataset.avantDiscussion;   // un libellé retenu à l'ouverture précédente ne revient pas
   $('#taskSubmit').innerHTML = `<svg class="ico"><use href="#i-play"/></svg>${tr('task.btn.create-run')}`;
   $('#taskSubmitOnly').hidden = false;
 }

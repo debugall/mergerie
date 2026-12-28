@@ -21,11 +21,23 @@
 .chantier-nature { flex: none; display: inline-flex; align-items: center; gap: 4px; min-width: 96px; padding: 1px 6px;
   border: 1px solid var(--line); border-radius: var(--r-full); color: var(--muted-text); font-size: var(--fs-xs); white-space: nowrap; }
 .chantier-nature .ico { width: 12px; height: 12px; }
-.chantier-entete { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
-.chantier-entete h2 { margin: 0; }
+.chantier-entete { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.chantier-entete h2 { margin: 0; flex: 1 1 260px; min-width: 0; }
 .chantier-entete .spacer { flex: 1; }
 .chantier-but { color: var(--muted); margin: 4px 0 0; white-space: pre-wrap; }
-.chantier-criteres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* Les critères, rangés par nature : un libellé discret, puis ses puces ; au-delà de six, le reste se déplie. */
+.chantier-definition { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-top: 10px; }
+.chantier-criteres { flex: 1 1 320px; min-width: 0; margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: baseline; }
+.chantier-critere { display: contents; }
+.chantier-critere dt { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.chantier-critere dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chantier-critere-plus { display: contents; }
+.chantier-critere-plus summary { font-size: var(--fs-xs); color: var(--accent-text); cursor: pointer; list-style: none; padding: 1px 4px; }
+.chantier-critere-plus[open] summary { display: none; }
+.chantier-criteres-geste { flex: none; }
+/* Gérer (à droite du titre) et lancer (en pied d'en-tête, séparé) : deux rangées, deux poids. */
+.chantier-gerer { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.chantier-lancer { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .chantier-puce { font-size: var(--fs-xs); font-family: var(--ff-mono); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px 8px; }
 .chantier-chiffres { display: flex; gap: 18px; flex-wrap: wrap; font-size: var(--fs-sm); }
 .chantier-chiffres b { font-size: 1.2em; }
@@ -128,3 +140,19 @@
 .chantier-form-agent { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .chantier-form-agent .field-note { margin: 0; }
 .chantier-periode { margin-left: auto; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* La vue d'équipe de l'aperçu : prochaine étape, porteur de chaque blocage, qui tient quoi. */
+.chantier-prochaine { border-left: 3px solid var(--accent); }
+.chantier-prochaine-corps { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.chantier-prochaine-texte { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.chantier-prochaine-objet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chantier-porteur { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted-text); white-space: nowrap; }
+.chantier-porteur .ico { width: 12px; height: 12px; }
+.chantier-porteur-vide { color: var(--amber-text); font-weight: 600; }
+.chantier-qui-nom { flex: 0 0 220px; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chantier-qui-nom .ico { width: 14px; height: 14px; flex: none; }
+.chantier-qui-vide .chantier-qui-nom { color: var(--amber-text); }
+.chantier-qui-quoi { flex: 1; min-width: 0; display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted-text); }
+.chantier-a-lire { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; font-size: var(--fs-sm); color: var(--amber-text); }
+.chantier-a-lire > .ico { width: 14px; height: 14px; flex: none; }
+.chantier-carte-a-lire { color: var(--amber-text); }

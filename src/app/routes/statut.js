@@ -6,6 +6,7 @@ const db = require('../../db');
 const { extractNote } = require('../../review/note');
 const controleConstats = require('../../review/controle-constats');
 const store = require('../../data/store');
+const datasync = require('../../data/datasync');
 const identite = require('../../core/identite');
 const configModule = require('../../data/config');
 const { getConfig, updateConfig } = configModule;
@@ -23,6 +24,11 @@ const { readFileSafe, wrap } = require('../http');
 // renvoie les nouveaux + le dernier id (pour ne rejouer aucun événement).
 app.get('/api/notifications', wrap((req, res) => {
   res.json({ events: notify.since(req.query.after), latest: notify.latestId() });
+}));
+/* « Réessayer » du bandeau : sonder les forges maintenant, rendre leur état. */
+app.post('/api/forges/sonder', wrap(async (req, res) => {
+  const etats = await require('../lib/connectivite').sonderTout();
+  res.json({ forges: etats.map((e) => ({ nom: e.nom, hote: e.hote, etat: e.etat, depuis: e.depuis, code: e.code })) });
 }));
 app.get('/api/status', wrap((req, res) => {
   res.json({
@@ -50,6 +56,8 @@ app.get('/api/status', wrap((req, res) => {
     /* La dernière découverte de MR de ce processus : l'onglet Reviews relance une découverte à
        l'ouverture quand elle date de plus d'un intervalle — sans attendre le prochain tour. */
     lastDiscoveryAt: require('../lib/decouverte').derniereDecouverteA(),
+    /* LES FORGES ET LEUR JOIGNABILITÉ (`core/joignable.js`) : le bandeau « GitLab injoignable — VPN déconnecté ? ». */
+    forges: require('../../core/joignable').tous().map((e) => ({ nom: e.nom, hote: e.hote, etat: e.etat, depuis: e.depuis, code: e.code })),
     job: require('../lib/verifications').verdictDuJob(jobs.currentJob()),
     running: jobs.isRunning(),
     // Objets en cours de traitement : le front marque la carte concernée (cf. P9).
@@ -67,7 +75,7 @@ app.get('/api/status', wrap((req, res) => {
        pipeline arrêté) — la pastille orange du menu, visible depuis n'importe quel écran. La même que Supervision,
        le brief et le Live. */
     tasksAToi: require('../../jobs/attentes').compter(),
-    // Les pipelines (fonction expérimentale) : l'écran montre ou retire son sous-onglet en suivant ce réglage.
+    // Les pipelines : là pour tous, sauf politique — l'écran montre ou retire son sous-onglet en suivant.
     pipelinesActifs: require('../../jobs/pipeline/actif').actif(),
     // …et ce qui tourne : l'indicateur d'activité de l'en-tête, qui remplace le chrono.
     tasksEnCours: require('../../jobs/cockpit').compterEnCours(),
@@ -75,6 +83,8 @@ app.get('/api/status', wrap((req, res) => {
     /* LE NUMÉRO DES DONNÉES REÇUES D'UNE SYNCHRO : quand il change, la page recharge l'écran
        affiché — un collègue a reviewé, coché, écrit. Voir `store.versionDonnees`. */
     dataVersion: store.versionDonnees(),
+    // Une discussion d'équipe est en cours : l'écran relit le pouls des données chaque seconde. `null` sans partage.
+    syncVif: datasync.estConfigure() ? datasync.estVif() : null,
   });
 }));
 /* A37 — LE DÉLAI DE CYCLE : ouverture → première review → merge.

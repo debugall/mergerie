@@ -71,6 +71,29 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     assert.deepEqual(echecs, [], 'aucun appel ne bute sur le verrou de .git/config');
   });
 
+  /* Le verrou tenu par UN AUTRE que `ensureRepo` — un `git push -u` de session écrit le suivi de la branche dans
+     `.git/config` : le `remote set-url` de la relecture des retouches échouait dessus, et le projet tombait en
+     erreur (vu sur la CI). `origin` inchangé n'est plus réécrit ; changé, l'écriture patiente sur le verrou. */
+  test('ensureRepo pendant qu’un autre git tient le verrou de .git/config : il réussit, sans réécrire un origin inchangé', async () => {
+    const git = require('../src/git/git');
+    const { getConfig } = require('../src/data/config');
+    const repo = app.db.prepare("SELECT * FROM repo WHERE project = 'grp/course'").get();
+    const dir = git.cloneDirFor(getConfig(), repo);
+    const verrou = path.join(dir, '.git', 'config.lock');
+    fs.writeFileSync(verrou, '');
+    try {
+      await git.ensureRepo(getConfig(), repo, () => {});   // origin inchangé : aucune écriture, le verrou ne gêne pas
+    } finally { fs.rmSync(verrou, { force: true }); }
+    // origin à réécrire, verrou tenu 300 ms : l'écriture attend et passe.
+    const { execFileSync } = require('node:child_process');
+    const url = execFileSync('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, encoding: 'utf8' }).trim();
+    execFileSync('git', ['remote', 'set-url', 'origin', `${url}-ancien`], { cwd: dir });
+    fs.writeFileSync(verrou, '');
+    setTimeout(() => fs.rmSync(verrou, { force: true }), 300);
+    await git.ensureRepo(getConfig(), repo, () => {});
+    assert.equal(execFileSync('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, encoding: 'utf8' }).trim(), url);
+  });
+
   test('un dépôt avec un sous-module : le sous-module est récupéré au clonage', async () => {
     const lib = makeRemoteRepo(path.join(racine, 'lib'), { mainFile: 'lib.js' });
     const sup = makeRemoteRepo(path.join(racine, 'sup'));

@@ -14,7 +14,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
 
   before(async () => {
     app = await startApp();
-    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });   // fonction expérimentale : activée pour ces tests
+    await app.api('PUT', '/api/config', { pipelines_enabled: '1' });
     await app.configure();
     const repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'crud-')));
     repoId = (await app.api('POST', '/api/repos', { url: repo.url, project: projet })).body.id;
@@ -34,7 +34,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
     assert.equal(r.status, 200);
     const types = r.body.types.map((x) => x.type);
     for (const attendu of ['declencheur.manuel', 'declencheur.horaire', 'declencheur.evenement', 'declencheur.ticket', 'codage', 'review', 'convergence',
-      'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'pour_chaque']) {
+      'codage_local', 'verification', 'diagnostic', 'tests', 'agent', 'git', 'merge_request', 'jira', 'sortie', 'condition', 'approbation', 'a_jour', 'ci', 'pour_chaque']) {
       assert.ok(types.includes(attendu), attendu);
     }
     assert.equal(types.some((x) => x.startsWith('test.')), false, 'aucun nœud de test n’est publié');
@@ -140,7 +140,7 @@ describe('Pipelines — CRUD par l’API et données', () => {
     await app.api('PUT', `/api/pipelines/${p.uid}`, { enabled: false });
     // Depuis un modèle livré.
     const modeles = (await app.api('GET', '/api/pipeline-models')).body.modeles;
-    assert.deepEqual(modeles.map((m) => m.cle), ['ticket-mr', 'mr-review-verif', 'release-nocturne']);
+    assert.deepEqual(modeles.map((m) => m.cle), ['ticket-mr', 'mr-review-verif', 'release-nocturne', 'branches-a-jour', 'ci-rouge']);
     const depuis = await app.api('POST', '/api/pipelines', { modele: 'ticket-mr' });
     assert.equal(depuis.status, 200, JSON.stringify(depuis.body));
     assert.equal(depuis.body.draft, true, 'un modèle naît en brouillon : ses vérificateurs sont à choisir');

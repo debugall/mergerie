@@ -1,8 +1,12 @@
 'use strict';
 /* Dev IA → Pipelines : la liste. En tête ce qui attend quelqu'un (« À toi », avec la réponse sur place), puis ce
-   qui tourne (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre), les vingt derniers finis, et
-   les pipelines — recherche, déclencheur, dernier lancement, gestes par ligne. Ce fichier tient l'état commun de
-   l'écran (`PL`), sa relecture périodique et le rendu ; les gestes vivent dans `gestes.js`.
+   qui tourne (une ligne compacte par lancement : les nœuds parcourus, dans l'ordre), et les pipelines — recherche,
+   déclencheur, dernier lancement, gestes par ligne. Les lancements finis ou arrêtés se déplient SOUS leur pipeline
+   (les dix derniers ; « Tout voir » pour l'historique entier). Ce fichier tient l'état commun de l'écran (`PL`), sa
+   relecture périodique et le rendu ; les gestes vivent dans `gestes.js`.
+
+   UN GESTE SE VOIT TOUT DE SUITE. Répondre à un « à toi », arrêter, lancer : l'écran prend l'effet attendu au clic
+   (`partis`, `arretes`, `partants`) sans attendre le serveur ; sa réponse confirme, ou défait et dit pourquoi.
 
    RELU, PAS RÉÉCRIT. Toutes les trois secondes tant qu'un lancement est ouvert et que l'écran est affiché, toutes
    les quinze sinon (un déclencheur automatique peut partir seul). Chaque section compare son HTML à celui d'avant :
@@ -10,9 +14,13 @@
 // @expose plActiver, plAfficherListe, plCharger
 
 const PL = {
-  pipelines: [], ouverts: [], finis: [], totalFinis: 0, modeles: null, origines: {}, catalogue: null,
+  pipelines: [], ouverts: [], modeles: null, origines: {}, catalogue: null,
   charge: false, seq: 0, tic: 0, html: {}, nAToi: -1,
-  actif: false,   // fonction expérimentale : suit `pipelinesActifs` de /api/status
+  deplies: new Map(),    // pipeline déplié → { runs, total } : ses lancements finis ou arrêtés
+  partis: new Set(),     // « à toi » auxquels on vient de répondre (voir `plCleAToi`)
+  arretes: new Set(),    // lancements qu'on vient d'arrêter
+  partants: [],          // lancements demandés, pas encore créés : { nom }
+  actif: false,   // suit `pipelinesActifs` de /api/status (la politique peut les couper)
 };
 /* ACTIVÉS OU NON (Réglages → Général). Coupés : plus aucune relecture, rien dans le cockpit, la palette ni le bouton
    d'un ticket — l'écran d'avant les pipelines. Rallumés : on relit tout de suite ce qui est ouvert. */
@@ -109,11 +117,15 @@ function plLigneEnCours(r) {
     </div>
   </div>`;
 }
-/* Un lancement fini ou arrêté : la liste « Finis » et l'historique. */
-function plLigneFini(r) {
+/* Un lancement fini ou arrêté : sous son pipeline (`sous` — son nom est déjà au-dessus, le numéro fait le titre) et
+   dans l'historique. */
+function plLigneFini(r, { sous = false } = {}) {
   const resume = [plResumeEntrees(r), r.adjusted ? tr('plui.run.ajuste') : ''].filter(Boolean).join(' · ');
+  const qui = sous
+    ? `<button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">#${r.id}</button>${resume ? `<span class="muted">${esc(resume)}</span>` : ''}`
+    : `<button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(r.pipeline_name)}</button><span class="muted">#${r.id}${resume ? ` · ${esc(resume)}` : ''}</span>`;
   return `<div class="pl-rang pl-fini" ${plAttrsRun(r)}>
-    <div class="pl-qui"><button type="button" class="pl-lien-titre" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(r.pipeline_name)}</button><span class="muted">#${r.id}${resume ? ` · ${esc(resume)}` : ''}</span></div>
+    <div class="pl-qui">${qui}</div>
     <div class="pl-dernier">${plPuceEtat(r)} <span class="muted" data-when="${esc(plFin(r))}">${esc(fmtDateHour(plFin(r)))}</span></div>
     <div class="pl-actions">
       <button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${r.id}">${esc(tr('ui.open'))}</button>
@@ -156,7 +168,7 @@ function plBoutonsAToi(run, a, { ouvrirLancement = true } = {}) {
   const actions = run.etat === 'arrete' ? (a.actions || []).filter((x) => x === 'rejouer') : (a.actions || []);
   for (const x of ['continuer', 'repondre', 'accorder', 'confirmer']) if (actions.includes(x)) out.push(b(x, true));
   for (const x of ['refuser', 'rejouer', 'passer']) if (actions.includes(x)) out.push(b(x, false));
-  if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
+  if (a.lien && a.lien.id != null) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(a.lien.genre)}" data-id="${esc(String(a.lien.id))}">${esc(tr(`plui.lien.${['session', 'session_locale', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(a.lien.genre) ? a.lien.genre : 'objet'}`))}</button>`);
   if (ouvrirLancement) out.push(`<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lancement" data-run="${run.id}"${a.cle ? ` data-cle="${esc(a.cle)}"` : ''}>${esc(tr('plui.act.ouvrir-lancement'))}</button>`);
   return out.join('');
 }
@@ -172,7 +184,12 @@ function plAToiHtml(run, a, { bandeau = false } = {}) {
     <div class="pl-actions">${plBoutonsAToi(run, a, { ouvrirLancement: !bandeau })}</div>
   </div>`;
 }
-const plAToiDe = (runs) => runs.filter((r) => r.etat === 'a_toi').flatMap((r) => (r.a_toi || []).map((a) => ({ run: r, a })));
+/* CE QU'ON VIENT DE FAIRE, AVANT QUE LE SERVEUR LE DISE. Un « à toi » répondu ne se montre plus, un lancement arrêté
+   non plus ; le lancement dont on a répondu à tous les « à toi » se lit « en cours ». */
+const plCleAToi = (runId, a) => `${runId}:${(a && a.cle) || ''}:${(a && a.fleche) || ''}`;
+const plAToiRestants = (r) => (r.a_toi || []).filter((a) => !PL.partis.has(plCleAToi(r.id, a)));
+const plEtatVu = (r) => (r.etat === 'a_toi' && !plAToiRestants(r).length ? 'en_cours' : r.etat);
+const plAToiDe = (runs) => runs.filter((r) => r.etat === 'a_toi' && !PL.arretes.has(r.id)).flatMap((r) => plAToiRestants(r).map((a) => ({ run: r, a })));
 function plCompterAToi() { return plAToiDe(PL.ouverts).length; }
 
 /* ---------- Les pipelines ---------- */
@@ -182,13 +199,15 @@ function plLignePipeline(p) {
   const sous = [tr('plui.pl.noeuds', { n: p.noeuds, count: p.noeuds }), p.suspendu ? tr('plui.pl.suspendu') : p.suspension === 'verif-auto' ? tr('plui.pl.suspendu-verif-auto') : '', p.draft ? tr('plui.pl.brouillon') : '', p.builtin ? tr('plui.pl.livre') : '', p.shared ? tr('plui.pl.partage') : ''].filter(Boolean).join(' · ');
   const decl = plNomType(p.declencheur);
   const armer = p.automatique ? `<button type="button" class="pl-tag pl-bascule${p.enabled ? ' pl-vert' : ''}" data-action="pl-armer" data-uid="${esc(p.uid)}" data-on="${p.enabled ? 1 : 0}" aria-pressed="${p.enabled ? 'true' : 'false'}" title="${esc(tr(p.enabled ? 'plui.decl.desarmer-titre' : 'plui.decl.armer-titre'))}">${esc(tr(p.enabled ? 'plui.decl.arme' : 'plui.decl.desarme'))}</button>` : '';
+  const deplie = PL.deplies.get(p.uid);
+  const finis = p.finis ? `<button type="button" class="pl-tag pl-bascule pl-finis-bascule" data-action="pl-finis" data-uid="${esc(p.uid)}" aria-expanded="${deplie ? 'true' : 'false'}" title="${esc(tr('plui.finis.titre'))}">${esc(tr('plui.finis.n', { n: p.finis, count: p.finis }))}</button>` : '';
   const dernier = d
     ? `${plPuceEtat(d)} <button type="button" class="pl-lien" data-action="pl-ouvrir-lancement" data-run="${d.id}">#${d.id}</button> <span class="muted" data-when="${esc(plFin(d))}">· ${esc(fmtDateHour(d.etat === 'termine' || d.etat === 'arrete' ? plFin(d) : d.started_at))}</span>`
     : `<span class="muted">${esc(tr('plui.pl.jamais'))}</span>`;
   return `<div class="pl-rang pl-pl" data-uid="${esc(p.uid)}" data-etat="${p.draft ? 'brouillon' : 'pret'}" data-cherche="${esc(`${p.name} ${decl}`.toLowerCase())}">
     <div class="pl-qui"><b>${esc(p.name)}</b><span class="muted">${esc(sous)}</span></div>
     <div class="pl-decl"><span class="pl-tag${p.automatique ? ' pl-violet' : ''}">${esc(decl)}</span>${armer}</div>
-    <div class="pl-dernier">${dernier}</div>
+    <div class="pl-dernier">${dernier}${finis}</div>
     <div class="pl-actions">
       <button type="button" class="btn btn-sm btn-primary" data-action="pl-lancer" data-uid="${esc(p.uid)}"${p.suspendu ? ` disabled title="${esc(tr('plui.pl.suspendu-titre'))}"` : p.draft ? ` disabled title="${esc(tr('plui.pl.brouillon-titre'))}"` : ` title="${esc(tr('plui.act.lancer-titre'))}"`}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('plui.act.lancer'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-modifier" data-uid="${esc(p.uid)}">${esc(tr(p.builtin ? 'plui.act.voir' : 'plui.act.modifier'))}</button>
@@ -196,7 +215,25 @@ function plLignePipeline(p) {
       <button type="button" class="btn btn-sm btn-icon" data-action="pl-exporter" data-uid="${esc(p.uid)}" title="${esc(tr('plui.act.exporter'))}" aria-label="${esc(tr('plui.act.exporter'))}"><svg class="ico ico-sm"><use href="#i-download"/></svg></button>
       ${p.builtin ? '' : `<button type="button" class="btn btn-sm btn-icon btn-danger" data-action="pl-supprimer" data-uid="${esc(p.uid)}" title="${esc(tr('ui.delete'))}" aria-label="${esc(tr('ui.delete'))}"><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>`}
     </div>
+    ${deplie && p.finis ? plFinisDeHtml(p, deplie) : ''}
   </div>`;
+}
+/* Sous un pipeline déplié : ses dix derniers lancements finis ou arrêtés ; au-delà, l'historique (déjà filtré sur lui). */
+const PL_FINIS_VUS = 10;
+function plFinisDeHtml(p, d) {
+  const reste = d.total - d.runs.length;
+  return `<div class="pl-finis" data-finis-de="${esc(p.uid)}">
+    ${d.runs.map((r) => plLigneFini(r, { sous: true })).join('')}
+    ${reste > 0 ? `<div class="pl-finis-pied"><button type="button" class="btn btn-sm btn-ghost" data-action="pl-tout-voir" data-q="${esc(p.name)}">${esc(tr('plui.finis.suite', { n: reste, count: reste }))}</button></div>` : ''}
+  </div>`;
+}
+async function plLireFinis(uid) {
+  const d = await api(`/pipeline-runs?uid=${encodeURIComponent(uid)}&etat=fini&limite=${PL_FINIS_VUS}`);
+  return { runs: d.runs || [], total: d.total || 0 };
+}
+/* Un lancement demandé, pas encore créé : sa ligne dans « En cours », le temps que le serveur réponde. */
+function plLignePartant(x) {
+  return `<div class="pl-rang pl-run pl-partant"><div class="pl-qui"><b>${esc(x.nom)}</b><span class="muted">${esc(tr('plui.run.demarrage'))}</span></div><span></span><span></span><span></span></div>`;
 }
 /* Les modèles livrés : ils ne se modifient pas, on les duplique. */
 function plModelesHtml() {
@@ -220,9 +257,9 @@ function plSquelette() {
     <div class="pl-tete-sec"><h3 class="pl-titre-sec">${esc(tr(`plui.sec.${cle}`))} <span class="pl-compteur" data-nb></span></h3>${outils}</div>
     <div class="pl-corps" data-corps></div></section>`;
   el.innerHTML = sec('a_toi') + sec('en_cours')
-    + sec('finis', `<span class="spacer"></span><button type="button" class="btn btn-sm btn-ghost" data-action="pl-tout-voir">${esc(tr('plui.act.tout-voir'))}</button>`)
     + sec('pipelines', `<span class="spacer"></span>
       <input id="plRecherche" class="search pl-recherche" type="search" placeholder="${esc(tr('plui.pl.recherche'))}" aria-label="${esc(tr('plui.pl.recherche'))}" />
+      <button type="button" class="btn" data-action="pl-tout-voir" title="${esc(tr('plui.histo.titre'))}">${esc(tr('plui.act.historique'))}</button>
       <button type="button" class="btn" data-action="pl-importer"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${esc(tr('plui.act.importer'))}</button>
       <input id="plImportFichier" type="file" accept=".json,application/json" hidden />
       <button type="button" class="btn btn-primary" data-action="pl-nouveau"><svg class="ico ico-sm"><use href="#i-plus"/></svg>${esc(tr('plui.act.nouveau'))}</button>`)
@@ -250,13 +287,13 @@ function plRendreListe({ force = false } = {}) {
   plSquelette();
   if (force) PL.html = {};
   const aToi = plAToiDe(PL.ouverts);
-  const enCours = PL.ouverts.filter((r) => r.etat === 'en_cours');
-  // Rien du tout : ni pipeline ni lancement — l'état vide et les modèles, sans trois sections qui disent « rien ».
-  const desert = !PL.pipelines.length && !PL.ouverts.length && !PL.finis.length;
+  const enCours = PL.ouverts.filter((r) => !PL.arretes.has(r.id) && plEtatVu(r) === 'en_cours');
+  const nEnCours = enCours.length + PL.partants.length;
+  // Rien du tout : ni pipeline ni lancement — l'état vide et les modèles, sans sections qui disent « rien ».
+  const desert = !PL.pipelines.length && !PL.ouverts.length && !PL.partants.length;
   el.classList.toggle('pl-desert', desert);
   plPoser('a_toi', aToi.length ? aToi.map((x) => plAToiHtml(x.run, x.a)).join('') : plVide('a_toi'), aToi.length, { garder: !force, cache: desert });
-  plPoser('en_cours', enCours.length ? `<div class="pl-carte">${enCours.map(plLigneEnCours).join('')}</div>` : plVide('en_cours'), enCours.length, { cache: desert });
-  plPoser('finis', PL.finis.length ? `<div class="pl-carte">${PL.finis.map(plLigneFini).join('')}</div>` : plVide('finis'), PL.totalFinis, { cache: desert });
+  plPoser('en_cours', nEnCours ? `<div class="pl-carte">${PL.partants.map(plLignePartant).join('')}${enCours.map(plLigneEnCours).join('')}</div>` : plVide('en_cours'), nEnCours, { cache: desert });
   const tete = `<div class="pl-rang pl-pl pl-tete"><span>${esc(tr('plui.col.nom'))}</span><span>${esc(tr('plui.col.declencheur'))}</span><span>${esc(tr('plui.col.dernier'))}</span><span></span></div>`;
   const change = plPoser('pipelines', PL.pipelines.length
     ? `<div class="pl-carte">${tete}${PL.pipelines.map(plLignePipeline).join('')}<p class="muted pl-vide" data-no-match hidden>${esc(tr('plui.pl.aucun-resultat'))}</p></div>`
@@ -283,13 +320,15 @@ async function plChargerOuverts() {
 async function plCharger({ force = false } = {}) {
   const seq = ++PL.seq;
   try {
-    const [p, o, f, a] = await Promise.all([api('/pipelines'), api('/pipeline-runs?etat=ouvert&limite=200'), api('/pipeline-runs?etat=termine&limite=20'), api('/pipeline-runs?etat=arrete&limite=20')]);
+    const deplies = [...PL.deplies.keys()];
+    const [p, o, ...finis] = await Promise.all([api('/pipelines'), api('/pipeline-runs?etat=ouvert&limite=200'), ...deplies.map((uid) => plLireFinis(uid).catch(() => null))]);
     if (!PL.modeles) { try { PL.modeles = (await api('/pipeline-models')).modeles || []; } catch { PL.modeles = []; } }
     if (seq !== PL.seq) return;
     PL.pipelines = p.pipelines || [];
     PL.ouverts = o.runs || [];
-    PL.finis = [...(f.runs || []), ...(a.runs || [])].sort((x, y) => String(plFin(y)).localeCompare(String(plFin(x))) || y.id - x.id).slice(0, 20);
-    PL.totalFinis = (f.total || 0) + (a.total || 0);
+    // Un pipeline replié ou supprimé pendant la lecture ne revient pas ; une lecture ratée garde ce qu'on montrait.
+    deplies.forEach((uid, i) => { if (finis[i] && PL.deplies.has(uid) && PL.pipelines.some((x) => x.uid === uid)) PL.deplies.set(uid, finis[i]); });
+    for (const uid of deplies) if (!PL.pipelines.some((x) => x.uid === uid)) PL.deplies.delete(uid);
     PL.charge = true;
   } catch (e) {
     if (!PL.charge && $('#plListe')) { $('#plListe').innerHTML = errorBox(explainError(e.message)); PL.html = {}; }

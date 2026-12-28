@@ -4,6 +4,7 @@ const { getConfig } = require('../data/config');
 const forge = require('../forge');
 const jira = require('../integrations/jira');
 const notify = require('../core/notify');
+const joignable = require('../core/joignable');
 const notes = require('./notes');
 const { etat } = require('../data/localstate');
 const { noterMerge } = require('../data/mr-merge');
@@ -14,6 +15,7 @@ const croisements = require('../review/croisements');
 const retouches = require('../review/retouches');
 const livraison = require('./livraison');
 const tagsVus = require('./tags');
+const nouvelles = require('./nouvelles');
 const fs = require('fs');
 const path = require('path');
 
@@ -111,8 +113,15 @@ async function discoverAll() {
   // d'événements pour de vieilles MR fantômes au 1er passage). Fenêtre : 7 jours.
   const FRESH_MS = 7 * 24 * 3600 * 1000;
   const newMrs = []; // MR nouvelles : fetch Jira APRÈS la boucle, hors du chemin critique
+  const majForge = new Map(); // id de MR -> quand la forge dit qu'elle a bougé (`notes/nouvelles.js`)
 
+  /* FORGE INJOIGNABLE (VPN pas encore connecté, `core/joignable.js`) : ses dépôts sont SAUTÉS, pas en erreur — rien
+     n'est lu, rien n'est écrit, et le tour ne se dit pas « fait ». L'état se répare tout seul ; la découverte repart
+     au retour de la forge. */
+  result.injoignables = [];
+  const coupee = (e) => joignable.estInjoignable(e) || !!(e && e.reseau);
   for (const repo of repos) {
+    if (joignable.injoignable(forge.adresseDe(cfg, repo))) { result.injoignables.push(repo.project); continue; }
     try {
       const mrs = await forge.clientFor(repo).listOpenMRs(cfg, repo.project, repo.branch_pattern);
       result.found += mrs.length;
@@ -159,6 +168,7 @@ async function discoverAll() {
           newMrs.push({ id: info.lastInsertRowid, title: m.title, branch: m.source_branch });
           result.created += 1;
         }
+        if (m.updated_at) majForge.set(Number(mrId), m.updated_at);
         /* EN RETARD SUR SA CIBLE ? La liste ne le dit pas : un appel par merge request ouverte
            (le détail chez GitLab, la comparaison chez GitHub), PLAFONNÉ par tour pour ménager les
            rate limits — le reste attend le tour suivant, ou l'ouverture de la modale de merge.
@@ -176,7 +186,7 @@ async function discoverAll() {
         }
       }
       // MR connues, jamais signalées closes, absentes du set ouvert → mergées/fermées.
-      const gone = db.prepare('SELECT id, iid, title, author, updated_at, source_branch FROM mr WHERE repo_id = ? AND (closed_seen IS NULL OR closed_seen = 0)').all(repo.id)
+      const gone = db.prepare('SELECT id, iid, title, author, author_username, updated_at, source_branch FROM mr WHERE repo_id = ? AND (closed_seen IS NULL OR closed_seen = 0)').all(repo.id)
         .filter((g) => !openIids.has(g.iid));
       for (const g of gone) {
         /* L'INSTANT DU MERGE VIENT DE LA FORGE, pas de nous. Une MR qui quitte la liste des
@@ -188,16 +198,26 @@ async function discoverAll() {
            badge « mergée », n'alimente pas « vient d'être mergée », et sa branche n'est pas morte.
            `null` : la forge n'a pas répondu — on ne dit rien plutôt que de dire faux. */
         let etat = null;
+        let finiPar = null;
         try {
           const detail = await forge.clientFor(repo).getMergeRequest(cfg, repo.project, g.iid);
+          finiPar = (detail && detail.ended_by) || null;
           if (detail) poserShas(g.id, detail); // ce qu'il faut pour relire son diff plus tard — et le commit de merge de l'événement
           if (detail && detail.merged_at) { noterMerge(g.id, detail.merged_at); etat = 'merged'; }   // date + `mr.merged` si frais
           else if (detail && (detail.state === 'closed' || detail.closed_at)) { poserFermeture.run(detail.closed_at || now, g.id); etat = 'closed'; }
-        } catch { /* la forge n'a pas répondu : le rattrapage ci-dessous s'en chargera */ }
+        } catch (e) {
+          /* LA CONNEXION EST TOMBÉE ENTRE LA LISTE ET CE DÉTAIL : on ne sait ni si elle est mergée ni quand. La marquer
+             « vue fermée » maintenant perdrait `mr.merged` et sa notification pour toujours — le tour suivant la
+             retrouvera hors des ouvertes et reposera la question. */
+          if (coupee(e)) continue;
+          /* sinon, la forge a répondu autre chose : le rattrapage ci-dessous s'en chargera */
+        }
         const mergee = etat === 'merged';
         const recent = g.updated_at && (Date.parse(now) - Date.parse(g.updated_at)) < FRESH_MS;
         if (recent && mergee) { insertFeed.run('mr_merged', g.iid, repo.project, g.author || '', g.title || '', now); notify.push('mr_merged', { iid: g.iid, project: repo.project, title: g.title || '' }); } // 🔀 vient d'être mergée
         else if (recent && etat === 'closed') insertFeed.run('mr_closed', g.iid, repo.project, g.author || '', g.title || '', now);
+        /* Et si c'était LA MIENNE, mergée ou fermée par un autre : c'est une nouvelle pour moi (`notes/nouvelles.js`). */
+        if (recent && etat) await nouvelles.noterFin({ ...g, forge: repo.forge }, etat, finiPar).catch(() => {});
         markClosed.run(g.id); // dans tous les cas : ne pas re-signaler
         /* LE LIEN AVEC LA SESSION QUI L'A OUVERTE NE DOIT PAS DÉPENDRE DE QUI L'A MERGÉE.
            `/tasks/.../merge` pose déjà `mr_iid`/`mr_merged` — mais seulement quand la réponse de
@@ -263,9 +283,13 @@ async function discoverAll() {
       }
     } catch (e) {
       // fetch en échec : NE PAS considérer les MR de ce repo comme disparues.
-      result.errors.push({ repo: repo.project, error: e.message });
+      if (coupee(e)) result.injoignables.push(repo.project);
+      else result.errors.push({ repo: repo.project, error: e.message });
     }
   }
+  /* Une forge coupée : ce qui suit l'interroge MR par MR (fichiers, nouvelles) — et y noterait des refus ou des
+     relevés faux. Tout attend le tour du retour ; ce qui ne lit que les clones continue. */
+  const forgeCoupee = result.injoignables.length > 0 || joignable.unInjoignable();
   // Contexte Jira des MR nouvelles (zéro clic). Séquentiel et best-effort : chaque
   // échec est déjà capturé dans fetchJiraContext, il n'interrompt jamais le reste.
   if (jira.isConfigured(cfg) && newMrs.length) {
@@ -276,7 +300,11 @@ async function discoverAll() {
      tête actuelle, pour les croisements — et, au passage, les chemins du badge « risque » et des
      règles par chemin. Dans la découverte, jamais à l'affichage ; plafonné par tour ; best-effort
      par MR, le journal dit ce qui attend et ce qui a été refusé. */
-  result.files = await croisements.releverTour(cfg);
+  if (!forgeCoupee) result.files = await croisements.releverTour(cfg);
+
+  /* CE QUI EST ARRIVÉ À MES MERGE REQUESTS (`notes/nouvelles.js`) : remarques, approbations, CI, relevées et
+     comparées au tour précédent. Plafonné, best-effort ; rien pour qui n'a ni merge request ni relecture demandée. */
+  if (!forgeCoupee) try { result.nouvelles = await nouvelles.tour(cfg, { maj: majForge }); } catch (e) { console.log(`[nouvelles] ${e.message}`); }
 
   /* LES RETOUCHES APRÈS MERGE (`review/retouches.js`) : chaque MR passée à `merged` est analysée une
      fois, sur le clone — `git blame` sur les lignes que son diff retire —, sous son propre plafond.
@@ -341,6 +369,13 @@ async function discoverAll() {
     } catch (e) {
       result.errors.push({ repo: dossier.project, error: `MR !${dossier.mr_iid} : ${e.message}` });
     }
+  }
+
+  /* LE RETARD DES BRANCHES DE SESSION SUR LEUR BRANCHE DE DÉPART (`session/retard-base.js`) : mesuré dans le clone,
+     plafonné par tour. Rien quand une forge est coupée : un fetch qui échoue n'apprend rien. */
+  if (!forgeCoupee && !isDemo()) {
+    // eslint-disable-next-line global-require
+    try { result.retards = (await require('../session/retard-base').mesurerTour(cfg)).enRetard; } catch (e) { console.log(`[retard-base] ${e.message}`); }
   }
 
   // borne la taille du journal (on garde les 200 plus récents)
@@ -466,6 +501,12 @@ function prevenirJiraDuMerge(repo, mrId, cfg, now = new Date().toISOString()) {
    À l'INSERT, on reproduit l'enrichissement de discoverAll (projets liés par défaut,
    contexte Jira, journal) : sans lui, la MR de la session serait reviewée avec MOINS
    de contexte qu'une MR découverte — or ce sont ces notes qui pilotent la convergence. */
+/* L'ORIGINE d'une merge request telle que la forge la dit : 1 fork, 0 même projet, null quand la réponse ne le dit pas
+   (GitHub la rend normalisée en `is_fork`, GitLab par ses deux ids de projet). */
+function origineDe(m) {
+  if (m.is_fork === true || m.is_fork === false) return m.is_fork ? 1 : 0;
+  return m.source_project_id != null && m.target_project_id != null ? (m.source_project_id !== m.target_project_id ? 1 : 0) : null;
+}
 async function upsertMrFromApi(repoId, m) {
   const now = new Date().toISOString();
   const author = (m.author && (m.author.name || m.author.username)) || (typeof m.author === 'string' ? m.author : '') || '';
@@ -474,6 +515,7 @@ async function upsertMrFromApi(repoId, m) {
     db.prepare(`UPDATE mr SET title = ?, source_branch = ?, target_branch = ?, web_url = ?,
         current_sha = ?, gitlab_created_at = ?, author = ?, updated_at = ?, closed_seen = 0 WHERE id = ?`)
       .run(m.title, m.source_branch, m.target_branch, m.web_url, m.sha, m.created_at || null, author, now, existing.id);
+    db.prepare('UPDATE mr SET is_fork = COALESCE(?, is_fork) WHERE id = ?').run(origineDe(m), existing.id);
     return existing.id;
   }
   const info = db.prepare(`INSERT INTO mr
@@ -481,6 +523,9 @@ async function upsertMrFromApi(repoId, m) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'to_review', ?)`)
     .run(repoId, m.iid, m.title, m.source_branch, m.target_branch, m.web_url, m.sha, m.created_at || null, author, now);
   const id = info.lastInsertRowid;
+  /* Une MR que Mergerie vient d'ouvrir n'attend pas la découverte suivante pour que son origine soit connue : sans
+     elle, un nœud de pipeline branché derrière (« CI ? », « Branches à jour ») la refusait comme « d'origine inconnue ». */
+  db.prepare('UPDATE mr SET is_fork = ? WHERE id = ?').run(origineDe(m), id);
 
   const repo = db.prepare('SELECT project FROM repo WHERE id = ?').get(repoId);
   db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)')

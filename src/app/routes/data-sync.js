@@ -29,6 +29,14 @@ app.get('/api/data-sync', wrap((req, res) => {
     politique: { categories: a ? a.categories : null, inconnues: a ? a.inconnues : [], fermees: a ? a.fermees : [], bloques: filtre.liste() },
   });
 }));
+/* LE POULS : le numéro des données reçues, et « une discussion est-elle en cours ? ». Lu chaque seconde par l'écran
+   PENDANT une discussion, toutes les cinq secondes sinon (`/api/status`). `?fil=1` : un fil est affiché sur ce poste —
+   c'est une raison d'écouter le dépôt de près (`datasync.eveiller`), même si personne n'a encore écrit. Un GET, exprès :
+   un battement n'est pas une écriture, et ne compte pas dans le plafond d'écritures de la politique. */
+app.get('/api/data-sync/pouls', wrap((req, res) => {
+  if (req.query.fil === '1') datasync.eveiller();
+  res.json({ version: store.versionDonnees(), vif: datasync.estConfigure() ? datasync.estVif() : null });
+}));
 // Les postes de l'équipe : leur dernière synchro, et lesquels sont silencieux.
 app.get('/api/data-sync/postes', wrap((req, res) => {
   res.json(postes.postes({ silencieuxJours: getConfig().team_quiet_days }));

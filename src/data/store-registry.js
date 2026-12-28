@@ -461,6 +461,9 @@ const REGISTRE = [
      porté par le fichier de la merge request d'origine. */
   { table: 'mr_fix_link', famille: 'P', uidPropre: false /* pas de clé primaire propre : (origine, retouche, signal) la décrit entièrement */, parent: 'mr', liste: 'fix_links', fusion: 'parent' },
   { table: 'tag_vu', famille: 'L', note: 'les tags que CE poste a déjà vus sur ses dépôts, pour dire qu’un tag vient d’apparaître (`tag.created`)' },
+  { table: 'mr_releve', famille: 'L', note: 'le dernier état lu sur la forge pour MES merge requests (auteur ou relecteur) : « moi » est le compte du jeton de ce poste' },
+  { table: 'mr_nouvelle', famille: 'L', note: 'ce qui est arrivé à mes merge requests et que je n’ai pas encore vu sur ce poste' },
+  { table: 'mesure_geste', famille: 'L', note: 'où l’interface fait attendre et quels gestes se répètent, en totaux par jour sur CE poste : ce que quelqu’un fait dans l’outil ne se partage pas' },
   { table: 'mr_fix_scan', famille: 'L', note: 'ce que CE poste a déjà analysé pour les retouches : une MR mergée par son SHA, une branche par sa pointe' },
   { table: 'mr_link', famille: 'P', uidPropre: true, parent: 'mr', liste: 'links', fusion: 'parent' },
   /* UN BROUILLON NE PART JAMAIS. Ces remarques-là ne sont pas encore des commentaires : elles
@@ -1246,6 +1249,17 @@ const REGISTRE = [
          relit dans la première passe). */
       resumed_from: r.resumed_from_uid || null,
       resumed_target: r.resumed_target_uid || null,
+      /* « DEMANDÉ À UN COLLÈGUE » (`session/demande.js`) : à qui, par qui, quand, et le mot — des noms git, ceux
+         que l'historique du dépôt porte déjà. Absent tant que personne n'est désigné. */
+      asked: r.asked_to ? { to: r.asked_to, by: r.asked_by || null, at: r.asked_at || null, note: r.asked_note || null } : null,
+      /* LA SESSION D'ÉQUIPE (`session/fil.js`) : le fil est-il ouvert, qui y participe, depuis quand le prompt est
+         dans son état actuel (un accord antérieur ne vaut plus), et à qui l'auteur a laissé la main. */
+      discussion: r.discussion ? 1 : 0,
+      participants: (() => { try { const v = JSON.parse(r.participants_json || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })(),
+      prompt_changed_at: r.prompt_changed_at || null,
+      // « Demander l'avis de l'équipe » : depuis quand, sur quelle étape, avec quel mot. Absent sans demande ouverte.
+      opinion: r.avis_at ? { at: r.avis_at, step: r.avis_etape || null, note: r.avis_note || null } : null,
+      handed_to: r.handed_to || null,
       created_at: r.created_at,
       updated_at: r.updated_at,
       finished_at: r.finished_at || null,
@@ -1329,6 +1343,17 @@ const REGISTRE = [
       followup_auto: doc.followup_auto ? 1 : 0,
       resumed_from_uid: doc.resumed_from || null,
       resumed_target_uid: doc.resumed_target || null,
+      asked_to: doc.asked && typeof doc.asked.to === 'string' ? doc.asked.to.slice(0, 120) : null,
+      asked_by: doc.asked && typeof doc.asked.by === 'string' ? doc.asked.by.slice(0, 120) : null,
+      asked_at: doc.asked && typeof doc.asked.at === 'string' ? doc.asked.at : null,
+      asked_note: doc.asked && typeof doc.asked.note === 'string' ? doc.asked.note.slice(0, 500) : null,
+      discussion: doc.discussion ? 1 : 0,
+      participants_json: JSON.stringify((Array.isArray(doc.participants) ? doc.participants : []).filter((p) => typeof p === 'string').map((p) => p.slice(0, 120)).slice(0, 50)),
+      prompt_changed_at: typeof doc.prompt_changed_at === 'string' ? doc.prompt_changed_at : null,
+      handed_to: typeof doc.handed_to === 'string' ? doc.handed_to.slice(0, 120) : null,
+      avis_at: doc.opinion && typeof doc.opinion.at === 'string' ? doc.opinion.at : null,
+      avis_etape: doc.opinion && typeof doc.opinion.step === 'string' ? doc.opinion.step.slice(0, 40) : null,
+      avis_note: doc.opinion && typeof doc.opinion.note === 'string' ? doc.opinion.note.slice(0, 500) : null,
       created_at: doc.created_at,
       updated_at: doc.updated_at,
       finished_at: doc.finished_at || null,
@@ -1382,7 +1407,7 @@ const REGISTRE = [
   },
   {
     table: 'task_target', famille: 'P', uidPropre: true, parent: 'task', liste: 'targets', fusion: 'parent',
-    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'followup_failed', 'recreate_branch', 'retarget_mr', 'espace_nom'],
+    locales: ['session_key', 'session_backend', 'session_cwd', 'diff_path', 'output_path', 'followup_draft', 'followup_auto', 'followup_failed', 'recreate_branch', 'retarget_mr', 'espace_nom', 'base_behind', 'base_behind_conflict', 'base_behind_at'],
     note: '`session_*` a déménagé dans `local_session` ; `diff_path` et `output_path` désignent '
       + 'des fichiers du clone local, que chaque poste refait lui-même',
   },
@@ -2086,6 +2111,34 @@ const REGISTRE = [
       };
     },
   },
+  {
+    table: 'session_message', famille: 'P', cle: 'uid', chemin: 'sessions/{session}/fil/{uid}.json', fusion: 'last-writer',
+    /* L'AUTEUR D'UN MESSAGE EST CELUI QUI A COMMITÉ SON FICHIER — celui que son CONTENU désigne. Un document posé
+       ailleurs (`fil/X.json` disant `uid: Y`, ou la session d'à côté) donnerait une ligne dont le fichier attendu
+       n'existe pas : sans auteur connu, elle se lisait « de moi », accord compris. Refusé à l'import. */
+    cheminExact: true,
+    /* Un message suit sa session, comme une passe : il ne part que si elle est partagée. */
+    partageable: (r, ctx) => ctx.sessionPartageeParUid(r.session_uid),
+    note: 'le fil de discussion d’une session d’équipe, un fichier par message : son auteur est celui qui l’a commité',
+    commitMessage: (r) => `message ${r.kind}`,
+    toFile: (r) => ({ uid: r.uid, session: r.session_uid, kind: r.kind, body: r.body || '', to: r.cible || null, step: r.etape || null, ...(r.ia ? { ai: true, question: r.question || null } : {}), created_at: r.created_at, updated_at: r.updated_at }),
+    fromFile: (doc) => {
+      if (!doc || !doc.uid || !doc.session || !doc.created_at) return null;
+      const kind = ['message', 'accord', 'demande', 'prompt', 'reprise'].includes(doc.kind) ? doc.kind : 'message';
+      // `ai` ne vaut que sur un MESSAGE : un agent ne donne l'accord de personne, et ne demande l'avis de personne.
+      const ia = doc.ai === true && kind === 'message';
+      return {
+        uid: String(doc.uid), session_uid: String(doc.session),
+        kind,
+        body: typeof doc.body === 'string' ? doc.body.slice(0, 4000) : '',
+        cible: typeof doc.to === 'string' ? doc.to.slice(0, 120) : null,
+        etape: typeof doc.step === 'string' ? doc.step.slice(0, 40) : null,
+        ia: ia ? 1 : 0,
+        question: ia && typeof doc.question === 'string' ? doc.question.slice(0, 1000) : null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
+      };
+    },
+  },
   { table: 'workspace_ticket', famille: 'L', note: 'la photo des tickets d’epic d’un chantier, lue par CE poste — Jira se relit sur demande, jamais à l’affichage' },
   { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline SUR CE POSTE ; un dessin reçu du dépôt y entre à la première lecture de l’historique (`donnees.versions`)' },
   { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },
@@ -2131,7 +2184,7 @@ const REGISTRE = [
       'registry_urls',
       // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
       'sem_enabled', 'sem_bin',
-      // Les pipelines, fonction expérimentale : chacun les essaie sur SON poste.
+      // Les pipelines : la colonne que la politique recouvre, toujours « 1 » côté poste.
       'pipelines_enabled'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.
@@ -2164,7 +2217,7 @@ const REGISTRE = [
       /* `retention_days` RESTE D'ÉQUIPE, et c'est délibéré : une purge passe par le store, donc
          elle retire les fichiers du dépôt POUR TOUT LE MONDE. Une seule valeur évite qu'un poste
          réglé à sept jours efface l'historique des autres. */
-      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'review_security', 'verify_jira_comment',
+      'retention_days', 'mr_retention_days', 'review_explain', 'review_check_findings', 'review_security', 'review_signature', 'review_signature_text', 'verify_jira_comment',
       'converge_threshold', 'converge_max_passes', 'stale_mr_days', 'jira_test_key',
       // Ce qu'on appelle « entré sans relecture » : la branche par défaut, et les protégées ou non.
       'periode_watch_protected',

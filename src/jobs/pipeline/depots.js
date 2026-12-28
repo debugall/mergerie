@@ -4,6 +4,8 @@
    autre poste. Les ids sont résolus au lancement. */
 const db = require('../../db');
 const { t } = require('../../core/i18n');
+const path = require('node:path');
+const localrepos = require('../../git/localrepos');
 const { REF_SURE } = require('./valeurs');
 
 const cleDepot = (repo) => `${repo.forge || 'gitlab'}:${repo.project}`;
@@ -57,4 +59,29 @@ function mrDe(p) {
 }
 const depot = (id) => db.prepare('SELECT * FROM repo WHERE id = ?').get(Number(id)) || null;
 
-module.exports = { cleDepot, depotParCle, verificateurParNom, perimetreDepuis, perimetreDeMr, mrDe, depot };
+/* LES BRANCHES D'UN ÉLÉMENT DE PÉRIMÈTRE SONT-ELLES CELLES DU DÉPÔT ? Un élément né d'une merge request porte le NOM
+   de sa branche source ; venue d'un fork, cette branche vit ailleurs, et son nom peut être celui d'une branche du
+   dépôt (`main`). La résoudre en `origin/<nom>` ferait merger — et pousser — dans une branche que personne n'a
+   désignée. Sûr : pas de merge request (les branches ont été choisies), ou une merge request d'origine locale
+   CONNUE (`is_fork === 0`, la même règle que l'exécution automatique). Origine inconnue : refusé. */
+function branchesDuDepot(p) {
+  if (!p || (!p.mr_id && !p.mr_iid)) return true;
+  const mr = mrDe(p);
+  return !!mr && mr.is_fork === 0;
+}
+
+/* LES DOSSIERS D'UN « CODAGE HORS DÉPÔT » : un chemin absolu de CE poste, accepté seulement s'il est un projet d'un
+   répertoire local déclaré (Réglages → Dépôts) — un dessin importé ou partagé ne fait pas travailler un agent
+   n'importe où sur le disque. `chemin résolu -> libellé`. */
+function projetsDuPoste() {
+  const m = new Map();
+  for (const r of localrepos.roots()) {
+    let liste = [];
+    try { liste = localrepos.projects(r.id); } catch { /* répertoire illisible : aucun projet */ }
+    for (const p of liste) m.set(path.resolve(p.path), `${r.label || path.basename(r.path)}/${p.name}`);
+  }
+  return m;
+}
+const dossierConnu = (chemin) => typeof chemin === 'string' && !!chemin.trim() && projetsDuPoste().has(path.resolve(chemin.trim()));
+
+module.exports = { cleDepot, depotParCle, verificateurParNom, perimetreDepuis, perimetreDeMr, mrDe, depot, branchesDuDepot, projetsDuPoste, dossierConnu };

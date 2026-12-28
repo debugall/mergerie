@@ -78,5 +78,6 @@ async function fillDashboardCommits() {
           <tbody>${top.map((c) => `<tr><td>${esc(c.project)}</td><td>${c.url ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" title="${esc(c.title)}"><code>${esc(c.sha)}</code></a>` : `<code>${esc(c.sha)}</code>`} · ${c.date ? `${fmtDate(c.date)} ${fmtHour(c.date)}` : '—'}</td><td class="muted">${esc(c.author)}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="muted">${d.configured ? tr('stats.top5.empty') : tr('stats.top5.not-configured')}</p>`);
 }
-$('#dashRefresh').addEventListener('click', loadDashboard);
+// « Rafraîchir » est un geste : il remontre le squelette (`patienter` ne garde l'écran que sur un simple retour d'onglet).
+$('#dashRefresh').addEventListener('click', () => { delete $('#dashboard').dataset.patience; loadDashboard(); });
 

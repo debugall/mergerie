@@ -57,6 +57,35 @@ const SEPARATEUR_AUTEUR = String.fromCharCode(0);
 const REGROUPEMENT_MS = 3000;
 const TENTATIVES_PUSH = 3;
 
+/* ---------- Le direct ----------
+ * Entre « j'écris » et « mon collègue le voit », presque tout était de l'attente : trois secondes avant le commit, le
+ * tour qui pousse (30 s), le tour d'en face qui reçoit (30 s). Le travail de git, lui, tient en une ou deux secondes.
+ * On retire donc l'attente, sans sonder plus fort en permanence :
+ * — UN COMMIT GROUPÉ PART AUSSITÔT (`tourBientot`) : il n'attend plus le tour périodique pour être poussé ;
+ * — UNE PAROLE N'ATTEND PAS TROIS SECONDES : un message de fil (`TABLES_VIVES`) est un geste entier à lui seul, son
+ *   commit part après `REGROUPEMENT_VIF_MS` — sauf si une écriture ordinaire attend déjà, qui garde ses trois secondes ;
+ * — PENDANT UNE DISCUSSION, ON ÉCOUTE : tant qu'un fil a bougé depuis moins de `VIF_MS` (écrit ici, reçu, ou affiché
+ *   à l'écran — `eveiller`), une sonde `ls-remote` demande toutes les `SONDE_MS` si la branche a bougé. Une référence
+ *   lue, rien de transféré ; le tour ne part que si la tête distante n'est plus celle qu'on connaît. Hors discussion,
+ *   la sonde ne fait rien et la cadence réglée reste seule à battre. */
+const REGROUPEMENT_VIF_MS = 400;
+const TABLES_VIVES = new Set(['session_message']);
+const CHEMIN_VIF = /^sessions\/[^/]+\/fil\//;
+const VIF_MS = 10 * 60 * 1000;
+const SONDE_MS = 2000;
+let vifJusqua = 0;
+let minuterieSonde = null;
+let sondeEnCours = false;
+let tourRedemande = false;
+let ecritureLente = false;       // une écriture ordinaire attend son commit : le regroupement reste à trois secondes
+const estVif = () => Date.now() < vifJusqua;
+/** Une discussion est en cours : la sonde écoute pendant `VIF_MS`. */
+function eveiller() {
+  if (!estConfigure()) return false;
+  vifJusqua = Date.now() + VIF_MS;
+  return true;
+}
+
 let minuterieCommit = null;
 let minuterieTour = null;
 /* L'instant du prochain tour, en millisecondes epoch. `0` = la boucle ne tourne pas. */
@@ -247,6 +276,8 @@ function statut() {
        page réponde à « c'est parti ? dans combien de temps ? » sans qu'on ait à cliquer. */
     prochain: prochainTour ? new Date(prochainTour).toISOString() : null,
     cadence: Math.round(cadenceMs() / 1000),
+    // Une discussion est en cours : la sonde écoute, et l'écran relit plus souvent (voir « Le direct »).
+    vif: estVif(),
   };
 }
 
@@ -308,11 +339,18 @@ function messagePour(table, row) {
  * Une écriture a eu lieu : le dépôt est sale. On ne commite pas tout de suite — on attend que
  * le geste soit fini (§ REGROUPEMENT_MS).
  */
-function marquerSale(message) {
+function marquerSale(message, table = null) {
   if (!estConfigure()) return;
   dernierMessage = message || dernierMessage;
+  const vive = TABLES_VIVES.has(table);
+  if (vive) eveiller(); else ecritureLente = true;
   if (minuterieCommit) clearTimeout(minuterieCommit);
-  minuterieCommit = setTimeout(() => { minuterieCommit = null; commiter().catch(() => {}); }, REGROUPEMENT_MS);
+  minuterieCommit = setTimeout(() => {
+    minuterieCommit = null;
+    ecritureLente = false;
+    // Commité, donc envoyé : le tour périodique n'est plus qu'un filet.
+    commiter().then((fait) => { if (fait) tourBientot(); }).catch(() => {});
+  }, ecritureLente ? REGROUPEMENT_MS : REGROUPEMENT_VIF_MS);
   if (minuterieCommit.unref) minuterieCommit.unref();
 }
 
@@ -368,6 +406,7 @@ async function hydraterDepuis(avant, apres) {
   if (diff === null) { const bilan = store.hydraterTout(); poserHydrate(apres); return bilan; }
   const fichiers = diff.split('\n').map((x) => x.trim()).filter(Boolean);
   const bilan = fichiers.length ? store.hydraterFichiers(fichiers) : { ecrits: 0, supprimes: 0, orphelins: [] };
+  if (fichiers.some((f) => CHEMIN_VIF.test(f))) bilan.vif = true;
   if (fichiers.length) journaliserHydratation(apres, fichiers);
   if (fichiers.length) await garde.journaliserImport(git, avant, apres, fichiers.length);
   poserHydrate(apres);
@@ -453,6 +492,8 @@ async function tourMaintenant() {
       const apres = await gitOu(['rev-parse', 'HEAD'], '');
       if (apres !== avant || !dernierHydrate()) {
         bilan.hydrate = await hydraterDepuis(dernierHydrate(), apres);
+        // Un fil vient d'arriver : la suite de la conversation ne doit pas attendre la cadence.
+        if (bilan.hydrate && bilan.hydrate.vif) eveiller();
         /* UNE HYDRATATION REFUSÉE SE VOIT. Le store a gardé les lignes plutôt que d'appliquer
            une disparition massive ; sans le dire ici, l'écran afficherait « à jour » alors que
            le dépôt et la base ne racontent plus la même chose. */
@@ -570,7 +611,34 @@ function tour() {
     // P5 : signature exigée sans clé — le tour a reçu, mais rien de ce poste ne part : ça reste dit.
     if (!etatSync.erreur && !(await garde.peutSigner(git))) etatSync.erreur = i18n.t('err.politique.partage.signature-cle');
     return bilan;
-  }).finally(() => { enCours = false; });
+  }).finally(() => {
+    enCours = false;
+    // Demandé pendant qu'on travaillait (un commit de plus à envoyer) : on repart, une fois.
+    if (tourRedemande) { tourRedemande = false; setImmediate(() => tour().catch(() => {})); }
+  });
+}
+
+/** Un tour dès que possible : tout de suite, ou juste après celui qui tourne. */
+function tourBientot() {
+  if (enCours) { tourRedemande = true; return; }
+  tour().catch(() => {});
+}
+
+/* LA SONDE. `ls-remote` ne prend pas le verrou de l'index et ne transfère rien : elle passe hors de la file, et se
+   tait pendant un tour. Une panne de réseau n'est pas une erreur à afficher — le tour périodique la dira. */
+async function sonder() {
+  if (!estVif() || enCours || sondeEnCours || !estConfigure() || !estDepot()) return false;
+  sondeEnCours = true;
+  try {
+    if (await refusPolitique()) return false;
+    const sortie = await gitOu(['ls-remote', 'origin', `refs/heads/${branche()}`], '', { timeout: 15000 });
+    const distant = (sortie.split(/\s+/)[0] || '').trim();
+    if (!/^[0-9a-f]{40,64}$/.test(distant)) return false;
+    const connu = await gitOu(['rev-parse', `refs/remotes/origin/${branche()}`], '');
+    if (distant === connu) return false;
+    tourBientot();
+    return true;
+  } finally { sondeEnCours = false; }
 }
 
 /* ---------- Conflits : jamais de blocage, jamais de marqueur ---------- */
@@ -975,7 +1043,7 @@ async function rattacherMaintenant({ url, onLog = () => {} } = {}) {
    groupé. Posé UNE FOIS, au chargement : `marquerSale` ne fait rien tant que le partage n'est
    pas configuré, donc l'abonnement ne coûte rien en mode mono-poste. */
 store.surEcriture((table, row, genre) => {
-  marquerSale(genre === 'supprime' ? `remove ${messagePour(table, row)}` : messagePour(table, row));
+  marquerSale(genre === 'supprime' ? `remove ${messagePour(table, row)}` : messagePour(table, row), table);
 });
 
 function demarrer() {
@@ -987,6 +1055,8 @@ function demarrer() {
   const armer = () => { prochainTour = Date.now() + cadenceMs(); };
   minuterieTour = setInterval(() => { armer(); tour().catch(() => {}); }, cadenceMs());
   if (minuterieTour.unref) minuterieTour.unref();
+  minuterieSonde = setInterval(() => { sonder().catch(() => {}); }, SONDE_MS);
+  if (minuterieSonde.unref) minuterieSonde.unref();
   armer();
   return true;
 }
@@ -994,6 +1064,8 @@ function demarrer() {
 function arreter() {
   if (minuterieTour) clearInterval(minuterieTour);
   if (minuterieCommit) clearTimeout(minuterieCommit);
+  if (minuterieSonde) clearInterval(minuterieSonde);
+  minuterieSonde = null;
   minuterieTour = null;
   minuterieCommit = null;
   prochainTour = 0;
@@ -1013,6 +1085,11 @@ module.exports = {
   statut,
   messagePour,
   marquerSale,
+  eveiller,
+  estVif,
+  sonder,
+  REGROUPEMENT_VIF_MS,
+  SONDE_MS,
   commiter,
   tour,
   rattacher,

@@ -46,7 +46,7 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
 
   async function allerStats(sub = 'apercu') {
     await page.locator('nav button[data-tab="dashboard"]').click();
-    await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+    await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
     await ouvrirSousOnglet(page, sub);
   }
   const carte = (titre) => page.locator('#dashboard .dash-card').filter({ has: page.locator('h3', { hasText: titre }) });
@@ -124,7 +124,8 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
       await page.waitForFunction(() => /indisponible/.test((document.querySelector('#dashActivity') || {}).textContent || ''));
       assert.match(await texte(page.locator('#dashTop5')), /Activité de la forge indisponible pour le moment/);
       // Le reste de l'écran, local, ne dépend pas de la forge.
-      assert.equal((await page.locator('#dashKpi .stat-val').first().textContent()).trim(), '1');
+      // (L'écran d'avant reste affiché pendant la relecture : on attend le chiffre, on ne le lit pas au vol.)
+      await page.waitForFunction(() => ((document.querySelector('#dashKpi .stat-val') || {}).textContent || '').trim() === '1');
       // Qualité : le dernier commit du tableau ne reste pas sur « … », il passe à « — ».
       await ouvrirSousOnglet(page, 'qualite');
       await page.waitForFunction(() => {
@@ -149,7 +150,7 @@ describe('Menu Statistiques — états vides et dégradés', { skip: dispo ? fal
       await page.unroute('**/api/stats?*');
     }
     await page.locator('#dashboard .errretry').click();
-    await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+    await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
     await page.waitForSelector('#dashKpi .stat-val');
     assert.equal(await page.locator('#dashboard .errbox').count(), 0);
     assert.equal((await page.locator('#dashKpi .stat-val').first().textContent()).trim(), '1');

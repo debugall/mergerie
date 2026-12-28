@@ -86,7 +86,7 @@ function sansConstats(md, empreintes) {
    quand une étape a échoué — le brouillon est alors gardé tel quel. Jamais d'exception : la review
    est acquise, le contrôle ne peut que l'améliorer. */
 async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande = '' }) {
-  const { generate, controler, poserBrouillon, lireTete, racines } = ctx;
+  const { generate, controler, poserBrouillon, lireTete, racines, fichiersMr } = ctx;
   if (!findings.length) { onLog(t('log.review.check.skip')); return null; }
   try {
     const mecanique = lireTete ? await controle.controleMecanique(findings, lireTete, racines) : new Map();
@@ -99,7 +99,9 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       verdictsIA = controle.lireVerdicts(r.texte, r.nonce, aControler.length);
       if (!verdictsIA) throw new Error(t('review.check.no-block'));
     }
-    const verdicts = controle.assembler(findings, mecanique, aControler, verdictsIA);
+    const verdicts = controle.marquerHorsDiff(controle.assembler(findings, mecanique, aControler, verdictsIA), fichiersMr);
+    const dehors = verdicts.filter((v) => v.horsDiff).length;
+    if (dehors) onLog(t('log.review.check.outside', { n: dehors, count: dehors }));
     const n = (v) => verdicts.filter((x) => x.verdict === v).length;
     onLog(t('log.review.check.verdicts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
     const refutes = verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint);
@@ -123,9 +125,15 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       items: verdicts.map((v) => ({
         fingerprint: v.fingerprint, file: v.file || null, line: v.line || null, severity: v.severity, title: v.title,
         verdict: v.verdict, source: v.source, raison: v.raison || '', repris: repris.has(v.fingerprint),
+        ...(v.horsDiff ? { hors_diff: true } : {}),
       })),
     };
-    return { rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified' }), findings: finaux, statut: 'verified', detail };
+    /* Un constat hors diff reste dans le RAPPORT, à titre d'information ; il sort de la liste SUIVIE — ni
+       publication automatique, ni « persistant » d'une passe à l'autre, ni travail pour la convergence.
+       Par fichier, pas par empreinte : la révision a pu en retoucher le titre. */
+    const fichiersDehors = new Set(verdicts.filter((v) => v.horsDiff).map((v) => controle.cheminNet(v.file)));
+    const suivis = finaux.filter((f) => !(f.file && fichiersDehors.has(controle.cheminNet(f.file))));
+    return { rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified' }), findings: suivis, statut: 'verified', detail };
   } catch (e) {
     onLog(t('log.review.check.failed', { message: String(e.message).split('\n')[0] }));
     return { statut: 'unverified' };
@@ -225,11 +233,12 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      plus. Un `git diff` de plus par re-review incrémentale, celui qu'on calcule de toute façon
      en repli ; s'il échoue, le delta vaut mieux qu'un fichier absent. */
   let diffComplet = diff;
+  let diffEstComplet = true;   // faux : on n'a que le delta, qui ne dit pas ce qui est « hors diff »
   if (usedIncremental) {
     try {
       diffComplet = enDemo ? demoDiff.diffPour(mr)
         : await git.targetedDiff(cwd, mr.source_branch, mr.target_branch, onLog);
-    } catch (e) { onLog(t('log.review.diff-store-fallback', { raison: String(e.message).split('\n')[0] })); diffComplet = diff; }
+    } catch (e) { onLog(t('log.review.diff-store-fallback', { raison: String(e.message).split('\n')[0] })); diffComplet = diff; diffEstComplet = false; }
   }
 
   /* L'AGENT TRAVAILLE SUR LE CODE DE LA MERGE REQUEST (`worktree-revue.js`) : un worktree détaché
@@ -606,7 +615,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   /* LA BASE DE TOUTE LA MR (passe sécurité) : celle d'une MR mergée, sinon la cible — jamais le dernier SHA relu. */
   const baseMr = refMergee ? refMergee.base : (bornes && bornes.cible) || (!usedIncremental && bornes && bornes.base) || `origin/${mr.target_branch}`;
   return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
-    controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel };
+    controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel,
+    // Les fichiers de TOUTE la MR, même en delta : c'est contre eux qu'un constat est « hors diff ».
+    fichiersMr: diffEstComplet ? controle.fichiersDuDiff(diffComplet) : null };
 }
 
 // Enregistre une NOUVELLE version de la review au lieu d'écraser la précédente.
@@ -700,12 +711,28 @@ function publicationAutoRequise(cfg, findings, mr = null) {
  * L'écran affiche peut-être une version antérieure, ou un rendu HTML : la source de vérité
  * est le fichier que la review a écrit.
  */
+/* LA SIGNATURE (`review_signature`, décochée d'office) : une ligne sous ce qui est publié sur la forge, lue par des
+   gens qui n'ont pas Mergerie. Un seul endroit la pose, pour le rapport comme pour son lien. Son texte est celui
+   de l'équipe (`review_signature_text`) ou, vide, celui de l'application. */
+/* NETTOYÉ ICI, à l'usage : les réglages d'équipe arrivent aussi par le dépôt partagé, sans passer par
+   `updateConfig`. Une ligne, 300 caractères ; un texte qui commence par « / » serait lu par GitLab comme une
+   action rapide (`/merge`, `/approve`) exécutée avec MON jeton — il est refusé, le texte de l'application sert. */
+function texteSignature(cfg) {
+  const brut = String((cfg && cfg.review_signature_text) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return brut && !brut.startsWith('/') ? brut : t('report.signature');
+}
+/* Ce qui part est aussi DÉSARMÉ en entier (`forge.sansActionRapide`) : le rapport vient d'un agent qui a lu le code
+   de la merge request, le gabarit du lien vient du dépôt partagé — ni l'un ni l'autre ne doit pouvoir faire
+   exécuter `/merge` avec mon jeton. Tout commentaire publié par la review passe par `signer`. */
+const signer = (cfg, corps) => forge.sansActionRapide(cfg && cfg.review_signature === '1' ? `${corps}\n\n---\n${texteSignature(cfg)}` : corps);
+
 async function publierRapport(mr, cfg, { onLog = () => {} } = {}) {
   const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);
   const chemin = rev && rev.md_path;
   if (!chemin || !fs.existsSync(chemin)) throw new Error(t('err.review.no-report'));
-  const corps = fs.readFileSync(chemin, 'utf8').trim();
-  if (!corps) throw new Error(t('err.review.empty-report'));
+  const brut = fs.readFileSync(chemin, 'utf8').trim();
+  if (!brut) throw new Error(t('err.review.empty-report'));
+  const corps = signer(cfg, brut);
 
   const now = new Date().toISOString();
   /* En démo la forge n'existe pas : on écrit dans le fil de commentaires simulé, celui-là
@@ -818,10 +845,10 @@ async function publierLienRapport(mr, cfg, { onLog = () => {} } = {}) {
   if (!lien) throw new Error(t('err.review.no-web-url'));
 
   const note = version.note_value == null ? null : Math.round(version.note_value * 100) / 10;
-  const corps = messageLien(cfg, {
+  const corps = signer(cfg, messageLien(cfg, {
     url: lien, version: version.version, note: note == null ? null : String(note).replace('.', ','), mr,
     constats: constatsParSeverite(mr.id, version.version),
-  });
+  }));
 
   const now = new Date().toISOString();
   const forgeNote = demoReview.isDemo()

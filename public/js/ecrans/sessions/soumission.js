@@ -162,9 +162,46 @@ function closeTaskModal() {
   retourOngletRecurrence();
 }
 
+/* DÉJÀ QUELQU'UN SUR CE TICKET ? Dès qu'un ticket est choisi (depuis Jira, par la liste, ou tapé puis quitté), la
+   fenêtre demande au serveur les sessions de codage qui le portent déjà — les miennes et celles reçues des
+   collègues — et le dit sous le champ, avec une porte vers chacune. Un avertissement, jamais un refus : deux
+   sessions sur un ticket, c'est parfois voulu. La réponse d'un ticket quitté entre-temps est jetée. */
+let dejaSurTicketSeq = 0;
+async function majDejaSurTicket(cle) {
+  const box = $('#taskDeja');
+  if (!box) return;
+  const seq = ++dejaSurTicketSeq;
+  const k = String(cle || '').trim().toUpperCase();
+  box.hidden = true; box.innerHTML = '';
+  if (!/^[A-Z][A-Z0-9]+-\d+$/.test(k)) return;
+  let d;
+  try { d = await api(`/tasks/sur-ticket?key=${encodeURIComponent(k)}${editingTaskId ? `&sauf=${editingTaskId}` : ''}`); } catch { return; }
+  if (seq !== dejaSurTicketSeq || !(d.sessions || []).length) return;
+  const etat = (s) => tr(`task.status.${String(s.status).replace(/_/g, '-')}`, {}) || s.status;
+  box.innerHTML = `<svg class="ico ico-sm" aria-hidden="true"><use href="#i-users"/></svg><div class="task-deja-corps">
+    <strong>${esc(tr('task.deja.title', { key: k, n: d.sessions.length, count: d.sessions.length }))}</strong>
+    <ul>${d.sessions.map((s) => `<li data-deja="${s.id}"><span>${esc(s.mine ? tr('task.deja.mine') : tr('task.deja.by', { who: s.author }))} — ${esc(s.label)} <span class="muted">· ${esc(etat(s))}${s.mr_iid ? ` · !${s.mr_iid}` : ''}</span></span>
+      <button type="button" class="btn btn-sm" data-deja-voir="${s.id}">${esc(tr(s.mine ? 'task.deja.open' : 'task.deja.open-theirs'))}</button></li>`).join('')}</ul>
+    <span class="muted">${esc(tr('task.deja.hint'))}</span></div>`;
+  box.hidden = false;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-deja-voir]');
+  if (!b) return;
+  // La session existante s'ouvre dans sa liste : c'est là que se trouvent « Répondre » et « Reprendre sur ce poste ».
+  closeTaskModal();
+  location.hash = `#/sessions/code/${b.dataset.dejaVoir}`;
+});
+$('#taskJiraKey') && $('#taskJiraKey').addEventListener('change', (e) => majDejaSurTicket(e.target.value));
+// La branche de travail porte souvent la clé (feature/PROJ-12-…) : quittée, elle répond à la même question.
+$('#taskModal') && $('#taskModal').addEventListener('change', (e) => {
+  if (e.target.matches && e.target.matches('.t-branch')) majDejaSurTicket(cleJiraDeLaSession || jiraKeyFromBranch(e.target.value));
+});
+
 // Détecte une clé de ticket (PROJ-1234) dans un nom de branche — même logique que côté serveur.
 function jiraKeyFromBranch(branch) {
-  const m = /([A-Za-z]+-\d+)/.exec(branch || '');
+  // Ni une date (`fix-ci-2026-12-27`) ni un horodatage (plus de sept chiffres) ne sont un numéro de ticket.
+  const m = /(?<![A-Za-z0-9])([A-Za-z]+-(?!\d{4}-\d{2}-\d{2}(?!\d))\d{1,7})(?!\d)/.exec(branch || '');
   return m ? m[1].toUpperCase() : '';
 }
 // Prépare le bloc « enrichir depuis Jira » à l'ouverture de la modale : visible seulement
@@ -176,6 +213,7 @@ function setupTaskJira(branch) {
   row.hidden = !jiraConfigured;
   const st = $('#taskJiraStatus'); if (st) st.textContent = '';
   const key = $('#taskJiraKey'); if (key) key.value = jiraKeyFromBranch(branch);
+  majDejaSurTicket(key ? key.value : '');   // vide : l'avertissement de l'ouverture précédente s'efface
   // Les captures proposées appartiennent à l'ouverture précédente.
   piecesJiraProposees = [];
   const pieces = $('#taskJiraPieces'); if (pieces) { pieces.hidden = true; pieces.innerHTML = ''; }
@@ -249,6 +287,7 @@ $('#taskJiraFetch') && $('#taskJiraFetch').addEventListener('click', async () =>
     if (f.label && !f.label.value.trim()) f.label.value = resume.slice(0, 120);
     if (f.commit_message && !f.commit_message.value.trim()) f.commit_message.value = resume;
     cleJiraDeLaSession = d.key;
+    majDejaSurTicket(d.key);
     poserAttenduJira(d.attendu);   // `&&? …` : le scénario attendu de l'étape tests, à part de la demande
     await proposerPiecesJira(d);   // ses captures, à cocher, comme depuis « Faire coder l'IA »
     proposerCommentairesJira(d);   // et ses commentaires, à cocher pour la demande
@@ -474,6 +513,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     agent_draft: essaiAgent && !agentChoisiDansModale() ? essaiAgent : undefined,
     // Partager cette session : décochée par défaut, et ignorée par le serveur à l'édition.
     shared: f.shared ? f.shared.checked : false,
+    // « En discuter avec l'équipe » : la session naît partagée, son fil ouvert, et n'est pas lancée.
+    discussion: !editingTaskId && !!(f.discussion && f.discussion.checked),
     files: taskNewImages,
     targets,
     // Le chantier : un rattachement manuel, à la création comme à l'édition.
@@ -525,6 +566,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
       if (programmeA) {
         await api(`/tasks/${created.id}/schedule`, { method: 'PUT', body: { at: programmeA } });
         toast(tr('toast.session-programmee', { when: fmtDateTime(programmeA) }));
+      } else if (body.discussion) {
+        toast(tr('task.fil.creee'));
       } else if (launchAfterCreate) {
         // Retenue sur la session, la case fait converger ce premier lancement (le serveur en décide).
         await api(`/tasks/${created.id}/run`, { method: 'POST' });

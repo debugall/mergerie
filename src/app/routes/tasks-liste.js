@@ -18,6 +18,7 @@ const workflow = require('../../jobs/workflow');
 const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
 const chantiers = require('../../notes/chantiers');
+const fil = require('../../session/fil');
 
 /* LA REPRISE D'UNE SESSION DE COLLÈGUE, sur la liste : d'où vient une reprise (`resumed_from`), qui a
    repris celle-ci (`resumed_by`, calculé — la session d'origine n'est jamais modifiée), et par cible
@@ -77,6 +78,40 @@ app.get('/api/agent-sessions', wrap((req, res) => {
   res.json(out.filter((x) => (vues.has(x.key) ? false : vues.add(x.key)))
     .sort((a, b) => String(b.when || '').localeCompare(String(a.when || ''))).slice(0, 40));
 }));
+/* DÉJÀ QUELQU'UN SUR CE TICKET ? Les sessions de codage qui portent cette clé — celle de leur création, ou celle
+   que leur branche désigne —, les miennes comme celles reçues d'un collègue par le dépôt de données, avec leur
+   auteur et leur état. La fenêtre « Nouvelle session » le demande dès qu'un ticket est choisi : on apprend qu'une
+   collègue attend déjà une réponse sur le sujet AVANT de lancer une seconde session, pas en ouvrant la MR.
+   Lecture seule, aucun appel sortant. `sauf` écarte la session qu'on est en train de modifier. */
+app.get('/api/tasks/sur-ticket', wrap((req, res) => {
+  const cle = String(req.query.key || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]+-\d+$/.test(cle)) return res.json({ key: cle, sessions: [] });
+  const sauf = Number(req.query.sauf) || 0;
+  // La clé suivie d'un chiffre est un AUTRE ticket : PROJ-14 n'est pas dans la branche de PROJ-142.
+  const porte = (texte) => new RegExp(`(^|[^A-Z0-9])${cle}(?![0-9])`).test(String(texte || '').toUpperCase());
+  const rows = db.prepare(`SELECT s.* FROM task s WHERE s.kind = 'code' AND s.local_task_id IS NULL AND s.id <> ?
+      AND (UPPER(COALESCE(s.jira_key, '')) = ?
+        OR EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = s.id AND UPPER(COALESCE(tt.branch, '')) LIKE ?))
+    ORDER BY s.updated_at DESC LIMIT 40`).all(sauf, cle, `%${cle}%`)
+    .filter((s) => String(s.jira_key || '').toUpperCase() === cle
+      || db.prepare('SELECT branch FROM task_target WHERE task_id = ?').all(s.id).some((c) => porte(c.branch)));
+  const parQui = auteurs('task', rows);
+  const moi = identite.nom() || null;
+  res.json({
+    key: cle,
+    sessions: rows.slice(0, 5).map((s) => {
+      const auteur = parQui.get(s.id) || null;
+      const cible = db.prepare(`SELECT r.project, tt.branch, tt.mr_iid FROM task_target tt JOIN repo r ON r.id = tt.repo_id
+        WHERE tt.task_id = ? ORDER BY tt.id LIMIT 1`).get(s.id) || {};
+      return {
+        id: s.id, label: s.label || String(s.prompt || '').split('\n')[0].slice(0, 90), status: s.status, updated_at: s.updated_at,
+        // Sans auteur dans le dépôt, la session n'est jamais partie : elle est à nous.
+        author: auteur, mine: !auteur || auteur === moi,
+        project: cible.project || null, branch: cible.branch || null, mr_iid: cible.mr_iid || null,
+      };
+    }),
+  });
+}));
 app.get('/api/tasks', wrap((req, res) => {
   /* En tête, ce qui vient de se passer : les sessions qui TOURNENT, puis les plus récemment
      exécutées. `finished_at` plutôt qu'`updated_at`, qui bouge aussi quand on corrige un
@@ -103,7 +138,9 @@ app.get('/api/tasks', wrap((req, res) => {
   const lignee = filiation(rows, parQui);
   const ch = chantiers.indexActifsListes();
   const cfg = getConfig();
+  const fils = fil.deListe(rows, parQui);   // la discussion d'équipe de chaque session, en une requête
   res.json(rows.map((tache) => ({ tache, cibles: taskTargets(tache.id) })).map(({ tache, cibles }) => ({
+    fil: fils.get(tache.id) || null,
     /* LE TICKET DE LA SESSION, en lien sur la carte : celui de la création (`jira_key`), sinon celui de la spec,
        sinon celui que la branche ou la MR d'un projet désigne. Pas de lien sans URL Jira configurée. */
     ...(() => {

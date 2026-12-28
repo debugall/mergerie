@@ -137,7 +137,7 @@ async function openReport(id, opts = {}) {
       ${m.web_url ? `<a href="${esc(safeUrl(m.web_url))}" target="_blank" rel="noopener noreferrer">${forgeLabel(m.forge)} ↗</a>` : ''}
     </div>
 
-    ${/* TROIS ACTIONS VISIBLES, le reste dans le menu « ⋯ ». Onze boutons sur trois rangées
+    ${/* QUATRE ACTIONS VISIBLES (trois, puis « Marquer traitée »), le reste dans le menu « ⋯ ». Onze boutons sur trois rangées
           repoussaient la première ligne du rapport hors du premier écran — on venait pour LIRE.
           Les trois retenues sont celles du parcours : ouvrir le code, le faire corriger, merger.
           « Supprimer le rapport » descend dans le menu, en dernier et derrière un séparateur :
@@ -147,6 +147,9 @@ async function openReport(id, opts = {}) {
         <button id="aSplit" class="btn btn-primary" title="${tr('report.btn.split-title')}"><svg class=\"ico\"><use href=\"#i-expand\"/></svg>${tr('report.btn.split')}</button>
         ${d.review ? `<button id="aFix" class="btn" title="${tr('report.btn.fix-title')}"><svg class="ico"><use href="#i-bot"/></svg>${tr('report.btn.fix')}</button>` : ''}
         ${m.closed_seen ? '' : `<button id="aMerge" class="btn btn-danger" data-target="${esc(m.target_branch || '')}" title="${tr('report.btn.merge-title', { forge: forgeLabel(m.forge) })}"><svg class=\"ico\"><use href=\"#i-merge\"/></svg>${tr('task.btn.merge')}</button>`}
+        ${/* « MARQUER TRAITÉE » EST DANS LA BARRE : c'est le geste qui clôt presque chaque lecture, il ne se cherche
+              pas dans un menu. « Rouvrir », rare, y reste. */''}
+        ${m.status !== 'done' ? `<button id="aDone" class="btn" title="${tr('report.btn.done-title')}"><svg class="ico"><use href="#i-check"/></svg>${tr('report.btn.done')}</button>` : ''}
         <div class="split-menu-wrap">
           <button id="aMore" class="btn btn-icon" aria-haspopup="true" aria-expanded="false" title="${tr('report.btn.more-title')}">⋯</button>
           <div class="split-menu" hidden role="menu">
@@ -155,7 +158,7 @@ async function openReport(id, opts = {}) {
             ${d.verifiable ? `<button id="aVerify" role="menuitem" title="${tr('verify.btn.verify-title')}">${tr('verify.btn.verify')}</button>` : ''}
             ${m.status !== 'done' ? `<button id="aRe" role="menuitem" title="${tr('report.btn.rerun-title')}">${tr('report.btn.rerun')}</button>` : ''}
             ${m.status !== 'done' && d.stale ? `<button id="aReInc" role="menuitem" title="${tr('report.btn.rerun-inc-title')}">${tr('report.btn.rerun-inc')}</button>` : ''}
-            ${m.status !== 'done' ? `<button id="aDone" role="menuitem" title="${tr('report.btn.done-title')}">${tr('report.btn.done')}</button>` : `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${tr('report.btn.reopen')}</button>`}
+            ${m.status === 'done' ? `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${tr('report.btn.reopen')}</button>` : ''}
             ${/* APPROUVER — le verdict que la forge lit, juste au-dessus de « Publier » : `approve`
                   sur GitLab, une review APPROVE sur GitHub, sans aucun commentaire inline. Dans le
                   menu, comme Publier : la barre garde ses trois actions. L'état (qui a déjà
@@ -193,6 +196,9 @@ async function openReport(id, opts = {}) {
                 : esc(tr('report.btn.publish-link-title'))}">${dejaLien
                 ? tr('report.btn.publish-link-again') : tr('report.btn.publish-link')}</button>`;
             })() : ''}
+            ${/* POUR L'AUTEUR : ce que la review a trouvé, en un message à lui envoyer, avec de quoi l'ouvrir chez lui
+                  (`notes/equipe.js`). Copié, jamais envoyé d'ici. */''}
+            ${d.review ? `<button id="aInvite" role="menuitem" title="${esc(tr('report.btn.invite-title'))}">${esc(tr('report.btn.invite'))}</button>` : ''}
             ${addTodoBtn('mr', m.id, tr('notes.add-todo.mr', { iid: m.iid, title: String(m.title || '').slice(0, 60) }))}
             ${resumeCmdBtn(d.resume_cmd)}
             <div class="menu-sep"></div>
@@ -453,6 +459,14 @@ async function openReport(id, opts = {}) {
       } catch (e) { toast(e.message, true); }
     });
   }
+  const aInvite = $('#aInvite');
+  if (aInvite) aInvite.addEventListener('click', async () => {
+    try {
+      const r = await api(`/mrs/${id}/invitation`);
+      await copyText(r.texte);
+      toast(tr('report.invite.copie'));
+    } catch (e) { toast(explainError(e.message), true); }
+  });
   const aPublish = $('#aPublish');   // absent tant qu'aucun rapport n'existe
   if (aPublish) aPublish.addEventListener('click', async () => {
     const forge = forgeLabel(m.forge);

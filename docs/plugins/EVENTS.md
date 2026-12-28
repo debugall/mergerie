@@ -8,6 +8,8 @@ Un événement est un nom (`domaine.action`) et un payload **sérialisable** qui
 |---|---|---|---|
 | [`app.ready`](#appready) | 1 | cœur | le serveur écoute et les plugins sont activés |
 | [`app.shutdown`](#appshutdown) | 1 | cœur | le serveur s’arrête (avant la désactivation des plugins) |
+| [`forge.unreachable`](#forgeunreachable) | 1 | cœur | une forge configurée ne répond plus au réseau (VPN déconnecté, panne) — une fois par coupure ; les tâches de fond qui la lisent sont suspendues |
+| [`forge.reachable`](#forgereachable) | 1 | cœur | une forge qui était injoignable répond de nouveau — juste avant la découverte de reprise |
 | [`repo.deleted`](#repodeleted) | 1 | cœur | un dépôt suivi est retiré de Réglages → Dépôts |
 | [`session.started`](#sessionstarted) | 1 | cœur | une session (codage, exploration, hors dépôt, question) commence à tourner |
 | [`session.finished`](#sessionfinished) | 1 | cœur | une session a fini de tourner (succès, erreur, arrêt, question posée) |
@@ -48,6 +50,42 @@ _(aucun champ en dehors de `version`)_
 ```json
 {
   "version": 1
+}
+```
+
+## `forge.unreachable`
+
+**Quand** : une forge configurée ne répond plus au réseau (VPN déconnecté, panne) — une fois par coupure ; les tâches de fond qui la lisent sont suspendues. **Source** : cœur. **Version** : 1.
+
+| Champ | Type |
+|---|---|
+| `forge` | `string` |
+| `host` | `string` |
+| `code` | `string | null` |
+
+```json
+{
+  "version": 1,
+  "forge": "forge-example",
+  "host": "host-example",
+  "code": "code-example"
+}
+```
+
+## `forge.reachable`
+
+**Quand** : une forge qui était injoignable répond de nouveau — juste avant la découverte de reprise. **Source** : cœur. **Version** : 1.
+
+| Champ | Type |
+|---|---|
+| `forge` | `string` |
+| `host` | `string` |
+
+```json
+{
+  "version": 1,
+  "forge": "forge-example",
+  "host": "host-example"
 }
 ```
 

@@ -63,6 +63,7 @@ const { app } = require('./app/app');
 const store = require('./data/store');
 const datasync = require('./data/datasync');
 const proc = require('./core/proc');
+const { creerArret, demanderClavier } = require('./core/arret');
 const approbation = require('./data/approbation');
 const identite = require('./core/identite');
 const configModule = require('./data/config');
@@ -109,6 +110,8 @@ require('./app/middleware/corps');
 require('./app/middleware/restreint');
 // P7 : les limites de débit sous la politique (écritures et lancements seulement), après le mode restreint.
 require('./app/middleware/debit');
+// Une session partagée ne se pilote que chez son auteur : les routes d'action refusent un collègue.
+require('./app/middleware/pilote');
 
 /* LES ROUTES, un fichier par domaine, chargés dans l'ordre alphabétique. Express fait jouer
    l'ordre de déclaration sur les chemins qui se recouvrent (`/api/x/:id` avalerait
@@ -153,6 +156,8 @@ require('./app/routes/plans-verif');
 require('./app/routes/pieces');
 require('./app/routes/plugins');
 require('./app/routes/politique');
+require('./app/routes/premier-pas');
+require('./app/routes/equipe');
 require('./app/routes/programmation');
 require('./app/routes/recurrences');
 require('./app/routes/pipelines');
@@ -166,6 +171,7 @@ require('./app/routes/tasks');
 require('./app/routes/tasks-actions');
 require('./app/routes/tasks-iterations');
 require('./app/routes/tasks-liste');
+require('./app/routes/tasks-fil');
 require('./app/routes/tasks-reprise');
 require('./app/routes/tasks-tests');
 require('./app/routes/verifications');
@@ -204,12 +210,39 @@ const HOST_SHOWN = HOST === '0.0.0.0' ? 'localhost' : (HOST.includes(':') ? `[${
    tournent chacun dans leur propre groupe de processus (`proc.options`) : un Ctrl-C ne les
    atteint plus directement. Sans ce relais, arrêter Mergerie laissait un agent continuer
    d'écrire dans un clone, un `npm test` de tourner, sans plus personne pour les regarder. */
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.once(signal, () => {
-    proc.tuerTout('SIGTERM');
-    setTimeout(() => { proc.tuerTout('SIGKILL'); process.exit(0); }, 500);
-  });
+let arretLance = false;
+function arreterTout() {
+  if (arretLance) return;
+  arretLance = true;
+  proc.tuerTout('SIGTERM');
+  setTimeout(() => { proc.tuerTout('SIGKILL'); process.exit(0); }, 500);
 }
+/* CE QUI TOURNE, dit en une ligne chacun : les jobs en cours (review, codage, vérification…), ceux qui attendent
+   leur tour, et — s'il n'y a aucun job — les processus lancés d'un écran (un push du dépôt local, un fetch). */
+function travauxEnCours() {
+  const lignes = jobs.runningJobs().map((j) => {
+    const cle = `job.kind.${j.kind}`;
+    const nom = t(cle);
+    return [nom === cle ? j.kind : nom, String(j.message || '').split('\n')[0].slice(0, 120)].filter(Boolean).join(' — ');
+  });
+  const attente = jobs.queueCount();
+  if (attente) lignes.push(t('job.arret.attente', { n: attente, count: attente }));
+  const vifs = proc.vivantsCount();
+  if (!lignes.length && vifs) lignes.push(t('job.arret.processus', { n: vifs, count: vifs }));
+  return lignes;
+}
+const surSignal = creerArret({
+  enCours: travauxEnCours,
+  arreter: arreterTout,
+  demander: () => demanderClavier(`${t('job.arret.question')} `),
+  interactif: () => !!(process.stdin.isTTY && process.stdout.isTTY),
+  dire: (quoi, lignes) => {
+    if (quoi === 'continue') { console.log(t('job.arret.continue')); return; }
+    console.log(`\n${t('job.arret.titre')}`);
+    for (const l of lignes) console.log(`  • ${l}`);
+  },
+});
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { surSignal(signal).catch(arreterTout); });
 
 /* EXPOSÉ SANS JETON, ON NE DÉMARRE PAS. Un avertissement dans la console ne protégeait
    personne : l'outil n'a pas de comptes, et quiconque joignait le port pilotait les agents du
@@ -402,6 +435,8 @@ function demarrerFond() {
   if (fondDemarre) return;
   fondDemarre = true;
   restartAutoRefresh();
+  /* La forge est-elle joignable (VPN pas encore connecté) ? Sondée sans rien attendre ; à son retour, une découverte. */
+  require('./app/lib/connectivite').demarrer({ retour: () => require('./app/lib/decouverte').decouvrir() });
   restartJiraWatch();
   agentschedule.demarrer((m) => console.log(`[agents] ${m}`));
   // Les sessions et suivis programmés à une date : même cadence, même forme.
@@ -433,6 +468,7 @@ async function arreterFond() {
   if (!fondDemarre) return;
   fondDemarre = false;
   planification.arreterAutoRefresh();
+  require('./app/lib/connectivite').arreter();
   arreterJiraWatch();
   agentschedule.arreter();
   jobs.programmation.arreter();
@@ -505,6 +541,7 @@ module.exports = {
     }
     await plugins.arreter().catch(() => {});
     planification.arreterAutoRefresh();
+    require('./app/lib/connectivite').arreter();
     // Un timer oublié garde le process en vie : la suite de tests ne rendrait jamais la main.
     arreterJiraWatch();
     if (retentionTimer) { clearInterval(retentionTimer); retentionTimer = null; }

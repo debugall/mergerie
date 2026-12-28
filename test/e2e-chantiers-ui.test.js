@@ -467,10 +467,10 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('nav button[data-tab="chantiers"]').click();
     await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
     await onglet('tickets');
-    // L'epic est listée, mais ni comptée ni « sortable ».
-    await page.locator('#chantierTickets .chantier-ligne', { hasText: 'SEPA-1' }).waitFor();
+    // L'epic définit le chantier : elle n'est ni listée ni comptée parmi ses tickets.
+    await page.locator('#chantierTickets .chantier-ligne', { hasText: 'SEPA-9' }).waitFor();
     assert.equal((await page.locator('#chantierTickets h3 .muted').textContent()).trim(), '1');
-    assert.equal(await page.locator('#chantierTickets [data-chticket-sortir="SEPA-1"]').count(), 0);
+    assert.equal(await page.locator('#chantierTickets .chantier-ligne', { hasText: 'SEPA-1 —' }).count(), 0);
     await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').click();
     const sortis = async () => (await app.api('GET', `/api/workspaces/${ws.uid}`)).body.tickets_sortis.map((x) => x.ticket_key);
     await attendreServeur(async () => (await sortis()).includes('SEPA-9'), 'le ticket sorti');
@@ -478,6 +478,30 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.locator('#chantierTicketsSortis [data-chticket-remettre="SEPA-9"]').click();
     await attendreServeur(async () => !(await sortis()).includes('SEPA-9'), 'le ticket remis');
     await page.locator('#chantierTickets [data-chticket-sortir="SEPA-9"]').waitFor();
+  });
+
+  test('tickets : l’epic n’est dans aucune vue de la liste, « Tous » compris', async () => {
+    const tk = app.db.prepare(`INSERT OR REPLACE INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, epic_key, fetched_at)
+      VALUES (?, ?, ?, ?, ?, 'SEPA-1', datetime('now'))`);
+    for (const [cle, statut, cat] of [['SEPA-10', 'À faire', 'new'], ['SEPA-11', 'À faire', 'new'], ['SEPA-12', 'En cours', 'indeterminate'],
+      ['SEPA-13', 'Terminé', 'done'], ['SEPA-14', 'Terminé', 'done']]) tk.run(ws.uid, cle, `Ticket ${cle}`, statut, cat);
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${ws.uid}"]`);
+    await onglet('tickets');
+    // SEPA-1 (l'epic, « à faire » dans Jira) + SEPA-9, 10, 11 à faire, 12 en cours, 13 et 14 terminés.
+    const compte = async (etat) => (await page.locator(`#chantierPage [data-chetat="tickets|${etat}"] .seg-count`).textContent()).trim();
+    await page.locator('#chantierPage [data-chetat="tickets|new"]').waitFor();
+    assert.deepEqual([await compte('new'), await compte('indeterminate'), await compte('done')], ['3', '1', '2']);
+    assert.equal((await page.locator('#chantierTickets h3 .muted').textContent()).trim(), '6');
+    const visibles = () => page.locator('#chantierPage [data-chliste="tickets"] > .chantier-ligne:not([hidden])');
+    await page.click('#chantierPage [data-chetat="tickets|new"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="tickets"] > .chantier-ligne:not([hidden])').length === 3);
+    assert.equal(await visibles().filter({ hasText: 'SEPA-1 —' }).count(), 0, 'l’epic n’est pas « à faire »');
+    // « Tous » : les six tickets, sans l'epic, et le compteur du bouton dit le même nombre que le titre.
+    await page.click('#chantierPage [data-chetat="tickets|"]');
+    await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="tickets"] > .chantier-ligne:not([hidden])').length === 6);
+    assert.equal(await visibles().filter({ hasText: 'SEPA-1 —' }).count(), 0);
+    assert.equal(await compte(''), '6');
   });
 
   test('agent de domaine : choisi dans « Modifier », montré sur la page, proposé sans être imposé', async () => {

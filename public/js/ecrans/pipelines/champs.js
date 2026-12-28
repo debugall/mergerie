@@ -11,6 +11,8 @@
 const PLED_CHAMPS = {};
 
 function plEdChampVisible(ed, n, c) {
+  // Un seul binaire sur ce poste et rien de choisi : rien à choisir, le champ ne s'affiche pas.
+  if (c.type === 'cli' && !(PL.clis || []).length && !(n.params || {})[c.cle]) return false;
   if (!c.visibleSi) return true;
   const d = plEdDecl(ed, n.type), params = n.params || {};
   const v = params[c.visibleSi.cle] !== undefined ? params[c.visibleSi.cle] : ((d.champs.find((x) => x.cle === c.visibleSi.cle) || {}).defaut);
@@ -154,14 +156,23 @@ PLED_CHAMPS.evenement = {
     <datalist id="${x.id}-liste">${(x.ed.cat.evenements || []).map((e) => `<option value="${esc(e)}" label="${esc(plEdLibelleEvenement(e))}"></option>`).join('')}</datalist>${plEdLibelleEvenement(x.v) !== String(x.v || '') ? `<p class="pl-champ-note" data-evt-libelle>${esc(plEdLibelleEvenement(x.v))}</p>` : ''}<p class="pl-champ-note">${esc(tr('pled.evenement.note'))}</p>`,
   cabler: plEdChampTexteCabler,
 };
+/* UNE ZONE DE TEXTE QUI DONNE DE LA PLACE. Elle GRANDIT avec ce qu'on y écrit (`field-sizing: content`, bornée en CSS ;
+   `rows` reste le plancher, et la taille des navigateurs qui ne le connaissent pas) ; tirée à la main par son coin,
+   elle GARDE cette hauteur pour le nœud tant que l'éditeur est ouvert — le panneau est réécrit à chaque sélection, et
+   la hauteur choisie repartait avec lui. */
 function plEdChampLongHtml(x, lignes, plein) {
-  return `<textarea class="pl-saisie" id="${x.id}" data-v rows="${lignes}" spellcheck="false" ${x.off}>${esc(x.v != null ? x.v : '')}</textarea>
+  const haut = (x.ed.hauteurs || {})[`${x.cle}.${x.c.cle}`];
+  return `<textarea class="pl-saisie pl-saisie-longue" id="${x.id}" data-v rows="${lignes}" style="min-height:calc(${lignes} * 1.4em + 14px)${haut ? `;height:${esc(haut)}` : ''}"${haut ? ' data-tire' : ''} spellcheck="false" ${x.off}>${esc(x.v != null ? x.v : '')}</textarea>
     <div class="pl-champ-outils"><button type="button" class="btn btn-sm btn-ghost" data-var ${x.off}>${esc(tr('pled.vars.inserer'))}</button>
       ${plein ? `<button type="button" class="btn btn-sm btn-ghost" data-plein>${esc(tr('pled.prompt.plein'))}</button>` : ''}</div>
     <div class="pl-vars" data-vars>${plEdVarsHtml(x.ed, x.v)}</div>`;
 }
 function plEdChampLongCabler(x, el) {
   const champ = el.querySelector('[data-v]'), vars = el.querySelector('[data-vars]');
+  // Le coin tiré pose `style.height` : on le retient, pour le reposer au prochain rendu du panneau.
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => { if (champ.isConnected && champ.style.height) { champ.dataset.tire = ''; (x.ed.hauteurs = x.ed.hauteurs || {})[`${x.cle}.${x.c.cle}`] = champ.style.height; } }).observe(champ);
+  }
   champ.addEventListener('input', () => { plEdChampPoser(x.ed, x.cle, x.c, champ.value, false); vars.innerHTML = plEdVarsHtml(x.ed, champ.value); });
   el.querySelector('[data-var]').addEventListener('click', (e) => plEdInsererVariable(x.ed, x.cle, champ, e.currentTarget));
   const plein = el.querySelector('[data-plein]');
@@ -277,6 +288,25 @@ PLED_CHAMPS.profil = {
     });
     const valeur = el.querySelector('input.pl-profil');
     valeur.addEventListener('change', () => { if (!valeur.value) { valeur.dataset.label = ''; el.querySelector('[data-combo]').value = ''; } plEdChampPoser(x.ed, x.cle, x.c, valeur.value, false); });
+  },
+};
+/* LE CLI D'UN NŒUD D'IA : le NOM d'un autre binaire de ce poste. Vide : celui du pipeline (le champ du déclencheur),
+   sinon le binaire par défaut. Un nom venu d'un collègue et absent d'ici reste affiché, et dit qu'il sera remplacé. */
+PLED_CHAMPS.cli = {
+  html: (x) => {
+    const n = plEdNoeud(x.ed, x.cle);
+    const duPipeline = !!n && String(n.type).startsWith('declencheur.');
+    const absent = x.v && !(PL.clis || []).includes(x.v);
+    return `${comboHtml('pl-cli', { value: x.v != null ? x.v : '', label: x.v != null ? String(x.v) : '', ph: tr(duPipeline ? 'pled.cli.defaut-poste' : 'pled.cli.defaut-pipeline'), disabled: !!x.off, wrapClass: 'pl-combo' })}
+      <p class="pl-champ-note">${absent ? `<strong data-cli-absent>${esc(x.v)} : ${esc(tr('pled.cli.absent'))}.</strong> ` : ''}${esc(tr(duPipeline ? 'pled.cli.note-pipeline' : 'pled.cli.note'))}</p>`;
+  },
+  cabler: (x, el) => {
+    const n = plEdNoeud(x.ed, x.cle);
+    const duPipeline = !!n && String(n.type).startsWith('declencheur.');
+    wireCombo(el, 'pl-cli', async () => [{ value: '', label: tr(duPipeline ? 'pled.cli.defaut-poste' : 'pled.cli.defaut-pipeline') },
+      ...(PL.clis || []).map((nom) => ({ value: nom, label: nom }))]);
+    const valeur = el.querySelector('input.pl-cli');
+    valeur.addEventListener('change', () => { if (!valeur.value) { valeur.dataset.label = ''; el.querySelector('[data-combo]').value = ''; } plEdChampPoser(x.ed, x.cle, x.c, valeur.value, true); });
   },
 };
 PLED_CHAMPS.skill = {

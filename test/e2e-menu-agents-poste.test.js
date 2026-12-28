@@ -61,7 +61,7 @@ describe('Menu Agents : backend copilot et exécutant', { skip: dispo ? false : 
     await page.locator('nav button[data-tab="agents"]').click();
     await page.waitForSelector('#tab-agents.active');
     await page.locator('#tab-agents .subnav [data-sub="list"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#agentList .agent-card').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#agentList:not(.en-relecture) .agent-card').length > 0);
   };
   const ouvrirNouveau = async () => {
     await allerListe();

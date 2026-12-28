@@ -85,18 +85,24 @@ async function openPasses(base, n, dossiers = null) {
     const d = await api(`${base}/passes${n ? `?n=${n}` : ''}`);
     /* La recherche ne survit qu'à l'intérieur d'une même unité : changer d'itération garde le
        filtre (on cherchait quelque chose), ouvrir une autre session repart de zéro. */
-    if (passCtx.base !== base) passFiltre = '';
+    const memeUnite = passCtx.base === base;
+    if (!memeUnite) passFiltre = '';
     passCtx = { base, dossiers };
-    // Une autre unité s'ouvre : le suivi qu'on tapait pour la précédente n'a plus sa place ici.
-    $('#taskMdFollow').hidden = true;
-    $('#taskMdFollowText').value = '';
+    /* Une AUTRE unité s'ouvre : le suivi qu'on tapait pour la précédente n'a plus sa place ici. Mais consulter une
+       autre itération de la MÊME unité, c'est relire avant de finir sa phrase — le suivi commencé part à la même
+       session quelle que soit l'itération affichée : il reste, ouvert, tel qu'il était. */
+    if (!memeUnite) {
+      $('#taskMdFollow').hidden = true;
+      $('#taskMdFollowText').value = '';
+    }
     $('#taskMdNote').hidden = true;
     /* UN PLAN À APPROUVER se lit pour être corrigé ou approuvé, pas pour recevoir un suivi :
        « Préparer un suivi » s'efface, le bloc de retours du plan prend sa place, déjà ouvert. */
     passCtx.planned = !!d.planned;
     $('#taskMdFollowToggle').hidden = passCtx.planned;
     $('#taskMdPlan').hidden = !passCtx.planned;
-    $('#taskMdPlanText').value = '';
+    // Mêmes raisons pour les retours sur le plan : relire une itération précédente ne les efface pas.
+    if (!memeUnite) $('#taskMdPlanText').value = '';
     $('#taskMdTitle').textContent = d.title || '';
     /* Sélecteur de DOSSIER : propre au codage hors dépôt, où une session en couvre plusieurs.
        Comme la liste d'itérations, il disparaît quand il n'y a rien à choisir. */

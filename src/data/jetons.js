@@ -11,6 +11,7 @@ const crypto = require('node:crypto');
 const forge = require('../forge');
 const politique = require('../core/politique');
 const events = require('../core/events');
+const joignable = require('../core/joignable');
 const { t } = require('../core/i18n');
 const { etat: local } = require('./localstate');
 
@@ -79,7 +80,12 @@ async function rafraichir({ force = false, cfg = require('./config').getConfig()
     const c = lireCache(s.forge);
     if (!force && c && c.empreinte === empreinte(jeton) && Date.now() - Date.parse(c.lu_le) < TTL_MS) continue;
     let info;
-    try { info = await forge.infoJeton(cfg, s.forge); } catch (e) { info = { valide: true, inconnu: true, erreur: String(e.message || e).slice(0, 200) }; }
+    try { info = await forge.infoJeton(cfg, s.forge); } catch (e) {
+      /* FORGE INJOIGNABLE : on n'a rien appris — l'échéance déjà connue reste, et la relecture se refera au retour
+         (un « inconnu » écrit ici la masquait pendant 24 h). */
+      if (joignable.estInjoignable(e) || joignable.codeReseau(e)) continue;
+      info = { valide: true, inconnu: true, erreur: String(e.message || e).slice(0, 200) };
+    }
     if (!info) continue;
     const ligne = { ...info, empreinte: empreinte(jeton), lu_le: new Date().toISOString() };
     local.ecrire('jeton_info', s.forge, 'info', JSON.stringify(ligne));

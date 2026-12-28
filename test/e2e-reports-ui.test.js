@@ -135,7 +135,8 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
     const avant = await cartes();
     assert.ok(avant >= 2, 'il faut de quoi observer un retrait');
 
-    await ouvrirMenuRapport();
+    // Dans la barre, sans ouvrir le menu « ⋯ » : c'est le geste le plus fréquent du rapport.
+    assert.equal(await page.locator('#reportDetail .detail-actions .btn-group > #aDone').isVisible(), true);
     await page.locator('#aDone').click();
     await page.waitForFunction((n) => document.querySelectorAll('#reportList .card').length === n - 1, avant);
     // Le compteur est rafraîchi à part : on l'attend plutôt que de l'affirmer dans la foulée.
@@ -204,13 +205,13 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
   /* LE MUR D'ACTIONS. Onze boutons sur trois rangées précédaient la première ligne du rapport :
      à 1280×800 on ne lisait rien sans faire défiler, alors qu'on vient pour LIRE. Et « Merger »
      (irréversible) jouxtait « Supprimer le rapport » (destructif) dans exactement le même rouge. */
-  test('le rapport porte trois actions et commence dans le premier écran', async () => {
+  test('le rapport porte quatre actions et commence dans le premier écran', async () => {
     await ouvrirStade('reviewed');
     const visibles = await page.evaluate(() => [...document.querySelectorAll(
       '#reportDetail .detail-actions .btn-group > button, #reportDetail .detail-actions .split-menu-wrap > button',
     )].map((b) => b.id));
-    assert.deepEqual(visibles, ['aSplit', 'aFix', 'aMerge', 'aMore'],
-      `trois actions et le menu, pas onze boutons — vu : ${JSON.stringify(visibles)}`);
+    assert.deepEqual(visibles, ['aSplit', 'aFix', 'aMerge', 'aDone', 'aMore'],
+      `quatre actions et le menu, pas onze boutons — vu : ${JSON.stringify(visibles)}`);
 
     /* CE QUI SUIT LES ACTIONS, pas `#mdView` nommément : sous les boutons vient d'abord la
        liste des constats quand il y en a une — elle n'apparaissait ici que faute d'exister sur

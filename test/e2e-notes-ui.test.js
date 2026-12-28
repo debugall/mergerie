@@ -82,7 +82,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
       localStorage.removeItem('mergerie_brief_seen');   // le premier chargement l'a déjà posée
     });
     await page.reload();
-    await page.waitForSelector('#briefBox .brief-head');
+    await page.waitForSelector('#briefBox:not(.en-relecture) .brief-head');
     assert.equal(await page.locator('#briefModal').isVisible(), true, 'dans sa fenêtre');
     assert.equal(await page.locator('#tab-git').isVisible(), true, 'par-dessus l’onglet où l’on était, qui n’a pas bougé');
     assert.match(await page.locator('.brief-date').innerText(), /\d{4}/, 'la date longue ouvre le brief');
@@ -143,7 +143,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
   test('cocher une todo depuis le brief la fait disparaître de la liste des ouvertes', async () => {
     await page.locator('nav button[data-tab="notes"]').click();
     await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await page.waitForSelector('#todoList .todo-row');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
     const avant = await page.locator('#todoList .todo-row').count();
     /* `click()` et non `check()` : cocher fait DISPARAÎTRE la ligne (la liste « à faire » se
        recharge sans elle). `check()`, lui, relit la case après le clic pour confirmer qu'elle
@@ -157,7 +157,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
 
     // Elle n'est pas perdue pour autant : le filtre « Faites » la retrouve, barrée.
     await page.locator('#tab-notes [data-tfilter="done"]').click();
-    await page.waitForSelector('#todoList .todo-row.done');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row.done');
     assert.ok(await page.locator('#todoList .todo-row.done').count() >= 1);
     await page.locator('#tab-notes [data-tfilter="open"]').click();
   });
@@ -190,7 +190,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
        redescend pas cesse d'être regardé. */
     await page.locator('nav button[data-tab="notes"]').click();
     await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await page.waitForSelector('#todoList .todo-row');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
     // Cocher retire la ligne de « à faire » : on clique, puis on vérifie l'EFFET (cf. plus haut).
     const enRetard = page.locator('#todoList .todo-row', { hasText: 'normale en retard' });
     await enRetard.locator('.todo-check').click();
@@ -433,7 +433,7 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     await page.reload();
     await page.locator('nav button[data-tab="notes"]').click();
     await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await page.waitForSelector('#todoList .todo-row');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
     assert.deepEqual((await titres()).slice(0, 2), ['zzz-une', 'zzz-deux'],
       'un ordre qui ne survit pas au rechargement n’est pas un ordre');
 
@@ -468,13 +468,13 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
      à la main n'aurait aucun sens, et les poignées y seraient un piège. */
   test('la vue « faites » ne se réordonne pas', async () => {
     await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-    await page.waitForSelector('#todoList .todo-row');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
     const ouvertes = await page.locator('#todoList .todo-row').count();
     await page.locator('#todoList .todo-check').first().click();
     // Attendre l'effet plutôt qu'un délai : sur une machine lente, 200 ms ne suffisent pas.
     await page.waitForFunction((n) => document.querySelectorAll('#todoList .todo-row').length === n - 1, ouvertes);
     await page.locator('.todo-filter [data-tfilter="done"]').click();
-    await page.waitForSelector('#todoList .todo-row');
+    await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
     assert.equal(await page.locator('#todoList [data-todo-up]').count(), 0);
     assert.equal(await page.locator('#todoList .todo-grip').count(), 0);
     await page.locator('.todo-filter [data-tfilter="open"]').click();
@@ -488,7 +488,8 @@ describe('Onglet Notes', { skip: dispo ? false : 'chromium absent — npx playwr
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await page.locator('#tab-notes .subnav button[data-nsub="todos"]').click();
-      await page.waitForSelector('#todoList .todo-row');
+      // La liste relue remplace ses lignes : lue pendant la relecture, une ligne détachée n'a plus de couleur.
+      await page.waitForSelector('#todoList:not(.en-relecture) .todo-row');
       const couleurs = await page.locator('#todoList .todo-row').first().evaluate((el) => {
         const cs = getComputedStyle(el);
         return { fond: cs.backgroundColor, texte: getComputedStyle(el.querySelector('.brief-item-title')).color };

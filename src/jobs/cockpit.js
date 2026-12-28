@@ -18,6 +18,7 @@ const chaineVerif = require('./chaine-verif');
 const workflow = require('./workflow');
 const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
 const attentes = require('./attentes');
+const demande = require('../session/demande');
 
 // La fenêtre de « ce qui m'attend » : une erreur ou une chaîne arrêtée plus vieille n'y est plus.
 const { FENETRE_JOURS } = attentes;
@@ -46,7 +47,16 @@ function construire({ maintenant = new Date() } = {}) {
         OR EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input'))
     ORDER BY t.updated_at DESC LIMIT 200`).all(depuis);
   const aToi = []; const pret = []; const enCours = []; const termine = [];
+  /* « L'avis de l'équipe est demandé » : la session d'un collègue où l'on attend MON avis est « à toi » à ce titre,
+     quel que soit son état — et nulle part ailleurs sur la page. */
+  const avis = attentes.avisDemandes();
+  const avisCode = new Set(avis.filter((x) => x.source === 'code').map((x) => x.id));
+  const avisExplore = new Set(avis.filter((x) => x.source === 'explore').map((x) => x.id));
+  for (const x of avis) {
+    aToi.push({ kind: x.source, task_id: x.id, label: x.titre, status: 'needs_input', quoi: 'avis', avis: x.avis, projets: [], updated_at: x.depuis });
+  }
   for (const t of taches) {
+    if (avisCode.has(t.id)) continue;
     const projets = db.prepare(`SELECT r.project, tt.branch, tt.status FROM task_target tt JOIN repo r ON r.id = tt.repo_id
       WHERE tt.task_id = ? ORDER BY tt.id`).all(t.id);
     const chaine = t.verify_chain ? chaineVerif.resume(t.id) : null;
@@ -62,6 +72,11 @@ function construire({ maintenant = new Date() } = {}) {
     };
     // « À toi » : la règle de `attentes.js`, la même que la pastille, le brief et le Live.
     const quoi = attentes.genreTache(t, { job, chaine: chaine ? chaine.status : null, cibleQuestion: !!t.cible_question });
+    /* Demandée à un collègue (`session/demande.js`) : elle n'est « à toi » que chez lui et chez son auteur — et la
+       ligne dit qui demande, ou à qui c'est demandé. */
+    const dem = demande.lire(t);
+    if (dem) ligne.demande = { a: dem.a, par: dem.par, note: dem.note, pour_moi: dem.pour_moi };
+    if (quoi && !demande.meConcerne(t)) continue;
     if (quoi === 'erreur') aToi.push({ ...ligne, quoi, detail: String(t.last_error || '').split('\n')[0].slice(0, 300) });
     else if (quoi === 'chaine') aToi.push({ ...ligne, quoi, raisons: raisonsChaine(chaine) });
     else if (quoi) aToi.push({ ...ligne, quoi });
@@ -72,6 +87,7 @@ function construire({ maintenant = new Date() } = {}) {
   horsDepot({ depuis, hier, aToi, pret, enCours, termine });
   // Les explorations et les questions libres arrêtées sur une question ou un plan : elles t'attendent aussi.
   for (const x of attentes.lecturesSeules()) {
+    if (x.source === 'explore' && avisExplore.has(x.id)) continue;
     aToi.push({ kind: x.source, task_id: x.id, label: x.titre, status: x.genre === 'plan' ? 'planned' : 'needs_input', quoi: x.genre, projets: [], updated_at: x.depuis });
   }
   // Les deux familles mêlées, la plus récente d'abord dans chaque section.

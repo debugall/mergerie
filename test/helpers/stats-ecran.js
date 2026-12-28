@@ -22,7 +22,7 @@ async function ouvrirSousOnglet(page, sub) {
 /* Par la barre latérale, puis le sous-onglet demandé. */
 async function allerStats(page, sub = 'apercu') {
   await page.locator('nav button[data-tab="dashboard"]').click();
-  await page.waitForSelector('#tab-dashboard.active #dashboard .dash-periode');
+  await page.waitForSelector('#tab-dashboard.active #dashboard:not(.en-relecture) .dash-periode');
   await ouvrirSousOnglet(page, sub);
 }
 

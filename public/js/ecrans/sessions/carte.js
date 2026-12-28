@@ -41,6 +41,76 @@ const shareMark = (t) => (t.shared
 /* La session d'un collègue ne se supprime pas : on la range. Le serveur refuse de toute façon
    (403), mais proposer un bouton qui refuse est une promesse qu'on ne tient pas. */
 const estAMoi = (t) => !t.author || !partageEtMoi || !partageEtMoi.name || t.author === partageEtMoi.name;
+/* SEUL SON AUTEUR PILOTE UNE SESSION : lancer, relancer, suivi, plan, push, merge request, merge, édition — l'agent
+   et la branche vivent sur SON poste. Chez un collègue la carte se lit, se discute (le fil), se range, se copie et
+   se reprend ; le serveur refuse le reste (`middleware/pilote.js`), donc aucun de ces boutons n'y est proposé. */
+const jePilote = (t) => estAMoi(t);
+
+/* « DEMANDER À UN COLLÈGUE ». Une session arrêtée sur une question ou sur un plan attend quelqu'un : son auteur peut
+   dire QUI. La ligne a trois visages — le bouton (ma session, personne de désigné, une équipe existe), « Demandé à
+   Malik » avec de quoi retirer (chez l'auteur), et « Claire te demande » chez la personne désignée, où la session
+   est aussi en tête de « À faire ». Rien hors attente : la demande s'efface quand la session repart. */
+function demandeCarte(t) {
+  const attend = (x) => ['needs_input', 'planned'].includes(x.status);
+  if (!t) return '';
+  if (!(attend(t) || (t.targets || []).some(attend))) {
+    const b = discussionBtn(t);
+    return b ? `<p class="task-demande" data-demande="discussion">${b}</p>` : '';
+  }
+  const moi = partageEtMoi && partageEtMoi.name;
+  const mot = t.asked_note ? ` — <span class="task-demande-mot">${esc(t.asked_note)}</span>` : '';
+  if (t.asked_to && moi && t.asked_to === moi) {
+    return `<p class="task-demande task-demande-moi" data-demande="pour-moi">${svgIco('users')}<span><strong>${esc(tr('task.ask.for-me', { who: t.asked_by || '?' }))}</strong>${mot}</span><span class="muted">${esc(tr('task.ask.answer-here'))}</span></p>`;
+  }
+  if (t.asked_to) {
+    return `<p class="task-demande" data-demande="posee">${svgIco('users')}<span>${esc(tr('task.ask.asked', { who: t.asked_to }))}${mot}</span>${estAMoi(t)
+      ? `<button type="button" class="btn btn-sm btn-ghost" data-demander-retirer="${t.id}">${esc(tr('task.ask.withdraw'))}</button>` : ''}</p>`;
+  }
+  if (!partageEtMoi || !partageEtMoi.partage || !estAMoi(t)) return '';
+  /* LE FIL OUVERT PORTE DÉJÀ LA DEMANDE (« Demander l'avis de l'équipe ») : deux boutons pour le même geste, à dix
+     lignes d'écart, faisaient hésiter sur lequel « compte ». Celui-ci reste l'entrée quand il n'y a pas de fil. */
+  if (t.fil && t.fil.ouvert) return '';
+  return `<p class="task-demande" data-demande="libre"><button type="button" class="btn btn-sm" data-demander="${t.id}" title="${esc(tr('task.ask.title'))}">${svgIco('users')}${esc(tr('task.ask.btn'))}</button>${discussionBtn(t)}</p>`;
+}
+/* « OUVRIR LA DISCUSSION » : sur une session à moi (codage ou exploration) DÉJÀ PARTAGÉE dont le fil n'est pas encore
+   ouvert, quel que soit son état — on peut vouloir un avis sur un plan déjà généré. Pas sur une session privée : le
+   bouton serait sur toutes les cartes ; on la partage d'abord. Le fil lui-même : `fil.js`. */
+function discussionBtn(t) {
+  if (!partageEtMoi || !partageEtMoi.partage || !estAMoi(t) || !t.shared || !t.fil || t.fil.ouvert || t.local_task_id) return '';
+  return `<button type="button" class="btn btn-sm" data-fil-ouvrir="${t.id}" title="${esc(tr('task.fil.ouvrir-titre'))}">${svgIco('users')}${esc(tr('task.fil.ouvrir'))}</button>`;
+}
+document.addEventListener('click', async (e) => {
+  const retirer = e.target.closest('[data-demander-retirer]');
+  if (retirer) {
+    try { await busy(retirer, () => api(`/tasks/${retirer.dataset.demanderRetirer}/demander`, { method: 'POST', body: { a: '' } })); loadTasks(); refreshStatus(); }
+    catch (err) { toast(explainError(err.message), true); }
+    return;
+  }
+  const b = e.target.closest('[data-demander]');
+  if (!b) return;
+  let noms = [];
+  try { noms = (await api('/equipe/collegues')).collegues || []; } catch (err) { toast(explainError(err.message), true); return; }
+  if (!noms.length) { toast(tr('task.ask.nobody'), true); return; }
+  const ok = await confirmDialog({
+    title: tr('task.ask.btn'),
+    html: `<p class="muted">${esc(tr('task.ask.explain'))}</p>
+      <label class="demander-champ"><span>${esc(tr('task.ask.who'))}</span>
+        <select id="demanderQui">${noms.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>
+      <label class="demander-champ"><span>${esc(tr('task.ask.note'))}</span>
+        <textarea id="demanderNote" rows="2" maxlength="500" placeholder="${esc(tr('task.ask.note-ph'))}"></textarea></label>`,
+    confirmLabel: tr('task.ask.send'),
+    danger: false,
+  });
+  if (!ok) return;
+  // Les champs vivent dans le corps de la confirmation, encore dans la page une fois refermée.
+  const a = ($('#demanderQui') || {}).value || '';
+  const note = ($('#demanderNote') || {}).value || '';
+  try {
+    await api(`/tasks/${b.dataset.demander}/demander`, { method: 'POST', body: { a, note } });
+    toast(tr('task.ask.done', { who: a }));
+    loadTasks(); refreshStatus();
+  } catch (err) { toast(explainError(err.message), true); }
+});
 
 function taskActions(work, meta) {
   const w = work.filter(Boolean).join('');
@@ -127,6 +197,8 @@ function taskHead(t) {
     ${promptBlock(t.prompt)}
     ${chapeauCarte(t)}
     ${coutCarte(t)}
+    ${demandeCarte(t)}
+    ${filCarte(t)}
     ${/* Plusieurs projets : chacun porte sa frise sur sa ligne (« Replier les projets ») ; ici, l'étape en cours,
           « Continuer » et ce qui porte sur l'ensemble. */''}
     ${friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { commun: (t.targets || []).length > 1 })}
@@ -212,16 +284,17 @@ function codeCard(t) {
   /* LA SESSION DE VALIDATION D'UNE SESSION HORS DÉPÔT (`local_task_id`) ne code pas : elle porte la chaîne. Ni
      « Lancer », ni suivi, ni convergence, ni édition — on la lit, et sa chaîne se relance ici. */
   const validation = !!t.local_task_id;
-  const canFollow = !validation && (enCours || cibles.some((x) => ['committed', 'pushed'].includes(x.status)
+  const pilote = jePilote(t);
+  const canFollow = !validation && pilote && (enCours || cibles.some((x) => ['committed', 'pushed'].includes(x.status)
     || (x.status === 'error' && x.resume_cmd)));
   // « planned » se relance aussi : relancer replanifie, si le plan ne convient pas.
-  const canRun = !validation && ['new', 'error', 'committed', 'pushed', 'planned'].includes(t.status);
+  const canRun = !validation && pilote && ['new', 'error', 'committed', 'pushed', 'planned'].includes(t.status);
   /* Repli de la liste de projets. Au-delà de quelques dépôts, une session occupe tout l'écran et
      on ne voit plus les autres. L'état est PERSISTÉ : sans ça, il se rouvrirait à chaque
      rafraîchissement automatique, c'est-à-dire toutes les secondes et demie pendant un job. */
   const ouvert = projetsVisibles('code', t.id, cibles.length);
-  const aPousser = cibles.filter((x) => x.status === 'committed').length;
-  const aOuvrir = cibles.filter((x) => x.status === 'pushed' && !(x.mr_iid || x.existing_mr_iid)).length;
+  const aPousser = pilote ? cibles.filter((x) => x.status === 'committed').length : 0;
+  const aOuvrir = pilote ? cibles.filter((x) => x.status === 'pushed' && !(x.mr_iid || x.existing_mr_iid)).length : 0;
   return `<div class="card task-row${t.hidden ? ' is-hidden' : ''}${validation ? ' is-validation-locale' : ''}" data-task="${t.id}">
     <div style="min-width:0;flex:1">
       ${taskHead(t)}
@@ -255,10 +328,10 @@ function codeCard(t) {
     canRun ? `<button class="btn btn-primary" data-trun="${t.id}" title="${t.status === 'new' ? tr('task.title.run-all') : tr('task.title.rerun-all')}"><svg class="ico"><use href="#i-play"/></svg>${t.status === 'new' ? tr('local.run-short') : tr('task.btn.rerun')}</button>` : '',
     canRun ? `<button class="btn" data-tconverge="${t.id}" data-label="${esc(tr('task.projects', { n: (t.targets || []).length, count: (t.targets || []).length }))}" title="${tr('task.title.converge')}"><svg class="ico"><use href="#i-zap"/></svg>${tr('report.btn.converge')}</button>` : '',
     canFollow ? followBtn(t, 'tfollow', 'task.title.request-fix') : '',
-    apresMergeBouton(t),
+    pilote ? apresMergeBouton(t) : '',
     // Les suivis enregistrés sur les projets, tous d'un geste : un job par projet, en file.
     (() => {
-      const n = cibles.filter((x) => x.followup_draft).length;
+      const n = pilote ? cibles.filter((x) => x.followup_draft).length : 0;
       return n ? `<button class="btn" data-tunitsend="${t.id}" title="${esc(tr('task.title.send-unit-followups'))}"><svg class="ico"><use href="#i-repeat"/></svg>${tr('task.btn.send-unit-followups', { n })}</button>` : '';
     })(),
     /* N'apparaît que s'il y a quelque chose à réparer : un projet en erreur dont le travail
@@ -266,7 +339,7 @@ function codeCard(t) {
        du travail fait — ce bouton ne fait que relire les branches. */
     aPousser > 1 ? `<button class="btn btn-primary" data-tpushall="${t.id}" title="${esc(tr('task.title.push-all'))}"><svg class="ico"><use href="#i-upload"/></svg>${tr('task.btn.push-all', { n: aPousser, count: aPousser })}</button>` : '',
     aOuvrir > 1 ? `<button class="btn btn-primary" data-tmrall="${t.id}" title="${esc(tr('task.title.mr-all'))}"><svg class="ico"><use href="#i-branch"/></svg>${tr('task.btn.mr-all', { n: aOuvrir, count: aOuvrir })}</button>` : '',
-    (t.targets || []).filter((tg) => tg.status === 'error').length > 1
+    pilote && (t.targets || []).filter((tg) => tg.status === 'error').length > 1
       ? `<button class="btn" data-trunfailed="${t.id}" title="${esc(tr('task.title.rerun-failed'))}"><svg class="ico"><use href="#i-repeat"/></svg>${tr('task.btn.rerun-failed')}</button>` : '',
     /* B1 — TOUS LES PROJETS SONT MERGÉS : la session a fini sa vie. Elle restait en tête de
        la liste, terminée, à côté de celles qui attendent encore quelque chose. « Ranger » est
@@ -276,17 +349,17 @@ function codeCard(t) {
       ? `<button class="btn" data-hide="${t.id}" data-scope="task" data-on="0" title="${esc(tr('task.title.archive-merged'))}"><svg class="ico"><use href="#i-archive"/></svg>${esc(tr('task.btn.archive-merged'))}</button>` : '',
     /* LE CODE EST POUSSÉ, SANS CHAÎNE : une validation peut encore s'ajouter — après une convergence, typiquement.
        La fenêtre de la session s'ouvre sur la chaîne ; « Enregistrer » la garde, « Enregistrer et démarrer » la lance. */
-    t.kind === 'code' && !enCours && !t.verify_chain && ((t.workflow && t.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait')
+    pilote && t.kind === 'code' && !enCours && !t.verify_chain && ((t.workflow && t.workflow.etapes) || []).some((e) => e.cle === 'push' && e.etat === 'fait')
       ? `<button class="btn" data-tchaine-ajout="${t.id}" title="${esc(tr('task.title.add-chain'))}"><svg class="ico"><use href="#i-check"/></svg>${esc(tr('task.btn.add-chain'))}</button>` : '',
-    (t.targets || []).some((tg) => tg.status === 'error')
+    pilote && (t.targets || []).some((tg) => tg.status === 'error')
       ? `<button class="btn" data-treconcile="${t.id}" title="${esc(tr('task.title.reconcile'))}"><svg class="ico"><use href="#i-branch"/></svg>${tr('task.btn.reconcile')}</button>` : '',
   ], [
-    `<button class="btn btn-icon btn-sm" data-tedit="${t.id}" title="${tr('task.title.edit')}"><svg class="ico"><use href="#i-edit"/></svg></button>`,
+    pilote ? `<button class="btn btn-icon btn-sm" data-tedit="${t.id}" title="${tr('task.title.edit')}"><svg class="ico"><use href="#i-edit"/></svg></button>` : '',
     `<button class="btn btn-icon btn-sm" data-tcopy="${t.id}" title="${esc(tr('task.title.duplicate'))}"><svg class="ico"><use href="#i-copy"/></svg></button>`,
     // Rejouer (`rejeu.js`) : le même prompt initial, sur le commit de départ, avec un autre agent ou modèle.
-    t.kind === 'code' && rejouable(t.targets)
+    pilote && t.kind === 'code' && rejouable(t.targets)
       ? `<button class="btn btn-icon btn-sm" data-treplay="${t.id}" title="${esc(tr('task.title.replay'))}"><svg class="ico"><use href="#i-refresh"/></svg></button>` : '',
-    `<button class="btn btn-icon btn-sm" data-trecur="${t.id}" title="${esc(tr('recur.title.make'))}"><svg class="ico"><use href="#i-repeat"/></svg></button>`,
+    pilote ? `<button class="btn btn-icon btn-sm" data-trecur="${t.id}" title="${esc(tr('recur.title.make'))}"><svg class="ico"><use href="#i-repeat"/></svg></button>` : '',
     shareBtn('task', t),
     hideBtn('task', t),
     // La session d'un collègue ne se supprime pas : on la range, et le bouton disparaît.

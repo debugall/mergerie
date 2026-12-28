@@ -10,7 +10,7 @@
    qu'à la minute, et l'écran suit une réponse donnée ailleurs sans attendre. */
 
 const PL_RUN = { id: null, vue: null, editeur: null, sigDessin: '', sel: null, tour: null, sig: {}, journal: [], job: { id: null, apres: 0, encours: false }, seq: 0 };
-const PL_LIEN_REF = { task: 'session', verification: 'verification', mr: 'mr', git_merge: 'merge' };
+const PL_LIEN_REF = { task: 'session', local_task: 'session_locale', verification: 'verification', mr: 'mr', git_merge: 'merge' };
 
 const plHeure = (iso) => fmtHour(iso);
 const plDuree = (debut, fin) => { const a = Date.parse(debut); const b = fin ? Date.parse(fin) : Date.now(); return a ? fmtElapsed(Math.max(0, b - a)) : ''; };
@@ -73,6 +73,14 @@ function plRunNoeudHtml(run) {
   const meta = p ? [tr('plui.passage', { n: p.tour }), p.ended_at ? plDuree(p.started_at, p.ended_at) : '', p.started_at ? tr('plui.run.demarre-a', { heure: plHeure(p.started_at) }) : '', p.repris_de ? tr('plui.run.repris-de', { id: p.repris_de }) : ''].filter(Boolean).join(' · ') : tr('plui.run.pas-parti');
   const sorties = p && p.sorties ? Object.entries(p.sorties).filter(([k]) => k !== 'lien' && k !== 'raison') : [];
   const entrees = p && p.entrees ? Object.entries(p.entrees) : [];
+  /* LES SOUS-LANCEMENTS DE CE NŒUD : c'est par eux qu'on lit ce qu'un « Pour chaque » a fait, élément par élément —
+     le corps n'est jamais joué dans le lancement qu'on regarde. Une ligne chacun, qui l'ouvre sur son dernier nœud. */
+  const sous = (run.sous_lancements || []).filter((s) => s.cle === cle);
+  const sousHtml = sous.length ? `<h5>${esc(tr('plui.run.sous', { n: sous.length, count: sous.length }))}</h5>
+    <ul class="pl-run-sous">${sous.map((s) => `<li><button type="button" class="pl-run-sous-lien" data-action="pl-ouvrir-lancement" data-run="${s.id}"${s.dernier ? ` data-cle="${esc(s.dernier.cle)}"` : ''} title="${esc(tr('plui.run.sous-ouvrir', { id: s.id }))}">
+        <span class="pl-run-sous-nom">${esc(s.nom)}</span>
+        <span class="pl-run-sous-fin">${s.dernier ? `<span class="muted">${esc(s.dernier.nom)}</span> <span class="pl-tag">${esc(plEdLib(`pl.issue.${s.dernier.issue}`, s.dernier.issue))}</span>` : ''} ${plPuceEtat(s)}</span>
+      </button></li>`).join('')}</ul>` : '';
   const dl = (paires) => `<dl class="pl-valeurs">${paires.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(plCourt(plValeur(v)))}</dd>`).join('')}</dl>`;
   return `<div class="pl-run-noeud" data-cle="${esc(cle)}" data-etat="${esc(etat)}"${p ? ` data-tour="${p.tour}"` : ''}>
     <h4><span class="pl-run-nom">${esc(def.nom || cle)}</span> <span class="pl-tag ${PL_PUCE_ETAT[etat] || ''}">${esc(issue ? tr(`pl.issue.${issue}`) : tr(`plui.noeud.${etat}`))}</span></h4>
@@ -81,11 +89,12 @@ function plRunNoeudHtml(run) {
     <p class="pl-run-meta muted">${esc(meta)}</p>
     ${p && p.raison ? `<p class="pl-raison">${esc(p.raison)}</p>` : ''}
     <div class="pl-actions pl-run-gestes">
-      ${lien ? `<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(lien.genre)}" data-id="${esc(String(lien.id))}">${esc(tr(`plui.lien.${['session', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(lien.genre) ? lien.genre : 'objet'}`))}</button>` : ''}
+      ${lien ? `<button type="button" class="btn btn-sm" data-action="pl-ouvrir-lien" data-genre="${esc(lien.genre)}" data-id="${esc(String(lien.id))}">${esc(tr(`plui.lien.${['session', 'session_locale', 'mr', 'verification', 'merge', 'page', 'todo', 'ticket', 'lancement'].includes(lien.genre) ? lien.genre : 'objet'}`))}</button>` : ''}
       ${p && ouvert && !actif ? `<button type="button" class="btn btn-sm" data-action="pl-rejouer" data-run="${run.id}" data-cle="${esc(cle)}">${esc(tr('plui.act.rejouer-noeud'))}</button>` : ''}
       ${p && ouvert && ['a_toi', 'echec', 'arrete'].includes(p.etat) ? `<button type="button" class="btn btn-sm" data-action="pl-passer" data-run="${run.id}" data-cle="${esc(cle)}">${esc(tr('plui.act.passer'))}</button>` : ''}
       ${jobId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="pl-run-job" data-job="${jobId}">${esc(tr('plui.run.journal-job-ouvrir'))}</button>` : ''}
     </div>
+    ${sousHtml}
     ${sorties.length ? `<h5>${esc(tr('plui.run.sorties'))}</h5>${dl(sorties)}` : ''}
     ${entrees.length ? `<h5>${esc(tr('plui.run.entrees'))}</h5>${dl(entrees)}` : ''}
     ${jobId ? `<h5>${esc(tr('plui.run.journal-job'))}</h5><pre class="pl-journal pl-journal-job" data-job-log="${jobId}"></pre>` : ''}

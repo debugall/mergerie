@@ -426,7 +426,11 @@ describe('Git → Dépôt local', { skip: dispo ? false : MSG_NAVIGATEUR }, () =
     await confirmer();
     await surDisque(() => g('rev-parse', 'HEAD').trim() === distant.mainSha, 'branche ramenée (soft)');
     assert.ok(g('diff', '--cached', '--name-only').includes('src/app.js'), 'soft : les changements restent, indexés');
-    await page.locator('#toasts .toast-btn').last().click();
+    /* LE TOAST DE CE GESTE, pas « le dernier » : le disque a changé avant que l'écran n'ait reçu la réponse — sur un
+       runner lent, le dernier toast est encore celui du geste précédent (12 s), et son « Annuler » défait autre chose. */
+    const toastSoft = page.locator('#toasts .toast', { hasText: /ramenée à .*conservés/i });
+    await toastSoft.waitFor();
+    await toastSoft.locator('.toast-btn').click();
     await surDisque(() => g('rev-parse', 'HEAD').trim() === depart, 'soft rétabli');
 
     fs.writeFileSync(path.join(dir, 'src/app.js'), 'travail en cours\n');

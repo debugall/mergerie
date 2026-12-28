@@ -2,7 +2,8 @@
 /* GIT : une opération multi-dépôts sur le périmètre.
    — `branche` et `tag` : par la file (`startGitJob`), comme l'écran Git → Actions ; une ligne `git_op` par dépôt ;
    — `merge` branche → branche : `gitmerge.demarrer`, commit et push quand rien ne conflit ; un CONFLIT s'arrête
-     sur « À toi » avec le lien vers Git → Merge — résolu là-bas, le lancement repart ;
+     sur « À toi » avec le lien vers Git → Merge — résolu là-bas, le lancement repart. Sans source ni cible, CHAQUE
+     DÉPÔT merge sa base dans sa branche (la paire du périmètre) : c'est la suite d'un nœud « À jour ? » ;
    — `commande` : une commande enregistrée (Git → Commandes), jouée dans le clone local de chaque dépôt.
    Le périmètre sort mis à jour : la branche créée ou la cible du merge devient sa branche. */
 const db = require('../../../db');
@@ -27,8 +28,9 @@ module.exports = {
     { cle: 'nom', type: 'branche', visibleSi: v('variante', ['branche', 'tag']), obligatoire: true },
     { cle: 'depuis', type: 'branche', visibleSi: v('variante', ['branche', 'tag']) },
     { cle: 'message', type: 'texte', visibleSi: v('variante', ['tag', 'merge']) },
-    { cle: 'source', type: 'branche', visibleSi: v('variante', 'merge'), obligatoire: true },
-    { cle: 'cible', type: 'branche', visibleSi: v('variante', 'merge'), obligatoire: true },
+    // Facultatives : vides, c'est la paire de chaque dépôt du périmètre (sa base → sa branche).
+    { cle: 'source', type: 'branche', visibleSi: v('variante', 'merge') },
+    { cle: 'cible', type: 'branche', visibleSi: v('variante', 'merge') },
     { cle: 'commande', type: 'texte', visibleSi: v('variante', 'commande'), obligatoire: true },
   ],
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],
@@ -83,17 +85,25 @@ module.exports = {
     const merges = [];
     for (const p of perimetre) {
       const repo = depots.depot(p.repo_id);
+      const source = String(params.source || p.base || '').trim();
+      const cible = String(params.cible || p.head || '').trim();
+      const paire = { repo_id: p.repo_id, source, cible };
+      // Une branche lue dans le périmètre d'une merge request de fork n'est pas une branche de ce dépôt.
+      if ((!params.source || !params.cible) && !depots.branchesDuDepot(p)) {
+        merges.push({ ...paire, merge_id: null, deja: false, erreur: t('pl.err.branches-de-fork', { depot: repo ? repo.project : p.repo_id }) });
+        continue;
+      }
       try {
-        const m = await gitmerge.demarrer(cfg, { repo_id: p.repo_id, source: String(params.source), target: String(params.cible) });
-        merges.push({ repo_id: p.repo_id, merge_id: m.id });
+        const m = await gitmerge.demarrer(cfg, { repo_id: p.repo_id, source, target: cible });
+        merges.push({ ...paire, merge_id: m.id });
         ctx.journal(t('pl.log.merge', { projet: repo ? repo.project : p.repo_id, etat: m.status }));
       } catch (e) {
-        const deja = String(e.message) === t('err.merge.already-merged', { source: String(params.source), target: String(params.cible) });
-        merges.push({ repo_id: p.repo_id, merge_id: null, deja, erreur: deja ? null : String(e.message).split('\n')[0] });
+        const deja = String(e.message) === t('err.merge.already-merged', { source, target: cible });
+        merges.push({ ...paire, merge_id: null, deja, erreur: deja ? null : `${repo ? repo.project : p.repo_id} : ${String(e.message).split('\n')[0]}` });
       }
     }
     const premier = merges.find((m) => m.merge_id);
-    return { ref_kind: 'git_merge', ref_id: premier ? premier.merge_id : 0, state: { variante, merges, message: String(params.message || '') || `Merge ${params.source} → ${params.cible}`, cible: String(params.cible), source: String(params.source) } };
+    return { ref_kind: 'git_merge', ref_id: premier ? premier.merge_id : 0, state: { variante, merges, message: String(params.message || '') } };
   },
 
   etat(passage) {
@@ -121,12 +131,12 @@ module.exports = {
     const echec = lignes.find((m) => m.erreur);
     if (echec) return { etat: 'fini', issue: 'echec', sorties: { perimetre }, raison: echec.erreur };
     const conflit = lignes.find((m) => m.ligne && m.ligne.status === 'conflict');
-    if (conflit) return { etat: 'a_toi', raison: t('pl.atoi.conflit', { source: etat.source, cible: etat.cible }), code: 'conflit', lien: { genre: 'merge', id: conflit.merge_id }, actions: ['ouvrir', 'rejouer', 'passer'] };
+    if (conflit) return { etat: 'a_toi', raison: t('pl.atoi.conflit', { source: conflit.source, cible: conflit.cible }), code: 'conflit', lien: { genre: 'merge', id: conflit.merge_id }, actions: ['ouvrir', 'rejouer', 'passer'] };
     if (lignes.some((m) => m.ligne && ['ready', 'committed'].includes(m.ligne.status))) return { etat: 'suite' };
     if (lignes.some((m) => m.merge_id && !m.ligne && !m.pousse)) return { etat: 'a_toi', raison: t('pl.atoi.merge-abandonne'), code: 'abandonne', actions: ['rejouer', 'passer'] };
     const sortie = perimetre.map((p) => {
       const m = lignes.find((x) => x.repo_id === p.repo_id);
-      return { ...p, head: etat.cible, head_sha: (m && m.ligne && m.ligne.commit_sha) || null, mr_iid: undefined, mr_url: undefined, mr_id: undefined };
+      return { ...p, head: (m && m.cible) || p.head, head_sha: (m && m.ligne && m.ligne.commit_sha) || null, mr_iid: undefined, mr_url: undefined, mr_id: undefined };
     });
     return { etat: 'fini', issue: 'fait', sorties: { perimetre: sortie }, lien: lignes[0] && lignes[0].merge_id ? { genre: 'merge', id: lignes[0].merge_id } : null };
   },
@@ -140,7 +150,7 @@ module.exports = {
       const ligne = m.merge_id ? db.prepare('SELECT * FROM git_merge WHERE id = ?').get(m.merge_id) : null;
       if (!ligne) { merges.push(m); continue; }
       try {
-        if (ligne.status === 'ready') await gitmerge.commiter(m.merge_id, etat.message);
+        if (ligne.status === 'ready') await gitmerge.commiter(m.merge_id, etat.message || `Merge ${m.source} → ${m.cible}`);
         const frais = db.prepare('SELECT * FROM git_merge WHERE id = ?').get(m.merge_id);
         if (frais.status === 'committed') await gitmerge.pousser(cfg, m.merge_id);
         merges.push({ ...m, pousse: true });

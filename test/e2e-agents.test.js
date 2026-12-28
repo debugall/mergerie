@@ -56,7 +56,7 @@ describe('Agents : l’onglet, les profils, les runs', { skip: dispo ? false : M
     await page.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach((m) => { m.hidden = true; }));
     await page.locator('nav button[data-tab="agents"]').click();
     await page.locator('#tab-agents .subnav [data-sub="list"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#agentList .agent-card').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#agentList:not(.en-relecture) .agent-card').length > 0);
   };
 
   test('les deux exemples livrés sont là dès le premier démarrage', async () => {

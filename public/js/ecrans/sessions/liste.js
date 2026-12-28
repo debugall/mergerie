@@ -46,7 +46,7 @@ function changerVueTask(vue) {
 poserVueTask();
 $$('#tab-task .subnav [data-vue="cockpit"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('cockpit'); loadCockpit(); }));
 $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('pipelines'); plAfficherListe(); }));
-/* LES PIPELINES SONT EXPÉRIMENTAUX (Réglages → Général) : leur sous-onglet n'apparaît qu'activés. Coupés pendant qu'on
+/* LES PIPELINES, DERNIER SOUS-ONGLET DE DEV IA, pour tous — sauf quand la politique de l'organisation les coupe. Coupés pendant qu'on
    les regarde, on revient à la liste des sessions. Appelé à chaque relecture de /api/status. */
 function poserPipelinesActifs(on) {
   $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = !on; });
@@ -122,6 +122,7 @@ async function annulerProgrammation(b, route) {
    disparaît sous les doigts. La liste hors dépôt y a droit autant que les autres — c'est
    justement pendant que ça tourne qu'on écrit un suivi. */
 const CLES_FORM = ['mrform', 'followform', 'lfollowform', 'qfollowform', 'mergeform'];
+const filPoses = new WeakSet();    // les listes de fil déjà posées à l'écran (voir `captureTaskForms`)
 function captureTaskForms(racine = '#taskList') {
   const state = {};
   $$(`${racine} .mr-create`).forEach((f) => {
@@ -163,10 +164,27 @@ function captureTaskForms(racine = '#taskList') {
     const actif = document.activeElement === el;
     if (el.value || actif) state[`texte:${el.dataset.gardeTexte}`] = { v: el.value, focus: actif, debut: el.selectionStart, fin: el.selectionEnd };
   });
+  // Où en est la lecture d'un fil (`fil.js`) : la liste défile dans sa carte, et un re-rendu la remettrait en haut.
+  /* SEULEMENT CE QU'ON A VU. Une liste née pendant que l'onglet était caché (fin d'un job, synchro) n'a jamais été
+     posée : revenue à l'écran, elle est en haut sans que personne ne l'y ait mise — la lire ici la figeait au début
+     du fil, pour de bon. On ne retient donc la place que d'une liste visible ET déjà posée (`filPoses`). */
+  $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    if (!el.clientHeight || !filPoses.has(el)) return;
+    state[`fil:${el.dataset.filMessages}`] = { haut: el.scrollTop, enBas: el.scrollHeight - el.scrollTop - el.clientHeight < 24 };
+  });
   return state;
 }
 function restoreTaskForms(state, racine = '#taskList') {
+  /* UN FIL SE LIT PAR LA FIN : le dernier message est celui qu'on attend. Il reste en bas tant qu'on y était (ou à
+     la première vue) ; remonté pour relire, il garde sa place. */
+  $$(`${racine} [data-fil-messages]`).forEach((el) => {
+    if (!el.clientHeight) return;            // cachée : rien à poser, et sa place — si elle en a une — reste la sienne
+    const avant = state[`fil:${el.dataset.filMessages}`];
+    el.scrollTop = !avant || avant.enBas ? el.scrollHeight : avant.haut;
+    filPoses.add(el);
+  });
   for (const [key, value] of Object.entries(state)) {
+    if (key.startsWith('fil:')) continue;
     if (key.startsWith('questions:')) { restaurerReponses(key, value, racine); continue; }
     if (key.startsWith('texte:')) {
       const el = $(`${racine} [data-garde-texte="${key.slice(6)}"]`);
@@ -265,6 +283,36 @@ document.addEventListener('click', (e) => {
   repartirTrancheTasks();
   renderTasks();
 });
+/* L'ÉTAT : tout, ce qui n'est PAS ENCORE LANCÉ, ce qui est en route, ce qui est fini. La liste se trie par date : une
+   session préparée la semaine dernière et jamais lancée se retrouve sous vingt sessions terminées. « À lancer » la
+   remonte d'un clic ; chaque bouton porte son compte, pour savoir s'il y a quelque chose derrière avant de cliquer.
+   Trois familles, pas neuf statuts : « en cours » réunit tout ce qui a démarré et n'est pas fini (elle tourne, elle
+   attend une réponse, un plan à approuver, un commit à pousser, une erreur à reprendre). Mémorisé dans le navigateur. */
+const ETATS_SESSION = ['toutes', 'a_lancer', 'en_cours', 'terminees'];
+let filtreEtat = 'toutes';
+try { filtreEtat = localStorage.getItem('mergerie_task_etat') || 'toutes'; } catch { /* ignore */ }
+if (!ETATS_SESSION.includes(filtreEtat)) filtreEtat = 'toutes';
+const etatSession = (t) => (t.status === 'new' ? 'a_lancer' : ['done', 'pushed', 'unchanged'].includes(t.status) ? 'terminees' : 'en_cours');
+function poserFiltreEtat(v) {
+  filtreEtat = ETATS_SESSION.includes(v) ? v : 'toutes';
+  try { localStorage.setItem('mergerie_task_etat', filtreEtat); } catch { /* ignore */ }
+}
+function renderFiltreEtat(montrer, sessions) {
+  const box = $('#taskEtatFiltre');
+  if (!box) return;
+  box.hidden = !montrer;
+  if (box.hidden) return;
+  const n = { toutes: sessions.length, a_lancer: 0, en_cours: 0, terminees: 0 };
+  sessions.forEach((t) => { n[etatSession(t)] += 1; });
+  box.innerHTML = ETATS_SESSION.map((v) => `<button type="button" class="chip${filtreEtat === v ? ' active' : ''}" aria-pressed="${filtreEtat === v ? 'true' : 'false'}" data-task-etat="${v}">${esc(tr(`task.etat.${v}`))} <span class="task-etat-n">${n[v]}</span></button>`).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-task-etat]');
+  if (!b) return;
+  poserFiltreEtat(b.dataset.taskEtat);
+  repartirTrancheTasks();
+  renderTasks();
+});
 /* Toujours là sous « Codage », même avec une seule source : « Dossiers locaux » est aussi le chemin vers la PREMIÈRE
    session locale (sa liste vide propose de la créer) — l'ancien onglet le donnait, il ne doit pas disparaître avec lui. */
 const sourceEffective = () => filtreSource;
@@ -304,6 +352,7 @@ function revelerSession(id) {
   taskEpinglee = t.id;
   // Une session sur dépôt, sous un filtre « Dossiers locaux » : on rend toutes les sources.
   if (filtreSource === 'local' && t.kind !== 'explore') { filtreSource = 'toutes'; try { localStorage.setItem('mergerie_task_source', 'toutes'); } catch { /* ignore */ } }
+  if (filtreEtat !== 'toutes' && etatSession(t) !== filtreEtat) poserFiltreEtat('toutes');
   if (taskVisible(t)) { renderTasks(); return true; }
   if (t.hidden && !showHiddenTasks) {
     showHiddenTasks = true;
@@ -320,6 +369,7 @@ function revelerSessionLocale(id) {
   const t = localTasks.find((x) => x.id === Number(id));
   if (!t) return false;
   if (filtreSource === 'forge') { filtreSource = 'toutes'; try { localStorage.setItem('mergerie_task_source', 'toutes'); } catch { /* ignore */ } }
+  if (filtreEtat !== 'toutes' && etatSession(t) !== filtreEtat) poserFiltreEtat('toutes');
   if (t.hidden && !showHiddenTasks) {
     showHiddenTasks = true;
     const cb = $('#taskShowHidden'); if (cb) cb.checked = true;
@@ -357,6 +407,7 @@ function renderTasks() {
   $('#tab-task .list-head').hidden = isRecur;
   const filtreAgent = $('#taskAgentFilterBox'); if (filtreAgent) filtreAgent.hidden = isRecur;
   if (isRecur) { const x = $('#taskOwnerFiltre'); if (x) x.hidden = true; }
+  if (isAsk || isRecur) renderFiltreEtat(false, []);
   // Un lot regroupe des merge requests : il n'a rien à faire sous le codage hors dépôt
   // ni sous l'exploration, qui ne produisent pas de MR.
   const source = sourceEffective();
@@ -412,11 +463,18 @@ function renderTasks() {
   majFiltreChantier($('#taskChantier'), $('#taskChantierBox'), all);
   const visible = all.filter(taskVisible).filter((t) => chantierFiltreAccepte($('#taskChantier').value, t.chantiers));
   reportHiddenCount(all.length - all.filter(taskVisible).length);
-  const rows = visible.filter((t) => taskMatches(t, q, t.dirs
+  // Les comptes se lisent sur ce que les AUTRES filtres laissent : « À lancer 2 » veut dire deux cartes derrière le clic.
+  renderFiltreEtat(true, visible);
+  const rows = visible.filter((t) => filtreEtat === 'toutes' || etatSession(t) === filtreEtat).filter((t) => taskMatches(t, q, t.dirs
     ? (t.dirs || []).flatMap((d) => [d.path, d.dir_label, d.branch]).concat(t.branch || '')
     : (t.targets || []).flatMap((x) => [x.project, x.branch])));
   if (!rows.length && q) {
     el.innerHTML = `<p class="muted">${tr('task.search.no-match', { q: esc(q) })}</p>`;
+    return;
+  }
+  if (!rows.length && filtreEtat !== 'toutes' && visible.length) {
+    // Des sessions existent, aucune dans cet état : le dire, et offrir le retour — pas l'écran « crée ta première session ».
+    el.innerHTML = `<p class="muted task-etat-vide">${esc(tr(`task.etat.vide.${filtreEtat}`))} <button type="button" class="btn btn-sm" data-task-etat="toutes">${esc(tr('task.etat.tout-voir'))}</button></p>`;
     return;
   }
   if (!rows.length) {
@@ -438,8 +496,10 @@ function renderTasks() {
   if (rangEpingle >= taskLimite) taskLimite = Math.ceil((rangEpingle + 1) / TASK_TRANCHE) * TASK_TRANCHE;
   const montres = rows.slice(0, taskLimite);
   const reste = rows.length - montres.length;
-  el.innerHTML = montres.map((t) => (t.dirs ? localCard(t) : t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
-    + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : '');
+  /* CARTE PAR CARTE (`morph`) : pendant qu'une session tourne, la liste se relit toutes les secondes et demie —
+     seules les cartes dont le rendu a changé sont refaites, les autres gardent leur nœud et leurs écouteurs. */
+  morph(el, montres.map((t) => (t.dirs ? localCard(t) : t.kind === 'explore' ? exploreCard(t) : codeCard(t))).join('')
+    + (reste ? `<div class="task-plus"><button type="button" class="btn btn-sm" data-task-plus>${esc(tr('task.more', { n: Math.min(reste, TASK_TRANCHE), reste }))}</button></div>` : ''), { cles: ['task', 'local'] });
   stagger('#taskList .card');
   wirePromptToggles('#taskList');
   wireTaskActions();

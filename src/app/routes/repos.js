@@ -98,6 +98,8 @@ app.post('/api/repos/:id/reclone', wrap(async (req, res) => {
   if (!repo) throw new Error(t('err.depot-introuvable'));
   const cfg = getConfig();
   const dir = git.cloneDirFor(cfg, repo);
+  /* Forge injoignable : on refuse AVANT d'effacer — sinon le clone est supprimé et rien ne le remplace. */
+  await require('../../core/joignable').garde(require('../../forge').adresseDe(cfg, repo));
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* déjà absent */ }
   await git.ensureRepo(cfg, repo, () => {});
   res.json({ ok: true, dir });

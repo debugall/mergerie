@@ -7,6 +7,7 @@ const forge = require('../forge');
 const proc = require('../core/proc');
 const { t } = require('../core/i18n');
 const { avecReessais, gitPassager } = require('../core/reessai');
+const joignable = require('../core/joignable');
 
 /* QUI VEUT SAVOIR QU'UN CLONE A BOUGÉ. `skillscan` s'y inscrit pour vider son cache : ce module
    n'a pas à le connaître — un abonné, pas un import, et donc pas de cycle. */
@@ -218,6 +219,25 @@ function run(cmd, args, opts = {}) {
   const sous = i === -1 ? null : String(args[i]);
   if (!sous || !RESEAU.has(sous)) return lancer(cmd, args, opts);
   try { controlerReseau(args, opts.cwd); } catch (e) { return Promise.reject(e); }
+  return gardeJoignable(args, i, opts.cwd).then(() => lancerReseau(cmd, args, opts, sous));
+}
+/* FORGE INJOIGNABLE (VPN pas encore connecté) : une commande réseau vers un hôte surveillé est refusée tout de suite
+   — un `git fetch` vers un hôte qui avale les paquets n'a pas de délai, il gèlerait le job. Les adresses ne sont
+   résolues (un `git config` local) que si un hôte est injoignable à cet instant. */
+async function gardeJoignable(args, i, cwd) {
+  if (!joignable.unInjoignable()) return;
+  let adresses = [];
+  try { adresses = adressesDistantes(args, i, cwd); } catch { /* adresse introuvable : on laisse git le dire */ }
+  for (const url of adresses) if (url) await joignable.garde(url);
+}
+/* Ce qu'une commande réseau vient d'apprendre de son hôte — seulement sur une erreur réseau, ou quand un hôte est
+   à réhabiliter : la résolution des adresses a un coût. */
+function noterJoignable(args, i, cwd, err) {
+  if (err ? !joignable.codeReseau(err) : !joignable.unInjoignable()) return;
+  try { for (const url of adressesDistantes(args, i, cwd)) if (url) joignable.noter(url, err || null); } catch { /* rien à noter */ }
+}
+function lancerReseau(cmd, args, opts, sous) {
+  const i = indexSousCommande(args);
   /* Un clone raté laisse un dossier à moitié écrit, que le suivant refuserait (« already exists ») :
      on l'efface avant de rejouer — seulement s'il n'existait pas avant le premier essai. */
   const cible = sous === 'clone' ? path.resolve(opts.cwd || process.cwd(), String(args[args.length - 1])) : null;
@@ -228,7 +248,7 @@ function run(cmd, args, opts = {}) {
       if (opts.onLog) opts.onLog(t('git.retry.log', { cmd: `git ${sous}`, essai, total, s: Math.round(attenteMs / 1000), cause: String(erreur.message || erreur).split('\n').filter(Boolean).pop() || '' }));
     },
     avantRelance: () => { if (cible && !cibleExistait) fs.rmSync(cible, { recursive: true, force: true }); },
-  });
+  }).then((r) => { noterJoignable(args, i, opts.cwd, null); return r; }, (e) => { noterJoignable(args, i, opts.cwd, e); throw e; });
 }
 
 function lancer(cmd, args, opts = {}) {
@@ -499,6 +519,25 @@ function ensureRepo(cfg, repo, onLog = () => {}) {
   return suite;
 }
 
+/* `origin` N'EST RÉÉCRIT QUE S'IL A CHANGÉ. Sérialiser `ensureRepo` ne suffisait pas : un `git push -u` de session écrit
+   lui aussi `.git/config` (le suivi de la branche), sans passer par là — et le `remote set-url` de la relecture des
+   retouches, en arrière-plan, butait sur son verrou (« could not lock config file … File exists »), mettant le projet
+   en erreur. Vu sur la CI, deux tests d'un coup. Lire l'adresse ne verrouille rien ; l'adresse ne change presque
+   jamais (un jeton ou un protocole modifié dans Réglages). Quand il faut vraiment l'écrire, on patiente sur le verrou. */
+async function poserOrigine(dir, url, opts = {}) {
+  try {
+    const { stdout } = await run('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, okCodes: [1] });
+    if (String(stdout || '').trim() === url) return false;
+  } catch { /* illisible : on écrit */ }
+  for (let essai = 0; ; essai += 1) {
+    try { await run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, ...opts }); return true; }   // eslint-disable-line no-await-in-loop
+    catch (e) {
+      if (essai >= 5 || !/could not lock config file/i.test(String(e && e.message))) throw e;
+      await new Promise((r) => { setTimeout(r, 120 * (essai + 1)); });   // eslint-disable-line no-await-in-loop
+    }
+  }
+}
+
 async function ensureRepoSeul(cfg, repo, onLog) {
   const dir = cloneDirFor(cfg, repo);
   const gitDir = path.join(dir, '.git');
@@ -510,7 +549,7 @@ async function ensureRepoSeul(cfg, repo, onLog) {
     // met à jour l'origin (au cas où le token/protocole a changé) puis fetch.
     // `--force` : un tag supprimé/recréé sur un autre SHA ferait sinon échouer le fetch
     // entier (« would clobber existing tag »). Le clone est un miroir : il suit le remote.
-    await run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, onLog, redactSecrets: secrets });
+    await poserOrigine(dir, url, { onLog, redactSecrets: secrets });
     await run('git', [...tls, 'fetch', 'origin', '--prune', '--force'], { cwd: dir, onLog, redactSecrets: secrets });
   } else {
     onLog(`clone ${repo.project}`);

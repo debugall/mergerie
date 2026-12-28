@@ -6,15 +6,12 @@
 const { app } = require('../app');
 const { getConfig } = require('../../data/config');
 const forge = require('../../forge');
-const { nettoyerJournal } = require('../../forge/journal-ci');
+const { nettoyerJournal, masquesConfig } = require('../../forge/journal-ci');
 const demoMode = require('../../demo/mode');
 const demoCi = require('../../demo/ci');
 const { t } = require('../../core/i18n');
 const { mrById, wrap } = require('../http');
 
-// Les jetons de ce poste : jamais dans un journal affiché, même si un script les a imprimés.
-const masquesConfig = (cfg) => Object.entries(cfg || {})
-  .filter(([k, v]) => /token|secret|password|pass$/i.test(k) && typeof v === 'string' && v.length >= 8).map(([, v]) => v);
 
 /* UN JOB DE CETTE MERGE REQUEST, PAS DU PROJET. Un id de job n'est qu'un nombre : sans ce contrôle, la page pouvait
    lire le journal ou relancer n'importe quel job du projet (une autre branche, `main`). On relit le détail de la

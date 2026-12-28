@@ -3,6 +3,7 @@
    Extrait de jobs.js (réorganisation de src/ par couches) : les corps sont ceux d'origine, au mot près. */
 const db = require('../../db');
 const proc = require('../../core/proc');
+const cli = require('../../agent/cli');
 const notify = require('../../core/notify');
 const converge = require('../../review/converge');
 const { t } = require('../../core/i18n');
@@ -23,7 +24,8 @@ async function runConvergeJob(jobId, mrId, opts = {}) {
     if (m) setJob(jobId, { done_count: Number(m[1]) - 1 });
   };
   try {
-    const r = await converge.convergeRun(mrId, opts, onLog);
+    // `opts.cli` : le binaire choisi par l'appelant (un nœud de pipeline) — reviews et corrections de la boucle.
+    const r = await cli.avecSession(opts.cli, onLog, () => converge.convergeRun(mrId, opts, onLog));
     setJob(jobId, { status: 'done', done_count: r.passes, current_mr_id: null, finished_at: new Date().toISOString(), message: '' });
     logLine(jobId, mrId, t('log.job.converge-end', { id: jobId, status: r.status }));
   } catch (e) {
