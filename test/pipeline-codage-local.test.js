@@ -171,10 +171,11 @@ describe('Pipelines — « Codage hors dépôt »', () => {
     assert.ok((await champ.locator('.pl-champ-note').textContent()).trim(), 'la note : un dossier n’existe que sur ce poste');
     await champ.locator('[data-ajouter-dossier]').click();
     await champ.locator('[data-combo="pl-dossier"]').fill('notes');
-    const options = champ.locator('.combo-opt:visible');
-    await options.first().waitFor();
-    assert.deepEqual(await options.evaluateAll((els) => els.map((x) => x.dataset.v)), [plat], 'la recherche ne garde que le dossier cherché');
-    await options.first().dispatchEvent('mousedown');
+    // La liste se charge (les projets des répertoires locaux sont lus du disque) : on attend l'option cherchée, pas la première venue.
+    const voulue = champ.locator(`.combo-opt[data-v="${plat}"]`);
+    await voulue.waitFor();
+    assert.deepEqual(await champ.locator('.combo-opt[data-v]:visible').evaluateAll((els) => els.map((x) => x.dataset.v)), [plat], 'la recherche ne garde que le dossier cherché');
+    await voulue.dispatchEvent('mousedown');
     await page.waitForFunction((voulu) => JSON.stringify(PL_FEN.editeur.definition().noeuds.find((x) => x.cle === 'local').params.dossiers) === JSON.stringify([voulu]), plat);
     await e.enregistrer();
     const lu = (await app.api('GET', `/api/pipelines/${uid}`)).body;

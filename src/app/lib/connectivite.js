@@ -22,17 +22,23 @@ let abonne = null;
 let auRetour = () => {};
 const demo = () => process.env.MERGERIE_DEMO === '1';
 
+let declarees = '';
+/** Rend `true` quand les hôtes surveillés ont CHANGÉ (une adresse de forge ajoutée, retirée, modifiée). */
 function declarer() {
-  if (demo()) return [];
+  if (demo()) return false;
   const cfg = getConfig();
   let liste = [];
   try { liste = forge.sondes(cfg); } catch { liste = []; }
   joignable.retenir(liste.flatMap((s) => [s.url, ...(s.alias || [])]));
   for (const s of liste) joignable.declarer(s.url, { nom: s.nom, sonde: s.sonde, alias: s.alias || [] });
-  return liste;
+  const signature = liste.map((s) => `${s.nom}|${s.url}`).join('\n');
+  const change = signature !== declarees;
+  declarees = signature;
+  return change;
 }
 /** Sonder toutes les forges déclarées, maintenant (démarrage, bouton « Réessayer »). Rend leurs états. */
 async function sonderTout() {
+  if (demo()) return [];
   await Promise.all(joignable.tous().map((e) => joignable.sonder(e.url).catch(() => {})));
   return joignable.tous();
 }
@@ -61,6 +67,7 @@ function demarrer({ retour } = {}) {
   if (minuteur.unref) minuteur.unref();
 }
 function arreter() {
+  declarees = '';
   if (minuteur) { clearInterval(minuteur); minuteur = null; }
   if (abonne) { abonne(); abonne = null; }
 }
