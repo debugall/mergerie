@@ -1976,7 +1976,9 @@ vide, c'est le cartographe qui propose un nom d'après le sujet (un numéro s'aj
 Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
 et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
 sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :
-éditeur d'agent, groupes, vérificateurs, Git → Explorateur et la vérification d'un plan.
+éditeur d'agent, groupes, vérificateurs, Git → Explorateur et la vérification d'un plan. Quand des **groupes de dépôts**
+existent (Réglages → Groupes), leurs pastilles sont au-dessus de la liste : un clic coche les dépôts du groupe, que l'on
+peut ensuite décocher un par un — l'agent retient les dépôts cochés, pas le groupe.
 Sur la carte de l'agent, version, taille en tokens et âge tiennent en **une ligne discrète** ; seuls
 les signaux qui demandent un geste (chemins non vérifiés, trous, version à valider) sont en couleur.
 

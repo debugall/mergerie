@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Domain agents: pick a repository group in one click.** In *New domain agent*, a group's chip ticks its
+  repositories; the boxes stay free afterwards.
 - **Sessions: a branch behind its starting branch says so, and catches up in one click.** A pushed project's line
   shows “N commits behind main”; **Bring in main** merges them into the branch and pushes, without forcing. On
   conflict, the agent's session does the merge.

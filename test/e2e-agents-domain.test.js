@@ -387,6 +387,34 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#domainModal', { state: 'hidden' });
   });
 
+  /* UN GROUPE DE DÉPÔTS SE CHOISIT D'UN CLIC : sa pastille coche ses membres, et eux seuls. Les cases restent libres
+     ensuite — l'agent retient les dépôts cochés, pas le groupe. */
+  test('« Où chercher » : la pastille d’un groupe coche ses dépôts ; rien à cocher, elle le dit', async () => {
+    const g = await app.api('POST', '/api/repo-groups', { name: 'duo-domaine', repos: [idApi, idFront] });
+    assert.equal(g.status, 200, JSON.stringify(g.body));
+    await allerAgents();
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    const pastille = page.locator('#domainGroupChips [data-groupe-chip]', { hasText: 'duo-domaine' });
+    await pastille.waitFor();
+    // Un membre déjà coché à la main : le groupe complète, sans rien décocher.
+    await page.locator(`#domainRepos .dom-repo[value="${idApi}"]`).click();
+    await pastille.click();
+    await page.waitForFunction(() => /2 dépôts choisis/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    const coches = await page.$$eval('#domainRepos .dom-repo:checked', (cs) => cs.map((c) => Number(c.value)).sort((x, y) => x - y));
+    assert.deepEqual(coches, [idApi, idFront].sort((x, y) => x - y), 'les membres du groupe, et eux seuls');
+    // Tout y est déjà : un second clic ne change rien et le dit.
+    await pastille.click();
+    await page.locator('#toasts .toast').last().waitFor();
+    assert.equal(await page.locator('#domainRepos .dom-repo:checked').count(), 2);
+    // Les cases restent libres : on retire un membre après coup.
+    await page.locator(`#domainRepos .dom-repo[value="${idFront}"]`).click();
+    await page.waitForFunction(() => /1 dépôt choisi/.test(document.querySelector('#domainModal .sel-resume').textContent));
+    await page.locator('#domainCancel').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+    assert.equal((await app.api('DELETE', `/api/repo-groups/${g.body.id}`)).status, 200);
+  });
+
   /* …ET LE GESTE LUI-MÊME, depuis le formulaire. Cocher un dépôt dans « Où chercher » n'est
      prouvé par aucun appel d'API : la case, son `value` et le corps posté forment une chaîne
      qui peut casser à elle seule, sans que la route bouge d'une ligne. */

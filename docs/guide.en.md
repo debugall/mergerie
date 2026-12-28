@@ -1884,7 +1884,9 @@ a name from the subject (a number is added if it is taken). In *Where to look*, 
 **does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
 (the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
 branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,
-groups, verifiers, Git → Explorer and plan verification. On the agent's card, version,
+groups, verifiers, Git → Explorer and plan verification. When **repository groups** exist (Settings → Groups), their
+chips sit above the list: a click ticks the group's repositories, which can then be unticked one by one — the agent
+keeps the ticked repositories, not the group. On the agent's card, version,
 size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
 paths, gaps, a version to validate) are in colour.
 

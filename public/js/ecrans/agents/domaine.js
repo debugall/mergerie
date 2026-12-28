@@ -15,7 +15,7 @@ let knowledgeVue = 'doc';
 let knowledgeCarte = null; // la carte de la version affichée, pour l'export
 
 async function ouvrirDomainModal() {
-  await loadRepoOptions();
+  await Promise.all([loadRepoOptions(), loadGroupeOptions()]);
   $('#domainSubject').value = '';
   $('#domainName').value = '';
   $('#domainWorkflows').checked = true;
@@ -26,11 +26,23 @@ async function ouvrirDomainModal() {
       ${comboHtml('dom-branch', { ph: tr('agents.f.branch-ph'), wrapClass: 'ag-branch-combo' })}</div>`).join('')
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   wireCombo($('#domainRepos'), 'dom-branch', chargerBranchesAgent);
+  $('#domainGroupChips').innerHTML = groupeChipsHtml('domaine');
   $('#domainModal').hidden = false;
   $('#domainName').focus();
 }
 
 onEl($('#btnNewDomainAgent'), 'click', ouvrirDomainModal);
+/* LES PASTILLES DE GROUPE : un clic coche les dépôts du groupe qui ne le sont pas encore. Les cases restent libres
+   ensuite (décocher un dépôt, choisir sa branche) : l'agent retient les DÉPÔTS cochés, pas le groupe. */
+onEl($('#domainGroupChips'), 'click', (e) => {
+  const b = e.target.closest('[data-groupe-chip]');
+  if (!b) return;
+  const membres = new Set(membresDuGroupe(b.dataset.groupeChip).map(Number));
+  const aCocher = $$('#domainRepos .dom-repo').filter((c) => membres.has(Number(c.value)) && !c.checked);
+  if (!aCocher.length) { toast(tr('ui.groupes.deja-la')); return; }
+  // `change` : c'est lui que le résumé de la sélection écoute (core/selection.js).
+  for (const c of aCocher) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }
+});
 /* CE QUI EST COCHÉ, AU-DESSUS DE LA LISTE. Cocher remontait le dépôt en tête : la ligne sautait sous le curseur et
    l'on perdait sa place à chaque case. La liste ne bouge plus ; le résumé montre la sélection (core/selection.js). */
 selectionCochee($('#domainReposBox'), { ligne: '.agent-repo-row', coche: '.dom-repo' });
