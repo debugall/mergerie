@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Sessions: a branch behind its starting branch says so, and catches up in one click.** A pushed project's line
+  shows “N commits behind main”; **Bring in main** merges them into the branch and pushes, without forcing. On
+  conflict, the agent's session does the merge.
 - **Pipelines: choose the CLI of each AI node.** Coding, Out-of-repo coding, Agent, Review and Convergence nodes take
   one of the machine's other agent binaries, and the trigger sets a default for the whole pipeline — code with one,
   review with another. A name missing on a colleague's machine falls back to their default binary, with a warning.

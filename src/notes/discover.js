@@ -371,6 +371,13 @@ async function discoverAll() {
     }
   }
 
+  /* LE RETARD DES BRANCHES DE SESSION SUR LEUR BRANCHE DE DÉPART (`session/retard-base.js`) : mesuré dans le clone,
+     plafonné par tour. Rien quand une forge est coupée : un fetch qui échoue n'apprend rien. */
+  if (!forgeCoupee && !isDemo()) {
+    // eslint-disable-next-line global-require
+    try { result.retards = (await require('../session/retard-base').mesurerTour(cfg)).enRetard; } catch (e) { console.log(`[retard-base] ${e.message}`); }
+  }
+
   // borne la taille du journal (on garde les 200 plus récents)
   db.prepare('DELETE FROM feed WHERE id NOT IN (SELECT id FROM feed ORDER BY at DESC LIMIT 200)').run();
   result.new_mr_ids = newMrs.map((m) => m.id);

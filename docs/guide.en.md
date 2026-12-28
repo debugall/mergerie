@@ -399,6 +399,11 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
   the latest verification is red **and attributable to these branches**: an already-red base is
   not your doing, and asking the agent to fix what it did not break would send it into unrelated
   code.
+- **Branch behind its starting branch.** A pushed session sometimes waits for review while `main` moves on. The
+  project's line says so — **“4 commits behind main”**, with “conflicts” when the merge would not go through alone — and
+  the **`Bring in main`** button merges those commits into the branch then **pushes, without forcing**: the branch's
+  history is not rewritten. On conflict, the agent's session does the merge, and Mergerie pushes after its pass. The
+  lag is measured at each discovery, for pushed, unmerged projects.
 - **Catch up with the starting branch.** The session produced its branch and its merge request,
   then `main` moved on: the forge shows conflicts. The **`Update with main`** button then appears on the
   project's line — **only when the forge reports conflicts**, never permanently — and **replays

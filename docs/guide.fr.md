@@ -420,6 +420,11 @@ Mergerie la lit, il ne la remplace pas.
   n'apparaît que si la dernière vérification est rouge **et imputable à ces branches** : une base
   déjà rouge n'est pas de ton fait, et demander à l'agent de corriger ce qu'il n'a pas cassé lui
   ferait toucher du code sans rapport.
+- **Branche en retard sur sa branche de départ.** Une session poussée attend parfois sa relecture pendant que `main`
+  avance. La ligne du projet le dit — **« 4 commits de retard sur main »**, avec « conflits » quand le merge ne
+  passerait pas seul — et le bouton **`Récupérer main`** merge ces commits dans la branche puis **pousse, sans
+  forçage** : l'historique de la branche n'est pas réécrit. En conflit, c'est la session de l'agent qui fait le merge,
+  et Mergerie pousse après sa passe. Le retard est mesuré à chaque découverte, pour les projets poussés et non mergés.
 - **Rattraper la branche de départ.** La session a produit sa branche et sa merge request, puis
   `main` a avancé : la forge affiche des conflits. Le bouton **`Mettre à jour avec main`** apparaît alors sur la
   ligne du projet — **seulement quand la forge signale des conflits**, jamais en permanence — et

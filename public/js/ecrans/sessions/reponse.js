@@ -76,6 +76,9 @@ function targetLine(t, tg, frise = '') {
        la branche distante a juste avancé, sans que la forge ait besoin de flaguer quoi que ce
        soit sur la MR. Même remède (rejouer nos commits par-dessus), sinon le bouton « Rattraper
        la base » de l'errbox promet un geste que cette carte ne propose pas encore. */
+  // Le retard ne vaut que pour un projet POUSSÉ et non mergé : c'est ce qui est sur la forge qu'on a mesuré.
+  const depart = tg.base_branch || 'main';
+  const enRetard = tg.status === 'pushed' && !tg.mr_merged && Number(tg.base_behind) > 0;
   const peutRattraper = !validation && pilote && !!tg.branch && ['committed', 'pushed', 'error'].includes(tg.status)
     && (tg.mr_conflicts === 1 || pushDivergent(tg.last_error));
   // une MR peut préexister sur la branche (session lancée depuis une MR) :
@@ -119,6 +122,9 @@ function targetLine(t, tg, frise = '') {
           flagué par la forge (`mr_conflicts`), pas sur un simple push non-fast-forward : le
           mot « conflit » doit rester vrai, la seconde moitié de `peutRattraper` n'en est pas un. */''}
     ${tg.mr_conflicts === 1 ? `<span class="tag conflict-info" title="${esc(tr('task.tag.conflict-title', { base: tg.base_branch || 'main' }))}">${svgIco('alert')} ${esc(tr('mr.tag.conflict'))}</span>` : ''}
+    ${/* EN RETARD SUR LA BRANCHE DE DÉPART (mesuré par la découverte, `base_behind`) : dit sur la ligne, avec le geste
+          juste à côté. Le rebase de « Mettre à jour avec … » reste pour un conflit de MR ou un push refusé. */''}
+    ${enRetard ? `<span class="tag behind-info" data-retard="${tg.base_behind}" title="${esc(tr('task.tag.behind-title', { base: depart }))}">${svgIco('alert')} ${esc(tr('task.tag.behind', { n: tg.base_behind, count: tg.base_behind, base: depart }))}${tg.base_behind_conflict ? ` · ${esc(tr('task.tag.behind-conflict'))}` : ''}</span>` : ''}
     ${/* B5 — L'ÉTAT DU TICKET sur la ligne de projet. La ligne disait la note, le verdict et
           les brouillons ; le ticket, jamais — alors qu'« il est repassé en cours » change ce
           qu'on fait de la branche autant qu'un test rouge. */''}
@@ -158,6 +164,7 @@ function targetLine(t, tg, frise = '') {
       const dep = tg.base_branch || 'main';
       return `<button class="btn btn-sm" data-tgrebase="${tg.id}" data-task="${t.id}" data-branch="${esc(tg.branch || '')}" data-base="${esc(dep)}" title="${esc(tr('task.title.update-base', { base: dep }))}"><svg class="ico ico-sm"><use href="#i-repeat"/></svg>${tr('task.btn.update-base', { base: dep })}</button>`;
     })() : ''}
+    ${enRetard && pilote && !validation ? `<button class="btn btn-sm" data-tgmergebase="${tg.id}" data-task="${t.id}" data-branch="${esc(tg.branch || '')}" data-base="${esc(depart)}" title="${esc(tr('task.title.merge-base', { base: depart }))}"><svg class="ico ico-sm"><use href="#i-download"/></svg>${esc(tr('task.btn.merge-base', { base: depart }))}</button>` : ''}
     ${showPush ? `<button class="btn btn-sm btn-primary" data-tgpush="${tg.id}" data-task="${t.id}" data-project="${esc(tg.project)}" data-branch="${esc(tg.branch || '')}" data-force="${tg.force_push ? '1' : ''}" title="${esc(tg.force_push ? tr('task.title.push-force') : tr('task.btn.push-title'))}"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${tr('task.btn.push')}</button>` : ''}
     ${canMr ? `<button class="btn btn-sm btn-primary" data-tgmr="${tg.id}" data-task="${t.id}" data-project="${esc(tg.project || '')}" data-title="${esc(defaultMrTitle)}" data-branch="${esc(tg.branch || '')}" data-target="${esc(tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" title="${esc(tr('task.title.open-mr'))}"><svg class="ico ico-sm"><use href="#i-branch"/></svg>${tr('task.btn.create-mr')}</button>` : ''}
     ${pilote && mrIid && !tg.mr_merged ? `<button class="btn btn-sm btn-danger" data-tgmerge="${tg.id}" data-task="${t.id}" data-iid="${mrIid}" data-target="${esc(tg.mr_target || tg.base_branch || '')}" data-forge="${esc(tg.forge || '')}" data-project="${esc(tg.project || '')}" title="${esc(tr('task.title.merge-mr'))}"><svg class="ico ico-sm"><use href="#i-merge"/></svg>${tr('task.btn.merge')}</button>` : ''}
@@ -611,7 +618,7 @@ function wireTaskActions() {
      pousser en forçant — était de remarquer, sur une carte qui se redessine toutes les secondes
      et demie, qu'un bouton avait changé de libellé tout seul. On guette donc CE job précis
      jusqu'à sa fin pour le dire — succès ou échec, jamais un silence qui laisserait deviner. */
-  async function suivreRattrapage(jobId, branch, base) {
+  async function suivreRattrapage(jobId, branch, base, fini = 'toast.update-base.done') {
     /* 800 × 1,5 s ≈ 20 min : jusqu'à `REBASE_MAX_PASSES` (5) passes IA sur des conflits, au
        même rythme que le reste de l'écran (« se redessine toutes les secondes et demie »). Passé
        ça, on se tait plutôt que de continuer à interroger un job qu'on n'attend plus — le
@@ -620,7 +627,7 @@ function wireTaskActions() {
       let d;
       try { d = await api(`/jobs/${jobId}/log?after=0`); } catch { return; }
       if (d.finished_at) {
-        if (d.status === 'done') toast(tr('toast.update-base.done', { branch, base }));
+        if (d.status === 'done') toast(tr(fini, { branch, base }));
         else if (d.status === 'error') toast(explainError(d.message || branch), true);
         refreshStatus(); loadTasks();
         return;
@@ -644,6 +651,17 @@ function wireTaskActions() {
       refreshStatus(); loadTasks();
       if (job && job.id) suivreRattrapage(job.id, branch, base);
     } catch (e) { toast(e.message, true); }
+  });
+  /* RÉCUPÉRER LA BRANCHE DE DÉPART : un merge poussé sans forçage — rien n'est réécrit, donc pas de confirmation.
+     Le job peut passer par l'agent (conflits) : on guette sa fin pour le dire, comme le rattrapage. */
+  on('[data-tgmergebase]', async (b) => {
+    const { branch, base } = b.dataset;
+    try {
+      const job = await busy(b, () => api(`/tasks/${b.dataset.task}/targets/${b.dataset.tgmergebase}/merge-base`, { method: 'POST' }));
+      toast(tr('toast.merge-base.started', { branch, base }));
+      refreshStatus(); loadTasks();
+      if (job && job.id) suivreRattrapage(job.id, branch, base, 'toast.merge-base.done');
+    } catch (e) { toast(explainError(e.message), true); }
   });
   on('[data-followcancel]', (b) => {
     const form = $(`#taskList .followup[data-followform="${b.dataset.followcancel}"]`);
