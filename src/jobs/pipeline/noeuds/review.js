@@ -15,6 +15,7 @@ const { active, queue } = require('../../file');
 const ordonnanceur = require('../../ordonnanceur');
 const depots = require('../depots');
 const { plafonner } = require('../valeurs');
+const { cliDe } = require('../cli-noeud');
 
 const versionMax = (mrId) => (db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mrId).v || 0);
 const jobVivant = (jobId) => active.has(Number(jobId)) || queue.some((e) => e.jobId === Number(jobId));
@@ -57,6 +58,7 @@ module.exports = {
   champs: [
     { cle: 'publier', type: 'choix', choix: ['non', 'rapport', 'lien'], defaut: 'non' },
     { cle: 'incrementale', type: 'case', defaut: false },
+    { cle: 'cli', type: 'cli' },
   ],
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],
   sorties: [
@@ -72,9 +74,10 @@ module.exports = {
     const lignes = await mrsDuPerimetre(entrees.perimetre);
     const mrs = [];
     const jobs = [];
+    const cli = cliDe(ctx, params);
     for (const { mr } of lignes) {
       const avant = versionMax(mr.id);
-      const job = ordonnanceur.startJob(avant ? 'rereview' : 'review', [mr.id], avant ? { incremental: !!params.incrementale } : {});
+      const job = ordonnanceur.startJob(avant ? 'rereview' : 'review', [mr.id], { ...(avant ? { incremental: !!params.incrementale } : {}), ...(cli ? { cli } : {}) });
       mrs.push({ mr_id: mr.id, repo_id: mr.repo_id, job_id: job.id, avant });
       jobs.push(job.id);
     }

@@ -10,6 +10,7 @@ const catalogue = require('./catalogue');
 const modele = require('./modele');
 const depots = require('./depots');
 const suspendus = require('./suspendus');
+const cliNoeud = require('./cli-noeud');
 
 const VERSIONS_GARDEES = 20;
 const maintenant = () => new Date().toISOString();
@@ -43,12 +44,28 @@ function referencesManquantes(definition) {
   }
   return manque;
 }
+/* Les noms de CLI qu'un document cite et que ce poste n'a pas : un avertissement, jamais une erreur. */
+function cliAbsents(definition) {
+  const out = [];
+  for (const n of definition.noeuds || []) {
+    const d = catalogue.declaration(n.type);
+    for (const c of (d ? d.champs : []).filter((x) => x.type === 'cli')) {
+      const nom = String((n.params || {})[c.cle] || '').trim();
+      if (nom && !cliNoeud.profilParNom(nom)) out.push({ cle: n.cle, champ: c.cle, valeur: nom });
+    }
+  }
+  return out;
+}
 /* La validation complète d'un document : le modèle, puis ce que ce poste ne connaît pas. */
 function valider(definition, { nom } = {}) {
   const r = modele.valider(definition, { nom });
   if (definition && Array.isArray(definition.noeuds)) {
     for (const m of referencesManquantes(definition)) {
       r.erreurs.push({ cle: m.cle, champ: m.champ, code: `inconnu-${m.genre}`, message: t(`pl.val.inconnu-${m.genre}`, { valeur: m.valeur }) });
+    }
+    // Un CLI que ce poste n'a pas n'empêche rien : le nœud partira sur le binaire par défaut, et on le dit.
+    for (const m of cliAbsents(definition)) {
+      r.avertissements.push({ cle: m.cle, champ: m.champ, code: 'cli-absent', message: t('pl.val.cli-absent', { valeur: m.valeur }) });
     }
   }
   return r;

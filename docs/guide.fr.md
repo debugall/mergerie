@@ -4647,6 +4647,19 @@ nœud à jouer ; sans flèche, le lancement se termine aussitôt.
 Horaire, Événement et Ticket portent les plafonds et la case « Écritures autorisées » décrits dans
 [Déclencheurs automatiques et garde-fous](#déclencheurs-automatiques-et-garde-fous).
 
+<a id="pipelines-cli"></a>
+**Choisir le CLI d'un nœud d'IA.** Quand le poste a d'autres binaires d'agent que celui par défaut (Réglages →
+Session IA → autres binaires), un champ **CLI** apparaît sur les nœuds qui lancent l'IA : Codage (nouvelle session),
+Codage hors dépôt, Agent, Review et Convergence. On peut ainsi coder avec un binaire et relire avec un autre. Le même
+champ sur le **déclencheur** donne le CLI par défaut du pipeline. L'ordre : le champ du nœud, sinon celui du
+déclencheur, sinon le binaire par défaut du poste ; le journal du nœud nomme celui qui est parti.
+
+- Un nœud qui **continue une session** — Codage en « suite », Tests et Diagnostic après un Codage — garde le binaire
+  de cette session : la conversation d'un binaire ne se reprend pas avec un autre. Sans Codage en amont, la session
+  que Tests ou Diagnostic ouvrent prend le CLI par défaut du pipeline.
+- Le pipeline enregistre le **nom** du profil, pas le binaire : les profils sont propres à chaque poste. Sur un poste
+  qui n'a pas ce nom (un pipeline partagé, importé), l'éditeur avertit et le nœud part sur le binaire par défaut.
+
 <a id="pipelines-codage"></a>
 #### Codage
 

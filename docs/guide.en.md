@@ -4423,6 +4423,19 @@ first node to play; with no arrow, the run ends at once.
 Schedule, Event and Ticket carry the caps and the “Writes allowed” box described in
 [Automatic triggers and guard rails](#automatic-triggers-and-guard-rails).
 
+<a id="pipelines-cli"></a>
+**Choosing the CLI of an AI node.** When the machine has agent binaries other than the default one (Settings → AI
+session → other binaries), a **CLI** field shows on the nodes that start the AI: Coding (new session), Out-of-repo
+coding, Agent, Review and Convergence. You can code with one binary and review with another. The same field on the
+**trigger** sets the pipeline's default CLI. The order: the node's field, otherwise the trigger's, otherwise the
+machine's default binary; the node's log names the one that ran.
+
+- A node that **continues a session** — Coding in “follow-up” mode, Tests and Diagnosis after a Coding node — keeps
+  that session's binary: one binary's conversation cannot be resumed by another. With no Coding node upstream, the
+  session opened by Tests or Diagnosis takes the pipeline's default CLI.
+- The pipeline stores the profile's **name**, not the binary: profiles belong to each machine. On a machine without
+  that name (a shared or imported pipeline), the editor warns and the node runs on the default binary.
+
 <a id="pipelines-codage"></a>
 #### Coding
 

@@ -6,6 +6,7 @@ const db = require('../../../db');
 const { t } = require('../../../core/i18n');
 const ordonnanceur = require('../../ordonnanceur');
 const codage = require('./codage');
+const { cliDe } = require('../cli-noeud');
 
 const agentPar = (v) => db.prepare('SELECT * FROM agent WHERE name = ? OR id = ? ORDER BY id LIMIT 1').get(String(v), Number(v) || -1);
 
@@ -16,6 +17,7 @@ module.exports = {
     { cle: 'profil', type: 'profil', obligatoire: true },
     { cle: 'demande', type: 'prompt', obligatoire: true },
     { cle: 'mode', type: 'choix', choix: ['ask', 'code'], defaut: 'ask' },
+    { cle: 'cli', type: 'cli' },
   ],
   entrees: [{ cle: 'perimetre', type: 'perimetre', defaut: 'amont' }],
   sorties: [{ cle: 'rapport', type: 'texte' }, { cle: 'session', type: 'session' }, { cle: 'perimetre', type: 'perimetre' }],
@@ -34,7 +36,7 @@ module.exports = {
     const { lancer } = require('../../../agent/profile/lancer');
     const { task, job } = lancer(agent, {
       mode: params.mode === 'code' ? 'code' : 'ask', question: String(params.demande || ''),
-      repoIds: perimetre.length ? perimetre.map((p) => p.repo_id) : null, branches: Object.keys(branches).length ? branches : null, triggeredBy: 'pipeline',
+      repoIds: perimetre.length ? perimetre.map((p) => p.repo_id) : null, branches: Object.keys(branches).length ? branches : null, triggeredBy: 'pipeline', cli: cliDe(ctx, params),
     });
     ctx.marquerObjet('task', task.id);
     return { ref_kind: 'task', ref_id: task.id, jobs: [job.id], state: {} };

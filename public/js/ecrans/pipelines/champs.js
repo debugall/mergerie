@@ -11,6 +11,8 @@
 const PLED_CHAMPS = {};
 
 function plEdChampVisible(ed, n, c) {
+  // Un seul binaire sur ce poste et rien de choisi : rien à choisir, le champ ne s'affiche pas.
+  if (c.type === 'cli' && !(PL.clis || []).length && !(n.params || {})[c.cle]) return false;
   if (!c.visibleSi) return true;
   const d = plEdDecl(ed, n.type), params = n.params || {};
   const v = params[c.visibleSi.cle] !== undefined ? params[c.visibleSi.cle] : ((d.champs.find((x) => x.cle === c.visibleSi.cle) || {}).defaut);
@@ -286,6 +288,25 @@ PLED_CHAMPS.profil = {
     });
     const valeur = el.querySelector('input.pl-profil');
     valeur.addEventListener('change', () => { if (!valeur.value) { valeur.dataset.label = ''; el.querySelector('[data-combo]').value = ''; } plEdChampPoser(x.ed, x.cle, x.c, valeur.value, false); });
+  },
+};
+/* LE CLI D'UN NŒUD D'IA : le NOM d'un autre binaire de ce poste. Vide : celui du pipeline (le champ du déclencheur),
+   sinon le binaire par défaut. Un nom venu d'un collègue et absent d'ici reste affiché, et dit qu'il sera remplacé. */
+PLED_CHAMPS.cli = {
+  html: (x) => {
+    const n = plEdNoeud(x.ed, x.cle);
+    const duPipeline = !!n && String(n.type).startsWith('declencheur.');
+    const absent = x.v && !(PL.clis || []).includes(x.v);
+    return `${comboHtml('pl-cli', { value: x.v != null ? x.v : '', label: x.v != null ? String(x.v) : '', ph: tr(duPipeline ? 'pled.cli.defaut-poste' : 'pled.cli.defaut-pipeline'), disabled: !!x.off, wrapClass: 'pl-combo' })}
+      <p class="pl-champ-note">${absent ? `<strong data-cli-absent>${esc(x.v)} : ${esc(tr('pled.cli.absent'))}.</strong> ` : ''}${esc(tr(duPipeline ? 'pled.cli.note-pipeline' : 'pled.cli.note'))}</p>`;
+  },
+  cabler: (x, el) => {
+    const n = plEdNoeud(x.ed, x.cle);
+    const duPipeline = !!n && String(n.type).startsWith('declencheur.');
+    wireCombo(el, 'pl-cli', async () => [{ value: '', label: tr(duPipeline ? 'pled.cli.defaut-poste' : 'pled.cli.defaut-pipeline') },
+      ...(PL.clis || []).map((nom) => ({ value: nom, label: nom }))]);
+    const valeur = el.querySelector('input.pl-cli');
+    valeur.addEventListener('change', () => { if (!valeur.value) { valeur.dataset.label = ''; el.querySelector('[data-combo]').value = ''; } plEdChampPoser(x.ed, x.cle, x.c, valeur.value, true); });
   },
 };
 PLED_CHAMPS.skill = {

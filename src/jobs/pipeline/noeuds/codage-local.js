@@ -19,6 +19,7 @@ const ordonnanceur = require('../../ordonnanceur');
 const apresLocal = require('../../apres-local');
 const { projetsDuPoste } = require('../depots');
 const { plafonner } = require('../valeurs');
+const { cliDe } = require('../cli-noeud');
 
 const dossiersDe = (taskId) => db.prepare('SELECT * FROM local_task_dir WHERE task_id = ? ORDER BY id').all(Number(taskId));
 
@@ -61,6 +62,7 @@ module.exports = {
   champs: [
     { cle: 'dossiers', type: 'dossiers', obligatoire: true },
     { cle: 'prompt', type: 'prompt', obligatoire: true },
+    { cle: 'cli', type: 'cli' },
     { cle: 'plan_d_abord', type: 'case', defaut: false },
     { cle: 'questions', type: 'case', defaut: false },
     { cle: 'branche', type: 'branche' },
@@ -83,7 +85,9 @@ module.exports = {
     const inconnus = voulus.filter((p) => !connus.has(path.resolve(p)));
     if (inconnus.length) throw new Error(t('pl.err.dossier-inconnu', { dossier: inconnus.join(', ') }));
     const g = lireGit({ branch: params.branche || '', commit_message: params.message_commit || '', auto_push: params.push !== false, create_mr: !!params.mr });
+    const cli = cliDe(ctx, params);
     const { id } = creerLocalTask({
+      cliId: cli ? cli.cli_id : null, cliName: cli ? cli.cli_name : null,
       prompt: String(params.prompt || '').trim(), dirs: voulus.map((p) => path.resolve(p)),
       label: `${ctx.run.pipeline_name} · ${ctx.noeud.nom || ctx.cle}`.slice(0, 120),
       ask_questions: params.questions, plan_first: params.plan_d_abord, git: g,

@@ -71,6 +71,8 @@ describe('Pipelines — l’éditeur à l’écran', { skip: dispo ? false : MSG
       const d = catalogue.types.find((t) => t.type === type);
       const params = (await e.noeud(cle)).params;
       const visibles = d.champs.filter((c) => {
+        // Le champ « CLI » ne s'offre que s'il existe un autre binaire sur le poste (`pipeline-cli`) : ici, aucun.
+        if (c.type === 'cli') return false;
         if (!c.visibleSi) return true;
         const v = params[c.visibleSi.cle] !== undefined ? params[c.visibleSi.cle] : d.champs.find((x) => x.cle === c.visibleSi.cle).defaut;
         return c.visibleSi.parmi ? c.visibleSi.parmi.includes(v) : v === c.visibleSi.vaut;

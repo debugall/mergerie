@@ -21,17 +21,20 @@ const commun = {
   demarrer: () => ({ issue: 'fait', sorties: {} }),
   etat: () => ({ etat: 'fini', issue: 'fait', sorties: {} }),
 };
+// Le CLI par défaut du pipeline : ce que lancent ses nœuds d'IA qui n'en choisissent pas (`cli-noeud.js`).
+const cliDuPipeline = { cle: 'cli', type: 'cli' };
 const plafonds = [
   { cle: 'max_par_jour', type: 'nombre', defaut: 20, min: 1, max: 500 },
   { cle: 'simultanes', type: 'nombre', defaut: 1, min: 1, max: 10 },
   { cle: 'si_occupe', type: 'choix', choix: ['attendre', 'ignorer'], defaut: 'attendre' },
   { cle: 'ecritures_autorisees', type: 'case', defaut: false },
+  cliDuPipeline,
 ];
 
 const manuel = {
   ...commun,
   type: 'declencheur.manuel',
-  champs: [{ cle: 'formulaire', type: 'formulaire' }],
+  champs: [{ cle: 'formulaire', type: 'formulaire' }, cliDuPipeline],
   sorties: (noeud, definition) => avecPerimetre(duFormulaire(definition)),
   donneMr: (params, noeud, definition) => formulaireDonneMr(definition || {}),
   aide: { montage: ['declencheur.manuel', 'codage'], avant: [], guide: 'declencheurs' },

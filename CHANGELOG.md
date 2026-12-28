@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Pipelines: choose the CLI of each AI node.** Coding, Out-of-repo coding, Agent, Review and Convergence nodes take
+  one of the machine's other agent binaries, and the trigger sets a default for the whole pipeline — code with one,
+  review with another. A name missing on a colleague's machine falls back to their default binary, with a warning.
 - **A forge behind a VPN no longer trips Mergerie up.** Started before the VPN is connected, it shows an
   “unreachable” banner with Retry, pauses refreshes and postpones scheduled pipelines and sessions instead of
   failing them, refuses manual actions at once with a clear message, and resumes on its own once connected.

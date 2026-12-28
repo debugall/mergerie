@@ -19,6 +19,7 @@ const mrsDeSession = require('../../../session/mrs');
 const ordonnanceur = require('../../ordonnanceur');
 const depots = require('../depots');
 const { plafonner } = require('../valeurs');
+const { cliDe } = require('../cli-noeud');
 
 const nouvelle = { cle: 'mode', vaut: 'nouvelle' };
 const lire = (j, d) => { try { return JSON.parse(j); } catch { return d; } };
@@ -81,6 +82,7 @@ module.exports = {
     { cle: 'depots', type: 'depots', visibleSi: nouvelle },
     { cle: 'contexte', type: 'depots', visibleSi: nouvelle },
     { cle: 'profil', type: 'profil', visibleSi: nouvelle },
+    { cle: 'cli', type: 'cli', visibleSi: nouvelle },
     { cle: 'plan_d_abord', type: 'case', defaut: false, visibleSi: nouvelle },
     { cle: 'questions', type: 'case', defaut: false, visibleSi: nouvelle },
     { cle: 'message_commit', type: 'texte', visibleSi: nouvelle },
@@ -136,6 +138,8 @@ module.exports = {
       return { ref_kind: 'task', ref_id: taskId, jobs: [job.id], state: { suite: true, push: true, mr: (source && source.state && source.state.mr) || 'non' } };
     }
     const corps = this.corpsDeSession(entrees, params, { libelle: `${ctx.run.pipeline_name} · ${ctx.noeud.nom || ctx.cle}`.slice(0, 120) });
+    const cli = cliDe(ctx, params);
+    if (cli) corps.cli_id = cli.cli_id;
     const champs = champsDeSession(corps);
     champs.triggeredBy = 'pipeline';
     const taskId = tasks.creerTask(champs);
