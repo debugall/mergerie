@@ -109,6 +109,39 @@ describe('contrôle des constats', () => {
     assert.ok(!r.markdown.includes('<<<FINDINGS'), 'le bloc de constats ne pollue pas le rapport lu');
   });
 
+  /* HORS DIFF. Le contrôleur confirme ce qui est VRAI : un défaut réel dans un fichier que la MR ne touche pas
+     passait, et pesait sur la note. Marqué sans IA, gardé dans le rapport, hors de la note. */
+  test('un constat confirmé sur un fichier hors de la MR est marqué « hors diff » et sort de la note', async () => {
+    fs.writeFileSync(path.join(racine, 'src/b.js'), 'ailleurs\n');   // il existe : seul le périmètre le distingue
+    const brouillon = rapport(['major | src/a.js | 2 | Dans la MR', 'blocker | src/b.js | 1 | Ailleurs', 'minor | | | Sans fichier'], '4');
+    const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+    const { ctx, appels } = ctxFaux({
+      verdicts: '1 | confirmed | oui\n2 | confirmed | oui aussi\n3 | confirmed | général',
+      final: rapport(['major | src/a.js | 2 | Dans la MR', 'blocker | src/b.js | 1 | Ailleurs', 'minor | | | Sans fichier'], '8'),
+    });
+    ctx.fichiersMr = ['./src/a.js'];
+    const logs = [];
+    const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: (l) => logs.push(l) });
+    assert.equal(r.statut, 'verified');
+    assert.match(appels.revision.prompt, /\[confirmé · hors diff\] src\/b\.js/, 'la révision sait lequel est hors diff');
+    assert.doesNotMatch(appels.revision.prompt, /hors diff\] src\/a\.js/);
+    assert.match(appels.revision.prompt, /NE LES COMPTE PAS dans la note/);
+    assert.deepEqual(r.detail.items.map((i) => i.hors_diff === true), [false, true, false], 'ni le fichier de la MR, ni le constat sans fichier');
+    assert.match(r.markdown, /Hors diff — à titre d'information[^\n]*\n\n- `src\/b\.js:1` — Ailleurs/);
+    assert.deepEqual(r.findings.map((f) => f.title), ['Dans la MR', 'Sans fichier'], 'dans le rapport, pas dans la liste suivie');
+    // La convergence reçoit le rapport complet : la consigne lui dit de ne pas y toucher.
+    assert.match(controle.blocHorsDiff(JSON.stringify(r.detail)), /Ne les corrige pas[^]*- src\/b\.js:1 — Ailleurs/);
+    assert.equal(controle.blocHorsDiff(JSON.stringify({ items: r.detail.items.filter((i) => !i.hors_diff) })), '');
+    assert.equal(controle.blocHorsDiff('pas du json'), '');
+    assert.doesNotMatch(r.markdown, /au moins 7/, 'un bloquant hors diff ne contredit pas une note de 8');
+    assert.ok(logs.some((l) => /1 constat\(s\) hors diff/.test(l)));
+    // Sans liste de fichiers (diff illisible), personne n'est marqué — et le prompt ne change pas.
+    const sans = ctxFaux({ verdicts: '1 | confirmed | oui\n2 | confirmed | oui\n3 | confirmed | oui', final: rapport(['major | src/a.js | 2 | Dans la MR'], '7') });
+    const r2 = await reviewer.controlerEtReviser({ ctx: sans.ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {} });
+    assert.doesNotMatch(sans.appels.revision.prompt, /hors diff|HORS DIFF/);
+    assert.ok(r2.detail.items.every((i) => !i.hors_diff));
+  });
+
   test('un réfuté repris et une note ≥ 7 avec un bloquant confirmé sont signalés, pas crus', async () => {
     const brouillon = rapport(['blocker | src/a.js | 2 | Vrai bloquant', 'minor | src/a.js | 1 | Faux mineur']);
     const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);

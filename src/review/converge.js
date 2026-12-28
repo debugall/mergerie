@@ -52,7 +52,10 @@ function promptCorrection(cfg, mr, reviewMd, onLog = () => {}) {
   } catch { /* jamais au prix de la correction */ }
   // Le rapport passé est COMPLET : sans cette consigne, un constat rejeté à la main serait corrigé quand même.
   const blocRejets = rejets.blocPrompt(mr.id);
-  return prompts.avecChantier(blocRejets ? `${consigne}\n\n${blocRejets}` : consigne, bloc);
+  // …et un constat hors diff n'y est qu'à titre d'information : la correction ne sort pas de la MR.
+  let blocDehors = '';
+  try { blocDehors = require('./controle-constats').blocHorsDiff((latestVersion(mr.id) || {}).findings_check_detail); } catch { /* jamais au prix de la correction */ }
+  return prompts.avecChantier([consigne, blocRejets, blocDehors].filter(Boolean).join('\n\n'), bloc);
 }
 
 function latestVersion(mrId) {

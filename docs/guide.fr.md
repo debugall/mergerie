@@ -712,7 +712,10 @@ Mergerie la lit, il ne la remplace pas.
   a été retiré et pourquoi, et signale un constat réfuté que la review aurait gardé, ou une note d'au
   moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
   ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
-  review.
+  review. Un constat **hors diff** — son fichier n'est modifié nulle part dans la merge request, même
+  quand la re-review ne relit que le delta — peut être vrai, et le contrôleur le confirme alors : il reste
+  dans le rapport **à titre d'information**, marqué *(hors diff)* et listé dans la section de contrôle : il
+  **ne compte pas dans la note**, sort de la liste des constats suivis, et la convergence ne le corrige pas.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
   d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est

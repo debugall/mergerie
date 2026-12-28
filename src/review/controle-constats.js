@@ -49,6 +49,30 @@ async function controleMecanique(findings, lire, racines = []) {
   return out;
 }
 
+/* HORS DIFF. Le contrôleur dit si un constat est VRAI, pas s'il est dans le périmètre : un défaut réel
+   dans un fichier que la merge request ne touche pas ressortait « confirmé » et pesait sur la note
+   d'un changement qui n'y est pour rien. On le marque ici, sans IA : son fichier n'est dans aucun
+   en-tête du diff de TOUTE la MR (pas du delta d'une re-review). Il reste dans le rapport — un
+   appelant cassé par la MR se signale ainsi —, mais la note se fait sans lui. Un constat sans
+   fichier, ou réfuté, n'est pas marqué ; sans liste de fichiers (diff illisible), personne ne l'est. */
+const cheminNet = (f) => String(f || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+function marquerHorsDiff(verdicts, fichiersMr) {
+  const dans = new Set([...(fichiersMr || [])].map(cheminNet));
+  if (!dans.size) return verdicts;
+  return verdicts.map((v) => (v.file && v.verdict !== 'refuted' && !dans.has(cheminNet(v.file)) ? { ...v, horsDiff: true } : v));
+}
+
+/* …ET ILS NE SONT LÀ QU'À TITRE D'INFORMATION : la convergence corrige ce que la merge request change.
+   Le rapport qu'on lui passe est complet — sans cette consigne, elle irait modifier un fichier que
+   la MR ne touche pas. `detail` : le détail JSON de la dernière passe contrôlée (`review_version`). */
+function blocHorsDiff(detail) {
+  let d = detail;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return ''; } }
+  const items = ((d && Array.isArray(d.items) && d.items) || []).filter((i) => i && i.hors_diff === true && i.file);
+  if (!items.length) return '';
+  return `${t('review.check.fix-outside')}\n\n${items.map((i) => `- ${i.file}${i.line ? `:${i.line}` : ''} — ${String(i.title || '').slice(0, 200)}`).join('\n')}`;
+}
+
 /* LE PROMPT DU CONTRÔLEUR. Il reçoit les constats numérotés et le brouillon comme une donnée — le
    titre seul ne suffirait pas toujours à savoir de quoi il s'agit —, mais la consigne le met en
    position d'avocat de la défense : chaque constat est une hypothèse à réfuter, et seul ce qu'il
@@ -101,8 +125,9 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
 /* `demande` : la demande du relecteur, quand ce contrôle suit « Régénérer le rapport ». Elle est
    RAPPELÉE ici : la réécriture après contrôle ne doit pas la défaire — c'est elle qui a motivé le run. */
 function promptRevision({ verdicts, brouillonRel, demande = '' }) {
-  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
-  const base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}${v.horsDiff ? ` · ${t('review.check.v.outside')}` : ''}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
+  let base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  if (verdicts.some((v) => v.horsDiff)) base += `\n\n${t('review.check.revision-outside')}`;
   return demande ? `${base}\n\n${t('review.modify.revision-reminder', { demande })}` : base;
 }
 
@@ -126,7 +151,7 @@ function sansSection(md) {
 function gardeFous(finaux, verdicts, note10) {
   const refutes = new Set(verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint));
   const reintroduits = finaux.filter((f) => refutes.has(f.fingerprint));
-  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker'
+  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker' && !v.horsDiff
     && finaux.some((f) => f.fingerprint === v.fingerprint));
   return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && bloquantConfirme };
 }
@@ -150,6 +175,11 @@ function section({ verdicts, garde, statut }) {
   if (incertains.length) {
     out.push('', `**${t('review.check.section.uncertain')}**`, '');
     for (const v of incertains) out.push(`- ${v.file ? `\`${v.file}${v.line ? `:${v.line}` : ''}\` — ` : ''}${v.title} — _${v.raison}_`);
+  }
+  const dehors = verdicts.filter((v) => v.horsDiff);
+  if (dehors.length) {
+    out.push('', `**${t('review.check.section.outside')}**`, '');
+    for (const v of dehors) out.push(`- \`${v.file}${v.line ? `:${v.line}` : ''}\` — ${v.title}`);
   }
   if (garde.reintroduits.length) {
     out.push('', `⚠ **${t('review.check.section.reintroduced')}**`, '');
@@ -214,4 +244,4 @@ function statistiques(lignes) {
   };
 }
 
-module.exports = { statistiques, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+module.exports = { statistiques, marquerHorsDiff, blocHorsDiff, cheminNet, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

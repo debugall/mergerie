@@ -86,7 +86,7 @@ function sansConstats(md, empreintes) {
    quand une étape a échoué — le brouillon est alors gardé tel quel. Jamais d'exception : la review
    est acquise, le contrôle ne peut que l'améliorer. */
 async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande = '' }) {
-  const { generate, controler, poserBrouillon, lireTete, racines } = ctx;
+  const { generate, controler, poserBrouillon, lireTete, racines, fichiersMr } = ctx;
   if (!findings.length) { onLog(t('log.review.check.skip')); return null; }
   try {
     const mecanique = lireTete ? await controle.controleMecanique(findings, lireTete, racines) : new Map();
@@ -99,7 +99,9 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       verdictsIA = controle.lireVerdicts(r.texte, r.nonce, aControler.length);
       if (!verdictsIA) throw new Error(t('review.check.no-block'));
     }
-    const verdicts = controle.assembler(findings, mecanique, aControler, verdictsIA);
+    const verdicts = controle.marquerHorsDiff(controle.assembler(findings, mecanique, aControler, verdictsIA), fichiersMr);
+    const dehors = verdicts.filter((v) => v.horsDiff).length;
+    if (dehors) onLog(t('log.review.check.outside', { n: dehors, count: dehors }));
     const n = (v) => verdicts.filter((x) => x.verdict === v).length;
     onLog(t('log.review.check.verdicts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
     const refutes = verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint);
@@ -123,9 +125,15 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       items: verdicts.map((v) => ({
         fingerprint: v.fingerprint, file: v.file || null, line: v.line || null, severity: v.severity, title: v.title,
         verdict: v.verdict, source: v.source, raison: v.raison || '', repris: repris.has(v.fingerprint),
+        ...(v.horsDiff ? { hors_diff: true } : {}),
       })),
     };
-    return { rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified' }), findings: finaux, statut: 'verified', detail };
+    /* Un constat hors diff reste dans le RAPPORT, à titre d'information ; il sort de la liste SUIVIE — ni
+       publication automatique, ni « persistant » d'une passe à l'autre, ni travail pour la convergence.
+       Par fichier, pas par empreinte : la révision a pu en retoucher le titre. */
+    const fichiersDehors = new Set(verdicts.filter((v) => v.horsDiff).map((v) => controle.cheminNet(v.file)));
+    const suivis = finaux.filter((f) => !(f.file && fichiersDehors.has(controle.cheminNet(f.file))));
+    return { rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified' }), findings: suivis, statut: 'verified', detail };
   } catch (e) {
     onLog(t('log.review.check.failed', { message: String(e.message).split('\n')[0] }));
     return { statut: 'unverified' };
@@ -606,7 +614,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   /* LA BASE DE TOUTE LA MR (passe sécurité) : celle d'une MR mergée, sinon la cible — jamais le dernier SHA relu. */
   const baseMr = refMergee ? refMergee.base : (bornes && bornes.cible) || (!usedIncremental && bornes && bornes.base) || `origin/${mr.target_branch}`;
   return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
-    controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel };
+    controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel,
+    // Les fichiers de TOUTE la MR, même en delta : c'est contre eux qu'un constat est « hors diff ».
+    fichiersMr: require('./croisements').cheminsDuDiff(diffComplet) };
 }
 
 // Enregistre une NOUVELLE version de la review au lieu d'écraser la précédente.

@@ -688,7 +688,10 @@ overridden at launch**. A
   check** section at the end of the report says what was dropped and why, and flags a refuted finding the
   review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
   checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
-  calls per review.
+  calls per review. A finding **outside the diff** — its file is modified nowhere in the merge request,
+  even when the re-review only reads the delta — may be true, and the checker then confirms it: it stays in
+  the report **for information**, marked *(outside the diff)* and listed in the check section: it **does not
+  count in the score**, leaves the list of tracked findings, and convergence does not fix it.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
   default). One more call, read-only and outside the review session, that looks only for **exploitable
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
