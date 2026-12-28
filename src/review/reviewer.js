@@ -233,11 +233,12 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      plus. Un `git diff` de plus par re-review incrémentale, celui qu'on calcule de toute façon
      en repli ; s'il échoue, le delta vaut mieux qu'un fichier absent. */
   let diffComplet = diff;
+  let diffEstComplet = true;   // faux : on n'a que le delta, qui ne dit pas ce qui est « hors diff »
   if (usedIncremental) {
     try {
       diffComplet = enDemo ? demoDiff.diffPour(mr)
         : await git.targetedDiff(cwd, mr.source_branch, mr.target_branch, onLog);
-    } catch (e) { onLog(t('log.review.diff-store-fallback', { raison: String(e.message).split('\n')[0] })); diffComplet = diff; }
+    } catch (e) { onLog(t('log.review.diff-store-fallback', { raison: String(e.message).split('\n')[0] })); diffComplet = diff; diffEstComplet = false; }
   }
 
   /* L'AGENT TRAVAILLE SUR LE CODE DE LA MERGE REQUEST (`worktree-revue.js`) : un worktree détaché
@@ -616,7 +617,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
     controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel,
     // Les fichiers de TOUTE la MR, même en delta : c'est contre eux qu'un constat est « hors diff ».
-    fichiersMr: require('./croisements').cheminsDuDiff(diffComplet) };
+    fichiersMr: diffEstComplet ? controle.fichiersDuDiff(diffComplet) : null };
 }
 
 // Enregistre une NOUVELLE version de la review au lieu d'écraser la précédente.

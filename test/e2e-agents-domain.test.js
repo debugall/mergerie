@@ -279,9 +279,12 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   test('« Modifier » la connaissance crée une nouvelle version, active tout de suite', async () => {
     await page.locator('#knowledgeEditBtn').click();
     await page.waitForSelector('#knowledgeEdit:not([hidden])');
-    await page.locator('#knowledgeEdit').fill('# À la main\n## Périmètre\nCe que j’ai écrit moi-même.\n');
+    await page.locator('#knowledgeEdit').fill('# À la main\n## Périmètre\nCe que j’ai écrit moi-même.\n\n```mermaid\nsequenceDiagram\n  Front->>Api: demande\n  Api-->>Front: réponse\n```\n');
     await page.locator('#knowledgeSave').click();
     await page.waitForFunction(() => /À la main/.test(document.querySelector('#knowledgeBody').textContent));
+    // Un diagramme de la connaissance se DESSINE : on ne lit pas sa source.
+    await page.waitForSelector('#knowledgeBody .mermaid-svg svg');
+    assert.ok(await page.locator('#knowledgeBody [data-mermaid] pre').isHidden(), 'la source est cachée sous le diagramme');
     const a = (await app.api('GET', '/api/agents')).body.find((x) => x.is_domain);
     assert.equal(a.knowledge.version, 3);
     const v = (await app.api('GET', `/api/agents/${a.id}/knowledge/3`)).body;

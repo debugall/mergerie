@@ -89,7 +89,10 @@ async function montrerVersion(n) {
   knowledgeVersion = n;
   $$('#knowledgeVersions .knowledge-version').forEach((b) => b.classList.toggle('active', Number(b.dataset.id) === Number(n)));
   const v = await api(`/agents/${knowledgeAgent.id}/knowledge/${n}`);
-  $('#knowledgeBody').innerHTML = mdToHtml(v.content || '', IA);
+  const html = mdToHtml(v.content || '', IA);
+  $('#knowledgeBody').innerHTML = html;
+  // Un cartographe dessine ses flux en ```mermaid : sans ce rendu, on lisait la source du diagramme.
+  if (html.includes('data-mermaid')) planifierMermaid(0);
   knowledgeCarte = v.carte && (v.carte.workflows || []).length ? v.carte : null;
   afficherCarteWorkflows(v.carte);
   const nWf = v.carte ? (v.carte.workflows || []).length : 0;

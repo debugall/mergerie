@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { t } = require('../core/i18n');
+const { nonFiable } = require('../core/nonfiable');
 
 const VERDICTS = ['confirmed', 'refuted', 'uncertain'];
 const START = (nonce) => `<<<VERDICTS ${nonce}`;
@@ -55,6 +56,34 @@ async function controleMecanique(findings, lire, racines = []) {
    en-tête du diff de TOUTE la MR (pas du delta d'une re-review). Il reste dans le rapport — un
    appelant cassé par la MR se signale ainsi —, mais la note se fait sans lui. Un constat sans
    fichier, ou réfuté, n'est pas marqué ; sans liste de fichiers (diff illisible), personne ne l'est. */
+/* LES FICHIERS DE LA MR, LUS DANS SON DIFF — OU RIEN. Cette liste écarte des constats de la note et du
+   suivi : la lire de travers ferait sortir un vrai constat. Un nom que git a mis entre guillemets
+   (accents, espaces en fin, octets hors UTF-8) ou un en-tête ambigu ne se devine pas — `null`, et
+   personne n'est marqué. Seuls les en-têtes d'un bloc comptent (avant son premier `@@`) : une ligne
+   supprimée « -- a/x » se lit `--- a/x` dans le corps. */
+function fichiersDuDiff(diff) {
+  const out = new Set();
+  for (const bloc of String(diff || '').split(/^(?=diff --git )/m)) {
+    if (!bloc.startsWith('diff --git ')) continue;
+    const lignes = bloc.split('\n');
+    const fin = lignes.findIndex((l) => l.startsWith('@@'));
+    const tete = fin === -1 ? lignes : lignes.slice(0, fin);
+    if (tete.some((l) => /^(diff --git|---|\+\+\+|rename (from|to)|copy (from|to)) "/.test(l))) return null;
+    let n = 0;
+    for (const l of tete.slice(1)) {
+      const m = /^(?:--- a\/|\+\+\+ b\/|rename from |rename to |copy from |copy to )(.+)$/.exec(l);
+      if (m) { out.add(m[1]); n += 1; }
+    }
+    if (n) continue;
+    // Ni contenu ni renommage (droits changés, binaire, fichier vide) : l'en-tête, s'il dit deux fois le même nom.
+    const reste = tete[0].slice('diff --git '.length);
+    const p = reste.slice(2, 2 + (reste.length - 5) / 2);
+    if (!p || reste !== `a/${p} b/${p}`) return null;
+    out.add(p);
+  }
+  return [...out];
+}
+
 const cheminNet = (f) => String(f || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '');
 function marquerHorsDiff(verdicts, fichiersMr) {
   const dans = new Set([...(fichiersMr || [])].map(cheminNet));
@@ -68,9 +97,15 @@ function marquerHorsDiff(verdicts, fichiersMr) {
 function blocHorsDiff(detail) {
   let d = detail;
   if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return ''; } }
-  const items = ((d && Array.isArray(d.items) && d.items) || []).filter((i) => i && i.hors_diff === true && i.file);
-  if (!items.length) return '';
-  return `${t('review.check.fix-outside')}\n\n${items.map((i) => `- ${i.file}${i.line ? `:${i.line}` : ''} — ${String(i.title || '').slice(0, 200)}`).join('\n')}`;
+  /* Le détail vient d'une IA qui a lu la MR, et peut venir d'un autre poste : une DONNÉE, sur une ligne,
+     bornée, dans sa clôture à nonce — jamais une consigne de plus dans le prompt de correction. */
+  const uneLigne = (x, max) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, max);
+  const lignes = ((d && Array.isArray(d.items) && d.items) || [])
+    .filter((i) => i && i.hors_diff === true && typeof i.file === 'string' && uneLigne(i.file, 300))
+    .slice(0, 50)
+    .map((i) => `- ${uneLigne(i.file, 300)}${Number.isInteger(i.line) && i.line > 0 ? `:${i.line}` : ''} — ${uneLigne(i.title, 200)}`);
+  if (!lignes.length) return '';
+  return `${t('review.check.fix-outside')}\n\n${nonFiable(t('review.check.fix-outside-label'), lignes.join('\n'))}`;
 }
 
 /* LE PROMPT DU CONTRÔLEUR. Il reçoit les constats numérotés et le brouillon comme une donnée — le
@@ -244,4 +279,4 @@ function statistiques(lignes) {
   };
 }
 
-module.exports = { statistiques, marquerHorsDiff, blocHorsDiff, cheminNet, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+module.exports = { statistiques, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

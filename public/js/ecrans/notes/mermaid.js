@@ -1,5 +1,6 @@
 'use strict';
 /* Les diagrammes Mermaid des notes, le thème des diagrammes, un autolien dit ce qu'il désigne. */
+// @expose planifierMermaid
 /* ---------- Les diagrammes Mermaid des notes ----------
    Un bloc ```mermaid devient un SVG. La bibliothèque fait 5,4 Mo : elle n'est PAS chargée avec
    l'application, mais au premier diagramme rencontré, une seule fois pour la session (la

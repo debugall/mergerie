@@ -132,6 +132,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **Domain agents: diagrams of the knowledge are drawn.** A Mermaid block in an agent's knowledge showed its
+  source instead of the diagram.
 - **Todos: the row aimed at with `j` / `k` survives a refresh of the list.** The ring no longer jumps back to the first
   todo when the list redraws between two key presses.
 - **Workspaces: the epic no longer shows among the tickets.** A workspace's Tickets tab lists and counts only the
