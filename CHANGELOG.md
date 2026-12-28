@@ -121,6 +121,8 @@ belongs in the guide (`docs/guide.*.md`).
   in English on the English page, in French on the French one.
 
 ### Fixed
+- **Workspaces: the epic no longer shows among the tickets to do.** In a workspace's Tickets tab, the epic is left out
+  of the *To do / In progress / Done* counts and hidden when one of these filters is on; it stays listed under *All*.
 - **A network cut no longer damages data**: a merge request is not marked closed when the connection drops
   mid-refresh, news baselines and token expiry are kept, and re-cloning refuses before deleting the clone.
 - **Pipelines: a merge request just opened by a node is no longer refused as “of unknown origin”** by a “CI?” or

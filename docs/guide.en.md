@@ -4940,7 +4940,8 @@ is fetched on display.
 
 In the **list**, each workspace shows its **progress percentage**: tickets done out of the total, or, with no
 ticket, merged MRs among its MRs; with neither, no figure. The workspace's epic stays listed (marked
-*workspace epic*) but does not count among its tickets.
+*workspace epic*) but does not count among its tickets, nor in the *To do / In progress / Done* counts of the Tickets
+tab: a status filter hides it.
 
 The page reads in **tabs**, each with its count: **Overview** (progress and what is blocking — the tab carries
 the number of blockers), **Merge requests**, **Tickets**, **Sessions** (and verifications), **Decisions**,

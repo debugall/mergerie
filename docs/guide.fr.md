@@ -5186,7 +5186,8 @@ quand ils ont été lus. Rien ne part à l'affichage.
 
 Dans la **liste**, chaque chantier montre son **pourcentage d'avancement** : les tickets terminés sur le total,
 ou, sans ticket, les MR mergées parmi ses MR ; ni ticket ni MR, aucun chiffre. L'epic du chantier reste listée
-(marquée *epic du chantier*) mais ne compte pas dans le nombre de tickets.
+(marquée *epic du chantier*) mais ne compte pas dans le nombre de tickets, ni dans les compteurs *À faire / En cours /
+Terminé* de l'onglet Tickets : un filtre par état la masque.
 
 La page se lit en **onglets**, chacun avec son nombre : **Aperçu** (l'avancement et ce qui bloque — l'onglet
 porte le nombre de blocages), **Merge requests**, **Tickets**, **Sessions** (et vérifications), **Décisions**,
