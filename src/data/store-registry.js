@@ -2184,7 +2184,7 @@ const REGISTRE = [
       'registry_urls',
       // La carte des entités : le binaire sem est installé (ou non) sur CETTE machine.
       'sem_enabled', 'sem_bin',
-      // Les pipelines, fonction expérimentale : chacun les essaie sur SON poste.
+      // Les pipelines : la colonne que la politique recouvre, toujours « 1 » côté poste.
       'pipelines_enabled'],
     partagees: [
       // Où est la forge, Jira : une équipe en a UNE. Le jeton, lui, reste de poste.

@@ -92,6 +92,8 @@ belongs in the guide (`docs/guide.*.md`).
   that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
 
 ### Changed
+- **Pipelines are no longer experimental.** *AI Dev → Pipelines* is there for everyone, last sub-tab; the
+  tick box in *Settings → General* is gone, and a machine that had left it unticked gets the tab back.
 - **Diagrams never load anything from outside.** A Mermaid diagram that would fetch an external image or
   style (notes, agent knowledge) is not drawn: its source stays, with the reason.
 - **Images only come from Mergerie and the configured Jira server.** The browser no longer loads an image

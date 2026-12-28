@@ -512,9 +512,10 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   - **Démo.** Rien n'est appelé : `fait`, raison « simulé ».
   - **Type disparu.** Un plugin désactivé laisse un type inconnu : le dessin repasse en brouillon, et un
     passage en cours tombe en « À toi » avec `pl.atoi.type-absent`.
-- **Les pipelines sont expérimentaux** : réglage de poste `pipelines_enabled` (`local_config`, décoché ; la migration
-  `39-pipelines-experimental` le coche sur une base qui a déjà un pipeline ou un lancement). `jobs/pipeline/actif.js`
-  le lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les
+- **Les pipelines sont là pour tous** (ils ont été expérimentaux, case à cocher retirée) : `pipelines_enabled`
+  (`local_config`) vaut toujours « 1 » côté poste (migration `46-pipelines-disponibles`) et n'est plus que la colonne
+  que la politique de l'organisation recouvre à « 0 » (`pipelines.actifs: false`). `jobs/pipeline/actif.js`
+  la lit : coupés, `declencheurs.recevoir` / `ticketChange` / `tick` ne lancent rien, `attentes` et le Live les
   ignorent ; `/api/status` porte `pipelinesActifs`, que le front suit (`poserPipelinesActifs` cache le sous-onglet,
   `plActiver` arrête les relectures, vide palette et cockpit). L'API reste servie.
 - **« Ce qui m'attend » : une liste, quatre affichages** (point 1 de `doublons.md`). `jobs/attentes.js` — `lister()`

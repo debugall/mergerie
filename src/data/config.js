@@ -226,8 +226,8 @@ function updateConfig(patchRecu) {
   // La carte des entités : décochée d'office, le chemin du binaire tel quel (de ce poste).
   next.sem_enabled = String(next.sem_enabled) === '1' ? '1' : '0';
   next.sem_bin = String(next.sem_bin || '').trim();
-  // Les pipelines, fonction expérimentale : décochés sauf choix contraire (de ce poste).
-  next.pipelines_enabled = String(next.pipelines_enabled) === '1' ? '1' : '0';
+  // Les pipelines sont là pour tous : plus de choix de poste. Seule la politique les coupe, à la lecture.
+  next.pipelines_enabled = '1';
   if ('registry_urls' in patch) next.registry_urls = require('../core/registres').normaliserUrls(patch.registry_urls);
   // La page Équipe : un poste silencieux après N jours ouvrés (2).
   if ('team_quiet_days' in patch) {

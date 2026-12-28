@@ -20,7 +20,7 @@ const PL = {
   partis: new Set(),     // « à toi » auxquels on vient de répondre (voir `plCleAToi`)
   arretes: new Set(),    // lancements qu'on vient d'arrêter
   partants: [],          // lancements demandés, pas encore créés : { nom }
-  actif: false,   // fonction expérimentale : suit `pipelinesActifs` de /api/status
+  actif: false,   // suit `pipelinesActifs` de /api/status (la politique peut les couper)
 };
 /* ACTIVÉS OU NON (Réglages → Général). Coupés : plus aucune relecture, rien dans le cockpit, la palette ni le bouton
    d'un ticket — l'écran d'avant les pipelines. Rallumés : on relit tout de suite ce qui est ouvert. */

@@ -211,20 +211,21 @@ describe('Pipelines — déclencheurs automatiques et garde-fous', () => {
     assert.equal(n.passages(runs(uid)[0].id, 'a')[0].params.texte, 'Console rouge : equipe/build → FAILURE (https://ci.test/13)');
   });
 
-  /* FONCTION EXPÉRIMENTALE : décochée dans Réglages, un déclencheur pourtant armé ne lance rien — ni sur un
-     événement, ni sur un ticket. Recochée, le même événement le fait partir. */
-  test('pipelines coupés dans Réglages : un déclencheur armé ne part pas ; rallumés, il repart', async () => {
+  /* PIPELINES COUPÉS (la politique de l'organisation recouvre `pipelines_enabled` à « 0 » ; ici la colonne est
+     posée telle quelle) : un déclencheur pourtant armé ne lance rien — ni sur un événement, ni sur un ticket.
+     Rallumés, le même événement le fait partir. */
+  test('pipelines coupés : un déclencheur armé ne part pas ; rallumés, il repart', async () => {
     instantane();
     const uid = await creer('declencheur.evenement', { evenement: 'test.coupe', simultanes: 5 });
     const ticket = await creer('declencheur.ticket', { statut: 'Coupé', depots: depotsDecl(), simultanes: 5 });
-    await app.api('PUT', '/api/config', { pipelines_enabled: '0' });
+    app.db.prepare("UPDATE local_config SET pipelines_enabled = '0' WHERE id = 1").run();
     try {
       await emettre('test.coupe', { n: 1 });
       assert.equal(runs(uid).length, 0, 'coupés : l’événement ne lance rien');
       assert.deepEqual(declencheurs.ticketChange({ key: 'PROJ-9', summary: 'x' }, { statut: 'Coupé' }), []);
       assert.equal(runs(ticket).length, 0, 'ni un ticket');
     } finally {
-      await app.api('PUT', '/api/config', { pipelines_enabled: '1' });
+      app.db.prepare("UPDATE local_config SET pipelines_enabled = '1' WHERE id = 1").run();
     }
     await emettre('test.coupe', { n: 2 });
     assert.equal(runs(uid).length, 1, 'rallumés : il part');

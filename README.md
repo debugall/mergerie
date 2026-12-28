@@ -43,7 +43,7 @@ flowchart LR
 
 Each station is a choice on the session — *Plan first*, *then converge*, a validation chain, the tests to
 write — and one session covers **N repositories or local folders**, each in its own pass, told which share is
-its own. When the line you need is not that one, **draw it** in **Pipelines** (experimental, to switch on in Settings): nodes linked by arrows,
+its own. When the line you need is not that one, **draw it** in **Pipelines**: nodes linked by arrows,
 started by hand, on a schedule, on an event or from a ticket, with approvals and bounded loops.
 **Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
 what runs, what finished. **Start my day** opens one session per ticket assigned to you.

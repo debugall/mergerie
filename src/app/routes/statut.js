@@ -75,7 +75,7 @@ app.get('/api/status', wrap((req, res) => {
        pipeline arrêté) — la pastille orange du menu, visible depuis n'importe quel écran. La même que Supervision,
        le brief et le Live. */
     tasksAToi: require('../../jobs/attentes').compter(),
-    // Les pipelines (fonction expérimentale) : l'écran montre ou retire son sous-onglet en suivant ce réglage.
+    // Les pipelines : là pour tous, sauf politique — l'écran montre ou retire son sous-onglet en suivant.
     pipelinesActifs: require('../../jobs/pipeline/actif').actif(),
     // …et ce qui tourne : l'indicateur d'activité de l'en-tête, qui remplace le chrono.
     tasksEnCours: require('../../jobs/cockpit').compterEnCours(),

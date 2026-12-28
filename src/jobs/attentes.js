@@ -135,7 +135,7 @@ function avisDemandes() {
 /* Les lancements de pipeline arrêtés sur quelqu'un : un item par point d'arrêt, comme Supervision les montre. */
 function pipelines() {
   // eslint-disable-next-line global-require
-  if (!require('./pipeline/actif').actif()) return [];   // fonction expérimentale coupée : l'écran n'existe pas
+  if (!require('./pipeline/actif').actif()) return [];   // coupés par la politique : l'écran n'existe pas
   /* Le calcul d'un lancement (`vue`) relit ses nœuds : on ne le paie que s'il y a un lancement ouvert — le cas
      courant, aucun, coûte une requête sur un index. */
   try {

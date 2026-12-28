@@ -46,7 +46,7 @@ function changerVueTask(vue) {
 poserVueTask();
 $$('#tab-task .subnav [data-vue="cockpit"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('cockpit'); loadCockpit(); }));
 $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => b.addEventListener('click', () => { changerVueTask('pipelines'); plAfficherListe(); }));
-/* LES PIPELINES SONT EXPÉRIMENTAUX (Réglages → Général) : leur sous-onglet n'apparaît qu'activés. Coupés pendant qu'on
+/* LES PIPELINES, DERNIER SOUS-ONGLET DE DEV IA, pour tous — sauf quand la politique de l'organisation les coupe. Coupés pendant qu'on
    les regarde, on revient à la liste des sessions. Appelé à chaque relecture de /api/status. */
 function poserPipelinesActifs(on) {
   $$('#tab-task .subnav [data-vue="pipelines"]').forEach((b) => { b.hidden = !on; });
