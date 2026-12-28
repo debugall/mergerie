@@ -43,11 +43,16 @@ function planifierMermaid(delai = 250) {
    est refusée aussi : c'est par elle qu'une clé s'écrit autrement (`"im\u0067"`). */
 function mermaidExterne(source) {
   const s = String(source || '');
-  if (/<\s*(img|image|iframe|object|embed|link|style)\b/i.test(s) || /url\s*\(/i.test(s) || /themecss/i.test(s)) return true;
-  const blocs = [...s.matchAll(/@\{[^}]*\}?/g), ...s.matchAll(/%%\{[\s\S]*?\}%%/g)].map((m) => m[0]);
-  const entete = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(s);
-  if (entete) blocs.push(entete[1]);
-  return blocs.some((b) => /img|\\/i.test(b));
+  /* Aucun découpage en blocs : un `}` dans un libellé entre guillemets fermait le bloc avant la clé `img`.
+     On juge la source ENTIÈRE, quitte à refuser un diagramme honnête — il reste lisible en texte. */
+  if (/<\s*(img|image|iframe|object|embed|link|style|svg)\b/i.test(s) || /\bstyle\s*=/i.test(s)) return true;
+  if (/(url|image-set|cross-fade|element)\s*\(/i.test(s) || /themecss|themevariables|fontfamily/i.test(s)) return true;
+  // Une forme `@{…}`, une directive `%%{…` ou un en-tête `---` : ni clé `img`, ni barre oblique inverse nulle part.
+  const configure = s.includes('@{') || s.includes('%%{') || /^\s*-{3}\s*[\r\n]/.test(s);
+  if (configure && /img|\\/i.test(s)) return true;
+  // Les styles du diagramme : des couleurs et des longueurs, pas d'échappement ni d'autre fonction que rgb()/hsl().
+  return s.split(/\r?\n/).filter((l) => /^\s*(style|classDef|linkStyle)\b/.test(l))
+    .some((l) => l.includes('\\') || [...l.matchAll(/([a-z-]+)\s*\(/gi)].some((m) => !/^(rgba?|hsla?)$/i.test(m[1])));
 }
 
 let mermaidSeq = 0;
@@ -65,6 +70,10 @@ async function rendreMermaid() {
     /* `strict` : le contenu d'une note est écrit à la main ou par un agent. Les libellés sont
        nettoyés, aucun HTML ne s'y exécute, aucun gestionnaire de clic n'est posé. */
     securityLevel: 'strict',
+    /* Ce qu'un diagramme ne peut pas régler lui-même (directive, en-tête) : les valeurs par défaut de Mermaid,
+       plus tout ce qui porterait une feuille de style ou une police venue d'ailleurs. */
+    secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
+      'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily'],
     /* Sans ça, un diagramme fautif laisse SA PROPRE bannière d'erreur greffée dans la page,
        hors de notre bloc, et on ne peut plus l'enlever. On préfère montrer la source. */
     suppressErrorRendering: true,

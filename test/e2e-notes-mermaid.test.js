@@ -110,7 +110,12 @@ describe('Notes — les diagrammes Mermaid', { skip: dispo ? false : 'chromium a
     const dehors = [];
     const ecoute = (r) => { if (/exfil\.invalid/.test(r.url())) dehors.push(r.url()); };
     page.on('request', ecoute);
-    const formes = ['A@{ img: "https://exfil.invalid/a.png", label: "x" }', 'A@{ "im\\u0067": "https://exfil.invalid/b.png" }'];
+    const formes = ['A@{ img: "https://exfil.invalid/a.png", label: "x" }', 'A@{ "im\\u0067": "https://exfil.invalid/b.png" }',
+      // Un `}` dans un libellé entre guillemets ne ferme pas le bloc : la clé `img` qui suit compte.
+      'A@{ label: "}", img: "https://exfil.invalid/c.png" }',
+      // Un style de nœud sans `url(` littéral.
+      'A[x]\n  style A fill:\\75rl(https://exfil.invalid/d.png)',
+      'A[x]\n  style A background:image-set("https://exfil.invalid/e.png" 1x)'];
     for (const [i, forme] of formes.entries()) {
       await ouvrir(`Page à image ${i}`, `# Image ${i}\n\n\`\`\`mermaid\nflowchart LR\n  ${forme}\n  A --> B\n\`\`\`\n`);
       await page.waitForSelector('#pagePreview .mermaid-wrap.mermaid-ko');

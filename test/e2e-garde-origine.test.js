@@ -119,6 +119,18 @@ describe('La porte : Host, lecture croisée, en-têtes, politique de contenu', (
     assert.match(refus.headers['content-security-policy'] || '', /script-src 'self'/);
   });
 
+  /* UNE IMAGE NE SE DEMANDE QU'ICI, ou au serveur Jira configuré (l'icône d'un type de ticket) : `https:` tout
+     court laissait un rendu faire partir une requête — et ce qu'elle porte — vers n'importe quel site. */
+  test('les images : Mergerie seul, plus l’origine Jira quand elle est réglée — jamais tout https', async () => {
+    const img = async () => ((await brut(app.base, 'GET', '/', { jeton: app.localToken })).headers['content-security-policy'].match(/img-src [^;]*/) || [''])[0];
+    const avant = (await app.api('GET', '/api/config')).body.jira_url || '';
+    assert.equal((await app.api('PUT', '/api/config', { jira_url: '' })).status, 200);
+    assert.equal(await img(), "img-src 'self' data: blob:");
+    assert.equal((await app.api('PUT', '/api/config', { jira_url: 'https://jira.exemple.test:8443/chemin/' })).status, 200);
+    assert.equal(await img(), "img-src 'self' data: blob: https://jira.exemple.test:8443", 'l’origine seule, sans le chemin');
+    await app.api('PUT', '/api/config', { jira_url: avant });
+  });
+
   test('un JSON illisible rend du JSON, pas une pile d’appels', async () => {
     const r = await brut(app.base, 'PUT', '/api/config', { corps: '{"pas du json', jeton: app.localToken });
     assert.equal(r.status, 400);
