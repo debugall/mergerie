@@ -17,6 +17,8 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-28
+
 ### Added
 - **Domain agents: pick a repository group in one click.** In *New domain agent*, a group's chip ticks its
   repositories; the boxes stay free afterwards.
@@ -596,7 +598,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.5.1...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.0...HEAD
+[4.6.0]: https://github.com/debugall/mergerie/compare/v4.5.1...v4.6.0
 [4.5.1]: https://github.com/debugall/mergerie/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/debugall/mergerie/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/debugall/mergerie/compare/v4.3.0...v4.4.0

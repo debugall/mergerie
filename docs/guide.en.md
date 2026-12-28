@@ -2222,7 +2222,10 @@ renderer as the review reports, hence the same escaping).
   nothing leaves the machine) and is loaded only **on the first diagram met** — a page holding none does
   not pay its five megabytes. The colours follow the theme, and switching themes redraws the diagrams,
   whose colours are baked into the SVG. A diagram that **does not compile keeps its source on screen**,
-  with the error above it: a typo does not take the page down.
+  with the error above it: a typo does not take the page down. A diagram that would **load an external
+  image or style** is not drawn either — its source stays, with the reason — and, more generally, the
+  browser only loads images from Mergerie and the configured Jira server. The diagrams of an **agent's
+  knowledge** (Agents → the agent's card) are drawn the same way.
 - **Pin** keeps a page at the top of the list.
 - **Full screen.** A button next to *Rendered / Two columns / Markdown* drops the page list and expands the
   editor to the whole window; the three view buttons stay, so the display can still be switched while reading.

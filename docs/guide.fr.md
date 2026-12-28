@@ -2329,7 +2329,10 @@ Markdown côte à côte** (le même rendu que les rapports de review, donc le m�
   premier diagramme rencontré** — une page qui n'en contient pas ne paie pas ses cinq mégaoctets. Les
   couleurs suivent le thème, et changer de thème refait les diagrammes, dont les couleurs sont cuites
   dans le SVG. Un diagramme qui **ne compile pas garde sa source affichée**, avec l'erreur au-dessus :
-  une faute de frappe n'emporte pas la page.
+  une faute de frappe n'emporte pas la page. Un diagramme qui ferait **charger une image ou un style
+  externe** n'est pas dessiné non plus — sa source reste, avec la raison — et, de façon générale, le
+  navigateur ne charge d'image que depuis Mergerie et le serveur Jira configuré. Les diagrammes de la
+  **connaissance d'un agent** (Agents → carte de l'agent) sont dessinés de la même façon.
 - **Épingler** garde une page en tête de liste.
 - **Exporter** télécharge la page en `.md`, au nom **slugifié** depuis le titre. ⚠ Les captures y sont
   référencées par leur **adresse dans Mergerie** : le `.md` relu ailleurs affichera le texte, pas les
