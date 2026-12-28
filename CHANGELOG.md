@@ -92,6 +92,8 @@ belongs in the guide (`docs/guide.*.md`).
   that nobody holds it) and lists, per person, open sessions, open merge requests and tickets left.
 
 ### Changed
+- **Diagrams never load anything from outside.** A Mermaid diagram that would fetch an external image or
+  style (notes, agent knowledge) is not drawn: its source stays, with the reason.
 - **Reviews: a finding outside the diff no longer weighs on the score.** A finding whose file the merge
   request does not modify is kept in the report for information, marked *outside the diff*: left out of the
   score, of the tracked findings and of convergence.

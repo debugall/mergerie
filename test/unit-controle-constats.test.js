@@ -157,6 +157,8 @@ describe('contrôle des constats', () => {
     assert.deepEqual(controle.fichiersDuDiff(d(simple, renomme, cree, droits)).sort(), ['bin/run', 'n.js', 'neuf.js', 'src/a.js', 'vieux b.js']);
     assert.equal(controle.fichiersDuDiff(d(simple, 'diff --git "a/caf\\303\\251.js" "b/caf\\303\\251.js"\n--- "a/caf\\303\\251.js"\n+++ "b/caf\\303\\251.js"\n@@ -1 +1 @@')), null);
     assert.equal(controle.fichiersDuDiff('diff --git a/x b/y\nold mode 100644\nnew mode 100755'), null, 'en-tête seul et deux noms : ambigu');
+    // Un nom avec une espace : git termine `---`/`+++` par une tabulation, qui n'est pas dans le nom.
+    assert.deepEqual(controle.fichiersDuDiff('diff --git a/my file.js b/my file.js\n--- a/my file.js\t\n+++ b/my file.js\t\n@@ -1 +1 @@\n-a\n+b'), ['my file.js']);
     // Sans liste, un constat sur un fichier « inconnu » n'est pas marqué.
     assert.ok(controle.marquerHorsDiff([{ file: 'café.js', verdict: 'confirmed' }], null).every((v) => !v.horsDiff));
   });

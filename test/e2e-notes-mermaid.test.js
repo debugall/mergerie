@@ -104,6 +104,24 @@ describe('Notes — les diagrammes Mermaid', { skip: dispo ? false : 'chromium a
     assert.equal(vendorDemande.length, 1, 'la bibliothèque n’est chargée qu’une fois pour la session');
   });
 
+  /* UN DIAGRAMME NE FAIT RIEN CHARGER : une image distante serait demandée pendant le rendu, et son adresse
+     peut porter ce que la page affiche. Refusé avant le rendu — la source reste, aucune requête ne part. */
+  test('un diagramme qui chargerait une image externe n’est pas dessiné, et rien n’est demandé', async () => {
+    const dehors = [];
+    const ecoute = (r) => { if (/exfil\.invalid/.test(r.url())) dehors.push(r.url()); };
+    page.on('request', ecoute);
+    const formes = ['A@{ img: "https://exfil.invalid/a.png", label: "x" }', 'A@{ "im\\u0067": "https://exfil.invalid/b.png" }'];
+    for (const [i, forme] of formes.entries()) {
+      await ouvrir(`Page à image ${i}`, `# Image ${i}\n\n\`\`\`mermaid\nflowchart LR\n  ${forme}\n  A --> B\n\`\`\`\n`);
+      await page.waitForSelector('#pagePreview .mermaid-wrap.mermaid-ko');
+      assert.match(await page.locator('#pagePreview .mermaid-err').innerText(), /externe/);
+      assert.equal(await page.locator('#pagePreview .mermaid-wrap pre').isVisible(), true);
+      assert.equal(await page.locator('#pagePreview .mermaid-svg').count(), 0);
+    }
+    page.off('request', ecoute);
+    assert.deepEqual(dehors, [], 'aucune requête vers l’extérieur');
+  });
+
   test('un diagramme fautif garde sa source et n’emporte pas la page', async () => {
     await ouvrir('Page avec une faute', `# Le titre survit\n\n\`\`\`mermaid\nflowchart LR\n  A --> (((\n\`\`\`\n\nEt le texte après aussi.`);
     await page.waitForSelector('#pagePreview .mermaid-wrap.mermaid-ko');

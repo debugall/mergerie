@@ -35,6 +35,21 @@ function planifierMermaid(delai = 250) {
   mermaidTimer = setTimeout(() => { mermaidTimer = null; rendreMermaid(); }, delai);
 }
 
+/* UN DIAGRAMME NE VA RIEN CHERCHER DEHORS. Sa source est écrite à la main ou par un agent qui a lu des
+   dépôts ; or Mermaid sait poser une image distante (`A@{ img: "https://…" }`) ou une feuille de style
+   (`themeCSS`, `url(…)`), et le navigateur la demande PENDANT le rendu — nettoyer le SVG arrive trop
+   tard. L'adresse demandée peut porter ce que la page affiche. On refuse donc de dessiner : la source
+   reste lisible, la raison est dite. Une barre oblique inverse dans un bloc de forme ou de configuration
+   est refusée aussi : c'est par elle qu'une clé s'écrit autrement (`"im\u0067"`). */
+function mermaidExterne(source) {
+  const s = String(source || '');
+  if (/<\s*(img|image|iframe|object|embed|link|style)\b/i.test(s) || /url\s*\(/i.test(s) || /themecss/i.test(s)) return true;
+  const blocs = [...s.matchAll(/@\{[^}]*\}?/g), ...s.matchAll(/%%\{[\s\S]*?\}%%/g)].map((m) => m[0]);
+  const entete = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(s);
+  if (entete) blocs.push(entete[1]);
+  return blocs.some((b) => /img|\\/i.test(b));
+}
+
 let mermaidSeq = 0;
 async function rendreMermaid() {
   const blocs = [...document.querySelectorAll('[data-mermaid]:not([data-mermaid-done])')];
@@ -59,6 +74,7 @@ async function rendreMermaid() {
     const source = pre ? pre.textContent : '';
     bloc.setAttribute('data-mermaid-done', '');
     if (!source.trim()) continue;
+    if (mermaidExterne(source)) { marquerMermaidKo(bloc, tr('notes.mermaid.external')); continue; }
     try {
       mermaidSeq += 1;
       const { svg } = await mermaid.render(`mmd-${mermaidSeq}`, source);

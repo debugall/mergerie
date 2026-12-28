@@ -72,7 +72,8 @@ function fichiersDuDiff(diff) {
     let n = 0;
     for (const l of tete.slice(1)) {
       const m = /^(?:--- a\/|\+\+\+ b\/|rename from |rename to |copy from |copy to )(.+)$/.exec(l);
-      if (m) { out.add(m[1]); n += 1; }
+      // git termine `---`/`+++` par une TABULATION quand le nom a une espace ; une vraie tabulation serait entre guillemets.
+      if (m) { out.add(/^(---|\+\+\+) /.test(l) ? m[1].replace(/\t$/, '') : m[1]); n += 1; }
     }
     if (n) continue;
     // Ni contenu ni renommage (droits changés, binaire, fichier vide) : l'en-tête, s'il dit deux fois le même nom.
