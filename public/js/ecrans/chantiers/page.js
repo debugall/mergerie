@@ -91,14 +91,13 @@ function majPiocheBarre() {
 /* LES TICKETS : chacun peut être SORTI du chantier (un ticket de l'epic qui ne le concerne pas) — il ne compte plus,
    ses MR et sessions sortent avec lui. Les tickets sortis restent repliés sous la liste, et « Remettre » les ramène. */
 function chantierTicketsHtml(p) {
-  const sortir = (tk) => (p.criteria.epics.includes(tk.ticket_key) ? ''
-    : `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chticket-sortir="${esc(tk.ticket_key)}" title="${esc(tr('chantier.tickets.sortir'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>`);
+  const sortir = (tk) => `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chticket-sortir="${esc(tk.ticket_key)}" title="${esc(tr('chantier.tickets.sortir'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>`;
   const cat = (tk) => (['new', 'indeterminate', 'done'].includes(tk.status_category) ? tk.status_category : 'new');
-  const estEpic = (tk) => p.criteria.epics.includes(tk.ticket_key);
-  // L'epic n'est pas un ticket à réaliser : sa ligne ne porte pas d'état, un filtre par état la masque.
-  const lignes = (p.tickets || []).map((tk) => chantierLigne({
-    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, pioche: `ticket|${tk.ticket_key}`, etat: estEpic(tk) ? '' : cat(tk),
-    extra: (estEpic(tk) ? `<span class="chantier-raison">${esc(tr('chantier.tickets.epic'))}</span>` : '') + chantierTicketExtra(tk) + sortir(tk),
+  // L'epic DÉFINIT le chantier (elle se lit dans ses critères) : ce n'est pas un ticket à réaliser, elle n'est ni listée ni comptée.
+  const tickets = (p.tickets || []).filter((tk) => !p.criteria.epics.includes(tk.ticket_key));
+  const lignes = tickets.map((tk) => chantierLigne({
+    href: tk.url || '', externe: true, titre: `${tk.ticket_key} — ${tk.summary || ''}`, pioche: `ticket|${tk.ticket_key}`, etat: cat(tk),
+    extra: chantierTicketExtra(tk) + sortir(tk),
   }));
   const sortis = p.tickets_sortis || [];
   if (!lignes.length && !sortis.length) return '';
@@ -106,9 +105,8 @@ function chantierTicketsHtml(p) {
     href: tk.url || '', externe: true, titre: `${tk.ticket_key}${tk.summary ? ` — ${tk.summary}` : ''}`,
     extra: `<span class="chantier-raison">${esc(tr('chantier.tickets.sorti-par', { who: tk.sorti_par || '—', at: fmtDate(tk.sorti_le) }))}</span><button type="button" class="btn btn-sm" data-chticket-remettre="${esc(tk.ticket_key)}">${esc(tr('chantier.tickets.remettre'))}</button>`,
   })).join('')}</details>` : '';
-  // Le décompte ne retient pas l'epic elle-même : elle est listée (son statut se lit), pas comptée — comme l'avancement.
-  const n = (p.tickets || []).filter((tk) => !p.criteria.epics.includes(tk.ticket_key)).length;
-  const etats = ['new', 'indeterminate', 'done'].map((c) => ({ v: c, label: tr(`chantier.ui.categorie-${c}`), n: (p.tickets || []).filter((tk) => !estEpic(tk) && cat(tk) === c).length }));
+  const n = tickets.length;
+  const etats = ['new', 'indeterminate', 'done'].map((c) => ({ v: c, label: tr(`chantier.ui.categorie-${c}`), n: tickets.filter((tk) => cat(tk) === c).length }));
   return `<div class="chantier-bloc" id="chantierTickets"><h3>${esc(tr('chantier.ui.tickets'))} <span class="muted">${n}</span></h3>
     ${chantierListeHtml('tickets', lignes, etats)}${replie}</div>`;
 }
