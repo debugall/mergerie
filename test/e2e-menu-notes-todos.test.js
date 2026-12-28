@@ -370,6 +370,9 @@ describe('Menu Notes · Todos', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     const focalisee = () => page.evaluate(() => [...document.querySelectorAll('#todoList .todo-row')].findIndex((r) => r.classList.contains('focused')));
     await page.keyboard.press('j');
     assert.equal(await focalisee(), 0);
+    // La ligne visée survit à un redessin de la liste (rechargement tardif, synchro) : « j » repart d'elle.
+    await page.evaluate(() => loadTodos());
+    await page.waitForFunction(() => [...document.querySelectorAll('#todoList .todo-row')].findIndex((r) => r.classList.contains('focused')) === 0);
     await page.keyboard.press('j');
     assert.equal(await focalisee(), 1);
     await page.keyboard.press('k');

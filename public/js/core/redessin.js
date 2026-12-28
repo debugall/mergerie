@@ -4,7 +4,8 @@
    job, synchro, case cochée) et l'anneau partait avec l'ancien DOM : `x` cochait, puis un second
    `x` ne trouvait plus rien à décocher. On retient donc l'identité de la carte visée, et on la
    retrouve dans la liste redessinée. */
-let carteVisee = null;   // { liste: id du conteneur, id: data-id }
+let carteVisee = null;   // { liste: id du conteneur, id: data-id — ou data-todo pour une ligne de todo }
+const idDeCarte = (el) => el.dataset.id || el.dataset.todo || '';
 /* …et l'anneau se REVOIT aussitôt la liste redessinée, pas seulement à la touche suivante :
    sinon il disparaissait de l'écran à chaque rafraîchissement, alors que la carte restait visée. */
 (() => {
@@ -16,7 +17,7 @@ let carteVisee = null;   // { liste: id du conteneur, id: data-id }
       if (liste && !liste.querySelector('.card.focused')) { carteFocus(); return; }
     }
   });
-  for (const id of ['toReviewList', 'reportList', 'taskList', 'askList', 'lotList']) {
+  for (const id of ['toReviewList', 'reportList', 'taskList', 'askList', 'lotList', 'todoList']) {
     const el = document.getElementById(id);
     if (el) obs.observe(el, { childList: true, subtree: true });
   }
@@ -26,7 +27,7 @@ function carteFocus() {
   if (c) return c;
   if (!carteVisee) return null;
   const liste = document.getElementById(carteVisee.liste);
-  const retrouvee = liste && [...liste.querySelectorAll('.card[data-id]')].find((x) => x.dataset.id === carteVisee.id);
+  const retrouvee = liste && [...liste.querySelectorAll('.card[data-id], .card[data-todo]')].find((x) => idDeCarte(x) === carteVisee.id);
   if (!retrouvee || retrouvee.offsetParent === null) return null;
   retrouvee.classList.add('focused');
   return retrouvee;
@@ -56,7 +57,7 @@ function bougerFocusCarte(pas) {
   const next = cur === -1 ? (pas > 0 ? 0 : cartes.length - 1) : Math.min(cartes.length - 1, Math.max(0, cur + pas));
   cartes.forEach((c) => c.classList.remove('focused'));
   cartes[next].classList.add('focused');
-  carteVisee = cartes[next].dataset.id && liste.id ? { liste: liste.id, id: cartes[next].dataset.id } : null;
+  carteVisee = idDeCarte(cartes[next]) && liste.id ? { liste: liste.id, id: idDeCarte(cartes[next]) } : null;
   cartes[next].scrollIntoView({ block: 'nearest' });
 }
 
