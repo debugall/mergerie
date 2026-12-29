@@ -166,6 +166,8 @@ code générés. Mergerie est ce cadre.
   correction puis re-review jusqu'au seuil que tu fixes.
 - **Vérification objective** — tes propres commandes (tests, build) jouées avant et après le changement :
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble.
+- **Une décision, avec sa preuve** — chaque merge request s'ouvre sur « peut-on fusionner ? » (prête, bloquée,
+  à décider, inconnue), ce qui bloque et où est la preuve ; la note reste ce qu'elle est, une évaluation du code.
 - **Pilotage des agents** — ce qui tourne, ce qui attend une décision humaine, ce qui est terminé ; des
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
 - **D'une personne à une équipe** — inviter un collègue par une ligne à coller, envoyer une review à son auteur

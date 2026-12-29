@@ -21,6 +21,7 @@ const reviewer = require('../../review/reviewer');
 const rejets = require('../../review/rejets');
 const prompts = require('../../core/prompts');
 const converge = require('../../review/converge');
+const decision = require('../../review/decision');
 const croisements = require('../../review/croisements');
 const testsTouches = require('../../review/tests-touches');
 const dependances = require('../../review/dependances');
@@ -177,6 +178,8 @@ app.get('/api/mrs', wrap((req, res) => {
     ...db.prepare('SELECT DISTINCT m.repo_id FROM verifier_group vg JOIN repo_group_member m ON m.group_id = vg.group_id').all().map((r) => r.repo_id),
   ]);
   const testsPousses = require('../../jobs/chaine-verif').commitsDeTestsParMr();
+  // LA DÉCISION de chaque merge request (`review/decision.js`) : le filtre « Prêtes à merger » et la pastille la lisent.
+  const decisions = decision.pourMrs({ seuil: Number(cfg.converge_threshold) || 8 });
   const ch = chantiers.indexActifsListes();   // la pastille « chantier » de chaque carte
   res.json(rows.map((r) => {
     /* LA CLÉ NE COMPTE QUE SI ELLE N'A PAS DÉJÀ ÉCHOUÉ. `ticket_jira_key` est posé au discover
@@ -191,6 +194,7 @@ app.get('/api/mrs', wrap((req, res) => {
     return {
       ...r,
       chantiers: ch.de('mr', r.id),
+      decision: decisions.get(r.id) || null,
       verification: verifs.has(r.id) ? resumeVerification(detailVerification(verifs.get(r.id))) : null,
       verifiable: couverts.has(r.repo_id),
       // Un commit de tests poussé par l'étape tests de la chaîne, qu'aucune review ne couvre encore.
@@ -402,6 +406,8 @@ app.get('/api/mrs/:id', wrap((req, res) => {
       jira_configured: jira.isConfigured(getConfig()),
     },
     convergence: converge.latestRun(mr.id), // dernière boucle « Converger » (panneau)
+    // L'en-tête « Décision » : le verdict, ce qui bloque, ce qu'on ne sait pas, ce qui reste à décider.
+    decision: decision.pourMrs({ mrIds: [mr.id], seuil: Number(getConfig().converge_threshold) || 8 }).get(mr.id) || null,
     links: db.prepare(`SELECT ml.repo_id, ml.branch, repo.project, repo.forge FROM mr_link ml JOIN repo ON repo.id = ml.repo_id WHERE ml.mr_id = ?`).all(mr.id),
     repo_links: db.prepare(`SELECT rl.linked_repo_id AS repo_id, rl.branch, repo.project FROM repo_link rl JOIN repo ON repo.id = rl.linked_repo_id WHERE rl.repo_id = ?`).all(mr.repo_id),
     stale: mr.reviewed_sha && mr.reviewed_sha !== mr.current_sha,

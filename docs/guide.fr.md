@@ -748,6 +748,37 @@ Mergerie la lit, il ne la remplace pas.
 - **Signer ce qui est publié** (Réglages → Merge requests, **décoché par défaut**) : ajoute une ligne « Relu avec
   Mergerie » sous le rapport ou le lien publiés sur la forge. Décoché, rien n'est ajouté à ce que tu publies.
   Le **texte de la signature** se change juste dessous (Markdown, une ligne) ; vide, c'est celui de l'application.
+- **La décision, en tête du rapport.** Entre le titre et les boutons, le bloc **Décision** répond à quatre
+  questions, toujours dans le même ordre : *peut-on fusionner ?*, *qu'est-ce qui bloque ?*, *quel impact
+  hors du diff ?*, *que reste-t-il à décider ?*. Le verdict prend une valeur parmi quatre, la première qui
+  s'applique :
+  - **Bloquée** — un fait empêche la fusion : conflit avec la branche cible ; dernière vérification rouge sur
+    le commit courant ; base cassée (la phrase dit que la branche n'est pas en cause) ; constat bloquant
+    encore ouvert ; note sous le seuil (celui de la convergence, 8 par défaut) ; ticket qui n'est pas « en
+    cours ».
+  - **Inconnue** — il manque une information : pas de review ou pas de note ; branche modifiée depuis la
+    review ; dernière review écartée ; aucun vérificateur sur le dépôt ; pas de vérification, vérification
+    périmée ou sans conclusion.
+  - **À décider** — il reste un jugement humain : un constat bloquant ou majeur **incertain**, ou **disparu**
+    sans que le code ait changé ; contrôle des constats non abouti ; convergence en attente d'une réponse.
+  - **Prête** — rien de ce qui précède.
+
+  Chaque raison est un lien vers ce qui existe déjà : le rapport de vérification, la liste des constats,
+  « Relancer (delta) ». La ligne *Hors du diff* reprend en une phrase les croisements, les merge requests
+  empilées, les dépendances, les tests touchés, les projets liés et les constats hors diff. La ligne *À
+  décider* liste aussi, sans changer le verdict, les constats mineurs incertains ou disparus, les remarques
+  en brouillon (propres à ton poste) et la raison d'arrêt de la convergence. Le **i** du bloc rappelle la règle.
+  **La note n'est pas modifiée** : elle évalue le code produit, le verdict dit si l'on peut fusionner
+  maintenant — une bonne note peut voisiner avec « Bloquée ». Mergerie ne retient rien : **Merger** reste
+  disponible. Une merge request fusionnée ou fermée n'a pas de verdict. Aucune IA n'intervient dans ce
+  calcul, et le filtre **Prêtes à merger**, la pastille **Prête** / **Bloquée** des cartes et le nombre du
+  brief du matin le lisent tous.
+- **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
+  (le contrôle n'a pas tranché), **Disparu** (plus signalé, code inchangé), **Corrigé (code modifié)** (git
+  montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
+  **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). Les puces au-dessus de la liste
+  masquent un état, comme celles des gravités. Pour lever un constat incertain ou disparu : le rejeter, ou
+  relancer la review.
 - **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
   chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
   changer. Chaque constat non résolu porte **Rejeter** : une ligne s'ouvre dessous pour la **raison,

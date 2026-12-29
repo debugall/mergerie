@@ -29,7 +29,9 @@ function reportSig(d) {
     r && r.comment_posted_at,
     d.convergence && d.convergence.status, d.stale, t2.text && t2.text.length, t2.has_image,
     t2.jira_text && t2.jira_text.length, (d.comments || []).length, d.resume_cmd,
-    sigCroise(d), sigTests(d), sigDeps(d), sigStack(d)].join('\u0001');
+    sigCroise(d), sigTests(d), sigDeps(d), sigStack(d),
+    // L'en-tête « Décision » : un verdict qui change (vérification finie, constat rejeté) réécrit l'écran.
+    JSON.stringify(d.decision || null)].join('\u0001');
 }
 
 /* UNE DÉCOUVERTE PEUT CHANGER CE QUE LE RAPPORT OUVERT AFFICHE. Une branche qui a bougé rend un rapport « périmé » : le badge et « Relancer
@@ -136,6 +138,8 @@ async function openReport(id, opts = {}) {
       ${boutonPouce(m)}
       ${m.web_url ? `<a href="${esc(safeUrl(m.web_url))}" target="_blank" rel="noopener noreferrer">${forgeLabel(m.forge)} ↗</a>` : ''}
     </div>
+
+    ${decisionHtml(d)}
 
     ${/* QUATRE ACTIONS VISIBLES (trois, puis « Marquer traitée »), le reste dans le menu « ⋯ ». Onze boutons sur trois rangées
           repoussaient la première ligne du rapport hors du premier écran — on venait pour LIRE.

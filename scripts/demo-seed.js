@@ -3033,6 +3033,72 @@ function semerLive() {
   }
 }
 
+/* ---- L'EN-TÊTE « DÉCISION » : une merge request par verdict (`review/decision.js`) -------------------------
+   La file de démo ne montrait que des « bloquées » et des « inconnues ». Quatre merge requests reviewées, non
+   périmées, chacune avec SON fait : une prête ; une bonne note À CÔTÉ d'un vérificateur rouge (la note reste
+   verte, c'est le verdict qui dit non) ; une base cassée, où la branche n'est pas en cause ; un constat majeur
+   que le contrôle n'a pas su trancher (à décider). Numéros fixes : rien d'autre ne se décale. */
+{
+  const rnd = () => require('crypto').randomBytes(20).toString('hex');
+  const poserDecision = ({ iid, title, branch, summary, note, constats, verdict, imputable = [], incertain = false, jours }) => {
+    const base = { project: 'groupe/api-core', title, branch, status: 'reviewed', changed: [...new Set(constats.map((c) => c.file))], summary };
+    const tete = rnd();
+    const mr = insertMr(base, { iid, date: at(jours), reviewed_sha: tete });
+    db.prepare('UPDATE mr SET current_sha = ? WHERE id = ?').run(tete, mr.id);
+    const dir = ensureDir(path.join(REVIEWS_DIR, slugify(base.project), String(mr.iid)));
+    const md = path.join(dir, 'review-v1.md'); fs.writeFileSync(md, reviewMd(mr, note, constats), 'utf8');
+    const diff = path.join(dir, 'diff.patch'); fs.writeFileSync(diff, diffPour(mr), 'utf8');
+    const detail = { agent: 'claude', items: constats.map((c, i) => ({
+      fingerprint: fp(c.file, c.title), file: c.file, line: c.line, severity: c.severity, title: c.title, source: 'ia',
+      verdict: incertain && i === 0 ? 'uncertain' : 'confirmed',
+      raison: incertain && i === 0 ? L('le garde-fou existe peut-être en amont : à confirmer à la main', 'the guard may exist upstream: to confirm by hand') : '',
+    })) };
+    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared, findings_check, findings_check_detail)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(mr.id, 1, md, note / 10, tete, 'review', at(jours), constats.length, 0, 0, 0, 'verified', JSON.stringify(detail));
+    for (const c of constats) db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(mr.id, 1, fp(c.file, c.title), c.file, c.line, c.severity, c.title, 'new', at(jours));
+    db.prepare('INSERT INTO review (mr_id, md_path, diff_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(mr.id, md, diff, note / 10, at(jours), at(jours));
+    const quand = at(jours - 0.05);
+    db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, base_run_json, head_run_json, imputable_json, started_at, finished_at, created_at)
+      VALUES (?,?,'done',?,?,?,?,?,?,?,?)`).run(verifierId, L('integ (démo)', 'integ (demo)'), verdict,
+      JSON.stringify([{ repo_id: repoIds[base.project], mr_id: mr.id, head_sha: tete, base_sha: rnd(), branch, mode: 'worktree' }]),
+      JSON.stringify({ version: 1, status: verdict === 'broken_base' ? 'fail' : 'pass', total: 218, duration_ms: 88000 }),
+      JSON.stringify({ version: 1, status: verdict === 'verified_pass' ? 'pass' : 'fail', total: 218, duration_ms: 91000, failed: imputable, detail_source: 'tap' }),
+      JSON.stringify(imputable), quand, quand, quand);
+  };
+  poserDecision({
+    iid: 240, jours: 0.6, note: 9.0, verdict: 'verified_pass', branch: 'feat/PROJ-801-export-csv',
+    title: L('Export CSV des commandes : en-têtes localisés', 'Orders CSV export: localised headers'),
+    summary: L('localise les en-têtes de l’export CSV des commandes', 'localises the headers of the orders CSV export'),
+    constats: [{ file: 'src/export/csv.js', line: 18, severity: 'minor', title: L('extraire le séparateur dans une constante', 'extract the separator into a constant') }],
+  });
+  poserDecision({
+    iid: 241, jours: 0.5, note: 9.1, verdict: 'verified_fail', branch: 'feat/PROJ-802-remises-cumul',
+    title: L('Remises : cumul plafonné par commande', 'Discounts: stacking capped per order'),
+    summary: L('plafonne le cumul des remises sur une commande', 'caps discount stacking on an order'),
+    constats: [{ file: 'src/remises/cumul.js', line: 27, severity: 'minor', title: L('nommer le plafond plutôt que le chiffrer en dur', 'name the cap instead of hard-coding it') }],
+    imputable: [
+      { test: L('remises › cumul plafonné à 30 %', 'discounts › stacking capped at 30%'), message: L('attendu 30, reçu 35', 'expected 30, got 35') },
+      { test: L('commande › total après remises', 'order › total after discounts'), message: L('attendu 70.00, reçu 65.00', 'expected 70.00, got 65.00') },
+    ],
+  });
+  poserDecision({
+    iid: 242, jours: 0.4, note: 8.6, verdict: 'broken_base', branch: 'feat/PROJ-803-webhook-retry',
+    title: L('Webhooks : nouvelle tentative avec délai croissant', 'Webhooks: retry with increasing delay'),
+    summary: L('rejoue un webhook en échec avec un délai croissant', 'retries a failed webhook with an increasing delay'),
+    constats: [{ file: 'src/webhooks/retry.js', line: 9, severity: 'minor', title: L('borner le nombre de tentatives par réglage', 'bound the number of attempts by a setting') }],
+  });
+  poserDecision({
+    iid: 243, jours: 0.3, note: 8.2, verdict: 'verified_pass', incertain: true, branch: 'feat/PROJ-804-quota-api',
+    title: L('Quota d’appels par clé d’API', 'Call quota per API key'),
+    summary: L('ajoute un quota d’appels par clé d’API', 'adds a call quota per API key'),
+    constats: [
+      { file: 'src/quota/compteur.js', line: 41, severity: 'major', title: L('le compteur n’est pas remis à zéro au changement de mois', 'the counter is not reset when the month changes') },
+      { file: 'src/quota/compteur.js', line: 12, severity: 'minor', title: L('documenter l’unité du quota', 'document the unit of the quota') },
+    ],
+  });
+}
+
 semerDiffsLocaux().then(semerPlugins).then(() => {
   console.log(L('Base de démo semée dans data-demo/ :', 'Demo database seeded in data-demo/:'), JSON.stringify(counts));
 });

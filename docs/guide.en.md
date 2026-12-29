@@ -724,6 +724,33 @@ overridden at launch**. A
 - **Sign what is published** (Settings → Merge requests, **off by default**): adds a “Reviewed with Mergerie”
   line under the report or the link published on the forge. Unticked, nothing is added to what you publish.
   The **signature text** is changed right below (Markdown, one line); empty, it is the application's.
+- **The decision, at the top of the report.** Between the title and the buttons, the **Decision** block
+  answers four questions, always in the same order: *can it be merged?*, *what blocks?*, *what does it touch
+  beyond the diff?*, *what is left to decide?*. The verdict takes one of four values, the first that applies:
+  - **Blocked** — a fact prevents the merge: conflict with the target branch; last verification red on the
+    current commit; broken base (the sentence says the branch is not at fault); a blocker finding still
+    open; score below the threshold (the convergence one, 8 by default); ticket that is not “in progress”.
+  - **Unknown** — a piece of information is missing: no review or no score; branch changed since the
+    review; last review set aside; no verifier on the repository; no verification, or a stale or
+    inconclusive one.
+  - **To decide** — a human judgement remains: a blocker or major finding that is **uncertain**, or **gone**
+    while the code did not change; findings check not finished; convergence waiting for an answer.
+  - **Ready** — none of the above.
+
+  Each reason is a link to what already exists: the verification report, the findings list, *Rerun
+  (delta)*. The *Beyond the diff* line sums up in one sentence the overlaps, stacked merge requests,
+  dependencies, tests touched, linked projects and out-of-diff findings. The *To decide* line also lists,
+  without changing the verdict, uncertain or gone minor findings, draft remarks (local to your machine) and
+  why convergence stopped. The block's **i** recalls the rule. **The score is not changed**: it rates the code
+  produced, the verdict says whether you can merge now — a good score can sit beside “Blocked”. Mergerie holds
+  nothing back: **Merge** stays available. A merged or closed merge request has no verdict. No AI takes part
+  in this computation, and the **Ready to merge** filter, the **Ready** / **Blocked** pill on cards and the
+  morning brief's number all read it.
+- **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
+  settle it), **Gone** (no longer reported, code unchanged), **Fixed (code changed)** (git shows the targeted
+  code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
+  check — shown struck through, at the end of the list). The chips above the list hide a state, like the
+  severity ones. To clear an uncertain or gone finding: reject it, or rerun the review.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every
   pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
   has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is

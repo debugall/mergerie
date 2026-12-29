@@ -17,7 +17,19 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Added
+- **A merge request opens on a decision.** A **Decision** block at the top of the report answers four questions
+  in a fixed order: can it be merged (ready, blocked, to decide, unknown), what blocks and where the proof is,
+  what it touches beyond the diff, what a human still has to decide. An **i** explains how the verdict is
+  computed. The score is not changed: it rates the code, the verdict says whether you can merge now.
+- **Every finding carries its state in words**: open, uncertain, gone, fixed (code changed), rejected, refuted.
+  The list filters by state, and the findings the check refuted are shown again, struck through.
+
 ### Changed
+- **“Ready to merge” is one rule, and a stricter one.** The morning brief, the list filter and the report read
+  the same computation. A merge request is no longer counted ready with an open blocker finding, a serious
+  finding left uncertain or gone, a review made on an older commit, or a review that was set aside: the number
+  can drop after the update. Cards show a **Ready** or **Blocked** pill.
 - **English is finished on the server side.** What Mergerie writes itself now follows the language everywhere:
   the instructions added around your prompt, job logs, the verification comment, the backup read-me, the
   access page, the start-up lines. The comment template takes `{commands}`, `{verifier}` and `{time}` (the

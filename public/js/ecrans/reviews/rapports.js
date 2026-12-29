@@ -36,20 +36,12 @@ try {
 const filtreNoteActif = () => noteFilter.size < NOTE_CLASSES.length;
 const passeFiltreNote = (m) => !filtreNoteActif() || noteFilter.has(noteClass(m.note) || 'none');
 
-/* « PRÊTE À MERGER » : les quatre critères du brief, mot pour mot. Deux règles ailleurs pour la
-   même phrase finiraient par ne plus compter la même chose — et c'est justement le nombre
-   annoncé le matin qu'on vient vérifier ici. Le seuil vient du brief (réglable), 8 à défaut. */
+/* « PRÊTE À MERGER » : le verdict que le SERVEUR a calculé (`src/review/decision.js`), le même que le brief du
+   matin et que l'en-tête « Décision » du rapport. La règle vivait ici en double de celle du brief : deux règles
+   pour la même phrase finissent par ne plus compter la même chose — et c'est justement le nombre annoncé le
+   matin qu'on vient vérifier ici. `seuilPret` ne sert plus qu'au rappel de la modale d'approbation. */
 let seuilPret = 8;
-function estPreteAMerger(m) {
-  if (!m || m.closed_seen) return false;
-  if (note10(m) === 99 || note10(m) < seuilPret) return false;
-  if (m.has_conflicts) return false;
-  const cat = m.ticket_category;
-  if (cat && cat !== 'indeterminate') return false;
-  const v = m.verification;
-  if (!v || v.verdict !== 'verified_pass' || v.stale) return false;
-  return true;
-}
+const estPreteAMerger = (m) => !!(m && m.decision && m.decision.verdict === 'ready');
 let filtrePretActif = false;
 
 async function loadReports(status = 'reviewed') {
@@ -105,6 +97,7 @@ function renderReports() {
     m.note_detail && [m.note_detail.version, m.note_detail.n_resolved, m.note_detail.n_persistent, m.note_detail.n_new].join(','),
     m.size && [m.size.files, m.size.additions, m.size.deletions].join(','), m.updated_at,
     m.stale, m.verifiable, (m.cards || []).map((c) => c.agent_id).join(','),
+    m.decision && [m.decision.verdict, m.decision.blockers.map((x) => x.code).join('+')].join(','),
     (m.lots || []).map((l) => l.id).join(','),
     m.verification && [m.verification.id, m.verification.verdict, m.verification.stale,
       m.verification.failed_count, m.verification.detail_source].join(','),
@@ -137,6 +130,7 @@ function renderReports() {
           ${badgeRetouches(m)}
           ${badgeCroise(m)}
           ${badgeConflit(m)}
+          ${pastilleDecision(m)}
           ${pluginsHtml('mr-badge', m)}
           ${badgeCIForge(m)}
           ${verifyBadge(m.verification)}

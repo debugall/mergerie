@@ -12,6 +12,7 @@ const notes = require('../../notes/notes');
 const chantiers = require('../../notes/chantiers');
 const decisionsChantier = require('../../notes/chantiers-decisions');
 const rejets = require('../../review/rejets');
+const decision = require('../../review/decision');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
 const pouce = require('../../review/pouce');
@@ -109,9 +110,19 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   for (const r of db.prepare('SELECT fingerprint, MIN(version) v FROM finding WHERE mr_id = ? GROUP BY fingerprint').all(id)) {
     depuis[r.fingerprint] = r.v;
   }
+  /* L'ÉTAT, EN TOUTES LETTRES (`review/decision.js`) : rejeté, corrigé, réfuté, disparu, incertain, ouvert — un
+     seul par constat, celui que l'en-tête « Décision » compte. Les constats RÉFUTÉS par le contrôle sont sortis du
+     rapport, donc de `finding` : ils reviennent en fin de liste, sans geste possible, pour être vus. */
+  const c = decision.constatsDe(id, version);
+  const etats = new Map(c.findings.map((f) => [`${f.fingerprint}\u0001${f.file || ''}`, f]));
+  const cle = (r) => `${r.fingerprint}\u0001${r.file || ''}`;
+  const suivis = new Set(rows.map(cle));
   res.json({
     version,
-    findings: rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version })),
+    findings: [
+      ...rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version, etat: (etats.get(cle(r)) || {}).etat || 'open', raison: (etats.get(cle(r)) || {}).raison || '' })),
+      ...c.findings.filter((f) => f.etat === 'refuted' && !suivis.has(cle(f))).map((f) => ({ ...f, since: version, hors_suivi: true })),
+    ],
     chantiers: ch,
     rejets: rj,
   });

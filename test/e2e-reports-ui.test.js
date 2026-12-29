@@ -221,11 +221,23 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
        carte, alors que l'écart entre le haut du rapport et sa lecture, lui, ne dépend que du mur
        d'actions. Onze boutons le portaient au-delà de la moitié de la fenêtre. */
     const ecart = await page.evaluate(() => {
+      /* L'en-tête « Décision » est la première chose qu'on vient lire — peut-on fusionner, et sinon pourquoi — :
+         la lecture commence à lui. Il est posé AVANT les actions ; sans lui, on mesure comme avant. */
+      const decision = document.querySelector('#reportDecision');
       const box = document.querySelector('#resolutionBox');
-      const premier = box && !box.hidden ? box : document.querySelector('#mdView');
+      const premier = decision || (box && !box.hidden ? box : document.querySelector('#mdView'));
       return premier.getBoundingClientRect().top - document.querySelector('#reportDetail').getBoundingClientRect().top;
     });
     const h = await page.evaluate(() => window.innerHeight);
+    /* …et le mur d'actions ne revient pas par l'autre bout : du bas de la décision au début du rapport (constats
+       ou texte), il n'y a que la rangée de boutons et les onglets. */
+    const mur = await page.evaluate(() => {
+      const decision = document.querySelector('#reportDecision');
+      const box = document.querySelector('#resolutionBox');
+      const suite = box && !box.hidden ? box : document.querySelector('#mdView');
+      return decision ? suite.getBoundingClientRect().top - decision.getBoundingClientRect().bottom : 0;
+    });
+    assert.ok(mur < h / 3, `entre la décision et le rapport, une rangée d'actions et les onglets (${Math.round(mur)} px, fenêtre ${h})`);
     assert.ok(ecart < h / 2, `la lecture doit commencer dans le premier écran du rapport (à ${Math.round(ecart)} px de son haut, fenêtre ${h})`);
 
     // Le menu contient bien le reste, dont la suppression — en dernier, derrière un séparateur.

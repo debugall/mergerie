@@ -151,6 +151,8 @@ and code are really worth. Mergerie is the frame.
   re-review until the score you set.
 - **Objective verification** — your own commands (tests, build) run before and after the change: a
   verdict, not an opinion. Several repositories verified together.
+- **A decision, with its proof** — each merge request opens on whether it can be merged (ready, blocked, to
+  decide, unknown), what blocks it and where the proof is; the score stays what it is, a rating of the code.
 - **Supervising the agents** — what is running, what waits for a human decision, what is done; custom
   pipelines with approvals and guardrails when the standard sequence is not yours.
 - **From one person to a team** — invite a teammate with one line to paste, send a review to its author as a
