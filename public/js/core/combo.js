@@ -168,14 +168,19 @@ function wireCombo(root, cls, load) {
       window[fn]('scroll', suivre, true);
       window[fn]('resize', suivre);
     };
+    /* Deux ouvertures se chevauchent (le focus, puis la frappe) et chacune attend son chargement : la plus ANCIENNE
+       peut finir la dernière et réécrire la liste sans le filtre. Seule la dernière demandée rend. */
+    let tour = 0;
     const open = async () => {
+      const moi = ++tour;
       box.innerHTML = `<div class="combo-opt muted">${esc(tr('ui.combo.loading'))}</div>`;
       box.hidden = false;
       placerMenu(input, box);
       ecouter(true);
       let opts;
       try { opts = await load(combo.closest('[data-row]')); }
-      catch (e) { box.innerHTML = `<div class="combo-opt muted">${esc(explainError(e.message))}</div>`; return; }
+      catch (e) { if (moi === tour) box.innerHTML = `<div class="combo-opt muted">${esc(explainError(e.message))}</div>`; return; }
+      if (moi !== tour) return;
       const q = input.value.trim().toLowerCase();
       const list = opts.filter((o) => String(o.label).toLowerCase().includes(q)).slice(0, 300);
       box.innerHTML = list.map((o) => `<div class="combo-opt" data-v="${esc(String(o.value))}" data-l="${esc(String(o.label))}">${esc(String(o.label))}${o.hint ? ` <span class="muted">${esc(o.hint)}</span>` : ''}</div>`).join('')
