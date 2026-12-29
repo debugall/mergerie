@@ -728,7 +728,8 @@ overridden at launch**. A
   answers four questions, always in the same order: *can it be merged?*, *what blocks?*, *what does it touch
   beyond the diff?*, *what is left to decide?*. The verdict takes one of four values, the first that applies:
   - **Blocked** — a fact prevents the merge: conflict with the target branch; last verification red on the
-    current commit; broken base (the sentence says the branch is not at fault); a blocker finding still
+    current commit; broken base **with a branch that is red too** (nothing is attributable to it, but it cannot be called
+    sound) — a **green** branch on a red base does not block, the block only mentions it; a blocker finding still
     open; score below the threshold (the convergence one, 8 by default); ticket that is not “in progress”.
   - **Unknown** — a piece of information is missing: no review or no score; branch changed since the
     review; last review set aside; no verifier on the repository; no verification, or a stale or

@@ -71,6 +71,7 @@ function phraseDecision(x) {
     case 'disappeared': return { texte: tr('report.decision.t.disappeared', rdNombre(x.n)), go: 'findings' };
     case 'check-unverified': return { texte: tr('report.decision.t.check-unverified'), go: 'findings' };
     case 'converge-input': return { texte: tr('report.decision.t.converge-input'), go: 'converge' };
+    case 'base-red-branch-green': return { texte: tr('report.decision.i.base-red-branch-green', { verifier: x.verifier }), go: 'verif' };
     case 'drafts': return { texte: tr('report.decision.i.drafts', rdNombre(x.n)), go: 'drafts' };
     case 'minor-uncertain': return { texte: tr('report.decision.i.minor-uncertain', rdNombre(x.n)), go: 'findings' };
     case 'minor-disappeared': return { texte: tr('report.decision.i.minor-disappeared', rdNombre(x.n)), go: 'findings' };

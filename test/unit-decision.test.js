@@ -41,7 +41,7 @@ describe('La décision sur une merge request', () => {
   for (const [nom, faits, code] of [
     ['un conflit avec la cible', { hasConflicts: true }, 'conflict'],
     ['un vérificateur rouge sur le commit courant', { verification: { ...verte, verdict: 'verified_fail', failed_count: 3 } }, 'verifier-red'],
-    ['une base cassée', { verification: { ...verte, verdict: 'broken_base' } }, 'broken-base'],
+    ['une base cassée quand la branche est rouge aussi', { verification: { ...verte, verdict: 'broken_base', head_pass: false } }, 'broken-base'],
     ['un constat bloquant ouvert', { findings: [constat('open', 'blocker')] }, 'blocker-open'],
     ['une note sous le seuil', { note10: 7.9 }, 'note-low'],
     ['un ticket « à faire »', { ticketCategory: 'new' }, 'ticket'],
@@ -59,6 +59,13 @@ describe('La décision sur une merge request', () => {
     assert.deepEqual([rouge.verification, rouge.verifier, rouge.n], [7, 'Tests', 3]);
     const base = d.decider(prete({ verification: { ...verte, verdict: 'broken_base' } })).blockers[0];
     assert.equal(base.n, undefined);
+  });
+
+  test('base rouge et branche VERTE : rien ne bloque — le fait est dit, le verdict reste « prête »', () => {
+    const r = d.decider(prete({ verification: { ...verte, verdict: 'broken_base', head_pass: true } }));
+    assert.equal(r.verdict, 'ready');
+    assert.deepEqual([codes(r.blockers), codes(r.unknowns), codes(r.info)], [[], [], ['base-red-branch-green']]);
+    assert.equal(r.info[0].verification, 7);
   });
 
   test('la note au seuil exact ne bloque pas, et le seuil suit le réglage', () => {

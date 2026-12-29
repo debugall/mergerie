@@ -22,7 +22,7 @@ const {
 } = require('./helpers/app');
 
 const { dispo } = navigateurDispo();
-const IIDS = [21, 22, 23, 24, 25, 26, 27, 28];
+const IIDS = [21, 22, 23, 24, 25, 26, 27, 28, 29];
 
 describe('En-tête « Décision » d’une merge request', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
   let app; let navigateur; let page; let repoId;
@@ -60,14 +60,15 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
         `# Revue de !${iid}\n\nDu texte.\n\n## Note globale\n\n**9/10**\n`, 'utf8');
       d.prepare("UPDATE finding SET severity = 'minor' WHERE mr_id = ?").run(id[iid]);
     }
-    const verif = (iid, verdict, { head = null, imputable = null } = {}) => d.prepare(`INSERT INTO verification
-      (verifier_name, status, verdict, targets_json, imputable_json, finished_at, created_at) VALUES ('Tests API', 'done', ?, ?, ?, ?, ?)`)
+    const verif = (iid, verdict, { head = null, imputable = null, branche = null } = {}) => d.prepare(`INSERT INTO verification
+      (verifier_name, status, verdict, targets_json, imputable_json, head_run_json, finished_at, created_at) VALUES ('Tests API', 'done', ?, ?, ?, ?, ?, ?)`)
       .run(verdict, JSON.stringify([{ mr_id: id[iid], repo_id: repoId, ...(head ? { head_sha: head } : {}) }]),
-        imputable ? JSON.stringify(imputable) : null, now, now);
+        imputable ? JSON.stringify(imputable) : null, branche ? JSON.stringify({ version: 1, status: branche }) : null, now, now);
     verif(21, 'verified_fail', { imputable: [{ test: 'panier.total' }, { test: 'panier.remise' }, { test: 'panier.tva' }] });
     verif(22, 'verified_pass');
     verif(23, 'verified_pass', { head: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' });   // un autre commit que la tête : périmée
-    verif(24, 'broken_base');
+    verif(24, 'broken_base', { branche: 'fail' });   // base rouge ET branche rouge, rien d'imputable
+    verif(29, 'broken_base', { branche: 'pass' });   // base rouge, branche VERTE
     verif(25, 'verified_pass');
     verif(26, 'verified_pass');
     verif(27, 'verified_pass');
@@ -142,10 +143,20 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.match(await ligne('blockers').textContent(), /on ne sait pas.*vérification périmée/);
   });
 
-  test('base cassée : bloquée, mais la phrase n’accuse pas la branche', async () => {
+  test('base cassée et branche rouge aussi : bloquée, mais la phrase n’accuse pas la branche', async () => {
     assert.deepEqual(codes((await decisionDe(24)).blockers), ['broken-base']);
     await ouvrir(24, 'blocked');
-    assert.match(await ligne('blockers').textContent(), /la base est cassée.*la branche n'est pas en cause/);
+    assert.match(await ligne('blockers').textContent(), /la base est cassée et la branche est rouge aussi.*rien n'est imputable à la branche/);
+  });
+
+  test('base rouge et branche verte : rien ne bloque — prête, et le bloc le signale', async () => {
+    const dec = await decisionDe(29);
+    assert.equal(dec.verdict, 'ready');
+    assert.deepEqual([codes(dec.blockers), codes(dec.info)], [[], ['base-red-branch-green']]);
+    await ouvrir(29, 'ready');
+    assert.match(await ligne('blockers').textContent(), /rien/);
+    assert.match(await ligne('todo').textContent(), /base rouge, branche verte.*la branche passe/);
+    assert.equal(await page.locator(`#reportList .card[data-id="${id[29]}"] [data-decision="ready"]`).count(), 1);
   });
 
   test('constat majeur incertain : à décider, et le constat porte son état en toutes lettres', async () => {
@@ -183,7 +194,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
 
   test('le brief du matin, le filtre de la liste et les verdicts comptent les mêmes merge requests', async () => {
     const pretes = (await app.api('GET', '/api/mrs')).body.filter((m) => m.decision && m.decision.verdict === 'ready').map((m) => m.iid);
-    assert.deepEqual(pretes, [22]);
+    assert.deepEqual(pretes.sort(), [22, 29]);
     assert.equal((await app.api('GET', '/api/brief')).body.ready_to_merge, pretes.length);
     assert.equal(await page.locator('[data-nf-count="ready"]').textContent(), String(pretes.length));
   });
@@ -199,7 +210,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     await page.waitForSelector('#findingsList .finding[data-etat="rejected"]');
     assert.equal(await page.locator('#findingsList [data-f-etat="rejected"]').textContent(), 'Rejeté');
     await page.waitForSelector(`#reportList .card[data-id="${id[26]}"] [data-decision="ready"]`);
-    assert.equal((await app.api('GET', '/api/brief')).body.ready_to_merge, 2);
+    assert.equal((await app.api('GET', '/api/brief')).body.ready_to_merge, 3);
   });
 
   /* Le titre était le seul élément de la ligne à pouvoir rétrécir : derrière un chemin long, il finissait en colonne

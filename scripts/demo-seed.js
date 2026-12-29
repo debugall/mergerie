@@ -3036,7 +3036,7 @@ function semerLive() {
 /* ---- L'EN-TÊTE « DÉCISION » : une merge request par verdict (`review/decision.js`) -------------------------
    La file de démo ne montrait que des « bloquées » et des « inconnues ». Quatre merge requests reviewées, non
    périmées, chacune avec SON fait : une prête ; une bonne note À CÔTÉ d'un vérificateur rouge (la note reste
-   verte, c'est le verdict qui dit non) ; une base cassée, où la branche n'est pas en cause ; un constat majeur
+   verte, c'est le verdict qui dit non) ; une base rouge sous une branche VERTE, qui ne bloque pas ; un constat majeur
    que le contrôle n'a pas su trancher (à décider). Numéros fixes : rien d'autre ne se décale. */
 {
   const rnd = () => require('crypto').randomBytes(20).toString('hex');
@@ -3063,7 +3063,7 @@ function semerLive() {
       VALUES (?,?,'done',?,?,?,?,?,?,?,?)`).run(verifierId, L('integ (démo)', 'integ (demo)'), verdict,
       JSON.stringify([{ repo_id: repoIds[base.project], mr_id: mr.id, head_sha: tete, base_sha: rnd(), branch, mode: 'worktree' }]),
       JSON.stringify({ version: 1, status: verdict === 'broken_base' ? 'fail' : 'pass', total: 218, duration_ms: 88000 }),
-      JSON.stringify({ version: 1, status: verdict === 'verified_pass' ? 'pass' : 'fail', total: 218, duration_ms: 91000, failed: imputable, detail_source: 'tap' }),
+      JSON.stringify({ version: 1, status: verdict === 'verified_fail' ? 'fail' : 'pass', total: 218, duration_ms: 91000, failed: imputable, detail_source: 'tap' }),
       JSON.stringify(imputable), quand, quand, quand);
   };
   poserDecision({

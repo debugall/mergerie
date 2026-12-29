@@ -753,7 +753,8 @@ Mergerie la lit, il ne la remplace pas.
   hors du diff ?*, *que reste-t-il à décider ?*. Le verdict prend une valeur parmi quatre, la première qui
   s'applique :
   - **Bloquée** — un fait empêche la fusion : conflit avec la branche cible ; dernière vérification rouge sur
-    le commit courant ; base cassée (la phrase dit que la branche n'est pas en cause) ; constat bloquant
+    le commit courant ; base cassée **avec une branche rouge elle aussi** (rien ne lui est imputable, mais on ne peut pas la dire
+    saine) — une branche **verte** sur une base rouge ne bloque pas, le bloc le signale seulement ; constat bloquant
     encore ouvert ; note sous le seuil (celui de la convergence, 8 par défaut) ; ticket qui n'est pas « en
     cours ».
   - **Inconnue** — il manque une information : pas de review ou pas de note ; branche modifiée depuis la

@@ -6,7 +6,7 @@
  * même chose. La liste, son filtre, le détail et le brief lisent maintenant celle-ci.
  *
  * QUATRE VERDICTS, dans cet ordre de priorité :
- *   blocked    un FAIT empêche la fusion (conflit, vérificateur rouge, base cassée, constat bloquant ouvert,
+ *   blocked    un FAIT empêche la fusion (conflit, vérificateur rouge, base ET branche rouges, constat bloquant ouvert,
  *              note sous le seuil, ticket qui n'est pas « en cours ») ;
  *   unknown    il manque une information pour conclure (pas de review, branche qui a bougé, pas de
  *              vérification fraîche, aucun vérificateur) ;
@@ -58,7 +58,12 @@ function decider(f) {
   if (f.hasConflicts) blockers.push({ code: 'conflict' });
   const v = f.verification;
   if (v && !v.stale && v.verdict === 'verified_fail') blockers.push({ code: 'verifier-red', verification: v.id, verifier: v.verifier_name || '', n: v.failed_count || 0 });
-  if (v && !v.stale && v.verdict === 'broken_base') blockers.push({ code: 'broken-base', verification: v.id, verifier: v.verifier_name || '' });
+  /* BASE ROUGE : la branche n'en est pas comptable. Si ELLE passe, rien ne bloque — elle est verte, et c'est la base
+     qu'il faut réparer : on le dit (`info`) sans toucher au verdict. Si elle est rouge aussi, sans rien qui lui soit
+     imputable, on ne peut pas la dire saine : la fusion attend que la base soit réparée. */
+  const baseRouge = v && !v.stale && v.verdict === 'broken_base';
+  if (baseRouge && !v.head_pass) blockers.push({ code: 'broken-base', verification: v.id, verifier: v.verifier_name || '' });
+  if (baseRouge && v.head_pass) info.push({ code: 'base-red-branch-green', verification: v.id, verifier: v.verifier_name || '' });
   const bloquants = (f.findings || []).filter((c) => c.etat === 'open' && c.severity === 'blocker').length;
   if (f.hasReview && bloquants) blockers.push({ code: 'blocker-open', n: bloquants });
   if (f.hasReview && f.note10 != null && f.note10 < base.threshold) blockers.push({ code: 'note-low', note: f.note10, seuil: base.threshold });
@@ -100,7 +105,7 @@ const lireJson = (j, defaut) => { try { return j ? JSON.parse(j) : defaut; } cat
  *  qui regarde TOUTES les cibles : un lot dont une branche a bougé est périmé pour toutes. */
 function verificationsParMr(shaParMr) {
   const par = new Map();
-  for (const v of db.prepare(`SELECT id, verdict, status, targets_json, imputable_json, verifier_id, verifier_name
+  for (const v of db.prepare(`SELECT id, verdict, status, targets_json, imputable_json, head_run_json, verifier_id, verifier_name
       FROM verification WHERE status IN ('done','error') ORDER BY id DESC LIMIT 300`).all()) {
     const cibles = lireJson(v.targets_json, []);
     for (const c of cibles) {
@@ -109,6 +114,8 @@ function verificationsParMr(shaParMr) {
       par.set(c.mr_id, {
         id: v.id, verdict: v.status === 'error' ? 'verify_error' : v.verdict, stale: verifyLib.estPerime(cibles, shaParMr),
         verifier_name: nom, failed_count: (lireJson(v.imputable_json, []) || []).length,
+        // `broken_base` couvre deux cas : la branche passe malgré une base rouge, ou les deux sont rouges sans rien d'imputable.
+        head_pass: (lireJson(v.head_run_json, null) || {}).status === 'pass',
       });
     }
   }
