@@ -3822,7 +3822,8 @@ in this order, never guessing:
 2. **TAP in the output**, recognised on its own — see below.
 3. **Nothing.** Then it is the **command** that is blamed: the badge shows `✗ failed: npm test` instead of
    announcing a number of tests nobody knows. And since the delta's key becomes the command, a command
-   already red on the base still gives `⚠ base red` — the regression stays honest.
+   already red on the base still gives `⚠ base red` — the regression stays honest. When the branch itself passes, the badge says so:
+   `⚠ base already red · ✓ branch green`.
 
 In that last case, the report additionally shows **what is new compared to the base**: the lines present at
 the head and absent from the base run. It costs nothing — both outputs already exist — and it often points

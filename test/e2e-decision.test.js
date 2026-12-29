@@ -159,6 +159,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
   test('base cassée et branche rouge aussi : bloquée, mais la phrase n’accuse pas la branche', async () => {
     assert.deepEqual(codes((await decisionDe(24)).blockers), ['broken-base']);
     await ouvrir(24, 'blocked');
+    assert.doesNotMatch(await page.locator('#reportDetail .meta .tag.verify').textContent(), /branche verte/);
     assert.match(await ligne('blockers').textContent(), /la base est cassée et la branche est rouge aussi.*rien n'est imputable à la branche/);
   });
 
@@ -169,6 +170,9 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     await ouvrir(29, 'ready');
     assert.equal(await ligne('blockers').count(), 0);
     assert.match(await ligne('todo').textContent(), /base rouge, branche verte.*la branche passe/);
+    // Le badge de vérification le dit aussi, dans l'en-tête comme sur la carte : « base rouge » seul ne suffit pas.
+    assert.match(await page.locator('#reportDetail .meta .tag.verify').textContent(), /base rouge · ✓ branche verte/);
+    assert.match(await page.locator(`#reportList .card[data-id="${id[29]}"] .tag.verify`).textContent(), /base rouge · ✓ branche verte/);
     assert.equal(await page.locator(`#reportList .card[data-id="${id[29]}"] [data-decision="ready"]`).count(), 1);
   });
 

@@ -102,6 +102,8 @@ function resumeVerification(d) {
        vérificateur « commandes » dont la sortie ne dit rien — le badge nomme la commande au
        lieu d'annoncer un nombre de tests qu'on ne connaît pas. */
     detail_source: (d.head_run && d.head_run.detail_source) || null,
+    // « Base rouge » seule ne dit pas si la BRANCHE passe : le badge l'écrit quand c'est le cas.
+    head_pass: !!(d.head_run && d.head_run.status === 'pass'),
     failed_label: ((d.imputable || [])[0] || {}).test || null,
     lot_id: d.lot_id, lot_name: d.lot_name, finished_at: d.finished_at,
   };

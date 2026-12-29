@@ -22,7 +22,11 @@ function verifyBadge(v) {
         ? tr('verify.badge.fail-command', { command: raccourci(v.failed_label || '', 28) })
         : tr('verify.badge.fail', { n: v.failed_count }),
       tr('verify.badge.fail.title')],
-    broken_base: ['warn', tr('verify.badge.broken-base'), tr('verify.badge.broken-base.title')],
+    /* BASE ROUGE, DEUX CAS : la branche passe quand même (elle est verte, c'est la base qu'il faut réparer), ou elle
+       est rouge aussi sans rien d'imputable. « Base rouge » seul laissait croire le second dans les deux cas. */
+    broken_base: v.head_pass
+      ? ['warn', tr('verify.badge.broken-base-green'), tr('verify.badge.broken-base-green.title')]
+      : ['warn', tr('verify.badge.broken-base'), tr('verify.badge.broken-base.title')],
     verify_error: ['warn', tr('verify.badge.error'), tr('verify.badge.error.title')],
   }[v.verdict];
   if (!par) return '';

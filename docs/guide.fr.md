@@ -4129,7 +4129,7 @@ changement de `package-lock.json`.
 
 - *Pourquoi ma base est rouge ?* Le run **base** rejoue la même suite sur les branches cibles, **avant** tes
   changements. S'il échoue déjà, le verdict est `⚠ base rouge` et **rien n'est imputé à ta branche** —
-  c'est le but. Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
+  c'est le but. Quand ta branche, elle, passe, le badge le dit : `⚠ base rouge · ✓ branche verte`. Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
   mais il n'est plus **causal**, et le rapport le dit.
 - *La base est-elle rejouée à chaque fois ?* **Oui**, même quand aucun commit n'a bougé. Un cache par jeu
   de SHAs a existé et faisait gagner du temps ; il supposait que l'**environnement** n'avait pas bougé non
