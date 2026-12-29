@@ -103,7 +103,10 @@ function etapeControle() {
     list: t('settings.skill.check.list'), n: t('settings.skill.check.n'),
     diff: FICHIERS.diff, lines: FICHIERS.diff, draft: FICHIERS.brouillon,
     start: '<<<VERDICTS', end: 'VERDICTS>>>',
-  });
+  })
+    /* La consigne de l'application cite deux fichiers, le diff et sa version numérotée ; le skill n'a que le diff :
+       « (numéroté dans <le même fichier>) » annoncerait des numéros qui n'y sont pas. */
+    .replace(` (${t('settings.skill.check.numerote', { lines: FICHIERS.diff })})`, '');
   return [
     `## ${t('settings.skill.check.head')}`,
     '',
@@ -141,7 +144,7 @@ function etapeSecurite(n) {
   ];
 }
 
-function skillMd(cfg, { lang = 'fr', maintenant = new Date() } = {}) {
+function skillMd(cfg, { lang = 'fr' } = {}) {
   const liste = regles();
   const explication = cfg.review_explain !== '0';
   const controle = cfg.review_check_findings !== '0';
@@ -162,7 +165,7 @@ function skillMd(cfg, { lang = 'fr', maintenant = new Date() } = {}) {
     '',
     `# ${t('settings.skill.title')}`,
     '',
-    t('settings.skill.intro', { date: maintenant.toISOString().slice(0, 10) }),
+    t('settings.skill.intro'),
     '',
     `## ${t('settings.skill.args.head')}`,
     '',
@@ -211,6 +214,9 @@ function skillMd(cfg, { lang = 'fr', maintenant = new Date() } = {}) {
       '',
     );
   }
+  /* LE DIFF S'EFFACE À LA FIN, une fois, après la dernière étape qui le lit — pas à la sortie du rapport, que la
+     passe sécurité et l'explication suivent : « supprime le diff » puis « lis le diff » se contredisaient. */
+  sections.push(`## ${t('settings.skill.fin.head')}`, '', t('settings.skill.fin.body', { diff: FICHIERS.diff }), '');
   return sections.join('\n');
 }
 
@@ -220,9 +226,15 @@ function skillMd(cfg, { lang = 'fr', maintenant = new Date() } = {}) {
    sous-agent neuf — celui qui corrige ne se note pas. La correction est le gabarit `prompt_fix` (« Faire corriger
    par l'IA »), le rapport renvoyé à son fichier. Seul écart voulu : rien n'est poussé — le skill prépare, l'humain
    valide. Les constats rejetés à la main et les décisions de chantier, propres à une MR de l'application, n'y sont pas. */
-function convergeMd(cfg, { maintenant = new Date() } = {}) {
+function convergeMd(cfg) {
   const { threshold, maxPasses } = require('./converge').convergeDefaults(cfg);
-  const vars = { review: NOM, name: NOM_CONVERGE, threshold, max: maxPasses, dossier: DOSSIER, bilan: FICHIERS.bilan, motifs: MOTIFS_CONFIG };
+  /* La boucle ne parle que de ce que le skill de review porte : pas de « section Passe sécurité » ni
+     d'« explication optionnelle » quand leurs réglages sont éteints — même lecture que `skillMd`. */
+  const vars = {
+    review: NOM, name: NOM_CONVERGE, threshold, max: maxPasses, dossier: DOSSIER, bilan: FICHIERS.bilan, motifs: MOTIFS_CONFIG,
+    sansExplication: cfg.review_explain !== '0' ? t('settings.skill.conv.sans-explication') : '',
+    avantSecurite: cfg.review_security === '1' ? t('settings.skill.conv.avant-securite', { title: t('review.security.title') }) : '',
+  };
   const correction = remplir(gabarit(cfg, 'prompt_fix'), { report: t('settings.skill.conv.report') });
   return [
     '---',
@@ -232,7 +244,7 @@ function convergeMd(cfg, { maintenant = new Date() } = {}) {
     '',
     `# ${t('settings.skill.conv.title')}`,
     '',
-    t('settings.skill.conv.intro', { ...vars, date: maintenant.toISOString().slice(0, 10) }),
+    t('settings.skill.conv.intro', vars),
     '',
     `## ${t('settings.skill.conv.args.head')}`,
     '',

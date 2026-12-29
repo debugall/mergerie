@@ -26,7 +26,7 @@ const { startAskJob, startLocalJob, startTaskJob, startVerifyJob } = require('./
 function preparerVerificationApres(task) {
   if (!task || !task.verifier_id) return { raison: null };
   const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(task.verifier_id);
-  if (!verifier) return { raison: 'le vérificateur choisi n’existe plus' };
+  if (!verifier) return { raison: t('task.verif-auto.raison.verificateur') };
 
   const cibles = [];
   for (const tg of db.prepare('SELECT * FROM task_target WHERE task_id = ? ORDER BY id').all(task.id)) {
@@ -40,15 +40,15 @@ function preparerVerificationApres(task) {
       base_sha: `origin/${tg.base_branch || 'main'}`, branch: tg.branch, mode: 'worktree',
     });
   }
-  if (!cibles.length) return { raison: 'rien de poussé' };
+  if (!cibles.length) return { raison: t('task.verif-auto.raison.rien') };
 
   const par = new Map(db.prepare('SELECT * FROM verifier_repo WHERE verifier_id = ?')
     .all(verifier.id).map((r) => [r.repo_id, r]));
   if (!cibles.every((c) => par.has(c.repo_id))) {
-    return { raison: `« ${verifier.name} » ne couvre pas tous les dépôts de la session` };
+    return { raison: t('task.verif-auto.raison.couverture', { nom: verifier.name }) };
   }
   if (verifyBloquePar(cibles.map((c) => c.repo_id))) {
-    return { raison: 'une autre vérification tourne déjà sur ces dépôts' };
+    return { raison: t('task.verif-auto.raison.occupe') };
   }
   // Le mode de chaque cible est déclaré par le vérificateur, dépôt par dépôt.
   return {

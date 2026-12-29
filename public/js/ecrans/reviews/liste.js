@@ -27,6 +27,9 @@ const MR_STATUS = {
   done: { label: tr('mr.status.done'), cls: 'done' },
 };
 const mrStatus = (s) => MR_STATUS[s] || { label: s, cls: '' };
+/* L'ÉTAPE SUR LA CARTE, SEULEMENT SI ELLE APPREND QUELQUE CHOSE : dans l'onglet « Reviewées », « reviewée » sur chaque
+   carte répète le nom de l'onglet. Le badge ne reste que pour une carte dont l'étape n'est pas celle de la liste. */
+const etatCarteHtml = (m, liste) => (m.status === liste ? '' : `<span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>`);
 
 // Compteurs des segments + libellé du bouton de review globale (dit ce qui sera consommé).
 /* A14 — LE LIBELLÉ DU BOUTON DIT CE QUI VA PARTIR. « Reviewer les 3 sélectionnées » n'est pas
@@ -497,7 +500,7 @@ function mrCard(m) {
         ${badgeTests(m)}
         ${badgeDeps(m)}
         ${(m.risk || []).map((r) => `<span class="tag risk" title="${esc(tr('mr.risk-title', { pattern: r.path_match }))}">${svgIco('alert')} ${esc(r.label)}</span>`).join('')}
-        <span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
+        ${etatCarteHtml(m, 'to_review')}
         ${badgeDraft(m)}${badgeTestsNonRelus(m)}
         ${badgeGens(m)}
         ${badgeUpvotes(m)}

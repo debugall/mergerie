@@ -56,7 +56,7 @@ function demarrer(onLog = () => {}) {
   arreter();
   declencheurs.rafraichirAbonnements();
   moteur.demarrage().catch((e) => onLog(e.message));
-  try { const n = purgerJournaux(); if (n) onLog(`journaux purgés : ${n}`); } catch { /* confort */ }
+  try { const n = purgerJournaux(); if (n) onLog(require('../../core/i18n').t('log.pipelines.journaux-purges', { n })); } catch { /* confort */ }
   minuterie = setInterval(() => { tick(); }, 60000);
   if (minuterie.unref) minuterie.unref();
   return minuterie;

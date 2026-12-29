@@ -46,7 +46,7 @@ describe('Exporter le reviewer en skill', () => {
 
   test('SKILL.md : front matter, gabarit de la configuration mot pour mot, chemin du diff rempli, variables de branche à remplir, commandes git, consignes — et jamais le nom de l’application', () => {
     db.prepare("UPDATE config SET prompt_review = ?, review_explain = '1', review_check_findings = '0' WHERE id = 1").run('# Mon gabarit\nRelis {source} vers {target} dans {project}.\nDiff : {diff_file} ; titre : {title}\nÉcris dans {out_file}.');
-    const md = skill.skillMd(cfg(), { lang: 'fr', maintenant: new Date('2026-11-08T10:00:00Z') });
+    const md = skill.skillMd(cfg(), { lang: 'fr' });
     assert.match(md, /^---\nname: branch-review\ndescription: "[^\n]+"\ncontext: fork\nagent: general-purpose\nbackground: false\n---\n/, 'la description entre guillemets : elle contient des « : » qui, nus, cassent le YAML ; la review tourne dans un sous-agent neuf, attendu');
     const fm = md.split('\n---\n')[0];
     assert.ok(/description: "/.test(fm) && !/\n[^"\n]*: [^\n]*: /.test(fm.replace(/"[^"]*"/g, '""')), 'aucun « : » hors guillemets dans le front matter');
@@ -57,7 +57,14 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('AAAA-MM-JJ-HH-mm-ss') && md.includes('date +%Y-%m-%d-%H-%M-%S'), 'le format de la date');
     assert.ok(md.includes('supprime `.branch-review/diff.patch`'), 'le diff est effacé à la fin, le rapport reste');
     assert.ok(md.includes('.branch-review/<branche>/<branche>-<date>-explication.md'), 'l’explication à côté du rapport');
-    assert.ok(md.includes('Exporté le 2026-11-08'));
+    /* Pas de date d'export dans le texte : le skill est un fichier versionné, que deux exports identiques ne doivent
+       pas faire différer, et la date n'apprend rien à l'agent qui l'applique. */
+    assert.ok(!/Exporté le|\d{4}-\d{2}-\d{2}/.test(md), 'aucune date dans le skill');
+    /* Une seule suppression du diff, APRÈS la dernière étape qui le lit (l'explication). */
+    assert.equal(md.split('supprime `.branch-review/diff.patch`').length - 1, 1, 'le diff est supprimé une fois');
+    assert.ok(md.indexOf('## Pour finir') > md.indexOf('l’explication pédagogique'), 'et c’est la dernière chose du skill');
+    assert.ok(!md.includes('avant de supprimer le diff') && !md.includes('termine le rapport par une note'), 'ni ordre contradictoire, ni deux « fins » de rapport');
+    assert.ok(!md.includes('numéroté dans'), 'la consigne de contrôle ne promet pas un diff numéroté qui n’existe pas');
     assert.ok(md.includes('`/branch-review [cible]`') && md.includes('$ARGUMENTS'), 'la cible en argument');
     assert.ok(md.includes('refs/remotes/origin/HEAD'), 'le défaut de la cible : la branche par défaut du dépôt');
     assert.ok(md.includes('git diff --text --no-ext-diff --no-textconv --ignore-submodules=none origin/<cible>...HEAD > .branch-review/diff.patch'), 'le diff depuis l’ancêtre commun, lancé par l’agent, tout en texte, sans pilote externe ni sous-module tu');
@@ -184,7 +191,7 @@ describe('Exporter le reviewer en skill', () => {
   test('branch-converge : applique branch-review sans le recopier, seuil et plafond des réglages, gabarit de correction, arrêts de l’application, jamais de push', () => {
     db.prepare("UPDATE config SET prompt_review = 'GABARIT-REVIEW {out_file}', prompt_fix = ?, converge_threshold = '8.5', converge_max_passes = '4' WHERE id = 1")
       .run('Corrige {source} vers {target}.\n=== RAPPORT ===\n{report}');
-    const md = skill.convergeMd(cfg(), { maintenant: new Date('2026-12-23T10:00:00Z') });
+    const md = skill.convergeMd({ ...cfg(), review_security: '1', review_explain: '1' });
     assert.match(md, /^---\nname: branch-converge\ndescription: "[^\n]+"\n---\n/);
     assert.ok(!md.includes('GABARIT-REVIEW'), 'la review n’est pas recopiée : le skill branch-review la fait');
     assert.ok(md.includes('le skill `branch-review`') && md.includes('**sous-agent** neuf'), 'chaque review par branch-review, dans un sous-agent neuf');
@@ -205,7 +212,15 @@ describe('Exporter le reviewer en skill', () => {
     assert.ok(md.includes('**avant** la section « Passe sécurité »') && md.includes('plusieurs notes différentes'), 'la note lue avant l’annexe sécurité, unique, hors blocs de code');
     assert.ok(md.includes('`git status --porcelain`') && md.includes('.git/info/exclude'), 'arbre propre, dossiers de travail exclus');
     assert.ok(md.includes('.branch-review/<branche>/<branche>-<date>-convergence.md'), 'le bilan à côté des rapports');
-    assert.ok(md.includes('Exporté le 2026-12-23'));
+    assert.ok(!/Exporté le|\d{4}-\d{2}-\d{2}/.test(md), 'aucune date dans le skill');
+    assert.ok(md.includes('sans l’explication optionnelle'));
+    /* LA BOUCLE NE PARLE QUE DE CE QUE LE SKILL DE REVIEW PORTE : passe sécurité et explication décochées, elle
+       ne cite ni l'une ni l'autre — une « section Passe sécurité » annoncée et jamais écrite fait chercher. */
+    const nu = skill.convergeMd({ ...cfg(), review_security: '0', review_explain: '0' });
+    assert.ok(!/sécurité »|explication optionnelle|\{\w+\}(?<!\{source\}|\{target\})/.test(nu.replace(/```text[\s\S]*?```/, '')), 'ni passe sécurité, ni explication, ni variable oubliée');
+    assert.ok(nu.includes('« Note globale : X/10 » (ou « Overall score: X/10 »), hors bloc de code'), 'la phrase reste entière');
+    assert.ok(nu.includes('à lire et appliquer), puis répondre'));
+    assert.ok(nu.includes('Si la cible est la branche courante'), 'la cible se compare une fois fixée');
     assert.ok(!/mergerie/i.test(md), 'autonome');
     // Réglages hors bornes : bornés comme dans l'application.
     db.prepare("UPDATE config SET converge_threshold = '42', converge_max_passes = '0' WHERE id = 1").run();

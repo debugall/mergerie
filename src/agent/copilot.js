@@ -244,8 +244,8 @@ function mockReport(prompt, cwd, meta = {}) {
       const r = require('node:child_process').spawnSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd, encoding: 'utf8' });
       fichier = String(r.stdout || '').split('\n').map((x) => x.trim()).find((x) => x && !x.startsWith('ai-dev-tools-internal/')) || '';
     }
-    return ['## Injection (dry-run)', '', 'Entrée non validée (simulation).', '', `<<<FINDINGS ${nonce}`,
-      ...(fichier ? [`major | ${fichier} | 1 | Entrée non validée (dry-run)`] : []), `FINDINGS ${nonce}>>>`].join('\n');
+    return ['## Injection (dry-run)', '', t('agents.dryrun.injection'), '', `<<<FINDINGS ${nonce}`,
+      ...(fichier ? [`major | ${fichier} | 1 | ${t('agents.dryrun.injection-titre')}`] : []), `FINDINGS ${nonce}>>>`].join('\n');
   }
   if (kind === 'merge-ai') {
     const { decouper } = require('../git/conflits');
@@ -263,46 +263,48 @@ function mockReport(prompt, cwd, meta = {}) {
   /* L'AVIS DE L'IA dans le fil d'une session d'équipe (dry-run) : un avis court, qui dit ce qu'il a lu — la file
      complète (job → message du fil → écran) s'exerce sans agent, et la démo montre autre chose qu'un rapport de revue. */
   if (kind === 'avis') {
-    const precise = /te demande précisément>>>/.test(String(prompt || ''));
-    return ['**Avis (dry-run)** — aucun agent n’a réellement lu la session.', '',
-      precise ? 'Sur la question posée : je trancherais pour l’option la plus simple à défaire.' : 'Le prompt se tient ; je préciserais le critère de fin avant de lancer.',
-      '', '- Risque non relevé : aucun test ne couvre le cas limite.', '- À trancher : qui valide avant le merge.'].join('\n');
+    /* La question précise se reconnaît à l'étiquette de son bloc — celle que `fil-ia` pose, dans la langue du moment. */
+    const etiquette = t('task.fil.prompt.nf.question', { demandeur: '\u0000' }).split('\u0000').pop();
+    const precise = String(prompt || '').includes(`${etiquette}>>>`);
+    return [t('agents.dryrun.avis.titre'), '',
+      t(precise ? 'agents.dryrun.avis.precise' : 'agents.dryrun.avis.general'),
+      '', `- ${t('agents.dryrun.avis.risque')}`, `- ${t('agents.dryrun.avis.trancher')}`].join('\n');
   }
 
   if (kind === 'explain') {
     return [
-      `# Explication (mock)`,
+      t('agents.dryrun.explain.titre'),
       '',
-      `> Généré en **dry-run** (copilot indisponible). Branche \`${meta.source || '?'}\` → \`${meta.target || '?'}\`.`,
+      `> ${t('agents.dryrun.genere')} ${t('agents.dryrun.branche', { source: meta.source || '?', target: meta.target || '?' })}`,
       '',
-      `## Ce que fait la MR`,
-      `Cette MR modifie ${files.length} fichier(s) : ${added} ligne(s) ajoutée(s), ${removed} supprimée(s).`,
+      t('agents.dryrun.explain.quoi'),
+      t('agents.dryrun.explain.resume', { n: files.length, added, removed }),
       '',
-      `## Fichiers concernés`,
-      ...(files.length ? files.map((f) => `- \`${f}\``) : ['- (aucun changement détecté)']),
+      t('agents.dryrun.explain.fichiers'),
+      ...(files.length ? files.map((f) => `- \`${f}\``) : [`- ${t('agents.dryrun.aucun-changement')}`]),
       '',
-      `## Pour progresser`,
-      `Regarde comment les changements ci-dessus s'articulent ; en dry-run, l'analyse réelle sera produite par l'agent${meta.skill ? ` via le skill \`${meta.skill}\`` : ''}.`,
+      t('agents.dryrun.explain.progresser'),
+      t('agents.dryrun.explain.suite', { skill: meta.skill ? t('agents.dryrun.via-skill', { skill: meta.skill }) : '' }),
     ].join('\n');
   }
 
   return [
-    `# Rapport de revue (mock)`,
+    t('agents.dryrun.review.titre'),
     '',
-    `> Généré en **dry-run** (copilot indisponible).${meta.skill ? ` Skill visé : \`${meta.skill}\`.` : ''}`,
-    `> Branche \`${meta.source || '?'}\` → \`${meta.target || '?'}\`.`,
+    `> ${t('agents.dryrun.genere')}${meta.skill ? t('agents.dryrun.skill-vise', { skill: meta.skill }) : ''}`,
+    `> ${t('agents.dryrun.branche', { source: meta.source || '?', target: meta.target || '?' })}`,
     '',
-    `## Résumé`,
-    `- Fichiers modifiés : **${files.length}**`,
-    `- Lignes ajoutées : **${added}**, supprimées : **${removed}**`,
+    t('agents.dryrun.review.resume'),
+    t('agents.dryrun.review.fichiers-modifies', { n: files.length }),
+    t('agents.dryrun.review.lignes', { added, removed }),
     '',
-    `## Fichiers`,
-    ...(files.length ? files.map((f) => `- \`${f}\``) : ['- (aucun changement détecté dans le diff)']),
+    t('agents.dryrun.review.fichiers'),
+    ...(files.length ? files.map((f) => `- \`${f}\``) : [`- ${t('agents.dryrun.aucun-changement-diff')}`]),
     '',
-    `## Constats (placeholder)`,
-    `Aucune analyse réelle en dry-run. Installe/configure \`copilot\` puis relance pour obtenir la revue${meta.skill ? ` via le skill \`${meta.skill}\`` : ''}.`,
+    t('agents.dryrun.review.constats'),
+    t('agents.dryrun.review.aucune-analyse', { skill: meta.skill ? t('agents.dryrun.via-skill', { skill: meta.skill }) : '' }),
     '',
-    `## Note globale`,
+    t('agents.dryrun.review.note'),
     `${files.length ? Math.max(2, 9 - files.length) : 8}/10 (dry-run).`,
     '',
     // Bloc de constats déterministe (contrat avec resolution.js) : un constat par

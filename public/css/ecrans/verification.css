@@ -101,3 +101,7 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
 .followup-prev { display: flex; gap: 6px; flex-wrap: wrap; }
 /* « Ce run voit votre HOME » : la note sous la case, en garde quand la case est décochée. */
 .verify-home-warn { color: var(--amber-text); }
+/* « base ✗ · branche ✓ » : les mots en couleur de texte, la croix rouge et la coche verte portent le résultat. */
+.tag.verify.vb-mixte { color: var(--text); }
+.vb-ko { color: var(--red-text); font-weight: 700; }
+.vb-ok { color: var(--green-text); font-weight: 700; }

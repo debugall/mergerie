@@ -191,7 +191,7 @@ function detailDesTests(verifier, dir, resultats, onLog, prefixe = null, depuis 
          venait d'être produit. Le run tête héritait alors des tests de la base, et le delta
          imputable devenait vide : une branche cassée passait pour propre. Sans rapport frais,
          on retombe sur TAP ou sur les codes de sortie, qui, eux, ne mentent pas. */
-      onLog(`${ou}rapport ${rel} plus ancien que ce run — ignoré (les commandes ne l'ont pas régénéré)`);
+      onLog(t('log.verify.rapport-ancien', { ou, rel }));
     } else {
       const j = verify.parserJUnit(fs.readFileSync(abs, 'utf8'));
       if (j) {
@@ -257,9 +257,9 @@ async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { h
 }
 /** @returns {Promise<{ erreur?: string, run?: any }>} */
 async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise, bac = null, envSup = null }, tous) {
-  if (!repos.length) return { erreur: 'aucun dépôt préparé' };
+  if (!repos.length) return { erreur: t('err.verify.run.aucun-depot') };
   const lignes = (commandes || []).map((c) => verify.normaliserCommande(c)).filter((c) => c && c.command);
-  if (!lignes.length) return { erreur: 'aucune commande déclarée' };
+  if (!lignes.length) return { erreur: t('err.verify.run.aucune-commande') };
 
   const env = { ...envVerifier(verifier, { home, onLog }), ...(envSup || {}) };
   /* Les valeurs des variables DÉCLARÉES sur le vérificateur (un `NPM_TOKEN`…) et ajoutées par l'appelant : masquées
@@ -295,7 +295,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     const d = verify.decouperCommande(brut);
     if (!d.ok) return { erreur: `commande « ${brut} » : ${d.erreur}` };
     const reste = fin - Date.now();
-    if (reste <= 0) return { erreur: `délai dépassé (${verifier.timeout_s} s)` };
+    if (reste <= 0) return { erreur: t('err.verify.run.delai', { s: verifier.timeout_s }) };
 
     /* UN ARRÊT N'EST PAS UN ÉCHEC DE TESTS. « Stop » tue le processus courant : la commande
        revient avec un code ≠ 0, et sans cette garde elle était lue comme une batterie rouge —
@@ -315,7 +315,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     const res = await lancerUne(d.programme, d.args, { cwd: r.dir, env, resteMs: reste, onLog, bac: bac ? bac(repos) : null, tap: !!verifier.parse_tap, masques });
     if (proc.isCancelled()) return { erreur: t('err.job.stopped') };
     if (res.erreurLancement) {
-      return { erreur: `${d.programme} : ${res.erreurLancement} — vérifie le PATH du serveur, ou déclare les variables d'environnement du vérificateur` };
+      return { erreur: t('err.verify.run.lancement', { programme: d.programme, erreur: res.erreurLancement }) };
     }
     const resultat = { command: brut, repo: r.name, code: res.code, duration_ms: res.duration_ms, output: res.output, ...(globale ? { global: true } : {}) };
     // L'audit (P6) : la commande, son dépôt et son commit, son issue — jamais sa sortie.
@@ -324,7 +324,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     }).catch(() => {});
     etat.get(r.name).resultats.push(resultat);
     tous.push(resultat);
-    if (res.timedOut) return { erreur: `délai dépassé (${verifier.timeout_s} s) pendant « ${brut} »` };
+    if (res.timedOut) return { erreur: t('err.verify.run.delai-pendant', { s: verifier.timeout_s, commande: brut }) };
     if (res.limite) return { erreur: t('log.verify.limite', { quoi: t(`log.verify.limite.${res.limite}`), cmd: brut }) };
     if (res.code !== 0) {
       onLog(t('log.verify.cmd-failed', { cmd: brut, code: res.code }));
@@ -444,7 +444,7 @@ const gitTexte = async (cwd, args) => {
    serait pire qu'un run raté, parce qu'on parle de son travail en cours. */
 async function inspecterWorkdir(repo, workdir) {
   if (!fs.existsSync(path.join(workdir, '.git'))) {
-    return { ok: false, raison: `${workdir} n'est pas un dépôt git` };
+    return { ok: false, raison: t('err.verify.run.pas-git', { workdir }) };
   }
   let remote = '';
   try { remote = await gitTexte(workdir, ['remote', 'get-url', 'origin']); }
@@ -528,7 +528,7 @@ async function mettreDeCoteIgnores(workdir, fichiers, noter) {
     return { chemin, existe: true, mode: fs.statSync(p).mode };
   });
   await git.run('git', ['checkout', 'HEAD', '--', ...fichiers], { cwd: workdir });
-  noter(`  ${fichiers.length} fichier(s) suivi(s) mais ignoré(s) par .gitignore, version locale gardée (copie : ${dir}) : ${fichiers.join(', ')}`);
+  noter(t('log.verify.ignores-gardes', { n: fichiers.length, dir, fichiers: fichiers.join(', ') }));
   return { dir, locaux };
 }
 
@@ -566,11 +566,11 @@ async function repointerSousModules(workdir, chemins, noter, indexes = {}) {
     origines.push({ dir, chemin, ref: branche && branche !== 'HEAD' ? branche : sha, indexe });
     if (indexe) {
       await git.run('git', ['reset', '-q', '--', chemin], { cwd: workdir });
-      noter(`  sous-module ${chemin} : pointeur indexé (${indexe.slice(0, 8)}) retiré de l'index le temps du run`);
+      noter(t('log.verify.sm-retire', { chemin, sha: indexe.slice(0, 8) }));
     }
     await git.run('git', ['submodule', 'update', '--checkout', '--', chemin], { cwd: workdir });
     const enregistre = await gitTexte(dir, ['rev-parse', 'HEAD']);
-    noter(`  sous-module ${chemin} repointé : ${sha.slice(0, 8)} → ${enregistre.slice(0, 8)} (commit enregistré)`);
+    noter(t('log.verify.sm-repointe', { chemin, de: sha.slice(0, 8), vers: enregistre.slice(0, 8) }));
   }
   return origines;
 }
@@ -592,7 +592,7 @@ async function preparerInPlace(repo, ligne, sha, noter) {
   /* Dit, et pas seulement toléré : ces fichiers restent en place pendant le run et peuvent
      donc peser sur le résultat (un `.env` local, une dépendance installée à la main). Le
      journal doit permettre de s'en souvenir en relisant un verdict surprenant. */
-  if (etat.untracked) noter(`  ${etat.untracked} fichier(s) non suivi(s) laissés en place`);
+  if (etat.untracked) noter(t('log.verify.non-suivis', { n: etat.untracked }));
   /* La branche vient d'être poussée depuis le clone du dataDir : le répertoire de
      l'utilisateur ne la connaît pas encore. */
   try {
@@ -689,13 +689,13 @@ async function restaurerInPlace(etat, noter) {
     if (etat.ignores) {
       reposerIgnores(etat.workdir, etat.ignores);
       fs.rmSync(etat.ignores.dir, { recursive: true, force: true });
-      noter(`  version locale reposée : ${etat.ignores.locaux.map((l) => l.chemin).join(', ')}`);
+      noter(t('log.verify.locale-reposee', { fichiers: etat.ignores.locaux.map((l) => l.chemin).join(', ') }));
     }
   } catch (e) {
     // On ne masque JAMAIS un échec de restauration : le répertoire de l'utilisateur est
     // resté sur un commit détaché, et lui seul peut décider quoi en faire.
-    const copie = etat.ignores ? ` ; version locale des fichiers ignorés dans ${etat.ignores.dir}` : '';
-    return `Restauration manuelle requise sur ${etat.workdir} (attendu : ${etat.refOrigine})${copie} — ${e.message}`;
+    const copie = etat.ignores ? t('err.verify.restauration-copie', { dir: etat.ignores.dir }) : '';
+    return t('err.verify.restauration', { workdir: etat.workdir, attendu: etat.refOrigine, copie, message: e.message });
   }
   for (const sm of etat.sousModules || []) {
     try {
@@ -709,7 +709,7 @@ async function restaurerInPlace(etat, noter) {
       await git.run('git', ['update-index', '--cacheinfo', `160000,${sm.indexe},${sm.chemin}`], { cwd: etat.workdir });
       noter(`  sous-module ${sm.chemin} : pointeur ${sm.indexe.slice(0, 8)} remis dans l'index`);
     } catch (e) {
-      return `Restauration manuelle requise sur ${etat.workdir} (pointeur ${sm.chemin} à réindexer : ${sm.indexe}) — ${e.message}`;
+      return t('err.verify.restauration-sm', { workdir: etat.workdir, chemin: sm.chemin, indexe: sm.indexe, message: e.message });
     }
   }
   return null;
@@ -802,7 +802,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
      chemin réel ne puisse être emprunté par accident. */
   if (demoVerify.isDemo()) {
     const sim = demoVerify.verdictSimule(verifier);
-    noter('mode démo : verdict simulé, aucun script lancé');
+    noter(t('log.verify.demo'));
     noter(`verdict : ${sim.verdict}`);
     db.prepare(`UPDATE verification SET status = 'done', verdict = ?, base_run_json = ?,
       head_run_json = ?, imputable_json = ?, log_excerpt = ?, finished_at = ? WHERE id = ?`).run(
@@ -913,7 +913,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
           db.prepare('UPDATE verification SET context_json = ? WHERE id = ?')
             .run(JSON.stringify(contexte), verificationId);
           for (const c of contexte.filter((x) => x.warn)) {
-            noter(`⚠ contexte ${c.project} : ${c.raison || `${c.branche}${c.dirty ? ', modifications non commitées' : ''}`}`);
+            noter(t('log.verify.contexte-warn', { project: c.project, detail: c.raison || `${c.branche}${c.dirty ? t('log.verify.contexte-dirty') : ''}` }));
           }
         }
         /* LES DÉPÔTS DU PLAN QUE CE VÉRIFICATEUR NE COUVRE PAS (Git → Vérificateur) : mis sur leur
@@ -1071,10 +1071,10 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     }
 
     const { verdict, imputable, causal } = verify.composerVerdict(base, rh.run);
-    noter(`verdict : ${verdict}${causal ? '' : ' (non causal — run base désactivé)'}`);
+    noter(t('log.verify.verdict', { verdict, causal: causal ? '' : t('log.verify.non-causal') }));
     return finir({ status: 'done', verdict, base, head: rh.run, imputable });
   } catch (e) {
-    noter(`échec de la vérification : ${e.message}`);
+    noter(t('log.verify.echec', { message: e.message }));
     return finir({ status: 'error', verdict: 'verify_error' });
   } finally {
     for (const { clone, dir } of aNettoyer) await retirerWorktree(clone, dir, () => {});
@@ -1172,18 +1172,16 @@ function blocsCommentaire(v, verifier) {
      qui n'existe pas. */
   const surMr = cibles.some((c) => c.mr_id);
   const verdict = {
-    verified_pass: `**${nom}** : ✓ vérifié`,
-    verified_fail: surMr
-      ? `**${nom}** : ✗ ${imputable.length} test(s) cassé(s) par cette branche`
-      : `**${nom}** : ✗ ${imputable.length} test(s) cassé(s)`,
-    broken_base: `**${nom}** : ⚠ la base était déjà rouge — rien n'est imputable à cette branche`,
-  }[v.verdict] || `**${nom}** : ⚠ vérification en erreur`;
+    verified_pass: t('verify.comment.verdict.pass', { nom }),
+    verified_fail: t(surMr ? 'verify.comment.verdict.fail-mr' : 'verify.comment.verdict.fail', { nom, n: imputable.length }),
+    broken_base: t('verify.comment.verdict.base', { nom }),
+  }[v.verdict] || t('verify.comment.verdict.erreur', { nom });
 
   const tests = [];
   if (imputable.length) {
-    tests.push('Tests cassés :');
+    tests.push(t('verify.comment.tests'));
     for (const f of imputable.slice(0, 20)) tests.push(`- \`${f.test}\`${f.message ? ` — ${f.message}` : ''}`);
-    if (imputable.length > 20) tests.push(`- … et ${imputable.length - 20} de plus`);
+    if (imputable.length > 20) tests.push(`- ${t('verify.comment.et-plus', { n: imputable.length - 20 })}`);
   }
 
   /* LES COMMANDES QUI ONT CASSÉ. Quand la sortie nomme les tests (TAP, JUnit), le bloc
@@ -1193,10 +1191,10 @@ function blocsCommentaire(v, verifier) {
   const rates = ((head && head.commands) || []).filter((c) => c.code !== 0);
   const plusieurs = new Set(((head && head.commands) || []).map((c) => c.repo).filter(Boolean)).size > 1;
   const commandes = rates.length
-    ? ['Commandes en échec :', ...rates.map((c) => `- ${plusieurs && c.repo ? `${c.repo} › ` : ''}\`${c.command}\` — code de sortie ${c.code}`)].join('\n')
+    ? [t('verify.comment.commandes'), ...rates.map((c) => `- ${plusieurs && c.repo ? `${c.repo} › ` : ''}\`${c.command}\`${t('verify.comment.code-sortie', { code: c.code })}`)].join('\n')
     : '';
 
-  const commits = ['Commits testés :'];
+  const commits = [t('verify.comment.commits')];
   for (const c of cibles) {
     const repo = db.prepare('SELECT project FROM repo WHERE id = ?').get(c.repo_id);
     commits.push(`- ${(repo && repo.project) || c.repo_id} · ${c.tag ? 'tag ' : ''}\`${c.branch || ''}\` @ \`${String(c.head_sha || '').slice(0, 8)}\``);
@@ -1204,8 +1202,8 @@ function blocsCommentaire(v, verifier) {
   /* CE QUI N'A PAS TOURNÉ CETTE FOIS-CI : une relance « reprise » a repris le vert d'un run précédent, sur ces mêmes
      commits. Qui relit le commentaire doit le savoir — sous les commits testés, que tout gabarit garde. */
   const reprises = ['base', 'head'].flatMap((role) => ((lire(v[`${role}_run_json`]) || {}).commands || [])
-    .filter((c) => c.reprise_de).map((c) => `- ${plusieurs && c.repo ? `${c.repo} › ` : ''}\`${c.command}\` — reprise de la vérification #${c.reprise_de}${role === 'base' ? ' (base)' : ''}`));
-  if (reprises.length) commits.push('', 'Non relancées (réussies au run précédent, mêmes commits) :', ...reprises);
+    .filter((c) => c.reprise_de).map((c) => `- ${plusieurs && c.repo ? `${c.repo} › ` : ''}\`${c.command}\`${t('verify.comment.reprise-de', { id: c.reprise_de })}${role === 'base' ? ' (base)' : ''}`));
+  if (reprises.length) commits.push('', t('verify.comment.non-relancees'), ...reprises);
   /* LES MENTIONS NE PARTENT QUE SI QUELQUE CHOSE CASSE. Écrire `@amady` sur chaque merge
      request vérifiée, y compris pour dire que tout va bien, envoie un mail à quelqu'un pour
      rien — et c'est exactement comme ça qu'un signal utile finit dans un filtre. Vert, donc

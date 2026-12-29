@@ -89,6 +89,9 @@ npx mergerie         # pour de vrai : http://localhost:4319, tes données dans ~
 Depuis un clone, ce sont `npm install` puis `npm run demo` ou `npm start`, avec les données à côté
 du code (`data-demo/`, `data/`).
 
+Le jeu de démo est écrit en français ; `npx mergerie demo --lang en` (ou `MERGERIE_DEMO_LANG=en`
+devant `npm run demo`) le sème en anglais.
+
 Au **premier lancement**, `npx mergerie` cherche `claude` puis `copilot` sur la machine et écrit un
 `.env` court dans `~/.mergerie/` qui pointe `AGENT_BIN` sur celui qu'il trouve. **L'agent se règle
 ensuite à l'écran** — Réglages → Session IA : une liste de **binaires** (binaire, arguments, délai,
@@ -163,6 +166,8 @@ code générés. Mergerie est ce cadre.
   correction puis re-review jusqu'au seuil que tu fixes.
 - **Vérification objective** — tes propres commandes (tests, build) jouées avant et après le changement :
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble.
+- **Une décision, avec sa preuve** — chaque merge request s'ouvre sur « peut-on fusionner ? » (prête, bloquée,
+  à décider, inconnue), ce qui bloque et où est la preuve ; la note reste ce qu'elle est, une évaluation du code.
 - **Pilotage des agents** — ce qui tourne, ce qui attend une décision humaine, ce qui est terminé ; des
   pipelines sur mesure, avec approbations et garde-fous, quand l'enchaînement standard n'est pas le tien.
 - **D'une personne à une équipe** — inviter un collègue par une ligne à coller, envoyer une review à son auteur

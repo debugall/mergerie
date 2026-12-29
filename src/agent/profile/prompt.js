@@ -147,10 +147,10 @@ function composer(agent, { question, targets, kind, entrees, backend = backendCo
    MACHINE, et un utilisateur qui affine son gabarit ne doit pas pouvoir les casser sans le
    savoir — le bouton « Corriger sur X » disparaîtrait sans un mot. */
 const PROTO_REPO = (nonce) => `\n\n---\n${t('agents.proto.repo')}\n\n<<<REPO ${nonce}\n<projet> | <chemin> | <ligne>\nREPO ${nonce}>>>\n`;
-const PROTO_AGENT = (nonce) => `\n\n---\n${t('agents.proto.agent')}\n\n<<<AGENT ${nonce}\nname: <nom>\nrepo: <projet> | <rôle>\npath: <projet> | <chemin>\nAGENT ${nonce}>>>\n`;
+const PROTO_AGENT = (nonce) => `\n\n---\n${t('agents.proto.agent')}\n\n<<<AGENT ${nonce}\n${t('agents.proto.agent-gabarit')}\nAGENT ${nonce}>>>\n`;
 /* La carte des workflows : la consigne dit COMMENT la construire (inventaire, fiches lues dans le
    code, contre-vérification), le gabarit dit sous quelle forme la rendre. */
-const PROTO_WORKFLOWS = (nonce) => `\n\n---\n${t('agents.proto.workflows')}\n\n<<<WORKFLOWS ${nonce}\n${workflowsCarte.GABARIT}\nWORKFLOWS ${nonce}>>>\n`;
+const PROTO_WORKFLOWS = (nonce) => `\n\n---\n${t('agents.proto.workflows')}\n\n<<<WORKFLOWS ${nonce}\n${workflowsCarte.gabarit()}\nWORKFLOWS ${nonce}>>>\n`;
 const PROTO_STALE = (nonce) => `\n\n---\n${t('agents.proto.stale')}\n\n<<<STALE ${nonce}\n<projet> | <chemin> | <ce qui ne colle plus>\nSTALE ${nonce}>>>\n`;
 /* La sortie « page de notes » peut se DÉCOUPER. Le texte hors bloc devient la page racine,
    chaque bloc une sous-page. Combien et comment, c'est l'agent qui en juge : lui seul sait

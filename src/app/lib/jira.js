@@ -266,20 +266,20 @@ let jiraWatchBusy = false;
 function restartJiraWatch() {
   if (jiraWatchTimer) { clearInterval(jiraWatchTimer); jiraWatchTimer = null; }
   const min = Number(getConfig().jira_watch_minutes) || 0;
-  if (min <= 0) { console.log('[jira-watch] désactivé'); return; }
+  if (min <= 0) { console.log(`[jira-watch] ${i18n.t('log.planif.desactive')}`); return; }
   const tour = async () => {
     if (jiraWatchBusy) return;
     jiraWatchBusy = true;
     try {
       await refreshJiraBadge();
       const r = await checkJiraWatch();
-      if (r.changed) console.log(`[jira-watch] ${r.changed} changement(s) d'état sur ${r.checked} ticket(s)`);
-    } catch (e) { console.error(`[jira-watch] échec : ${e.message}`); }
+      if (r.changed) console.log(`[jira-watch] ${i18n.t('log.jira-watch.changements', { n: r.changed, total: r.checked })}`);
+    } catch (e) { console.error(`[jira-watch] ${i18n.t('log.planif.echec', { message: e.message })}`); }
     finally { jiraWatchBusy = false; }
   };
   jiraWatchTimer = setInterval(tour, min * 60 * 1000);
   tour();
-  console.log(`[jira-watch] activé : toutes les ${min} min`);
+  console.log(`[jira-watch] ${i18n.t('log.planif.active', { min })}`);
 }
 /* LES MÊMES BOUTONS, SUR UNE LIGNE DE PROJET DE SESSION. Elle a un dépôt et une branche : les
    deux valeurs dont `{env}` et `{branch}` ont besoin. `{mr_iid}` n'est résolu que si la

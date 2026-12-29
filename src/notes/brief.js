@@ -23,6 +23,7 @@ const dependances = require('../review/dependances');
 const { getConfig } = require('../data/config');
 const nouvelles = require('./nouvelles');
 const gainReview = require('../review/gain');
+const decision = require('../review/decision');
 const equipe = require('./equipe');
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
@@ -216,54 +217,12 @@ function activite(maintenant) {
 }
 
 /* 8. PRÊTES À MERGER (B11) — pas une section, un NOMBRE. « Qu'est-ce que je peux merger
-   maintenant ? » se lisait en parcourant onze cartes et trois badges chacune. Trois colonnes
-   déjà en base suffisent : la note de la dernière review, le verdict de la dernière
-   vérification, l'état du ticket. L'outil ne merge rien — il compte ce qui ne demande plus
-   rien, et la file porte la même puce pour aller les voir. */
-function pretesAMerger(seuil) {
-  /* LE SEUIL EST DONNÉ SUR 10, LA NOTE EST STOCKÉE SUR 1. `review.note_value` vaut 0,84 pour
-     une note de 8,4 — c'est la convention de toute la base (`note_value * 10` partout à
-     l'affichage). La comparaison se faisait sans conversion : `0,84 >= 8` est faux, et le
-     compte rendait donc TOUJOURS zéro, quelle que soit la file. Le défaut se cachait derrière
-     le précédent, qui, lui, élargissait à tort — les deux se compensaient en silence. */
-  const n = (Number(seuil) > 0 ? Number(seuil) : 8) / 10;
-  /* La PÉREMPTION d'un verdict ne se lit pas en SQL : les cibles d'une vérification vivent en
-     JSON (`targets_json`), et « périmé » veut dire que le SHA testé n'est plus le SHA courant.
-     On applique donc la règle de l'écran, mot pour mot — un second critère de péremption ici
-     ferait dire deux choses différentes au même mot. */
-  /* LA DERNIÈRE VÉRIFICATION D'UNE MR NE SE JOINT PAS EN SQL. `verification` n'a pas de
-     colonne `mr_id` — ses cibles vivent dans `targets_json`. La sous-requête qui l'essayait
-     (`WHERE mr_id = mr.id`) ne portait donc pas sur `verification` : SQLite résolvait `mr_id`
-     sur le `review` de la requête externe, la condition devenait tautologique, et TOUTES les
-     merge requests héritaient de la dernière vérification de la base. Une seule verte quelque
-     part suffisait à déclarer « prête à merger » tout ce qui était noté au-dessus du seuil.
-     On relit donc les vérifications du plus récent au plus ancien et on retient la première
-     rencontrée pour chaque MR — le même geste que le reste du brief, qui lit déjà ses cibles
-     en JSON. Le volume est celui d'un outil mono-utilisateur : quelques centaines de lignes. */
-  const derniere = new Map();
-  for (const v of db.prepare("SELECT id, verdict, targets_json FROM verification WHERE status = 'done' ORDER BY id DESC").all()) {
-    let cibles = [];
-    try { cibles = JSON.parse(v.targets_json || '[]'); } catch { continue; }
-    for (const c of cibles) {
-      if (c.mr_id && !derniere.has(c.mr_id)) derniere.set(c.mr_id, { verdict: v.verdict, cibles });
-    }
-  }
-  const lignes = db.prepare(`SELECT mr.id, mr.current_sha, review.note_value
-    FROM mr
-    JOIN review ON review.mr_id = mr.id
-    WHERE COALESCE(mr.closed_seen, 0) = 0
-      AND COALESCE(mr.has_conflicts, 0) = 0
-      AND mr.status IN ('to_review','reviewed')
-      AND review.note_value >= ?
-      AND (mr.ticket_jira_category IS NULL OR mr.ticket_jira_category = ''
-           OR mr.ticket_jira_category = 'indeterminate')`).all(n);
-  return lignes.filter((r) => {
-    const v = derniere.get(r.id);
-    if (!v || v.verdict !== 'verified_pass') return false;
-    const perime = v.cibles.some((c) => c.mr_id === r.id && r.current_sha && c.head_sha && c.head_sha !== r.current_sha);
-    return !perime;
-  }).length;
-}
+   maintenant ? » se lisait en parcourant onze cartes et trois badges chacune. L'outil ne merge
+   rien — il compte ce qui ne demande plus rien, et la file porte la même puce pour aller les voir.
+   LA RÈGLE N'EST PLUS ICI : elle vit dans `review/decision.js`, que la liste, son filtre et
+   l'en-tête du rapport lisent aussi. Cette fonction en avait sa propre copie, « mot pour mot » —
+   jusqu'au jour où la péremption d'un lot n'y voulait plus dire la même chose qu'à l'écran. */
+const pretesAMerger = (seuil) => decision.nombrePretes(seuil);
 
 /* TOP 1 — LES BROUILLONS DE COMMENTAIRES QUI DORMENT. Groupés par merge request, les plus
    anciens d'abord : c'est l'ancienneté qui inquiète — trois remarques écrites hier se

@@ -21,16 +21,24 @@ const { cacheExplorateur, crypto, nommerBranches, refUrl } = require('../lib/bra
 const { rememberMergeOpts } = require('../lib/merge');
 
 /* ---------- Commandes Git (palette + exécution multi-projets) ---------- */
-const DEMO_GIT_COMMANDS = [
-  { id: 1, label: 'Récupérer tout (fetch)', command: 'fetch --all --prune', sort_order: 0 },
-  { id: 2, label: 'Statut court', command: 'status --short --branch', sort_order: 1 },
-  { id: 3, label: 'Tirer (fast-forward only)', command: 'pull --ff-only', sort_order: 2 },
-  { id: 4, label: '10 derniers commits', command: 'log --oneline -10', sort_order: 3 },
+/* LES COMMANDES LIVRÉES SUIVENT LA LANGUE. Elles sont semées en base en français (`db/schema/13-local-config.js`) :
+   tant que leur libellé est resté celui du semis, il est rendu dans la langue de l'interface ; renommé, il est à
+   l'utilisateur et ne bouge plus. */
+const DEFAUTS_GIT = ['fetch', 'statut', 'tirer', 'elaguer', 'derniers'];
+const libelleGit = (label) => {
+  const d = DEFAUTS_GIT.find((x) => i18n.dict.fr[`git.cmd.defaut.${x}`] === label);
+  return d ? i18n.t(`git.cmd.defaut.${d}`) : label;
+};
+const demoGitCommands = () => [
+  { id: 1, label: i18n.t('git.cmd.defaut.fetch'), command: 'fetch --all --prune', sort_order: 0 },
+  { id: 2, label: i18n.t('git.cmd.defaut.statut'), command: 'status --short --branch', sort_order: 1 },
+  { id: 3, label: i18n.t('git.cmd.defaut.tirer'), command: 'pull --ff-only', sort_order: 2 },
+  { id: 4, label: i18n.t('git.cmd.defaut.derniers'), command: 'log --oneline -10', sort_order: 3 },
 ];
 // Palette (Réglages → Git) : CRUD. Le `command` = arguments git figés (sans le mot « git »).
 app.get('/api/git-commands', wrap((req, res) => {
-  if (demoMode.isDemo()) return res.json(DEMO_GIT_COMMANDS);
-  res.json(db.prepare('SELECT id, label, command, sort_order FROM git_command ORDER BY sort_order, id').all());
+  if (demoMode.isDemo()) return res.json(demoGitCommands());
+  res.json(db.prepare('SELECT id, label, command, sort_order FROM git_command ORDER BY sort_order, id').all().map((c) => ({ ...c, label: libelleGit(c.label) })));
 }));
 app.post('/api/git-commands', wrap((req, res) => {
   if (demoMode.isDemo()) return res.json({ demo: true });

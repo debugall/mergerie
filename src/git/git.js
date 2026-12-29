@@ -403,7 +403,7 @@ function declarationsSousModules(sortie) {
     const i = rec.indexOf('\n');
     const cle = i < 0 ? rec : rec.slice(0, i);
     const m = /^submodule\.(.+)\.([^.]+)$/s.exec(cle);
-    if (!m) throw new Error('déclaration de sous-module illisible');
+    if (!m) throw new Error(t('err.git.sous-module-illisible'));
     const d = parNom.get(m[1]) || {};
     (d[m[2].toLowerCase()] = d[m[2].toLowerCase()] || []).push(i < 0 ? '' : rec.slice(i + 1));
     parNom.set(m[1], d);

@@ -200,7 +200,7 @@ function rafraichirAbonnements() {
   for (const nom of EVENEMENTS_SUR_DEMANDE) if (!voulus.has(nom) && abonnes.has(nom)) { try { abonnes.get(nom)(); } catch { /* rien */ } abonnes.delete(nom); }
   for (const nom of voulus) {
     if (abonnes.has(nom)) continue;
-    const handler = (payload) => { try { recevoir(nom, payload || {}); } catch (e) { console.error(`[pipelines] événement ${nom} : ${e.message}`); } };
+    const handler = (payload) => { try { recevoir(nom, payload || {}); } catch (e) { console.error(`[pipelines] ${t('log.pipelines.evenement-ko', { nom, message: e.message })}`); } };
     abonnes.set(nom, events.on(nom, handler, { proprietaire: 'pipelines' }));
   }
 }

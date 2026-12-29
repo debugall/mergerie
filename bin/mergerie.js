@@ -3,6 +3,7 @@
 /* LA COMMANDE `mergerie`, pour `npx mergerie demo` et `npx mergerie`.
  *
  *   npx mergerie demo     sème une base fictive et lance l'outil dessus, en dry-run, sans jeton
+ *                         (`--lang en` : le jeu de démo est semé en anglais)
  *   npx mergerie          l'outil, pour de vrai : http://localhost:4319
  *
  * Sous npx le paquet vit dans un CACHE (~/.npm/_npx/…), effacé sans prévenir : les données ne
@@ -22,7 +23,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const arg = process.argv[2];
 if (arg && !['demo', 'token', 'lien', 'empreinte', 'audit', 'secrets'].includes(arg)) {
-  console.error(`usage : mergerie [demo|token|lien|empreinte|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton\n  token  affiche le jeton de session local (pour un curl à la main)\n  lien   affiche un lien d'accès à usage unique (sous politique, la page n'en accepte pas d'autre)\n  empreinte  version et empreinte SHA-256 de ce Mergerie (pour \`installation.empreintes\` de la politique)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
+  console.error(`usage : mergerie [demo|token|lien|empreinte|audit verifier|secrets purge]\n  demo   base fictive, IA simulée, aucun jeton (--lang en : jeu de démo en anglais)\n  token  affiche le jeton de session local (pour un curl à la main)\n  lien   affiche un lien d'accès à usage unique (sous politique, la page n'en accepte pas d'autre)\n  empreinte  version et empreinte SHA-256 de ce Mergerie (pour \`installation.empreintes\` de la politique)\n  audit verifier  vérifie la chaîne du journal d'audit (lecture seule)\n  secrets purge   « oublier ce poste » : efface jetons, coffre et secrets (--phrase "oublier ce poste")\n  (rien) l'outil sur ~/.mergerie/data — MERGERIE_DATA_DIR pour choisir ailleurs`);
   process.exit(arg === '--help' || arg === '-h' ? 0 : 2);
 }
 const demo = arg === 'demo';
@@ -256,6 +257,14 @@ function lancer() {
   const env = { ...process.env };
   env.MERGERIE_DATA_DIR = env.MERGERIE_DATA_DIR || path.join(os.homedir(), '.mergerie', demo ? 'demo' : 'data');
   if (demo) Object.assign(env, { MERGERIE_DEMO: '1', COPILOT_DRY_RUN: '1' });
+  /* `mergerie demo --lang en` : le jeu de démo est ÉCRIT en base dans une langue, une fois, au semis. Sans
+     l'option, la variable déjà posée (shell, .env) vaut ; sans rien, le semis écrit en français. */
+  const iLang = process.argv.indexOf('--lang');
+  if (demo && iLang > 0) {
+    const l = String(process.argv[iLang + 1] || '').toLowerCase();
+    if (l !== 'fr' && l !== 'en') { console.error('usage : mergerie demo [--lang fr|en]'); process.exit(2); }
+    env.MERGERIE_DEMO_LANG = l;
+  }
   /* LA DÉMO EFFACE SON DOSSIER avant de le resemer. Tant que le `.env` était ignoré, ce dossier
      était toujours ~/.mergerie/demo ; il peut désormais venir du fichier, alors on le NOMME. */
   if (demo) console.log(`démo : ${env.MERGERIE_DATA_DIR} est effacé, puis resemé`);

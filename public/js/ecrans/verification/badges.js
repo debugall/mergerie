@@ -22,13 +22,23 @@ function verifyBadge(v) {
         ? tr('verify.badge.fail-command', { command: raccourci(v.failed_label || '', 28) })
         : tr('verify.badge.fail', { n: v.failed_count }),
       tr('verify.badge.fail.title')],
-    broken_base: ['warn', tr('verify.badge.broken-base'), tr('verify.badge.broken-base.title')],
+    /* BASE ROUGE, DEUX CAS : la branche passe quand même (elle est verte, c'est la base qu'il faut réparer), ou elle
+       est rouge aussi sans rien d'imputable. « Base rouge » seul laissait croire le second dans les deux cas. */
+    broken_base: v.head_pass
+      ? ['warn', tr('verify.badge.broken-base-green'), tr('verify.badge.broken-base-green.title')]
+      : ['warn', tr('verify.badge.broken-base'), tr('verify.badge.broken-base.title')],
     verify_error: ['warn', tr('verify.badge.error'), tr('verify.badge.error.title')],
   }[v.verdict];
   if (!par) return '';
+  /* BASE ROUGE, BRANCHE VERTE : deux mots et deux signes — « base ✗ · branche ✓ », la croix rouge et la coche verte.
+     La couleur porte le résultat, le mot dit de qui on parle ; l'infobulle l'écrit en toutes lettres. */
+  const mixte = v.verdict === 'broken_base' && v.head_pass;
+  const libelle = mixte
+    ? `${esc(tr('verify.badge.base'))} <span class="vb-ko" aria-hidden="true">✗</span> · ${esc(tr('verify.badge.branch'))} <span class="vb-ok" aria-hidden="true">✓</span>${esc(suffixe)}`
+    : esc(par[1] + suffixe);
   /* Le badge OUVRE le rapport : c'était un <span> cliquable, invisible au clavier et muet sur
      ce qu'il fait. Un <button> le rend atteignable par Tab, et « · voir le rapport » dit la
      porte au lieu de la laisser deviner au survol. */
-  return `<button type="button" class="tag verify ${par[0]}" data-vreport="${v.id}" title="${esc(par[2])}">${esc(par[1] + suffixe)} <span class="tag-cta">${esc(tr('verify.badge.see-report'))}</span></button>`;
+  return `<button type="button" class="tag verify ${par[0]}${mixte ? ' vb-mixte' : ''}" data-vreport="${v.id}" title="${esc(`${par[1]} — ${par[2]}`)}">${libelle} <span class="tag-cta">${esc(tr('verify.badge.see-report'))}</span></button>`;
 }
 

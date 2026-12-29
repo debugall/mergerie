@@ -8,6 +8,8 @@
    Le jeu contient volontairement UN commentaire de moi et UN d'un collègue : c'est ce qui
    rend visible la règle « on ne modifie que les siens ». */
 
+const { L } = require('./langue');
+
 const ME = 'moi';
 
 const iso = (h) => new Date(Date.now() - h * 3600000).toISOString();
@@ -16,6 +18,8 @@ const iso = (h) => new Date(Date.now() - h * 3600000).toISOString();
 const store = new Map();
 let seq = 5000;
 
+/* `body` : un texte, ou une fonction pour les commentaires SEMÉS — ils suivent la langue de l'écran à chaque
+   lecture (`list`), alors que ce qu'on a tapé ou modifié reste tel quel. */
 function note(author, body, position, hoursAgo) {
   seq += 1;
   return {
@@ -31,11 +35,11 @@ function note(author, body, position, hoursAgo) {
 
 function seed(mrId) {
   const discs = [
-    { id: `d-${mrId}-1`, notes: [note('lina', 'Peux-tu extraire ce calcul dans une fonction ? Il sert aussi dans le rapport mensuel.', null, 30)] },
-    { id: `d-${mrId}-2`, notes: [note(ME, 'Bien vu. Je le sors dans `src/pricing.js` et j’ajoute un test sur les arrondis.', null, 28)] },
+    { id: `d-${mrId}-1`, notes: [note('lina', () => L('Peux-tu extraire ce calcul dans une fonction ? Il sert aussi dans le rapport mensuel.', 'Can you extract this computation into a function? It is also used in the monthly report.'), null, 30)] },
+    { id: `d-${mrId}-2`, notes: [note(ME, () => L('Bien vu. Je le sors dans `src/pricing.js` et j’ajoute un test sur les arrondis.', 'Good catch. I’ll move it to `src/pricing.js` and add a test on rounding.'), null, 28)] },
     {
       id: `d-${mrId}-3`,
-      notes: [note(ME, 'Attention : ici le total est recalculé à chaque rendu, alors qu’il ne dépend que du panier.',
+      notes: [note(ME, () => L('Attention : ici le total est recalculé à chaque rendu, alors qu’il ne dépend que du panier.', 'Careful: the total is recomputed on every render here, although it only depends on the cart.'),
         { new_path: 'src/checkout/cart.js', old_path: null, new_line: 44, old_line: null }, 26)],
     },
   ];
@@ -43,11 +47,13 @@ function seed(mrId) {
   return discs;
 }
 
-const list = (mrId) => store.get(mrId) || seed(mrId);
+const fils = (mrId) => store.get(mrId) || seed(mrId);
+const lue = (n) => (typeof n.body === 'function' ? { ...n, body: n.body() } : n);
+const list = (mrId) => fils(mrId).map((d) => ({ ...d, notes: d.notes.map(lue) }));
 
 function reply(mrId, discussionId, body) {
-  const d = list(mrId).find((x) => String(x.id) === String(discussionId));
-  if (!d) throw new Error('Discussion introuvable (démo).');
+  const d = fils(mrId).find((x) => String(x.id) === String(discussionId));
+  if (!d) throw new Error(L('Discussion introuvable (démo).', 'Discussion not found (demo).'));
   const n = note(ME, body, d.notes[0] && d.notes[0].position, 0);
   d.notes.push(n);
   return n;
@@ -56,28 +62,28 @@ function reply(mrId, discussionId, body) {
 function post(mrId, body, position) {
   seq += 1;
   const d = { id: `d-${mrId}-${seq}`, notes: [note(ME, body, position, 0)] };
-  list(mrId).push(d);
+  fils(mrId).push(d);
   return d;
 }
 
 /* Modifie une note. On refuse celles des autres au lieu de laisser passer : en vrai c'est
    la forge qui refuse, et une démo qui autorise ce que la réalité interdit ment. */
 function update(mrId, noteId, body) {
-  for (const d of list(mrId)) {
+  for (const d of fils(mrId)) {
     const n = d.notes.find((x) => String(x.id) === String(noteId));
     if (!n) continue;
-    if (n.author.username !== ME) throw new Error('On ne modifie que ses propres commentaires.');
+    if (n.author.username !== ME) throw new Error(L('On ne modifie que ses propres commentaires.', 'You can only edit your own comments.'));
     n.body = body;
     return n;
   }
-  throw new Error('Commentaire introuvable (démo).');
+  throw new Error(L('Commentaire introuvable (démo).', 'Comment not found (demo).'));
 }
 
 /* Résoudre un fil, approuver : en mémoire, comme le reste. Une démo qui refuse le geste que
    l'écran propose ment autant qu'une démo qui en autorise trop. */
 function resolve(mrId, discussionId, resolved) {
-  const d = list(mrId).find((x) => String(x.id) === String(discussionId));
-  if (!d) throw new Error('Discussion introuvable (démo).');
+  const d = fils(mrId).find((x) => String(x.id) === String(discussionId));
+  if (!d) throw new Error(L('Discussion introuvable (démo).', 'Discussion not found (demo).'));
   for (const n of d.notes) n.resolved = !!resolved;
   return { ok: true, resolved: !!resolved };
 }

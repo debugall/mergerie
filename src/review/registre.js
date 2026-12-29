@@ -23,6 +23,7 @@ const glob = require('../core/glob');
 const httpreq = require('../core/httpreq');
 const git = require('../git/git');
 const groupes = require('../data/groupes');
+const i18n = require('../core/i18n');
 
 const VERSION = require('../../package.json').version;
 const USER_AGENT = `mergerie/${VERSION} (+https://mergerie.dev)`;
@@ -172,7 +173,7 @@ async function appeler(url, { requete = httpreq.request } = {}) {
 
 const json = (body) => { try { return JSON.parse(body); } catch { return null; } };
 // Une date en ISO, ou null : Maven envoie des millisecondes, les autres une chaîne.
-const iso = (v) => { const t = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+const iso = (v) => { const ms = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(ms) ? new Date(ms).toISOString() : null; };
 const minMax = (dates) => {
   const ok = dates.map(iso).filter(Boolean).sort();
   return ok.length ? { first: ok[0], latest: ok[ok.length - 1] } : { first: null, latest: null };
@@ -340,13 +341,13 @@ function pourDependances(cfg, repoId, ajoutees, { now = Date.now(), prives = nul
 /* Les totaux d'une liste enrichie, pour le badge, et le pied du panneau (registres contactés, dernier
    contrôle par écosystème). */
 function totaux(enrichies) {
-  const t = { unknown: 0, recent: 0, unreachable: 0, skipped: 0, contacted: {} };
+  const tot = { unknown: 0, recent: 0, unreachable: 0, skipped: 0, contacted: {} };
   for (const r of enrichies) {
     if (!r) continue;
-    if (r.status in t) t[r.status] += 1;
-    if (r.checked_at && (!t.contacted[r.ecosystem] || t.contacted[r.ecosystem] < r.checked_at)) t.contacted[r.ecosystem] = r.checked_at;
+    if (r.status in tot) tot[r.status] += 1;
+    if (r.checked_at && (!tot.contacted[r.ecosystem] || tot.contacted[r.ecosystem] < r.checked_at)) tot.contacted[r.ecosystem] = r.checked_at;
   }
-  return t;
+  return tot;
 }
 
 /* ---------- Le tour de contrôle (découverte) ----------
@@ -396,8 +397,9 @@ async function controlerTour(cfg, ajoutees, { onLog = () => {}, max = plafond(cf
   bilan.hotes = Object.keys(bilan.par_registre).map((e) => hoteDe(urls[e]));
   if (bilan.appels) {
     const detail = Object.entries(bilan.par_registre).map(([e, k]) => `${e} ${k}`).join(', ');
-    onLog(`Registre : ${bilan.appels} appel(s) (${detail}) vers ${bilan.hotes.join(', ')} — ${bilan.inconnus} inconnu(s), ${bilan.recents} récent(s), ${bilan.injoignables} injoignable(s)${bilan.plafonnes ? `, ${bilan.plafonnes} au-delà du plafond (${max})` : ''}`);
-  } else if (bilan.plafonnes) onLog(`Registre : aucun appel, ${bilan.plafonnes} contrôle(s) au-delà du plafond (${max})`);
+    onLog(i18n.t('log.registre.bilan', { appels: bilan.appels, detail, hotes: bilan.hotes.join(', '), inconnus: bilan.inconnus, recents: bilan.recents, injoignables: bilan.injoignables })
+      + (bilan.plafonnes ? i18n.t('log.registre.bilan-plafond', { n: bilan.plafonnes, max }) : ''));
+  } else if (bilan.plafonnes) onLog(i18n.t('log.registre.aucun-appel', { n: bilan.plafonnes, max }));
   return bilan;
 }
 

@@ -36,20 +36,12 @@ try {
 const filtreNoteActif = () => noteFilter.size < NOTE_CLASSES.length;
 const passeFiltreNote = (m) => !filtreNoteActif() || noteFilter.has(noteClass(m.note) || 'none');
 
-/* « PRÊTE À MERGER » : les quatre critères du brief, mot pour mot. Deux règles ailleurs pour la
-   même phrase finiraient par ne plus compter la même chose — et c'est justement le nombre
-   annoncé le matin qu'on vient vérifier ici. Le seuil vient du brief (réglable), 8 à défaut. */
+/* « PRÊTE À MERGER » : le verdict que le SERVEUR a calculé (`src/review/decision.js`), le même que le brief du
+   matin et que l'en-tête « Décision » du rapport. La règle vivait ici en double de celle du brief : deux règles
+   pour la même phrase finissent par ne plus compter la même chose — et c'est justement le nombre annoncé le
+   matin qu'on vient vérifier ici. `seuilPret` ne sert plus qu'au rappel de la modale d'approbation. */
 let seuilPret = 8;
-function estPreteAMerger(m) {
-  if (!m || m.closed_seen) return false;
-  if (note10(m) === 99 || note10(m) < seuilPret) return false;
-  if (m.has_conflicts) return false;
-  const cat = m.ticket_category;
-  if (cat && cat !== 'indeterminate') return false;
-  const v = m.verification;
-  if (!v || v.verdict !== 'verified_pass' || v.stale) return false;
-  return true;
-}
+const estPreteAMerger = (m) => !!(m && m.decision && m.decision.verdict === 'ready');
 let filtrePretActif = false;
 
 async function loadReports(status = 'reviewed') {
@@ -105,6 +97,7 @@ function renderReports() {
     m.note_detail && [m.note_detail.version, m.note_detail.n_resolved, m.note_detail.n_persistent, m.note_detail.n_new].join(','),
     m.size && [m.size.files, m.size.additions, m.size.deletions].join(','), m.updated_at,
     m.stale, m.verifiable, (m.cards || []).map((c) => c.agent_id).join(','),
+    m.decision && [m.decision.verdict, m.decision.blockers.map((x) => x.code).join('+')].join(','),
     (m.lots || []).map((l) => l.id).join(','),
     m.verification && [m.verification.id, m.verification.verdict, m.verification.stale,
       m.verification.failed_count, m.verification.detail_source].join(','),
@@ -125,7 +118,7 @@ function renderReports() {
           ${badgeTests(m)}
           ${badgeDeps(m)}
           ${(m.lots || []).slice(0, 2).map((l) => `<span class="tag" title="${esc(tr('mr.lot.title', { name: l.name }))}">${svgIco('inbox')} ${esc(l.name)}</span>`).join('')}
-          <span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
+          ${etatCarteHtml(m, currentSeg)}
           ${badgeDraft(m)}
           ${badgeGens(m)}
           ${badgeUpvotes(m)}
@@ -137,6 +130,7 @@ function renderReports() {
           ${badgeRetouches(m)}
           ${badgeCroise(m)}
           ${badgeConflit(m)}
+          ${pastilleDecision(m)}
           ${pluginsHtml('mr-badge', m)}
           ${badgeCIForge(m)}
           ${verifyBadge(m.verification)}
@@ -313,7 +307,7 @@ function badgeCIForge(m) {
   const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${esc(tr('mr.ci-forge.coverage-short', { pct }))}</span>` : '';
   /* Un clic ouvre le détail (ci-forge.js) : les jobs, le journal d'un job, Enquêter. Le lien vers la forge est
      dans la modale — le badge seul ne disait pas pourquoi c'était rouge. */
-  return `<button type="button" class="tag ${cls} rv-ci-badge" data-ci-forge="${m.id}" data-ci-ouvrir="${m.id}" title="${esc(`${titre} — ${tr('mr.ci-forge.open')}`)}">${tr('mr.ci-forge.label')} ${signe}</button>${couv}`;
+  return `<button type="button" class="tag ${cls} rv-ci-badge rv-ci-${esc(c.state)}" data-ci-state="${esc(c.state)}" data-ci-forge="${m.id}" data-ci-ouvrir="${m.id}" title="${esc(`${titre} — ${tr('mr.ci-forge.open')}`)}">${tr('mr.ci-forge.label')} ${signe}</button>${couv}`;
 }
 
 

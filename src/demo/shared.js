@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { SHARED_DIR, DATA_DIR } = require('../core/paths');
+const { L } = require('./langue');
 
 /* LE FAUX DISTANT. Un dépôt NU à côté, qui tient le rôle de la forge. Sans lui, la démo
    montrerait un dépôt sans origine : le pied de page ne pourrait afficher ni « ↑ » ni « ↓ », et
@@ -76,7 +77,7 @@ function preparer(onLog = () => {}) {
       GIT_COMMITTER_DATE: quand,
     });
     n += 1;
-    onLog(`[demo] dépôt de données : ${siens.length} fichier(s) au nom de ${personne.name}`);
+    onLog(L(`[demo] dépôt de données : ${siens.length} fichier(s) au nom de ${personne.name}`, `[demo] data repository: ${siens.length} file(s) in the name of ${personne.name}`));
   };
   /* LES AUTEURS QUE LA GRAINE A NOMMÉS passent d'abord : la session « de Claire », la review d'Ali, ma
      reprise. Sans cela, le partage des fichiers par préfixe les attribuait à Inès, et la carte disait
@@ -108,7 +109,7 @@ function preparer(onLog = () => {}) {
   execFileSync('git', ['init', '--bare', '--initial-branch=main', ORIGINE], { stdio: 'ignore' });
   git(['remote', 'add', 'origin', ORIGINE]);
   git(['push', '-u', 'origin', 'HEAD:main']);
-  onLog('[demo] dépôt de données poussé vers son faux distant');
+  onLog(L('[demo] dépôt de données poussé vers son faux distant', '[demo] data repository pushed to its fake remote'));
   return ORIGINE;
 }
 

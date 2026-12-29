@@ -1067,6 +1067,12 @@
       "git.atelier.tip.reset": "Ramène la branche à ce commit ; les commits plus récents la quittent, leurs changements restent indexés.",
       "git.atelier.tip.reset-hard-cmd": "case cochée :",
       "git.atelier.tip.log-more": "Charge les 50 commits suivants.",
+      "git.demo.execute": "(demo) exécuté dans {chemin}",
+      "git.cmd.defaut.fetch": "Récupérer tout (fetch)",
+      "git.cmd.defaut.statut": "Statut court",
+      "git.cmd.defaut.tirer": "Tirer (fast-forward only)",
+      "git.cmd.defaut.elaguer": "Élaguer les branches distantes disparues",
+      "git.cmd.defaut.derniers": "10 derniers commits",
     },
     en: {
       "git.explorer.pending": "waiting…",
@@ -2126,6 +2132,12 @@
       "git.atelier.tip.reset": "Moves the branch back to this commit; newer commits leave it, their changes stay staged.",
       "git.atelier.tip.reset-hard-cmd": "box ticked:",
       "git.atelier.tip.log-more": "Loads the next 50 commits.",
+      "git.demo.execute": "(demo) run in {chemin}",
+      "git.cmd.defaut.fetch": "Fetch everything",
+      "git.cmd.defaut.statut": "Short status",
+      "git.cmd.defaut.tirer": "Pull (fast-forward only)",
+      "git.cmd.defaut.elaguer": "Prune remote branches that are gone",
+      "git.cmd.defaut.derniers": "Last 10 commits",
     },
   };
 }));

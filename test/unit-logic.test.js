@@ -484,6 +484,7 @@ describe('i18n : moteur de traduction partagé serveur / navigateur', () => {
     const en = i18n.t('local.warn');
     assert.match(en, /git repositor/i);
     assert.match(en, /no undo/i);
+    i18n.setLang('fr');   // la langue est un état de module : ce qui suit dans ce fichier lit des messages français
   });
 });
 

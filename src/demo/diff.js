@@ -13,6 +13,8 @@
  * server.js — toute divergence casserait le front sans prévenir.
  */
 
+const { L } = require('./langue');
+
 const isDemo = () => process.env.MERGERIE_DEMO === '1';
 
 /* Arborescence par projet. Volontairement courte : elle doit tenir dans le panneau de
@@ -471,15 +473,15 @@ function treeFor(mr) {
    comme en vrai — une démo qui laisserait passer un chemin arbitraire enseignerait le
    mauvais réflexe. */
 function fileFor(mr, p) {
-  if (!p) throw new Error('path requis');
-  if (!arbrePour(mr).includes(p)) throw new Error('fichier hors arborescence');
+  if (!p) throw new Error(L('path requis', 'path required'));
+  if (!arbrePour(mr).includes(p)) throw new Error(L('fichier hors arborescence', 'file outside the tree'));
   return { path: p, content: corpsDe(p, mr) };
 }
 
 function corpsDe(p, mr) {
   if (p.endsWith('.md')) {
-    return `# ${mr.project}\n\nDépôt de démonstration.\n\n`
-      + `Branche courante : \`${mr.source_branch}\`\n\n`
+    return `# ${mr.project}\n\n${L('Dépôt de démonstration.', 'Demonstration repository.')}\n\n`
+      + `${L('Branche courante :', 'Current branch:')} \`${mr.source_branch}\`\n\n`
       + '## Installation\n\n```\nnpm install\nnpm start\n```\n';
   }
   if (p.endsWith('.json')) {
@@ -504,8 +506,8 @@ function corpsDe(p, mr) {
 /* Diff d'un seul fichier : on extrait sa section du diff complet. Renvoyer le diff entier
    ferait croire à l'utilisateur que le fichier sélectionné change partout. */
 function fileDiffFor(mr, p, diffImpose) {
-  if (!p) throw new Error('path requis');
-  if (!arbrePour(mr).includes(p)) throw new Error('fichier hors arborescence');
+  if (!p) throw new Error(L('path requis', 'path required'));
+  if (!arbrePour(mr).includes(p)) throw new Error(L('fichier hors arborescence', 'file outside the tree'));
   const sections = String(diffImpose || diffPour(mr)).split(/^(?=diff --git )/m);
   const section = sections.find((s) => s.includes(`+++ b/${p}`));
   return { diff: section || '' };

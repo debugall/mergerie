@@ -11,12 +11,14 @@
 
 /* Feuille de raccourcis PERSISTANTE. Un toast de 3,5 s disparaissait pendant qu'on le lisait,
    ce qui est exactement le contraire de ce qu'on attend d'une aide. */
+/* Les noms de touches suivent la langue (« Entrée » / « Enter ») : la liste porte des marques, posées au rendu. */
+const nomTouches = (k) => k.replace('{entree}', tr('shortcuts.key.enter')).replace('{echap}', tr('shortcuts.key.escape')).replace('{clic}', tr('shortcuts.key.click'));
 const SHORTCUTS = [
   ['Ctrl/Cmd + K', 'shortcuts.palette'],
   [null, 'shortcuts.tabs'],   // plage calculée au rendu : autant que d'onglets dans la barre
   ['/', 'shortcuts.search'],
   ['j / k', 'shortcuts.jk'],
-  ['Entrée', 'shortcuts.enter'],
+  ['{entree}', 'shortcuts.enter'],
   ['d', 'shortcuts.diff'],
   ['v', 'shortcuts.verify'],
   ['c', 'shortcuts.context'],
@@ -30,16 +32,16 @@ const SHORTCUTS = [
   ['l', 'shortcuts.logs'],
   ['Ctrl/Cmd + ⇧ + G', 'shortcuts.local-repos'],
   ['?', 'shortcuts.help'],
-  ['Échap', 'shortcuts.escape'],
+  ['{echap}', 'shortcuts.escape'],
   /* C12 — LES DEUX GESTES QUE PERSONNE NE DEVINE. `Ctrl+Entrée` envoie un champ de texte
      (commentaire, suivi) et `⇧-clic` sur une branche copie la commande de checkout : ils
      existaient sans être écrits nulle part, donc sans exister pour qui ne lit pas le
      CHANGELOG. Le panneau `?` est l'endroit où on les cherche. */
-  ['Ctrl/Cmd + Entrée', 'shortcuts.ctrl-enter'],
-  ['⇧ + clic', 'shortcuts.shift-click'],
+  ['Ctrl/Cmd + {entree}', 'shortcuts.ctrl-enter'],
+  ['⇧ + {clic}', 'shortcuts.shift-click'],
   /* LES COMBOS AU CLAVIER : quatre listes déroulantes à recherche dans l'outil, et le geste
      n'était écrit nulle part — on cliquait, faute de savoir qu'on pouvait taper. */
-  ['↓ ↑ · Entrée', 'shortcuts.combo'],
+  ['↓ ↑ · {entree}', 'shortcuts.combo'],
   ['n p · [ ] · f', 'shortcuts.viewer'],
 ];
 
@@ -51,7 +53,7 @@ function openShortcuts() {
   // La plage annoncée doit être la VRAIE : au-delà de neuf onglets, le DERNIER est sur « 0 ».
   const plage = nbOnglets > 9 ? '1 – 9, 0' : `1 – ${nbOnglets}`;
   $('#shortcutsList').innerHTML = SHORTCUTS
-    .map(([k, key]) => `<div class="shortcut-row"><kbd>${esc(k || plage)}</kbd><span>${esc(tr(key))}</span></div>`).join('')
+    .map(([k, key]) => `<div class="shortcut-row"><kbd>${esc(k ? nomTouches(k) : plage)}</kbd><span>${esc(tr(key))}</span></div>`).join('')
     + `<h4 class="shortcut-titre">${esc(tr('shortcuts.badges-title'))}</h4>`
     + PASTILLES.map(([onglet, key]) => `<div class="shortcut-row"><kbd>${esc(tr(onglet))}</kbd><span>${esc(tr(key))}</span></div>`).join('')
     // …et celles des onglets de plugins, déjà traduites par le plugin.

@@ -167,13 +167,44 @@ const EXEMPT = [
   /^public\/i18n(-runtime)?\.js$/,   // le dictionnaire lui-même, évidemment…
   /^public\/i18n\/.*\.js$/,          // …découpé par famille, et son assemblage
   /^public\/runtime\/i18n-runtime\.js$/,
-  /^src\/db\.js$/,                   // schéma SQL + commentaires de migration
-  /^src\/cli\.js$/,                  // outil de dev en ligne de commande, jamais affiché dans l'UI
-  /^src\/agentdefaults\.js$/,       // dictionnaire BILINGUE des textes d'agents livrés (DEFAULTS.fr /
-  //                                    DEFAULTS.en) : c'est un i18n.js de plus, pas du français en dur.
-  //                                    Ce sont des PROMPTS — ils ne s'affichent pas, ils partent à l'IA,
-  //                                    et la langue choisie décide lequel des deux jeux est semé.
+  // --- Dictionnaires bilingues : un i18n.js de plus, fr et en côte à côte, pas du français en dur.
+  /^src\/agent\/defaults\.js$/,      // textes des agents livrés (DEFAULTS.fr / DEFAULTS.en) : des PROMPTS, la langue
+  //                                    choisie décide lequel des deux jeux est semé
+  /^src\/core\/prompts\.js$/,        // prompts livrés (review, contrôle, explication…), fr et en
+  // --- Code qui tourne sans le réglage de langue.
+  /^src\/db\/schema\//,              // schéma SQL (commentaires `--`), semis et migrations : s'exécutent pendant que
+  //                                    la table `config` — donc la langue — est en train d'être créée
+  /^src\/agent\/git-garde\.js$/,     // enveloppe de git lancée par l'agent, hors du serveur : ni base ni dictionnaire
+  /^src\/plugins\/(worker|garde-require)\.js$/,   // fil du plugin tiers : erreurs pour qui ÉCRIT le plugin
+  // --- Sondes techniques : un texte figé envoyé à l'agent, dont seule la réponse (un marqueur) est lue.
+  /^src\/agent\/(aisession|preuve-copilot|sandboxtest)\.js$/,
+  // --- Documentation tenue dans le code, jamais affichée.
+  /^src\/data\/store-registry\.js$/, // champ `note` de chaque famille : pourquoi elle est partagée ou locale
+  /^src\/data\/categories\.js$/,     // `contenu` / `retention` du catalogue : repris à la main dans docs/admin
+  // --- Jeu de données de la démo : du CONTENU (titres de MR, tickets, rapports), BILINGUE sur place —
+  //     `L('français', 'English')` de `src/demo/langue.js`, les deux versions côte à côte comme dans un
+  //     dictionnaire. Le semis (`scripts/demo-seed.js`) suit la même convention.
+  /^src\/demo\//,
+  /^src\/jobs\/pipeline\/demo\.js$/,
+  /^plugins\/[^/]+\/test\//,
+  /^plugins\/[^/]+\/ui\/i18n\.js$/,   // le dictionnaire d'un plugin : fr et en côte à côte, comme celui du cœur
 ];
+/* Exemptions À LA LIGNE : le fichier est traduit, cette ligne-là ne peut pas l'être. Chacune dit pourquoi. */
+const EXEMPT_LIGNES = [
+  // Reconnaissance de textes DANS LES DEUX LANGUES (ce que l'agent, Jira ou un journal ont écrit).
+  [/^src\/agent\/knowledge\.js$/, /\/\^##\\s\+\(/],
+  [/^src\/session\/taskrunner\.js$/, /positionné dans\|checked out in/],
+  [/^src\/review\/securite\.js$/, /const PREFIXES = /],
+  [/^src\/integrations\/jira\.js$/, /const NOMS_TEAM = /],
+  [/^public\/js\/transverse\/jobs\/journal\.js$/, /ERREUR\|ERROR/],
+  // Marqueurs ÉCRITS (base, rapport, journal d'audit) puis relus tels quels : les traduire casserait la relecture.
+  [/^src\/core\/sortie\.js$/, /const INDETERMINE = /],
+  [/^src\/git\/resolution\.js$/, /const HORS_DEPOT = /],
+  [/^src\/review\/note\.js$/, /mergerie annexe neutralisée/],
+  // Refus de démarrage dits dans les deux langues à la fois : la politique tombe avant tout réglage.
+  [/^src\/server\.js$/, /✗ your organization's policy/],
+];
+const exempteLigne = (p, line) => EXEMPT_LIGNES.some(([f, l]) => f.test(p) && l.test(line));
 const stripComments = (s) => s
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
@@ -189,19 +220,15 @@ for (const p of SOURCES) {
     // Une ligne PORTEUSE d'un data-i18n garde légitimement son texte français :
     // c'est le contenu affiché avant que le JS ne traduise (pas de flash de clés).
     if (/data-i18n/.test(line)) return;
+    if (exempteLigne(p, line)) return;
     // Idem pour un appel tr()/t() : le français restant hors de l'appel est du code.
     if (/\b(?:tr|t)\(/.test(line) && !ACCENT.test(line.replace(/\b(?:tr|t)\('[^']*'[^)]*\)/g, ''))) return;
     hard.push(`${p}:${i + 1}  ${line.trim().slice(0, 100)}`);
   });
 }
-if (process.env.I18N_STRICT === '1') {
-  hard.length ? fail('Chaînes françaises en dur (hors dictionnaire)', hard) : ok('Aucune chaîne française en dur');
-} else {
-  // Tant que la migration est en cours, ce contrôle informe sans faire échouer :
-  // il deviendra bloquant (I18N_STRICT=1) une fois les lots 2 à 4 terminés.
-  console.log(`\nℹ️  ${hard.length} lignes contiennent encore du français en dur — migration en cours.`);
-  console.log('   Contrôle bloquant : I18N_STRICT=1 npm run i18n:check');
-}
+/* BLOQUANT. La migration est finie : une ligne nouvelle est un libellé qu'un écran anglais affichera en français.
+   Elle va au dictionnaire (`public/i18n/<famille>.js`), ou dans une exemption ci-dessus, avec sa raison. */
+hard.length ? fail('Chaînes françaises en dur (hors dictionnaire)', hard) : ok('Aucune chaîne française en dur');
 
 console.log('');
 if (failures) { console.log(`${failures} contrôle(s) en échec.`); process.exit(1); }

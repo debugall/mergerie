@@ -192,7 +192,10 @@ describe('Premier pas — une adresse collée, un premier résultat', { skip: di
     assert.equal(await page.locator(`${PP} [data-besoin="jira"]`).count(), 0);
     await page.locator(`${PP} [data-combo="pp-depot"]`).click();
     await page.locator(`${PP} [data-combo="pp-depot"]`).fill('pp-question');
-    await page.locator('.combo-options:not([hidden]) .combo-opt[data-v]').first().click();
+    /* L'option VOULUE, pas « la première » : le filtre s'applique après la frappe, et sur une machine lente la
+       première option affichée est encore celle de la liste non filtrée — l'autre dépôt. */
+    await page.waitForFunction(() => [...document.querySelectorAll('.combo-options:not([hidden]) .combo-opt[data-v]')].filter((o) => !o.hidden).length === 1, null, { timeout: ATTENTE });
+    await page.locator(`.combo-options:not([hidden]) .combo-opt[data-v="${voulu.id}"]`).click();
     await go().click();
     let session;
     await attendreServeur(async () => { session = ((await app.api('GET', '/api/tasks')).body || []).find((x) => x.jira_key === 'PROJ-78'); return !!session; }, 'la session du second ticket existe', ATTENTE);

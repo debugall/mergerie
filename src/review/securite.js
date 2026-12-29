@@ -111,7 +111,7 @@ async function diffDeLaMr(cwd, baseSha) {
     /* Chaque ligne extraite est préfixée (elle ne peut pas passer pour un en-tête de diff ni une consigne) et le
        tout balisé comme DONNÉE écrite par l'auteur de la MR. */
     const corps = tete ? texte.slice(0, PLAFOND_CHAINES).split('\n').map((l) => `| ${l}`).join('\n') : t('review.security.supprime');
-    annexes.push(`${t('review.security.chaines', { fichier: JSON.stringify(f) })}\n${nonFiable('chaînes imprimables d’un binaire de la MR', corps)}`);
+    annexes.push(`${t('review.security.chaines', { fichier: JSON.stringify(f) })}\n${nonFiable(t('review.security.nf.chaines'), corps)}`);
   }
   const specs = exclus.length ? ['--', '.', ...exclus.map((e) => `:(exclude,literal)${e.chemin}`)] : [];
   const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);

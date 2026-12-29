@@ -9,7 +9,7 @@ function decouperCommande(ligne) {
   const s = String(ligne || '').trim();
   if (!s) return { ok: false, erreur: 'commande vide' };
   if (META_SHELL.test(s)) {
-    return { ok: false, erreur: 'les tubes, redirections, enchaînements et variables ne sont pas interprétés (aucun shell) — mets-les dans un script' };
+    return { ok: false, erreur: require('./i18n').t('err.commande.shell') };
   }
   const toks = [];
   let cur = '';
@@ -22,7 +22,7 @@ function decouperCommande(ligne) {
     else if (/\s/.test(c)) { if (has) { toks.push(cur); cur = ''; has = false; } }
     else { cur += c; has = true; }
   }
-  if (quote) return { ok: false, erreur: 'guillemet non fermé' };
+  if (quote) return { ok: false, erreur: require('./i18n').t('err.commande.guillemet') };
   if (has) toks.push(cur);
   if (!toks.length) return { ok: false, erreur: 'commande vide' };
   return { ok: true, programme: toks[0], args: toks.slice(1) };

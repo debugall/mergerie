@@ -483,6 +483,8 @@
       "jira.eng.more-mrs": { "one": "+{n} MR", "other": "+{n} MR" },
       "jira.investigate": "Enquêter",
       "jira.investigate-title": "Ce ticket contient une trace : demander à l'enquêteur d'incident où est le code",
+      "jira.piece-jointe": "_(pièce jointe)_",
+      "jira.piece-nom": "pièce",
     },
     en: {
       "jira.spec.page-host": "origin not configured: credentials only go to the configured Jira or Confluence",
@@ -958,6 +960,8 @@
       "jira.eng.more-mrs": { "one": "+{n} MR", "other": "+{n} MRs" },
       "jira.investigate": "Investigate",
       "jira.investigate-title": "This ticket contains a trace: ask the incident investigator where the code lives",
+      "jira.piece-jointe": "_(attachment)_",
+      "jira.piece-nom": "attachment",
     },
   };
 }));

@@ -138,7 +138,7 @@ function valeursCoeur() {
 /** Un texte sans secret : les jetons du cœur par VALEUR, puis les motifs connus (`core/secrets-scan.js`). */
 function expurger(texte) {
   let s = String(texte == null ? '' : texte);
-  for (const v of valeursCoeur()) s = s.split(v).join('[jeton masqué]');
+  for (const v of valeursCoeur()) s = s.split(v).join(t('log.masque.jeton'));
   return require('../core/secrets-scan').expurger(s);
 }
 

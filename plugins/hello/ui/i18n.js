@@ -13,6 +13,8 @@
       'hello.title': 'Ce que Hello a vu',
       'hello.empty': 'Aucun événement reçu pour l’instant.',
       'hello.greeting': 'Salutation réglée : {greeting}',
+      'hello.log.event': 'événement {nom} (v{version})',
+      'hello.log.active': 'activé',
     },
     en: {
       'hello.nav': 'Hello',
@@ -20,6 +22,8 @@
       'hello.title': 'What Hello saw',
       'hello.empty': 'No event received yet.',
       'hello.greeting': 'Configured greeting: {greeting}',
+      'hello.log.event': 'event {nom} (v{version})',
+      'hello.log.active': 'activated',
     },
   };
 }));

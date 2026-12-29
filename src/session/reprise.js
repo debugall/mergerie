@@ -20,7 +20,7 @@ const forge = require('../forge');
 const agentpass = require('../agent/pass');
 const tasks = require('../agent/tasks');
 const { TASKS_DIR, ensureDir } = require('../core/paths');
-const { getLang } = require('../core/i18n');
+const { getLang, t } = require('../core/i18n');
 
 const MAX_LIGNES_DIFF = 20000;
 const SEUIL_TOKENS = 150000;
@@ -34,10 +34,8 @@ function tokensCourt(n) {
   return `${getLang() === 'fr' ? k.replace('.', ',') : k} k`;
 }
 
-const GENRES = {
-  run: 'exécution', followup: 'suivi', answer: 'réponse', 'converge-fix': 'correction de convergence',
-  plan: 'plan', 'plan-revise': 'plan révisé', 'plan-approve': 'approbation du plan',
-};
+const GENRES = ['run', 'followup', 'answer', 'converge-fix', 'plan', 'plan-revise', 'plan-approve'];
+const genre = (kind) => (GENRES.includes(kind) ? t(`resume.msg.genre.${kind}`) : kind || t('resume.msg.genre.run'));
 const court = (sha) => (sha ? String(sha).slice(0, 7) : '?');
 const jour = (iso) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toISOString().slice(0, 10) : null);
 const ilYA = (iso, now) => {
@@ -55,7 +53,7 @@ function borneDiff(diff) {
   const fichiers = [];
   for (const m of String(diff).matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)) fichiers.push(m[2] !== '/dev/null' ? m[2] : m[1]);
   return {
-    texte: `Diff de ${lignes.length} lignes, au-delà de ${MAX_LIGNES_DIFF} : seuls les fichiers sont listés, les lignes sont omises.\n${fichiers.map((f) => `- ${f}`).join('\n')}`,
+    texte: `${t('resume.msg.diff-borne', { n: lignes.length, max: MAX_LIGNES_DIFF })}\n${fichiers.map((f) => `- ${f}`).join('\n')}`,
     tronque: true, lignes: lignes.length, fichiers,
   };
 }
@@ -71,27 +69,28 @@ function assembler(d, { now = Date.now() } = {}) {
     prompt, passes = [], questions = [], review = null, verification = null, diff = null, reponse = null, consigne = '', passesIncluses = null,
   } = d;
   const out = [];
-  out.push(`Reprise de la session de ${auteur || 'un collègue'} (#${origineId}) — ${project}, branche ${branch}.`);
-  const passeTxt = dernierePasse ? ` (passe ${dernierePasse.n}, ${ilYA(dernierePasse.at, now)}${jour(dernierePasse.at) ? ` — ${jour(dernierePasse.at)}` : ''})` : '';
-  out.push(`Dernier commit connu par la session : ${dernierCommit ? court(dernierCommit) : 'aucun'}${passeTxt}. Tête sur la forge : ${teteForge ? court(teteForge) : 'inconnue'}.`);
-  if (ecart) out.push(`La forge est ${ecart} commit${ecart > 1 ? 's' : ''} plus loin que la dernière passe connue.`);
-  if (running) out.push(`La session d'origine était marquée en cours à la dernière synchronisation${derniereSynchro ? ` (${ilYA(derniereSynchro, now)})` : ''}.`);
+  out.push(t('resume.msg.entete', { auteur: auteur || t('resume.msg.collegue'), id: origineId, project, branch }));
+  const passeTxt = dernierePasse ? ` (${t('resume.msg.passe', { n: dernierePasse.n })}, ${ilYA(dernierePasse.at, now)}${jour(dernierePasse.at) ? ` — ${jour(dernierePasse.at)}` : ''})` : '';
+  out.push(t('resume.msg.commit', { commit: dernierCommit ? court(dernierCommit) : t('resume.msg.aucun'), passe: passeTxt, tete: teteForge ? court(teteForge) : t('resume.msg.inconnue') }));
+  if (ecart) out.push(t('resume.msg.ecart', { n: ecart }));
+  if (running) out.push(t('resume.msg.en-cours', { quand: derniereSynchro ? ` (${ilYA(derniereSynchro, now)})` : '' }));
   const gardees = passesIncluses != null && passesIncluses >= 0 && passesIncluses < passes.length ? passes.slice(passes.length - passesIncluses) : passes;
   const omises = passes.length - gardees.length;
-  if (omises > 0) out.push(`${omises} passe${omises > 1 ? 's' : ''} antérieure${omises > 1 ? 's' : ''} non incluse${omises > 1 ? 's' : ''}.`);
+  if (omises > 0) out.push(t('resume.msg.omises', { n: omises }));
   out.push('');
-  out.push(bloc("Prompt d'origine", prompt));
+  out.push(bloc(t('resume.msg.prompt-origine'), prompt));
   for (const p of gardees) {
-    out.push(`=== Passe ${p.n} · ${GENRES[p.kind] || p.kind || 'exécution'} ===\n${String(p.prompt || '').trim() || '(prompt non conservé)'}\n--- retour ---\n${String(p.output || '').trim() || '(aucun retour conservé)'}\n`);
+    out.push(`=== ${t('resume.msg.passe-titre', { n: p.n })} · ${genre(p.kind)} ===\n${String(p.prompt || '').trim() || t('resume.msg.prompt-absent')}\n--- ${t('resume.msg.retour')} ---\n${String(p.output || '').trim() || t('resume.msg.retour-absent')}\n`);
   }
   if (questions.length) {
-    out.push(bloc('Questions posées et réponses', questions.map((q) => `Q : ${String(q.question || '').trim()}${q.context ? `\n   (${String(q.context).trim()})` : ''}\nR : ${q.answer != null && String(q.answer).trim() ? String(q.answer).trim() : '(sans réponse)'}`).join('\n\n')));
+    out.push(bloc(t('resume.msg.questions'), questions.map((q) => `${t('resume.msg.q')}${String(q.question || '').trim()}${q.context ? `\n   (${String(q.context).trim()})` : ''}\n${t('resume.msg.r')}${q.answer != null && String(q.answer).trim() ? String(q.answer).trim() : t('resume.msg.sans-reponse')}`).join('\n\n')));
   }
-  if (review) out.push(bloc(`Dernier rapport de review lié (!${review.iid}, v${review.version}${review.note != null ? `, ${String(review.note).replace('.', ',')}/10` : ''})`, review.texte));
-  if (verification) out.push(bloc(`Dernière vérification liée (!${verification.iid}${verification.verdict ? `, ${verification.verdict}` : ''})`, verification.texte));
-  if (diff != null) out.push(bloc('Diff de la branche reprise', borneDiff(diff).texte));
-  if (reponse != null && String(reponse).trim()) out.push(bloc('Réponse à la question en attente', reponse));
-  out.push(bloc('Consigne de reprise', consigne));
+  const noteTxt = (n) => (getLang() === 'fr' ? String(n).replace('.', ',') : String(n));
+  if (review) out.push(bloc(t('resume.msg.review', { iid: review.iid, version: review.version, note: review.note != null ? `, ${noteTxt(review.note)}/10` : '' }), review.texte));
+  if (verification) out.push(bloc(t('resume.msg.verification', { iid: verification.iid, verdict: verification.verdict ? `, ${verification.verdict}` : '' }), verification.texte));
+  if (diff != null) out.push(bloc(t('resume.msg.diff'), borneDiff(diff).texte));
+  if (reponse != null && String(reponse).trim()) out.push(bloc(t('resume.msg.reponse-attente'), reponse));
+  out.push(bloc(t('resume.msg.consigne'), consigne));
   return out.join('\n');
 }
 

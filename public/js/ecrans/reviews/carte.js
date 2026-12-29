@@ -124,6 +124,15 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
 });
 
+/* Le nombre porté par un onglet du rapport (« Commentaires 3 ») : rien à zéro — un « 0 » sur chaque onglet serait
+   du bruit, et l'absence de nombre dit déjà qu'il n'y a rien à aller lire. */
+function compteOnglet(sel, n) {
+  const el = $(sel);
+  if (!el) return;
+  el.textContent = n ? String(n) : '';
+  el.hidden = !n;
+}
+const SEUIL_FILTRES_CONSTATS = 6;
 // Commentaires généraux (non-inline) de la MR, dans le détail du rapport.
 async function loadMrComments(id) {
   const el = $('#mrComments');
@@ -131,6 +140,7 @@ async function loadMrComments(id) {
   try {
     const dd = await api(`/mrs/${id}/discussions`);
     const general = (dd.discussions || []).filter((d) => d.notes[0] && !d.notes[0].position);
+    compteOnglet('#tabCountComments', general.length);
     if (!general.length) { el.innerHTML = `<p class="muted">${tr('cmt.none')}</p>`; return; }
     el.innerHTML = general.map((d) => `<div class="cmt-thread" data-disc="${esc(d.id)}">`
       + d.notes.map((n) => noteHtml(n, id)).join('') + replyBtnHtml(d.id, id, { resolved: !!(d.notes[0] && d.notes[0].resolved), general: String(d.id).startsWith('issue-') }) + '</div>').join('');
@@ -256,9 +266,20 @@ async function renderResolution(id, versions) {
     const loc = f.file
       ? `<button type="button" class="f-loc" data-finding-go="${esc(f.file)}" data-fline="${f.line || ''}" data-ftitle="${esc(f.title || '')}" title="${esc(tr('report.finding.go-title'))}"><code>${esc(f.file)}${f.line ? ':' + f.line : ''}</code></button>`
       : '';
-    return `<div class="finding f-${st.cls}" data-sev="${esc(f.severity || 'minor')}" data-status="${esc(f.status || '')}">
+    /* RÉFUTÉ PAR LE CONTRÔLE : sorti du rapport, donc sans geste — on le montre pour qu'il se voie. */
+    if (f.hors_suivi) {
+      return `<div class="finding f-muted" data-sev="${esc(f.severity || 'minor')}" data-status="" data-etat="${esc(f.etat)}">
+        <span class="f-mark">·</span>
+        <span class="f-sev sev-${sv.cls}">${esc(tr(sv.key))}</span>
+        ${etatConstatHtml(f)}
+        ${f.file ? `<code>${esc(f.file)}${f.line ? ':' + esc(f.line) : ''}</code>` : ''}
+        <span class="f-title">${esc(f.title || '')}</span>
+      </div>`;
+    }
+    return `<div class="finding f-${st.cls}" data-sev="${esc(f.severity || 'minor')}" data-status="${esc(f.status || '')}" data-etat="${esc(f.etat || '')}">
         <span class="f-mark" title="${st.key ? esc(tr(st.key)) : ''}">${st.icon}</span>
         <span class="f-sev sev-${sv.cls}">${esc(tr(sv.key))}</span>
+        ${etatConstatHtml(f)}
         ${loc}
         <span class="f-title">${esc(f.title || '')}</span>
         ${/* A6 — UN CONSTAT MÈNE À UNE QUESTION OU À UNE CORRECTION CIBLÉE. Il ne menait qu'au
@@ -293,13 +314,27 @@ async function renderResolution(id, versions) {
      troisième passe, où l'essentiel de la liste est déjà traité. */
   const parSev = {};
   for (const f of data.findings) parSev[f.severity] = (parSev[f.severity] || 0) + 1;
+  const parEtat = {};
+  for (const f of data.findings) if (f.etat) parEtat[f.etat] = (parEtat[f.etat] || 0) + 1;
   const resolus = data.findings.filter((f) => f.status === 'resolved').length;
+  // Le titre de la zone « Constats » porte le décompte : combien, et dans quel état, avant de lire la liste.
+  const compte = $('#zoneConstatsCompte');
+  if (compte) {
+    compte.textContent = [tr('report.zone.findings.count', { n: data.findings.length, count: data.findings.length }),
+      ...ORDRE_ETATS.filter((k) => parEtat[k]).map((k) => `${parEtat[k]} ${tr(DECISION_ETAT[k].key).toLowerCase()}`)].join(' · ');
+  }
   const chips = $('#findingsChips');
   if (chips) {
+    /* SOUS SIX CONSTATS, PAS DE FILTRES : cinq lignes se lisent d'un regard, et une rangée de puces au-dessus de deux
+       constats est plus longue à lire qu'eux. Les gestes (« en brouillons », « masquer les résolus ») restent. */
+    const filtrable = data.findings.length >= SEUIL_FILTRES_CONSTATS;
     chips.innerHTML = ['blocker', 'major', 'minor', 'info']
-      .filter((k) => parSev[k])
+      .filter((k) => filtrable && parSev[k])
       .map((k) => `<button type="button" class="chip${sevMasquees.has(k) ? '' : ' active'}" aria-pressed="${sevMasquees.has(k) ? 'false' : 'true'}" data-f-sev-chip="${k}"
         title="${esc(tr('report.finding.chip-title'))}">${esc(tr((SEV[k] || SEV.minor).key))} <span class="muted">${parSev[k]}</span></button>`).join('')
+      /* …ET PAR ÉTAT, en toutes lettres : ce que l'en-tête « Décision » compte se retrouve ici d'un clic. */
+      + ORDRE_ETATS.filter((k) => filtrable && parEtat[k]).map((k) => `<button type="button" class="chip${etatsMasques.has(k) ? '' : ' active'}" aria-pressed="${etatsMasques.has(k) ? 'false' : 'true'}" data-f-etat-chip="${k}"
+        title="${esc(tr('report.finding.etat-chip-title'))}">${esc(tr(DECISION_ETAT[k].key))} <span class="muted">${parEtat[k]}</span></button>`).join('')
       + (resolus ? `<label class="inline-check"><input type="checkbox" id="masquerResolus"${masquerResolus ? ' checked' : ''} />
         <span>${esc(tr('report.finding.hide-resolved', { n: resolus, count: resolus }))}</span></label>` : '')
       /* A7 — HUIT CONSTATS, HUIT OUVERTURES DU VIEWER. Les poser en commentaires demandait, pour
@@ -329,6 +364,7 @@ async function renderResolution(id, versions) {
   }
   appliquerFiltreConstats();
   list.hidden = false;
+  cablerDecision();   // la liste est là : les liens de l'en-tête qui y mènent redeviennent cliquables
 }
 
 /* « REJETER » UN CONSTAT, sur toute merge request : une raison (obligatoire — le bouton reste grisé tant
@@ -338,6 +374,10 @@ async function rechargerConstats() {
   if (!selectedMr) return;
   const id = selectedMr;
   try { const versions = await api(`/mrs/${id}/versions`); if (id === selectedMr) await renderResolution(id, versions); } catch { /* l'écran se relira */ }
+  /* Un rejet posé ou annulé change le VERDICT (un bloquant rejeté ne bloque plus) : l'en-tête « Décision » et la
+     pastille de la carte se relisent — `keep` ne réécrit l'écran que si la décision a bougé. */
+  if (id !== selectedMr) return;
+  try { if (currentSeg !== 'to_review') await loadReports(currentSeg); if (id === selectedMr) await openReport(id, { keep: true }); } catch { /* l'écran se relira */ }
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-f-rejet]');
@@ -407,11 +447,17 @@ document.addEventListener('click', (e) => {
 /* Ce qui est masqué dans la liste des constats. En mémoire d'écran : c'est un coup d'œil, pas
    une préférence — on ne veut pas retrouver des constats cachés trois jours plus tard. */
 let sevMasquees = new Set();
+let etatsMasques = new Set();
 let masquerResolus = false;
 function appliquerFiltreConstats() {
   $$('#findingsList .finding').forEach((f) => {
-    const masque = sevMasquees.has(f.dataset.sev) || (masquerResolus && f.dataset.status === 'resolved');
+    const masque = sevMasquees.has(f.dataset.sev) || etatsMasques.has(f.dataset.etat) || (masquerResolus && f.dataset.status === 'resolved');
     f.hidden = masque;
+  });
+  $$('#findingsChips [data-f-etat-chip]').forEach((c) => {
+    const actif = !etatsMasques.has(c.dataset.fEtatChip);
+    c.classList.toggle('active', actif);
+    c.setAttribute('aria-pressed', String(actif));
   });
   $$('#findingsChips [data-f-sev-chip]').forEach((c) => {
     const actif = !sevMasquees.has(c.dataset.fSevChip);
@@ -437,6 +483,9 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const champ = $('#askInput');
   if (!champ) return;
+  // Le champ vit dans l'onglet « Poser une question » : on y va, sinon la question se remplirait hors de vue.
+  const onglet = $('#reportDetail .tabbar button[data-view="ask"]');
+  if (onglet && !onglet.classList.contains('active')) onglet.click();
   champ.value = tr('report.finding.ask-prompt', { title: b.dataset.fAsk, ou: ouConstat(b) });
   champ.scrollIntoView({ block: 'center', behavior: 'smooth' });
   champ.focus();
@@ -460,6 +509,13 @@ document.addEventListener('click', (e) => {
   if (!chip) return;
   const k = chip.dataset.fSevChip;
   if (sevMasquees.has(k)) sevMasquees.delete(k); else sevMasquees.add(k);
+  appliquerFiltreConstats();
+});
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest && e.target.closest('[data-f-etat-chip]');
+  if (!chip) return;
+  const k = chip.dataset.fEtatChip;
+  if (etatsMasques.has(k)) etatsMasques.delete(k); else etatsMasques.add(k);
   appliquerFiltreConstats();
 });
 document.addEventListener('change', (e) => {

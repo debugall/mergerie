@@ -19,6 +19,7 @@ const scan = require('../core/secrets-scan');
 const { SHARED_DIR } = require('../core/paths');
 const categories = require('./categories');
 const { etat } = require('./localstate');
+const i18n = require('../core/i18n');
 
 const BLOQUE = 'partage_bloque';
 const ECHU = 'partage_echu';
@@ -62,7 +63,7 @@ function noter(relatif, sens, bloque, signale) {
   if (dits.has(d)) return;
   dits.add(d);
   if (bloque.length) {
-    console.log(`[partage] ${relatif} ${sens === 'export' ? 'non envoyé' : 'non importé'} : ${bloque.map((b) => `${b.type} (${b.champ || 'corps'})`).join(', ')}`);
+    console.log(`[partage] ${relatif} ${i18n.t(sens === 'export' ? 'log.partage.non-envoye' : 'log.partage.non-importe')} : ${bloque.map((b) => `${b.type} (${b.champ || 'corps'})`).join(', ')}`);
     politique.signalerRefus('partage-secret', { sens, chemin: relatif, types: [...new Set(bloque.map((b) => b.type))] });
   }
 }
@@ -109,13 +110,13 @@ function binaireAdmis(relatif, source, sens = 'import', r = reglage()) {
     let queue = '';   // la fin du morceau précédent, rescannée avec le suivant
     for (let n = fs.readSync(fd, buf, 0, MORCEAU, null); n > 0; n = fs.readSync(fd, buf, 0, MORCEAU, null)) {
       const texte = queue + buf.toString('latin1', 0, n);
-      const t = trouvailles({ corps: texte }, r);
-      for (const x of t.bloque) if (!bloque.some((y) => y.type === x.type)) bloque.push(x);
-      for (const x of t.signale) if (x.type !== 'entropie' && !signale.some((y) => y.type === x.type)) signale.push(x);
+      const vu = trouvailles({ corps: texte }, r);
+      for (const x of vu.bloque) if (!bloque.some((y) => y.type === x.type)) bloque.push(x);
+      for (const x of vu.signale) if (x.type !== 'entropie' && !signale.some((y) => y.type === x.type)) signale.push(x);
       queue = texte.slice(-CHEVAUCHEMENT);
     }
   } catch {
-    bloque.push({ type: 'illisible', champ: 'pièce jointe' });
+    bloque.push({ type: 'illisible', champ: i18n.t('log.partage.champ-piece') });
   } finally {
     if (fd !== null) try { fs.closeSync(fd); } catch { /* déjà fermé */ }
   }
@@ -129,7 +130,7 @@ function importer(table, relatif, doc) {
   if (!r.actif) return null;
   const { bloque, signale } = trouvailles(doc, r);
   noter(relatif, 'import', bloque, signale);
-  return bloque.length ? `bloqué par la politique (${[...new Set(bloque.map((b) => b.type))].join(', ')})` : null;
+  return bloque.length ? i18n.t('err.partage.bloque', { types: [...new Set(bloque.map((b) => b.type))].join(', ') }) : null;
 }
 
 /** Ce qui est retenu ou signalé, pour l'écran : `[{ chemin, sens, bloque, signale, at }]`. */

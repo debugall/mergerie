@@ -425,7 +425,7 @@ async function runCommand(targets, command) {
     const results = list.map((tg) => ({
       root_id: Number(tg.root_id), project: String(tg.name), path: `${DEMO_ROOT_PATH}/${tg.name}`,
       code: 0, ok: true, truncated: false,
-      output: `$ ${full}\n(demo) exécuté dans ${DEMO_ROOT_PATH}/${tg.name}\nAlready up to date.`,
+      output: `$ ${full}\n${t('git.demo.execute', { chemin: `${DEMO_ROOT_PATH}/${tg.name}` })}\nAlready up to date.`,
     }));
     return { command: full, results, counts: { ok: results.length, failed: 0 } };
   }

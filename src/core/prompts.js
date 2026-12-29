@@ -20,6 +20,8 @@
    Mergerie ne l'a pas, et sa toute première review demandait donc à l'agent d'utiliser un skill
    inexistant — au mieux ignoré, au pire refusé, et rien dans le rapport n'expliquait pourquoi. Le
    défaut ne suppose donc rien de la machine ; qui a un skill l'écrit dans le gabarit. */
+const { t } = require('./i18n');
+
 const PROMPTS = {
   fr: {
     prompt_review: `# Prompt de review de merge request
@@ -252,7 +254,7 @@ problems to pad out the report.`,
    dériveraient, et personne ne s'en apercevrait avant de lire un prompt archivé. */
 function avecConsignes(prompt, consignes) {
   const c = String(consignes == null ? '' : consignes).trim();
-  return c ? `${prompt}\n\nConsignes permanentes, valables pour toutes les sessions :\n${c}` : prompt;
+  return c ? `${prompt}\n\n${t('prompt.consignes')}\n${c}` : prompt;
 }
 
 /* LES DÉCISIONS DE CHANTIER d'une passe (`notes/chantiers-decisions.js` construit le bloc). Une seule
@@ -273,12 +275,9 @@ function avecChantier(prompt, bloc) {
    des autres déjà écrite). Vide sur une cible seule. */
 function blocPerimetre({ ici, autres = [], unite = 'dossier', lisibles = true, n, liste }) {
   if (!autres.length) return '';
-  const pluriel = `${unite}s`;
-  return `PÉRIMÈTRE DE CETTE PASSE — cette session porte sur ${n || autres.length + 1} ${pluriel} ; cette passe ne `
-    + `traite que \`${ici}\`. Les autres sont traités par des passes séparées, chacun dans sa propre session `
-    + `d'agent :\n${liste || autres.map((a) => `- \`${a}\``).join('\n')}\n\nN'écris rien dans ces ${pluriel} et ne planifie pas `
-    + `leur part : ton plan, ton code et ta réponse ne portent que sur \`${ici}\`. Si ta part dépend d'eux (API, `
-    + `schéma, contrat), ${lisibles ? 'lis-les si besoin et ' : ''}signale-le dans ta réponse.`;
+  const pluriel = t(`prompt.unite.${unite}.pl`);
+  return `${t('prompt.perimetre.intro', { n: n || autres.length + 1, pluriel, ici })}\n${liste || autres.map((a) => `- \`${a}\``).join('\n')}\n\n`
+    + t('prompt.perimetre.consigne', { pluriel, ici, lire: lisibles ? t('prompt.perimetre.lire') : '' });
 }
 
 /* LES DÉFAUTS D'AVANT, gardés pour une seule raison : reconnaître un gabarit que personne n'a

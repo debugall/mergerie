@@ -17,6 +17,47 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.6.1] - 2026-12-29
+
+### Added
+- **A merge request opens on a decision.** A **Decision** block at the top of the report answers four questions
+  in a fixed order: can it be merged (ready, blocked, to decide, unknown), what blocks and where the proof is,
+  what it touches beyond the diff, what a human still has to decide. An **i** explains how the verdict is
+  computed. The score is not changed: it rates the code, the verdict says whether you can merge now.
+- **Every finding carries its state in words**: open, uncertain, gone, fixed (code changed), rejected, refuted.
+  The list filters by state, and the findings the check refuted are shown again, struck through.
+
+### Changed
+- **“Base already red” says when the branch is green.** The verification badge reads “base ✗ · branch ✓” (red
+  cross, green tick) when the branch passes on a red base, instead of the same label as when both are red.
+- **The report reads in three named zones**: Decision, Findings (with their count) and Report.
+- **The report is shorter: questions and comments are tabs.** “Ask a question” and “Comments” sit next to
+  “Review report” and “Explanation”, each with its count, instead of two blocks below the report. The Decision
+  block stands out (tinted by its verdict) and drops its empty lines; filter chips appear from six findings up.
+- **“Ready to merge” is one rule, and a stricter one.** The morning brief, the list filter and the report read
+  the same computation. A merge request is no longer counted ready with an open blocker finding, a blocker or
+  major finding left uncertain or gone, a review made on an older commit, or a review that was set aside: the
+  number can drop after the update. A green branch on a red base does not block. Cards show a filled **Ready**
+  or **Blocked** pill, and no longer repeat the stage (*reviewed*…) that the tab already says.
+- **English is finished on the server side.** What Mergerie writes itself now follows the language everywhere:
+  the instructions added around your prompt, job logs, the verification comment, the backup read-me, the
+  access page, the start-up lines. The comment template takes `{commands}`, `{verifier}` and `{time}` (the
+  French names still work), and the English default agents call their subagent `researcher`.
+- **The demo exists in English.** `npx mergerie demo --lang en` (or `MERGERIE_DEMO_LANG=en npm run demo`)
+  seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
+
+### Fixed
+- **Search lists keep their filter.** In a list with a search field, a slower first load could overwrite the
+  filtered options and offer the wrong repository or branch.
+- **The report's “⋯” menu stays clickable** when its button wraps to the left edge on a narrow window.
+- **No red CI badge for a pipeline that ran nothing.** A GitLab pipeline marked failed with no job no longer
+  shows “CI ✗” on the card, and “CI ✓” is green (it was drawn in the accent blue).
+- **Forge CI: opening a job's log no longer opens a Jenkins window.** With the Jenkins plugin installed, picking
+  a job in a merge request's CI also popped “Jenkins: job … not found” on top of the log.
+- **Exported reviewer skill: no export date, no contradictory instruction.** The skill no longer carries
+  “Exported on …”, mentions the security pass and the optional explanation only when those settings are on, and
+  deletes its working diff once, at the very end.
+
 ## [4.6.0] - 2026-12-28
 
 ### Added
@@ -598,7 +639,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.1...HEAD
+[4.6.1]: https://github.com/debugall/mergerie/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/debugall/mergerie/compare/v4.5.1...v4.6.0
 [4.5.1]: https://github.com/debugall/mergerie/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/debugall/mergerie/compare/v4.4.0...v4.5.0

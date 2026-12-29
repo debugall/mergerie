@@ -18,7 +18,7 @@ for (const [nom, ancien] of ENV_RENAMES) {
   }
 }
 if (_deprecatedEnv.length) {
-  console.warn(`⚠ Variable(s) d'environnement dépréciée(s), à renommer : ${_deprecatedEnv.join(', ')}.`);
+  console.warn(`⚠ ${require('./i18n').t('log.boot.env-deprecie', { noms: _deprecatedEnv.join(', ') })}`);
 }
 
 // Dossier de données isolable via MERGERIE_DATA_DIR (utile pour les tests, pour ne

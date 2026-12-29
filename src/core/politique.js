@@ -156,13 +156,13 @@ const OBLIGATOIRES = ['version', 'expire_le'];
 
 function valider(doc) {
   const erreurs = [];
-  if (!estObjet(doc)) return ['la politique doit être un objet JSON'];
+  if (!estObjet(doc)) return [require('./i18n').t('err.politique.doc-objet')];
   for (const k of OBLIGATOIRES) if (!(k in doc)) erreurs.push(`champ obligatoire absent : ${k}`);
   for (const [k, v] of Object.entries(doc)) {
     const regle = SCHEMA[k];
     if (!regle) { erreurs.push(`champ inconnu : ${k}`); continue; }
     if (typeof regle === 'function') { if (!regle(v)) erreurs.push(`valeur invalide : ${k}`); continue; }
-    if (!estObjet(v)) { erreurs.push(`${k} doit être un objet`); continue; }
+    if (!estObjet(v)) { erreurs.push(require('./i18n').t('err.politique.cle-objet', { k })); continue; }
     for (const [sk, sv] of Object.entries(v)) {
       if (!regle[sk]) erreurs.push(`champ inconnu : ${k}.${sk}`);
       else if (!regle[sk](sv)) erreurs.push(`valeur invalide : ${k}.${sk}`);

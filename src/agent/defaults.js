@@ -142,9 +142,9 @@ ${GABARIT_FR}`,
 
 {question}
 
-Proceed as follows: 1) extract from the trace the exact paths, classes, functions, routes and messages; 2) for each repository, hand the search to the \`chercheur\` subagent with those clues; 3) synthesise. Answer in Markdown: **Repository and file** (path, line), **What this code does**, **Likely cause**, **Recent changes** (commits or MRs that touched those lines, using \`git log\`), **What I could not find**.`,
+Proceed as follows: 1) extract from the trace the exact paths, classes, functions, routes and messages; 2) for each repository, hand the search to the \`researcher\` subagent with those clues; 3) synthesise. Answer in Markdown: **Repository and file** (path, line), **What this code does**, **Likely cause**, **Recent changes** (commits or MRs that touched those lines, using \`git log\`), **What I could not find**.`,
       subagents: {
-        chercheur: {
+        researcher: {
           ...chercheurEn('You are given clues and the name of a repository subfolder. Search with Grep and Glob in that subfolder only. Return a short list: file:line — excerpt — why it matches. If nothing matches, return exactly: RIEN.'),
           maxTurns: 15,
         },
@@ -158,7 +158,7 @@ Proceed as follows: 1) extract from the trace the exact paths, classes, function
       kind: 'explore',
       scope_kind: 'all_repos',
       system_prompt: 'You are the librarian of a platform made of several repositories. You write for developers who are joining: precise, short, with the paths. You DRAW when a drawing says it better than a paragraph — calls between services, a database schema — and your diagrams are in Mermaid. You document only what you have SEEN in the code: a service with no database is given none, and a call you assume is announced as an assumption. You modify no file.',
-      prompt_template: `Write or update the “Service map” page. Hand the exploration of EACH repository to the \`explorateur\` subagent, then put it together.
+      prompt_template: `Write or update the “Service map” page. Hand the exploration of EACH repository to the \`explorer\` subagent, then put it together.
 
 THE GENERAL PAGE — the overview, read in two minutes:
 - a table: repository | what it does in one sentence | what it exposes | what it consumes;
@@ -175,7 +175,7 @@ THE DIAGRAMS: wrap each one in a \`\`\`mermaid fence. A node id is simple and un
 
 {question}`,
       subagents: {
-        explorateur: {
+        explorer: {
           description: 'Explores ONE repository read-only and returns a short sheet: role, entry points, what it exposes and consumes, its database schema, local run, configuration.',
           prompt: 'You are given the name of a repository subfolder. Read its README, its configuration, its entry points, and its MIGRATIONS or models to derive the database schema. Return a Markdown sheet of at most 25 lines, with the paths. For the database: the tables, their key columns and their relations, plus the path you took them from — and if the repository has no database, the sentence “no database”. Invent no table and no call: what you assume, say as an assumption.',
           tools: ['Read', 'Glob', 'Grep'],
@@ -195,12 +195,12 @@ THE DIAGRAMS: wrap each one in a \`\`\`mermaid fence. A node id is simple and un
 
 {question}
 
-For each repository, ask the \`chercheur\` subagent whether it is involved and, if so, which paths and mechanisms. Then write the knowledge document following EXACTLY the template below, and start your answer with the \`<<<AGENT>>>\` header described at the end.
+For each repository, ask the \`researcher\` subagent whether it is involved and, if so, which paths and mechanisms. Then write the knowledge document following EXACTLY the template below, and start your answer with the \`<<<AGENT>>>\` header described at the end.
 
 ${GABARIT_EN}`,
       subagents: {
-        chercheur: {
-          ...chercheurEn('You are given a subject and the name of a repository subfolder. Decide whether this repository is involved in the subject. If not, return exactly: NON CONCERNÉ. If yes, return: the paths (files or folders) that carry the subject, the mechanisms (one line each), the types or variants, the configuration, the tests. Only paths you actually opened.'),
+        researcher: {
+          ...chercheurEn('You are given a subject and the name of a repository subfolder. Decide whether this repository is involved in the subject. If not, return exactly: NOT INVOLVED. If yes, return: the paths (files or folders) that carry the subject, the mechanisms (one line each), the types or variants, the configuration, the tests. Only paths you actually opened.'),
           maxTurns: 25,
         },
       },

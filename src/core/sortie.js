@@ -103,7 +103,7 @@ function controler(url, canal) {
   if (!h.refuse) return;
   politique.signalerRefus('hote', { hote, canal });
   const e = /** @type {Error & { status?: number, code?: string, hote?: string }} */ (new Error(
-    `connexion à « ${hote} » refusée par la politique de l'organisation (hôte absent de forges.hotes_autorises)`));
+    require('./i18n').t('err.politique.hote-refuse', { hote })));
   e.status = 403; e.code = 'POLITIQUE_HOTE'; e.hote = hote;
   throw e;
 }
@@ -138,7 +138,7 @@ function avantRequete(url, headers) {
   const r = k && rejets.get(k);
   if (!r || Date.now() >= r.jusqua) return;
   const e = /** @type {Error & { status?: number, code?: string }} */ (new Error(
-    `le jeton pour « ${hoteDe(url)} » a été refusé (401) : il est peut-être révoqué ou expiré. Corrigez-le dans les réglages ; Mergerie réessaiera dans ${Math.ceil((r.jusqua - Date.now()) / 60000)} min sinon.`));
+    require('./i18n').t('err.jeton.rejete', { hote: hoteDe(url), min: Math.ceil((r.jusqua - Date.now()) / 60000) })));
   e.status = 401; e.code = 'JETON_REJETE';
   throw e;
 }

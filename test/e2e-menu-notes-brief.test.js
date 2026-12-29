@@ -104,6 +104,11 @@ describe('Menu Notes · Aujourd’hui', { skip: dispo ? false : MSG_NAVIGATEUR }
     // !32 dort : sa review a dix jours. !33 est notée 9/10 et vérifiée verte.
     d.prepare('UPDATE review SET updated_at = ? WHERE mr_id = ?').run(ilYA(10), id[32]);
     d.prepare('UPDATE review SET note_value = 0.9 WHERE mr_id = ?').run(id[33]);
+    /* « Prête » se lit sur ce que le rapport AFFICHE : sa note (9/10), et plus aucun constat bloquant ouvert —
+       la règle unique (`review/decision.js`) refuse une bonne note à côté d'un bloquant. */
+    fs.writeFileSync(d.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(id[33]).md_path,
+      '# Revue de !33\n\nDu texte.\n\n## Note globale\n\n**9/10**\n', 'utf8');
+    d.prepare("UPDATE finding SET status = 'resolved' WHERE mr_id = ?").run(id[33]);
     d.prepare(`INSERT INTO verification (verifier_name, status, verdict, targets_json, finished_at, created_at)
       VALUES ('V', 'done', 'verified_pass', ?, ?, ?)`).run(JSON.stringify([{ mr_id: id[33], repo_id: repoId }]), now, now);
     // Une vérification ROUGE sur !31 (sans SHA : jamais périmée), et deux tests imputables.

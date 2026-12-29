@@ -62,15 +62,15 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
     const code = e && e.code ? e.code : '';
     const detail = (e && e.message) || String(e);
     const hints = {
-      ENOTFOUND: "hôte introuvable : vérifie l'URL GitLab (schéma https://, pas de /api/v4, pas de faute de frappe).",
-      UNABLE_TO_GET_ISSUER_CERT_LOCALLY: "CA d'entreprise inconnue de Node. Exporte le CA interne et lance avec GITLAB_CA_CERT=/chemin/ca.pem (recommandé), ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      UNABLE_TO_GET_ISSUER_CERT: "CA d'entreprise inconnue de Node. Fournis GITLAB_CA_CERT=/chemin/ca.pem, ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      CERT_UNTRUSTED: "certificat non fiable pour Node. Fournis GITLAB_CA_CERT=/chemin/ca.pem, ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      ECONNREFUSED: 'connexion refusée : mauvais port/URL, ou GitLab non accessible depuis cette machine (VPN ?).',
-      UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificat TLS non vérifiable (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      SELF_SIGNED_CERT_IN_CHAIN: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      DEPTH_ZERO_SELF_SIGNED_CERT: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      ETIMEDOUT: 'délai dépassé : GitLab injoignable (réseau/proxy/VPN).',
+      ENOTFOUND: t('err.gitlab.reseau.enotfound'),
+      UNABLE_TO_GET_ISSUER_CERT_LOCALLY: t('err.gitlab.reseau.ca-locale'),
+      UNABLE_TO_GET_ISSUER_CERT: t('err.gitlab.reseau.ca'),
+      CERT_UNTRUSTED: t('err.gitlab.reseau.non-fiable'),
+      ECONNREFUSED: t('err.gitlab.reseau.refusee'),
+      UNABLE_TO_VERIFY_LEAF_SIGNATURE: t('err.gitlab.reseau.feuille'),
+      SELF_SIGNED_CERT_IN_CHAIN: t('err.gitlab.reseau.auto-signe'),
+      DEPTH_ZERO_SELF_SIGNED_CERT: t('err.gitlab.reseau.auto-signe'),
+      ETIMEDOUT: t('err.gitlab.reseau.delai'),
     };
     joignable.noter(url, e);
     // Le code réseau reste sur l'erreur : l'appelant distingue « injoignable » d'un refus sans lire le message.
@@ -506,6 +506,14 @@ async function pipelineStatus(cfg, project, iid) {
   const p = Array.isArray(items) && items[0];
   if (!p) return { state: 'none', url: null, label: '', coverage: null };
   const state = normaliserPipeline(p.status);
+  /* UN PIPELINE « EN ÉCHEC » SANS AUCUN JOB n'a rien fait tourner (pipeline tout juste créé, ou refusé avant ses
+     jobs) : l'afficher rouge accuse une CI qui n'a pas parlé, et le détail n'a alors rien à montrer. On ne dit rien.
+     Un appel de plus, pour un pipeline en échec seulement ; s'il échoue, on garde l'état lu. */
+  if (p.id && state === 'failed') {
+    let jobs = null;
+    try { jobs = await gitlabFetch(cfg, `/projects/${enc}/pipelines/${p.id}/jobs?per_page=1`); } catch { jobs = null; }
+    if (Array.isArray(jobs) && !jobs.length) return { state: 'none', url: p.web_url || null, label: '', raw: p.status || '', coverage: null };
+  }
   /* LA COUVERTURE GLOBALE QUE LE PIPELINE DÉCLARE. La liste des pipelines d'une merge request ne
      la porte pas, le pipeline seul oui : un appel de plus, pour un pipeline FINI seulement (en
      cours, elle n'existe pas encore), et jamais une erreur — la carte se passe du chiffre. C'est

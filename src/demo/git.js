@@ -11,6 +11,7 @@
    (refs, explorateur, trouver-une-ref, aperçu d'action) en dérivent pour rester cohérentes. */
 
 const fs = require('fs');
+const { L } = require('./langue');
 const BASE = 'https://gitlab.demo';
 const iso = (days) => new Date(Date.now() - days * 86400000).toISOString();
 const refUrl = (project, kind, name) => `${BASE}/${project}/${kind === 'tag' ? '-/tags/' : '-/tree/'}${encodeURIComponent(name)}`;
@@ -35,9 +36,9 @@ function dataset() {
         { name: 'release/2.0', sha: '1b2c3d4e', protected: true, days: 212, author: 'Lina Roux', ahead: 0, behind: 88, origin: 'main', originConfidence: 'inferred', startDays: 240 },
       ],
       tags: [
-        { name: 'v2.4.0', sha: 'e5f6a7b8', days: 12, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: 'Release 2.4.0 — sondes de santé et rate limiting', branches: [['release/2.4', true], ['main', false]] },
+        { name: 'v2.4.0', sha: 'e5f6a7b8', days: 12, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: L('Release 2.4.0 — sondes de santé et rate limiting', 'Release 2.4.0 — health probes and rate limiting'), branches: [['release/2.4', true], ['main', false]] },
         { name: 'v2.3.1', sha: '77aa88bb', days: 34, author: 'Karim Belkacem', annotated: false, message: '', branches: [['main', false]] },
-        { name: 'v2.2.0', sha: '33cc44dd', days: 88, author: 'Lina Roux', annotated: true, tagger: 'Release Bot', message: 'Release 2.2.0 — limitation de débit', branches: [['main', false]] },
+        { name: 'v2.2.0', sha: '33cc44dd', days: 88, author: 'Lina Roux', annotated: true, tagger: 'Release Bot', message: L('Release 2.2.0 — limitation de débit', 'Release 2.2.0 — rate limiting'), branches: [['main', false]] },
         { name: 'v2.0.0', sha: '1b2c3d4e', days: 212, author: 'Lina Roux', annotated: true, protected: true, tagger: 'Release Bot', message: 'Release 2.0.0', branches: [['release/2.0', true], ['main', false]] },
         { name: 'v1.9.0', sha: '55ee66ff', days: 318, author: 'Karim Belkacem', annotated: true, tagger: 'Release Bot', message: 'Release 1.9.0', branches: [['main', false]] },
       ],
@@ -54,7 +55,7 @@ function dataset() {
         { name: 'feat/PROJ-540-a11y', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', ahead: 0, behind: 30, mergedInto: 'main', mergedMr: 190, origin: 'main', originConfidence: 'certain', startDays: 61, mergedDays: 22 },
       ],
       tags: [
-        { name: 'v1.8.0', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', annotated: true, protected: true, tagger: 'Sofia Marchetti', message: 'Release 1.8 — accessibilité', branches: [['main', false]] },
+        { name: 'v1.8.0', sha: '4d5e6f70', days: 22, author: 'Sofia Marchetti', annotated: true, protected: true, tagger: 'Sofia Marchetti', message: L('Release 1.8 — accessibilité', 'Release 1.8 — accessibility'), branches: [['main', false]] },
       ],
     },
     'groupe/batch-jobs': {
@@ -279,7 +280,7 @@ function compareFile(projetA, coteA, projetB, coteB, chemin) {
   const { arbreDeProjet, corpsDeProjet } = require('./diff');
   const presentA = arbreDeProjet(projetA).includes(chemin);
   const presentB = arbreDeProjet(projetB).includes(chemin);
-  if (!presentA && !presentB) throw new Error(`fichier absent des deux côtés : ${chemin}`);
+  if (!presentA && !presentB) throw new Error(L(`fichier absent des deux côtés : ${chemin}`, `file missing on both sides: ${chemin}`));
   /* Un fichier homonyme n'est « différent » que s'il est dans la liste : ailleurs, les deux
      côtés doivent rendre EXACTEMENT le même corps, sinon l'écran dirait « identiques » d'un
      côté et montrerait un diff de l'autre. */

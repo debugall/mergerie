@@ -20,7 +20,7 @@ function loadEnv(file) {
   }
   if (typeof process.loadEnvFile === 'function') {
     process.loadEnvFile(file);
-    console.log(`.env chargé (natif) depuis ${file}`);
+    console.log(require('./core/i18n').t('log.boot.env-natif', { file }));
     return;
   }
   // Parseur minimal pour Node < 20.12
@@ -38,7 +38,7 @@ function loadEnv(file) {
     }
     if (!(key in process.env)) { process.env[key] = val; n += 1; }
   }
-  console.log(`.env chargé (fallback, ${n} variables) depuis ${file}`);
+  console.log(require('./core/i18n').t('log.boot.env-repli', { n, file }));
 }
 loadEnv(path.join(__dirname, '..', '.env'));
 /* LE `.env` DU DOSSIER COURANT CHOISIT LE BINAIRE DE L'AGENT. Lancé depuis un dépôt cloné (le
@@ -52,8 +52,8 @@ loadEnv(path.join(__dirname, '..', '.env'));
       const lignes = fs.readFileSync(ici, 'utf8').split('\n').map((l) => l.trim())
         .filter((l) => /^(AGENT_BIN|AGENT_ARGS|COPILOT_BIN|COPILOT_ARGS)\s*=/.test(l));
       if (lignes.length) {
-        console.warn(`⚠ le .env du dossier courant (${ici}) choisit l'agent lancé par Mergerie : ${lignes.join(' ; ')}`);
-        console.warn('  Vérifiez que ce .env est bien le vôtre et non celui d’un dépôt cloné.');
+        console.warn(require('./core/i18n').t('log.boot.env-agent', { ici, lignes: lignes.join(' ; ') }));
+        console.warn(require('./core/i18n').t('log.boot.env-agent-verif'));
       }
     } catch { /* illisible : rien à dire de plus que ce que le chargement dira */ }
   }
@@ -259,7 +259,7 @@ if (PORT_IMPOSE && process.env.PORT && Number(process.env.PORT) !== PORT_IMPOSE)
   process.exit(1);
 }
 if (HOST_EXPOSED && !JETON_ACCES) {
-  console.error(`✗ HOST=${HOST} ouvre Mergerie au réseau, et il n'a pas de comptes : définis MERGERIE_ACCESS_TOKEN (une longue chaîne aléatoire) pour exiger un jeton, ou retire HOST pour rester sur localhost.`);
+  console.error(t('log.boot.host-sans-jeton', { host: HOST }));
   process.exit(1);
 }
 
@@ -271,21 +271,21 @@ const server = app.listen(PORT, HOST, () => {
   if (!HOST_EXPOSED && require('./core/jetonlocal').amorceExigee()) {
     console.log(`  politique : ouvrez http://${HOST_SHOWN}:${server.address().port}/?amorce=${require('./core/jetonlocal').creerAmorce(3600_000)} (une seule fois ; sinon \`mergerie lien\`)`);
   }
-  if (HOST_EXPOSED) console.log(`  ⚠ exposé hors de localhost (HOST=${HOST}) — accès par jeton (MERGERIE_ACCESS_TOKEN), page /acces`);
-  console.log(`  agent   : ${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}  (${require('./agent/policy').backendDe(copilot.binActuel())}${getConfig().agent_bin ? ', réglé à l’écran' : ', du .env'})`);
-  console.log(`  dry-run : ${copilot.isDryRun()}${copilot.isDryRun() && !copilot.dryRunForce() ? '  ⚠ binaire introuvable — les rapports seront simulés' : ''}`);
+  if (HOST_EXPOSED) console.log(t('log.boot.expose', { host: HOST }));
+  console.log(`  agent   : ${copilot.binActuel()} ${[...copilot.argsActuels(), '-p', '"<prompt>"'].join(' ')}  (${require('./agent/policy').backendDe(copilot.binActuel())}${t(getConfig().agent_bin ? 'log.boot.agent-ecran' : 'log.boot.agent-env')})`);
+  console.log(`  dry-run : ${copilot.isDryRun()}${copilot.isDryRun() && !copilot.dryRunForce() ? t('log.boot.dryrun-binaire') : ''}`);
   {
     const LARGES_ENV = /--dangerously-skip-permissions|--allow-dangerously-skip-permissions|--yolo|--allow-all-tools/;
     let cfg = {};
     try { cfg = getConfig(); } catch { /* base pas encore prête */ }
-    console.log(`  mode    : ${cfg.agent_mode !== 'yolo' ? 'sécurisé (restrictions de l’agent actives)' : 'yolo (aucune restriction de l’agent — Réglages → Session IA pour passer en sécurisé)'}`);
+    console.log(`  mode    : ${t(cfg.agent_mode !== 'yolo' ? 'log.boot.mode-securise' : 'log.boot.mode-yolo')}`);
     /* SOUS POLITIQUE (P1), l'avertissement devient un refus des LANCEMENTS, jamais du démarrage : un serveur
        qui ne démarre pas empêcherait d'ouvrir l'interface pour corriger. */
     const bloque = copilot.blocageAgent();
-    if (bloque) console.warn(`  ⚠ politique : chaque lancement d'agent sera refusé (${bloque.motif} : ${bloque.detail}) — à retirer de Réglages → Session IA, du profil de CLI ou du .env.`);
+    if (bloque) console.warn(t('log.boot.agent-bloque', { motif: bloque.motif, detail: bloque.detail }));
     else if (cfg.agent_mode !== 'yolo' && LARGES_ENV.test(copilot.argsActuels().join(' '))) {
       const mode = cfg.agent_write_mode || 'sandbox';
-      console.warn(`  ⚠ les arguments de l'agent portent un mode large — ignoré sauf agent_write_mode=large (Réglages → Session IA) ; réglage actuel : ${mode}.`);
+      console.warn(t('log.boot.mode-large', { mode }));
     }
   }
   /* Les agents livrés, semés une fois. Jamais réécrits ensuite : le rôle a pu être affiné au
@@ -296,7 +296,7 @@ const server = app.listen(PORT, HOST, () => {
   try {
     // eslint-disable-next-line global-require
     const n = require('./notes/chantiers').rattacherPlansOrphelins();
-    if (n) console.log(`  chantiers : ${n} créé(s) pour des plans Jira qui n’en avaient pas`);
+    if (n) console.log(t('log.boot.chantiers', { n }));
   } catch (e) { console.log(`[chantiers] ${e.message}`); }
   /* LA SYNCHRONISATION DU DÉPÔT DE DONNÉES. Sans URL configurée, `demarrer()` rend `false` et
      rien ne tourne : le mode mono-poste est exactement ce cas, et il ne coûte pas un timer. */
@@ -308,14 +308,14 @@ const server = app.listen(PORT, HOST, () => {
       // eslint-disable-next-line global-require
       const origine = require('./demo/shared').preparer((m) => console.log(m));
       if (origine) updateConfig({ data_repo_url: origine, data_repo_branch: 'main' });
-    } catch (e) { console.log(`[demo] dépôt de données : ${e.message}`); }
+    } catch (e) { console.log(t('log.boot.demo-depot', { message: e.message })); }
   }
   /* CE QUI RESTAIT À ÉCRIRE. La file a survécu à l'arrêt — elle est dans la base : on la vide
      avant toute chose, pour que le dépôt reparte complet même après une coupure en plein vol. */
   try {
     const retard = store.ecouler();
     if (retard.ecrits || retard.supprimes) {
-      console.log(`  données partagées : ${retard.ecrits} fichier(s) réécrit(s), ${retard.supprimes} retiré(s) après l’arrêt`);
+      console.log(t('log.boot.partage-retard', { ecrits: retard.ecrits, supprimes: retard.supprimes }));
     }
   } catch (e) { console.log(`[store] ${e.message}`); }
   /* L'EXISTANT EST APPROUVÉ UNE FOIS, avant que la synchro n'apporte quoi que ce soit : sans ça,
@@ -331,7 +331,7 @@ const server = app.listen(PORT, HOST, () => {
   try {
     const rattrapage = datasync.rattraperFormat();
     if (rattrapage) {
-      console.log(`  données partagées : format relu après montée de version — ${rattrapage.ecrits} ligne(s) reprise(s)`);
+      console.log(t('log.boot.partage-format', { n: rattrapage.ecrits }));
     }
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
@@ -340,8 +340,8 @@ const server = app.listen(PORT, HOST, () => {
   menage();
   /* COFFRE VERROUILLÉ : ce qui parle à la forge, à Jira ou aux plugins attend le mot de passe maître —
      sans jetons, chaque tour échouerait, et un plugin démarrerait sans ses secrets. */
-  if (coffre.verrouille()) console.log('  coffre : verrouillé — le mot de passe maître se saisit dans le navigateur');
-  else if (!politique.valide()) console.log('  politique : mode restreint — aucune tâche de fond');
+  if (coffre.verrouille()) console.log(t('log.boot.coffre'));
+  else if (!politique.valide()) console.log(t('log.boot.restreint'));
   else demarrerFond();
   politique.demarrerRelecture();
 });
@@ -357,8 +357,8 @@ function menage() {
   // Les todos automatiques d'un genre retiré, restées ouvertes : cochées une fois (`notes.fermerTodosAutoRetirees`).
   try {
     const fermees = require('./notes/notes').fermerTodosAutoRetirees();
-    if (fermees) console.log(`  todos automatiques retirées : ${fermees} refermée(s)`);
-  } catch (e) { console.log(`[notes] todos automatiques retirées : ${e.message}`); }
+    if (fermees) console.log(t('log.boot.todos', { n: fermees }));
+  } catch (e) { console.log(t('log.boot.todos-ko', { message: e.message })); }
   // Ménage de l'historique : au démarrage, puis une fois par jour.
   if (!retentionTimer) {
     retentionTimer = retention.demarrer(
@@ -376,7 +376,7 @@ function menage() {
 function annoncerPolitique() {
   const e = politique.etat();
   // P7 : la rotation du jeton local suit la politique (démarrée, changée ou arrêtée à chaque bascule, retrait compris).
-  if (require('./core/jetonlocal').demarrerRotation()) console.log(`  politique : jeton local renouvelé toutes les ${politique.parametre('reseau', 'rotation_jeton_minutes')} min`);
+  if (require('./core/jetonlocal').demarrerRotation()) console.log(t('log.boot.rotation', { min: politique.parametre('reseau', 'rotation_jeton_minutes') }));
   const tls = tlsnonsur.etat();
   if (e.etat === 'absente') return;
   /* B4 : l'empreinte du code, calculée en arrière-plan sous politique ; l'état de conformité repart quand elle est
@@ -388,22 +388,22 @@ function annoncerPolitique() {
       require('./agent/etat-conformite').annoncer();
     })
     .catch((err) => console.log(`[installation] ${err.message}`));
-  if (tls.retirees.length) console.log(`  ⚠ politique : ${tls.retirees.join(', ')} ignorée(s), la vérification TLS reste active`);
+  if (tls.retirees.length) console.log(t('log.boot.tls-ignorees', { noms: tls.retirees.join(', ') }));
   /* P2 : la version et l'empreinte du binaire par défaut, relues dès maintenant, hors de tout lancement — le
      premier lancement trouve le cache prêt, même sur une machine chargée. */
   try {
     const bin = copilot.binActuel();
     require('./agent/conformite').preparer(bin, require('./agent/policy').backendDe(bin)).catch(() => {});
   } catch { /* base pas prête : le premier lancement relira */ }
-  if (e.etat === 'appliquee') console.log(`  politique : ${e.version} appliquée (${e.origine}, expire le ${e.expire_le})`);
+  if (e.etat === 'appliquee') console.log(t('log.boot.politique', { version: e.version, origine: e.origine, expire: e.expire_le }));
   if (e.etat === 'restreint') console.log(`  ⚠ politique : mode restreint (${e.raison}${e.detail && e.detail.length ? ` — ${e.detail.join(' ; ')}` : ''})`);
   let ecarts = [];
   try { ecarts = configModule.ecartsPolitique(); } catch { /* base pas prête */ }
-  for (const x of ecarts) console.log(`    écart : ${x.champ} = ${JSON.stringify(x.base)} (${x.impose != null ? `imposé : ${x.impose}` : `règle : ${x.regle}`})`);
+  for (const x of ecarts) console.log(t('log.boot.ecart', { champ: x.champ, base: JSON.stringify(x.base), detail: x.impose != null ? t('log.boot.ecart-impose', { v: x.impose }) : t('log.boot.ecart-regle', { v: x.regle }) }));
   // P4 : l'isolation des vérificateurs exigée mais impossible ici — dit au démarrage, avant le premier run.
   try {
     const b = require('./verify/isolation').blocage();
-    if (b) console.log(`  ⚠ politique : vérificateurs bloqués — ${t(b.raison === 'limites-systemd' ? 'err.politique.limites-systemd' : `err.politique.isolation.${b.raison}`)}`);
+    if (b) console.log(`  ⚠ ${t('log.boot.verificateurs-bloques')} — ${t(b.raison === 'limites-systemd' ? 'err.politique.limites-systemd' : `err.politique.isolation.${b.raison}`)}`);
   } catch { /* le run le dira */ }
   try { demarrerAudit(); } catch (err) { console.log(`[audit] ${err.message}`); }   // avant les émissions : elles y entrent
   events.emit('politique.chargement', { ...politique.etat(), parametres: undefined, ecarts }).catch(() => {});
@@ -442,15 +442,15 @@ function demarrerFond() {
   // Les sessions et suivis programmés à une date : même cadence, même forme.
   jobs.programmation.demarrer((m) => console.log(`[programmation] ${m}`));
   // Les sessions récurrentes : un modèle, une session neuve à chaque échéance.
-  jobs.recurrences.demarrer((m) => console.log(`[récurrences] ${m}`));
+  jobs.recurrences.demarrer((m) => console.log(`[${t('log.boot.recurrences')}] ${m}`));
   /* LES CLONES D'AVANT portaient le jeton de la forge dans `origin` : on le retire de ceux qui
      dorment, sans attendre leur prochain fetch. */
   git.nettoyerOrigines(getConfig())
-    .then((n) => { if (n) console.log(`  clones : jeton retiré de ${n} adresse(s) d'origin`); })
+    .then((n) => { if (n) console.log(t('log.boot.clones', { n })); })
     .catch((e) => console.log(`[git] nettoyage des origines : ${e.message}`));
   if (datasync.demarrer()) {
-    console.log(`  données partagées : ${getConfig().data_repo_url} (${getConfig().data_sync_seconds}s)`);
-    if (!identite.identite().ok) console.log('  ⚠ git n’a pas de `user.name` — rien ne sera commité tant qu’il manque');
+    console.log(`  ${t('log.boot.partage')} : ${getConfig().data_repo_url} (${getConfig().data_sync_seconds}s)`);
+    if (!identite.identite().ok) console.log(t('log.boot.git-identite'));
     datasync.tour().catch(() => {});
   }
   /* LES PLUGINS, puis le bus : `app.ready` part quand tout — cœur et plugins — est en place.

@@ -86,11 +86,11 @@ const estApi = (req) => req.path.toLowerCase().startsWith('/api/');
    La vérification est DOUBLÉE côté git par `GIT_ALLOW_PROTOCOL` (voir `git()` dans `src/datasync.js`), pour qu'une
    adresse qui passerait ce filtre par un détour ne passe pas le suivant. */
 function adresseAdmise(v) {
-  const t = String(v || '').trim();
-  if (!t) return true;                                          // vide = mono-poste, rien à joindre
-  if (/^https:\/\//i.test(t) || /^ssh:\/\//i.test(t) || /^file:\/\//i.test(t)) return true;
-  if (/^[\w.-]+@[\w.-]+:[^:]/.test(t) && !t.includes('::')) return true;      // git@hote:groupe/projet
-  if (/^\//.test(t) || /^[a-z]:[\\/]/i.test(t)) return true;                 // chemin absolu
+  const adresse = String(v || '').trim();
+  if (!adresse) return true;                                          // vide = mono-poste, rien à joindre
+  if (/^https:\/\//i.test(adresse) || /^ssh:\/\//i.test(adresse) || /^file:\/\//i.test(adresse)) return true;
+  if (/^[\w.-]+@[\w.-]+:[^:]/.test(adresse) && !adresse.includes('::')) return true;      // git@hote:groupe/projet
+  if (/^\//.test(adresse) || /^[a-z]:[\\/]/i.test(adresse)) return true;                 // chemin absolu
   return false;
 }
 
@@ -130,17 +130,18 @@ const echapper = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<
 /* LA PAGE D'ACCÈS. Autonome : ni script, ni feuille externe — elle doit s'afficher avant que
    quoi que ce soit d'autre soit autorisé, et sous la même politique de contenu que le reste. */
 function pageAcces({ erreur = '' } = {}) {
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Mergerie — accès</title>
+  const { t, getLang } = require('./i18n');
+  return `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${echapper(t('ui.acces.titre'))}</title>
 <style>body{font:15px system-ui,sans-serif;background:#0f1420;color:#e7eaf0;display:grid;place-items:center;min-height:100vh;margin:0}
 form{background:#171e2d;padding:28px 32px;border-radius:12px;width:min(380px,90vw)}h1{font-size:18px;margin:0 0 6px}
 p{color:#9aa3b5;margin:0 0 18px;line-height:1.5}input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #33405a;background:#0f1420;color:inherit}
 button{margin-top:14px;width:100%;padding:10px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer}
 .err{color:#f87171;margin:10px 0 0}</style></head><body>
 <form method="post" action="/acces"><h1>Mergerie</h1>
-<p>Ce poste est ouvert au réseau : il faut le jeton d’accès (<code>MERGERIE_ACCESS_TOKEN</code>) pour entrer.</p>
-<input type="password" name="jeton" autocomplete="current-password" autofocus aria-label="Jeton d’accès">
-<button type="submit">Entrer</button>${erreur ? `<p class="err">${echapper(erreur)}</p>` : ''}</form></body></html>`;
+<p>${echapper(t('ui.acces.texte'))} (<code>MERGERIE_ACCESS_TOKEN</code>).</p>
+<input type="password" name="jeton" autocomplete="current-password" autofocus aria-label="${echapper(t('ui.acces.jeton'))}">
+<button type="submit">${echapper(t('ui.acces.entrer'))}</button>${erreur ? `<p class="err">${echapper(erreur)}</p>` : ''}</form></body></html>`;
 }
 
 /* « TESTER » AVEC UNE AUTRE ADRESSE EXIGE UN JETON TAPÉ. Le masque `***` veut dire « le jeton

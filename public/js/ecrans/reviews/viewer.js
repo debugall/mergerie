@@ -480,6 +480,7 @@ async function chargerEchangesRevue(id) {
   let d;
   try { d = await api(`/mrs/${id}/passes`); } catch { box.innerHTML = ''; return; }
   const echanges = (d.passes || []).filter((p) => p.id);
+  compteOnglet('#tabCountAsk', echanges.length);
   if (!echanges.length) { box.innerHTML = `<p class="muted">${esc(tr('report.ask.none'))}</p>`; return; }
   /* Le contenu de CHAQUE échange est déjà sur le serveur, mais `passes` ne rend que le courant :
      on relit donc chacun. Une revue en compte quelques-uns, pas des milliers. */

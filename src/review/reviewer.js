@@ -51,14 +51,7 @@ const { SHARED_DIR } = require('../core/paths');
    (`prepareContext`) et redemandé ici à l'agent, en clair — ce n'est pas un secret, c'est ce qui
    empêche une donnée de fabriquer un bloc que le parseur prendrait pour celui de CE run. */
 const findingsInstruction = (nonce) =>
-  `\n\nEn PLUS du rapport ci-dessus, ajoute tout à la fin du fichier un bloc de ` +
-  `constats structurés, délimité EXACTEMENT par ${resolution.START(nonce)} et ${resolution.END(nonce)} ` +
-  `(le nombre ${nonce} doit apparaître EXACTEMENT ainsi, c'est ce qui identifie CE rapport-ci). ` +
-  `À l'intérieur, une ligne par constat, au format : sévérité | fichier | ligne | titre court. ` +
-  `La sévérité vaut blocker, major, minor ou info ; « fichier » est relatif au dépôt ; « ligne » ` +
-  `est le numéro concerné (ou vide). Donne à chaque problème un TITRE stable et descriptif : le ` +
-  `même problème doit garder le même titre d'une review à l'autre, pour être reconnu comme résolu ` +
-  `ou persistant. N'ajoute aucun autre texte dans ce bloc.`;
+  `\n\n${t('review.prompt.findings', { debut: resolution.START(nonce), fin: resolution.END(nonce), nonce })}`;
 
 /* L'AGENT QUI A ÉCRIT LA REVIEW, tel que Statistiques le compare : le nom donné à l'écran au binaire
    par défaut, sinon son backend reconnu (claude, copilot, codex…), sinon le nom du binaire. */
@@ -301,18 +294,18 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
 
   let ticketBlock = '';
   if (mr.ticket_jira_text && mr.ticket_jira_text.trim()) {
-    ticketBlock += `\n\nContexte du ticket ${mr.ticket_jira_key || ''} (récupéré depuis Jira), à prendre en compte dans l'analyse :\n${nonFiable('ticket Jira', mr.ticket_jira_text)}`;
+    ticketBlock += `\n\n${t('review.prompt.ticket-jira', { cle: mr.ticket_jira_key || '' })}\n${nonFiable(t('review.prompt.nf.ticket-jira'), mr.ticket_jira_text)}`;
   }
   if (mr.ticket_text && mr.ticket_text.trim()) {
-    ticketBlock += `\n\nContexte complémentaire fourni par le relecteur (spécification, règle métier, échange…), à prendre en compte dans l'analyse :\n${nonFiable('contexte du relecteur', mr.ticket_text)}`;
+    ticketBlock += `\n\n${t('review.prompt.ticket-relecteur')}\n${nonFiable(t('review.prompt.nf.ticket-relecteur'), mr.ticket_text)}`;
   }
   if (mr.ticket_image && fs.existsSync(mr.ticket_image)) {
     const ext = path.extname(mr.ticket_image) || '.png';
     const rel = `${workRel}/ticket${ext}`;
     try {
       ecrireSousRacine(cwd, rel, { copieDe: mr.ticket_image });
-      ticketBlock += `\n\nUne capture d'écran jointe au contexte est disponible dans le fichier \`${rel}\` (chemin relatif au dépôt) — ouvre-la et prends son contenu en compte si pertinent.`;
-      onLog('contexte : capture jointe');
+      ticketBlock += `\n\n${t('review.prompt.ticket-capture', { rel })}`;
+      onLog(t('log.review.capture-jointe'));
     } catch (e) { onLog(t('log.review.context-skip', { message: e.message })); }
   }
   if (ticketBlock) onLog('contexte pris en compte dans le prompt');
@@ -337,11 +330,11 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     return branchHit || pathHit;
   });
   if (rules.length) {
-    rulesBlock = '\n\nCritères additionnels spécifiques à vérifier pour cette MR (règles configurées) :';
+    rulesBlock = `\n\n${t('review.prompt.regles')}`;
     for (const r of rules) {
       const why = r.path_match && glob.matchingPaths(r.path_match, changedPaths).length
-        ? `chemin « ${r.path_match} »` : `branche « ${r.branch_match} »`;
-      rulesBlock += `\n- (règle ${why}) ${r.content}`;
+        ? t('review.prompt.regle-chemin', { motif: r.path_match }) : t('review.prompt.regle-branche', { motif: r.branch_match });
+      rulesBlock += `\n- ${t('review.prompt.regle', { why })} ${r.content}`;
     }
     onLog(t('log.review.rules', { n: rules.length, count: rules.length }));
   }
@@ -410,14 +403,9 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
       } catch (e) { onLog(t('log.review.linked-error', { project: lrepo.project, message: e.message.split('\n')[0] })); }
     }
     if (mounted.length) {
-      linkedBlock = `\n\nCette MR modifie le projet **${repo.project}**. D'AUTRES PROJETS en dépendent `
-        + `potentiellement et sont disponibles EN LECTURE dans les dossiers suivants (relatifs au dépôt courant) :`;
-      for (const m of mounted) linkedBlock += `\n- \`${m.rel}\` — projet ${m.project}, branche ${m.branch}`;
-      linkedBlock += `\n\nAnalyse si les changements du diff (signatures de fonctions/API, contrats, schémas `
-        + `de données, colonnes, noms de routes, événements, formats…) risquent d'IMPACTER ces projets liés. `
-        + `Cherche-y les usages concernés et, pour chaque impact plausible, cite le fichier et la ligne PRÉCIS `
-        + `côté projet lié. Si tu ne vois aucun impact plausible, dis-le explicitement. Ne modifie AUCUN fichier `
-        + `des projets liés — ils sont fournis en lecture seule.`;
+      linkedBlock = `\n\n${t('review.prompt.lies-intro', { project: repo.project })}`;
+      for (const m of mounted) linkedBlock += `\n- ${t('review.prompt.lies-ligne', { rel: m.rel, project: m.project, branch: m.branch })}`;
+      linkedBlock += `\n\n${t('review.prompt.lies-consigne')}`;
     }
   }
   /* LA CARTE DES ENTITÉS (sem, `entites.js`) : ce que le diff change fonction par fonction, et qui
@@ -476,12 +464,8 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     /* En lecture seule (`agentpolicy`), l'agent n'a pas le droit d'écrire : il rend le document
        comme réponse finale, et on le lit là. Le repli sur la sortie standard existait déjà. */
     const instruction = agentpolicy.sortieSurStdout(kind, copilot.COPILOT_BIN)
-      ? `\n\nIMPORTANT : tu travailles en LECTURE SEULE et ne peux écrire aucun fichier. Rends le ` +
-        `document final en Markdown comme ta réponse finale, complet, et rien d'autre ; si une consigne ` +
-        `ci-dessus parle du fichier \`${outRel}\`, c'est ta réponse finale qui en tient lieu.`
-      : `\n\nIMPORTANT : écris le résultat final en Markdown UNIQUEMENT dans le fichier ` +
-        `\`${outRel}\` (chemin relatif au dépôt courant). Écris uniquement le contenu du ` +
-        `document dans ce fichier, sans le dupliquer dans la sortie standard.`;
+      ? `\n\n${t('review.prompt.sortie-stdout', { outRel })}`
+      : `\n\n${t('review.prompt.sortie-fichier', { outRel })}`;
     const rb = (kind === 'review') ? rulesBlock : ''; // règles = prompt de review uniquement
     const fi = (kind === 'review') ? findingsInstruction(nonceFindings) : ''; // constats = review uniquement
     /* Ajoutée à l'EXÉCUTION, comme les constats : le gabarit de l'utilisateur n'a pas à
@@ -895,10 +879,8 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     } else if (incremental) {
       const prev = db.prepare('SELECT md_path FROM review WHERE mr_id = ?').get(mr.id);
       const previous = (prev && prev.md_path && fs.existsSync(prev.md_path)) ? fs.readFileSync(prev.md_path, 'utf8') : '';
-      extra = `\n\nRE-REVIEW INCRÉMENTALE. Un rapport de revue existe déjà pour cette MR :\n${nonFiable('rapport précédent', previous) || '(aucun)'}\n`
-        + `Le diff fourni ne contient QUE les changements APPARUS DEPUIS cette review (le reste de la MR est inchangé). `
-        + `Produis un rapport de revue COMPLET et À JOUR de la MR : pars du rapport précédent, tiens compte de l'effet des nouveaux changements `
-        + `(problèmes désormais corrigés → à retirer, nouveaux problèmes introduits → à ajouter), et rends-le dans le MÊME format et avec les MÊMES exigences qu'une revue complète (note incluse).`;
+      extra = `\n\n${t('review.prompt.incrementale-intro')}\n${nonFiable(t('review.prompt.nf.precedent'), previous) || t('review.prompt.aucun')}\n`
+        + t('review.prompt.incrementale-consigne');
       onLog(t('log.review.incremental'));
     }
 

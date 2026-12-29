@@ -117,7 +117,7 @@ app.get('/api/jira/issue/:key', wrap(async (req, res) => {
 app.post('/api/jira/issue/:key/comment', wrap(async (req, res) => {
   const text = String((req.body && req.body.text) || '').trim();
   if (!text) throw new Error(t('err.jira.comment-empty'));
-  if (demoMode.isDemo()) return res.json({ comment: { author: 'Toi (démo)', created: new Date().toISOString(), bodyMd: text } });
+  if (demoMode.isDemo()) return res.json({ comment: { author: i18n.t('demo.toi'), created: new Date().toISOString(), bodyMd: text } });
   const cfg = getConfig();
   if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
   res.json({ comment: await jira.addComment(cfg, String(req.params.key || '').trim(), text) });

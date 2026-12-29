@@ -20,6 +20,7 @@ const { Worker, MessageChannel, receiveMessageOnPort } = require('worker_threads
 
 const { creerContexte } = require('./contexte');
 const jobsPlugins = require('./jobs-plugins');
+const i18n = require('../core/i18n');
 
 const DELAI_JOB_MS = 6 * 3600_000;
 
@@ -60,19 +61,19 @@ class HoteWorker {
     });
     this.worker.on('message', (m) => this.recevoir(m));
     this.worker.on('error', (e) => this.tomber(`worker : ${(e && e.message) || e}`));
-    this.worker.on('exit', (code) => { if (code !== 0 && !this.mort) this.tomber(`worker arrêté (code ${code})`); });
+    this.worker.on('exit', (code) => { if (code !== 0 && !this.mort) this.tomber(i18n.t('err.plugins.worker-arrete', { code })); });
     port1.on('message', (m) => this.recevoirSync(m));
-    return this.attendre('activated', DELAI_ACTIVATE_MS, `activate() de ${this.nom} n'a pas répondu en ${DELAI_ACTIVATE_MS / 1000} s`)
+    return this.attendre('activated', DELAI_ACTIVATE_MS, i18n.t('err.plugins.activate-delai', { nom: this.nom, s: DELAI_ACTIVATE_MS / 1000 }))
       .catch((e) => { this.terminer(); throw e; });
   }
   desactiver() {
     if (!this.worker || this.mort) return Promise.resolve();
     this.worker.postMessage({ t: 'deactivate' });
-    return this.attendre('deactivated', 5_000, 'deactivate() n’a pas répondu').finally(() => this.terminer());
+    return this.attendre('deactivated', 5_000, i18n.t('err.plugins.deactivate-delai')).finally(() => this.terminer());
   }
   terminer() {
-    this.mort = this.mort || 'terminé';
-    for (const [, a] of this.attentes) a.reject(new Error(`plugin ${this.nom} arrêté`));
+    this.mort = this.mort || i18n.t('err.plugins.termine');
+    for (const [, a] of this.attentes) a.reject(new Error(i18n.t('err.plugins.arrete', { nom: this.nom })));
     this.attentes.clear();
     this.statements.clear();
     for (const [, f] of this.flux) { try { f.close(); } catch { /* déjà parti */ } }
@@ -85,14 +86,14 @@ class HoteWorker {
   tomber(message) {
     if (this.mort) return;
     this.mort = message;
-    this.log(`plugin tiers tombé : ${message}`);
+    this.log(i18n.t('log.plugins.tombe', { message }));
     this.fiche.error = message; this.fiche.actif = false;
     this.terminer();
   }
   semer() {
     if (!this.worker) return Promise.resolve(0);
     this.worker.postMessage({ t: 'seed' });
-    return this.attendre('seeded', 30_000, 'demo.seed n’a pas répondu').then((m) => m.n || 0);
+    return this.attendre('seeded', 30_000, i18n.t('err.plugins.seed-delai')).then((m) => m.n || 0);
   }
 
   /* ---------- Attentes ---------- */
@@ -138,7 +139,7 @@ class HoteWorker {
     try { value = this.appeler(m.prim, m.args); if (value && typeof value.then === 'function') throw new Error(`${m.prim} rend une promesse : appel asynchrone attendu`); }
     catch (e) { error = (e && e.message) || String(e); }
     try { this.portSync.postMessage({ t: 'rpcResult', id: m.id, value, error }); }
-    catch (e) { this.portSync.postMessage({ t: 'rpcResult', id: m.id, value: undefined, error: `résultat non sérialisable : ${e.message}` }); }
+    catch (e) { this.portSync.postMessage({ t: 'rpcResult', id: m.id, value: undefined, error: i18n.t('err.plugins.non-serialisable', { message: e.message }) }); }
     Atomics.store(this.int32, 0, 1);
     Atomics.notify(this.int32, 0);
   }
@@ -157,7 +158,7 @@ class HoteWorker {
       }
       case 'db.stmt': {
         const stmt = this.statements.get(args[0]);
-        if (!stmt) throw new Error('requête préparée inconnue (expirée ?)');
+        if (!stmt) throw new Error(i18n.t('err.plugins.requete-inconnue'));
         const methode = args[1];
         if (!['get', 'all', 'run', 'pluck', 'raw'].includes(methode)) throw new Error(`statement.${methode} indisponible depuis un worker`);
         const r = stmt[methode](...(args[2] || []));
@@ -171,7 +172,7 @@ class HoteWorker {
           if (!this.worker) return undefined;
           const rid = ++this.seq;
           this.worker.postMessage({ t: 'event', id, rid, name: evenement, payload });
-          return this.attendre(`reply:${rid}`, 30_000, `handler de ${evenement} sans réponse`);
+          return this.attendre(`reply:${rid}`, 30_000, i18n.t('err.plugins.handler-muet', { evenement }));
         };
         this.relais.set(id, { name: evenement, fn });
         ctx.events.on(evenement, fn);
@@ -188,7 +189,7 @@ class HoteWorker {
           if (!this.worker) return undefined;
           const rid = ++this.seq;
           this.worker.postMessage({ t: 'tick', id, rid });
-          return this.attendre(`reply:${rid}`, 10 * 60_000, 'tâche périodique sans réponse').catch((e) => this.log(e.message));
+          return this.attendre(`reply:${rid}`, 10 * 60_000, i18n.t('err.plugins.tache-muette')).catch((e) => this.log(e.message));
         }, args[2] || {});
         this.tachesWorker.set(id, idHorloge);
         return idHorloge;
@@ -197,10 +198,10 @@ class HoteWorker {
       case 'http.route': {
         const [id, method, chemin] = args;
         ctx.http.router[method.toLowerCase()](chemin, (req, reply) => {
-          if (!this.worker) { reply.status(503); return { error: `plugin ${nom} arrêté` }; }
+          if (!this.worker) { reply.status(503); return { error: i18n.t('err.plugins.arrete', { nom }) }; }
           const rid = ++this.seq;
           this.worker.postMessage({ t: 'http', id, rid, req: { method: req.method, path: req.path, url: req.url, query: req.query, params: req.params, body: req.body, headers: req.headers, lang: req.lang } });
-          return this.attendre(`reply:${rid}`, DELAI_HTTP_MS, `plugin ${nom} : pas de réponse en ${DELAI_HTTP_MS / 1000} s`)
+          return this.attendre(`reply:${rid}`, DELAI_HTTP_MS, i18n.t('err.plugins.http-delai', { nom, s: DELAI_HTTP_MS / 1000 }))
             .then((r) => { if (r && r.status) reply.status(r.status); for (const [k, v] of Object.entries((r && r.headers) || {})) reply.header(k, v); return r && r.kind === 'text' ? reply.text(r.body) : r.body; })
             .catch((e) => { reply.status(504); return { error: e.message }; });
         });
@@ -209,20 +210,20 @@ class HoteWorker {
       case 'services.register': {
         const [id, nomService] = args;
         ctx.services.register(nomService, (payload) => {
-          if (!this.worker) return Promise.reject(new Error(`plugin ${nom} arrêté`));
+          if (!this.worker) return Promise.reject(new Error(i18n.t('err.plugins.arrete', { nom })));
           const rid = ++this.seq;
           this.worker.postMessage({ t: 'service', id, rid, payload });
-          return this.attendre(`reply:${rid}`, 30_000, `service ${nomService} sans réponse`);
+          return this.attendre(`reply:${rid}`, 30_000, i18n.t('err.plugins.service-muet', { nom: nomService }));
         });
         return true;
       }
       case 'pipelines.registerNode': {
         const [id, spec, aDescribe] = args;
-        const appeler = (t, cle, valeur) => {
-          if (!this.worker) return Promise.reject(new Error(`plugin ${nom} arrêté`));
+        const appeler = (type, cle, valeur) => {
+          if (!this.worker) return Promise.reject(new Error(i18n.t('err.plugins.arrete', { nom })));
           const rid = ++this.seq;
-          this.worker.postMessage({ t, id, rid, [cle]: valeur });
-          return this.attendre(`reply:${rid}`, 30_000, `nœud de pipeline ${spec && spec.id} sans réponse`);
+          this.worker.postMessage({ t: type, id, rid, [cle]: valeur });
+          return this.attendre(`reply:${rid}`, 30_000, i18n.t('err.plugins.noeud-muet', { id: spec && spec.id }));
         };
         ctx.pipelines.registerNode(spec, (call) => appeler('pipelineStart', 'call', call), aDescribe ? (params) => appeler('pipelineDescribe', 'params', params) : undefined);
         return true;
@@ -240,7 +241,7 @@ class HoteWorker {
           if (!this.worker) return [];
           const rid = ++this.seq;
           this.worker.postMessage({ t: 'palette', rid, q, limit: limite });
-          return this.attendre(`reply:${rid}`, 5_000, 'palette sans réponse');
+          return this.attendre(`reply:${rid}`, 5_000, i18n.t('err.plugins.palette-muette'));
         });
         return true;
       }
@@ -268,25 +269,25 @@ class HoteWorker {
       case 'jobs.register': {
         const [id, genre] = args;
         ctx.jobs.register(genre, (job, payload) => {
-          if (!this.worker) return Promise.reject(new Error(`plugin ${nom} arrêté`));
+          if (!this.worker) return Promise.reject(new Error(i18n.t('err.plugins.arrete', { nom })));
           const rid = ++this.seq;
           this.mesJobs.add(job.id);
           this.worker.postMessage({ t: 'jobRun', id, rid, jid: job.id, payload });
-          return this.attendre(`reply:${rid}`, DELAI_JOB_MS, `job ${genre} sans réponse`).finally(() => this.mesJobs.delete(job.id));
+          return this.attendre(`reply:${rid}`, DELAI_JOB_MS, i18n.t('err.plugins.job-muet', { genre })).finally(() => this.mesJobs.delete(job.id));
         });
         return true;
       }
       case 'jobs.op': {
         const [jid, op, ...reste] = args;
         const job = this.mesJobs.has(jid) ? jobsPlugins.actif(jid) : null;
-        if (!job) throw new Error(`jobs : le job ${jid} n'est pas à ce plugin, ou n'est plus en cours`);
+        if (!job) throw new Error(i18n.t('err.plugins.job-etranger', { jid }));
         if (!['log', 'message', 'progress', 'isCancelled'].includes(op)) throw new Error(`jobs.${op} indisponible`);
         return job[op](...reste);
       }
       case 'jobs.exec': {
         const [jid, bin, argv, opts] = args;
         const job = this.mesJobs.has(jid) ? jobsPlugins.actif(jid) : null;
-        if (!job) return Promise.reject(new Error(`jobs : le job ${jid} n'est pas à ce plugin, ou n'est plus en cours`));
+        if (!job) return Promise.reject(new Error(i18n.t('err.plugins.job-etranger', { jid })));
         return job.exec(bin, argv, opts || {});
       }
       default: {

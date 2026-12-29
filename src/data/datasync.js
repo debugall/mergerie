@@ -195,7 +195,7 @@ const urlDepot = () => {
   const admise = sansOptionAdresse(brut);
   if (brut && !admise && !refusDit) {
     refusDit = true;
-    console.log('[datasync] adresse du dépôt de données refusée (schéma non admis : https, ssh, git@, chemin absolu ou file://) — synchro suspendue ; corrigez-la dans Réglages → Données partagées');
+    console.log(`[datasync] ${i18n.t('log.datasync.adresse-refusee')}`);
   }
   if (admise) refusDit = false;
   return admise;
@@ -718,7 +718,7 @@ async function rebaser() {
          ne saura défaire. Les commits locaux restent — rien n'est perdu — et on ne garde AUCUNE
          « version écrasée » : rien n'a été écrasé, puisque le rebase n'a pas eu lieu. */
       await gitOu(['rebase', '--abort'], '');
-      etatSync.erreur = 'rebase impossible : trop d’étapes en conflit, les commits restent locaux';
+      etatSync.erreur = i18n.t('err.datasync.rebase');
       return [];
     }
     for (const c of conflits) garderVersionEcrasee(c);
@@ -968,7 +968,7 @@ async function compterDistant(url) {
  */
 async function rattacherMaintenant({ url, onLog = () => {} } = {}) {
   const adresse = sansOptionAdresse(url) || urlDepot();
-  if (!adresse) throw new Error('datasync: aucune URL de dépôt de données');
+  if (!adresse) throw new Error(i18n.t('err.datasync.sans-url'));
   const refus = await refusPolitique(adresse);
   if (refus) {
     politique.signalerRefus('partage', { raison: refus, action: 'rattacher' });

@@ -310,6 +310,7 @@ describe('Rapport de review publié sur la merge request', () => {
     app.state.mrs['grp/app'].push(mrA);   // `nouvelleMr` ne laisse qu'une MR sur la forge : les deux doivent y être
     const iidDe = (id) => app.db.prepare('SELECT iid FROM mr WHERE id = ?').get(id).iid;
     app.state.pipelines[`grp/app!${iidDe(a)}`] = [{ id: 501, status: 'failed', web_url: 'http://gl/pipe/501' }];
+    app.state.pipelineJobs['501'] = [{ id: 5011, name: 'unit', stage: 'test', status: 'failed' }];   // un échec sans job ne se dit pas
     app.state.pipelines[`grp/app!${iidDe(b)}`] = [{ id: 502, status: 'running', web_url: 'http://gl/pipe/502' }];
     const { status, body } = await app.api('GET', `/api/mrs-ci?ids=${a},${b},999999`);
     assert.equal(status, 200);

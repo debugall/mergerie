@@ -93,8 +93,8 @@ Les trois stades d'une même merge request, réunis derrière un filtre segment�
 **« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
 la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
 « à traiter » quand il veut.
-**Une carte se lit en trois lignes.** L'**état** d'abord — la seule puce pleine (*à traiter*, *reviewée*,
-*traitée*), le verdict de vérification et les boutons qui agissent ; puis les **alertes**, en rouge seulement
+**Une carte se lit en trois lignes.** L'**état** d'abord — le verdict de vérification et les boutons qui agissent (l'étape
+*à traiter* / *reviewée* / *traitée* n'y est plus écrite : c'est l'onglet où l'on se trouve) ; puis les **alertes**, en rouge seulement
 (CI en échec, conflit, rapport périmé, risque), absentes quand tout va bien ; enfin le reste en **texte gris**
 — relecteurs, ticket, lot, pipeline, couverture —, où ce qui mène quelque part reste cliquable.
 **Par quoi commencer.** Une liste déroulante range la file — **ordre habituel** (le ticket en revue
@@ -680,8 +680,9 @@ Mergerie la lit, il ne la remplace pas.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au
-  passage. La section `Poser une question sur cette revue` sert à demander sans rien risquer :
-  la réponse s'ajoute aux **échanges** sous le rapport — question et réponse ensemble, la plus
+  passage. L'onglet **Poser une question**, à côté de « Rapport de review » et « Explication » (il porte le nombre
+  d'échanges, comme l'onglet **Commentaires** celui des commentaires de la forge), sert à demander sans rien risquer :
+  la réponse s'ajoute aux **échanges** de cet onglet — question et réponse ensemble, la plus
   récente en tête — et **ni le rapport, ni sa note, ni ses versions ne changent**. Ce n'est pas
   une consigne donnée à l'IA : le code qui répond n'écrit nulle part ailleurs, donc un agent qui
   réécrirait le rapport de lui-même n'aurait aucun effet. La question **reprend la session de
@@ -748,6 +749,43 @@ Mergerie la lit, il ne la remplace pas.
 - **Signer ce qui est publié** (Réglages → Merge requests, **décoché par défaut**) : ajoute une ligne « Relu avec
   Mergerie » sous le rapport ou le lien publiés sur la forge. Décoché, rien n'est ajouté à ce que tu publies.
   Le **texte de la signature** se change juste dessous (Markdown, une ligne) ; vide, c'est celui de l'application.
+- **Trois zones.** Le rapport ouvert se lit en trois cadres numérotés : **Décision** (le verdict, les boutons, la
+  convergence), **Constats** (leur nombre et leur état dans le titre, puis la liste) et **Rapport** (les onglets et
+  le texte).
+- **La décision, en tête du rapport.** Dans la première zone, le bloc **Décision** répond à quatre
+  questions, toujours dans le même ordre : *peut-on fusionner ?*, *qu'est-ce qui bloque ?*, *quel impact
+  hors du diff ?*, *que reste-t-il à décider ?*. Le verdict prend une valeur parmi quatre, la première qui
+  s'applique :
+  - **Bloquée** — un fait empêche la fusion : conflit avec la branche cible ; dernière vérification rouge sur
+    le commit courant ; base cassée **avec une branche rouge elle aussi** (rien ne lui est imputable, mais on ne peut pas la dire
+    saine) — une branche **verte** sur une base rouge ne bloque pas, le bloc le signale seulement ; constat bloquant
+    encore ouvert ; note sous le seuil (celui de la convergence, 8 par défaut) ; ticket qui n'est pas « en
+    cours ».
+  - **Inconnue** — il manque une information : pas de review ou pas de note ; branche modifiée depuis la
+    review ; dernière review écartée ; aucun vérificateur sur le dépôt ; pas de vérification, vérification
+    périmée ou sans conclusion.
+  - **À décider** — il reste un jugement humain : un constat bloquant ou majeur **incertain**, ou **disparu**
+    sans que le code ait changé ; contrôle des constats non abouti ; convergence en attente d'une réponse.
+  - **Prête** — rien de ce qui précède.
+
+  Chaque raison est un lien vers ce qui existe déjà : le rapport de vérification, la liste des constats,
+  « Relancer (delta) ». La ligne *Hors du diff* reprend en une phrase les croisements, les merge requests
+  empilées, les dépendances, les tests touchés, les projets liés et les constats hors diff. La ligne *À
+  décider* liste aussi, sans changer le verdict, les constats mineurs incertains ou disparus, et les remarques
+  en brouillon (propres à ton poste). **Une ligne qui n'a rien à dire n'est pas affichée** : une merge request
+  prête sans rien hors du diff se réduit au verdict. La raison d'arrêt de la convergence se lit dans son bandeau,
+  juste sous les boutons. Le **i** du bloc rappelle la règle.
+  **La note n'est pas modifiée** : elle évalue le code produit, le verdict dit si l'on peut fusionner
+  maintenant — une bonne note peut voisiner avec « Bloquée ». Mergerie ne retient rien : **Merger** reste
+  disponible. Une merge request fusionnée ou fermée n'a pas de verdict. Aucune IA n'intervient dans ce
+  calcul, et le filtre **Prêtes à merger**, la pastille pleine **Prête** (coche) / **Bloquée** (cadenas) des cartes et le nombre du
+  brief du matin le lisent tous.
+- **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
+  (le contrôle n'a pas tranché), **Disparu** (plus signalé, code inchangé), **Corrigé (code modifié)** (git
+  montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
+  **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). À partir de **six constats**, des puces au-dessus de la liste
+  masquent un état, comme celles des gravités (une liste plus courte se lit sans filtre). Pour lever un constat incertain ou disparu : le rejeter, ou
+  relancer la review.
 - **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
   chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
   changer. Chaque constat non résolu porte **Rejeter** : une ligne s'ouvre dessous pour la **raison,
@@ -3790,9 +3828,25 @@ Les **rapports produits par l'IA suivent la langue choisie**, via les gabarits d
 défaut. Un prompt que tu as **personnalisé n'est jamais écrasé** par un changement de langue :
 seuls les gabarits restés au défaut sont réalignés.
 
-> Migration en cours : la coquille de l'interface, les notifications et les messages d'erreur
-> sont traduits ; le contenu des cartes et des listes est encore en français.
-> Contrôle de cohérence du dictionnaire : `npm run i18n:check`.
+Ce que Mergerie **écrit lui-même** suit la langue aussi : journaux de jobs, messages d'erreur,
+consignes qu'il ajoute autour de ton prompt avant de le confier à l'agent, commentaire de
+vérification, mode d'emploi de la sauvegarde, lignes de démarrage dans le terminal. Ce que **des
+personnes ont écrit** n'est jamais traduit — titres de merge requests, tickets, notes, les noms que
+tu as donnés.
+
+Le **jeu de données de la démo** existe dans les deux langues. Ses réponses simulées (tickets Jira,
+sorties d'agents, résultats de vérification) suivent l'écran. Ce qu'il écrit en base une fois — merge
+requests, rapports, sessions, notes — est semé dans une langue, choisie au lancement :
+`npx mergerie demo --lang en`, ou `MERGERIE_DEMO_LANG=en npm run demo` depuis un clone (français sans
+cela). Changer de langue ensuite traduit l'interface, pas ces lignes : relance la démo. Les noms de
+statut Jira restent ceux du Jira fictif.
+
+Quelques **identifiants** sont des mots fixes, les mêmes dans les deux langues, parce qu'ils sont
+enregistrés dans ce qu'une équipe partage : les noms de sortie des nœuds de pipeline (`perimetre`,
+`resume`, `rapport`…), écrits dans tes expressions `{{…}}`. L'aide des pipelines les liste avec ce
+que chacun porte.
+
+> `npm run i18n:check` échoue sur une phrase française en dur hors du dictionnaire.
 
 ### Confort d'usage
 **Les objets ont une adresse.** Un rapport de review, une session et une page de notes s'écrivent
@@ -4078,7 +4132,7 @@ changement de `package-lock.json`.
 
 - *Pourquoi ma base est rouge ?* Le run **base** rejoue la même suite sur les branches cibles, **avant** tes
   changements. S'il échoue déjà, le verdict est `⚠ base rouge` et **rien n'est imputé à ta branche** —
-  c'est le but. Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
+  c'est le but. Quand ta branche, elle, passe, le badge le dit : `base ✗ · branche ✓` (croix rouge, coche verte). Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
   mais il n'est plus **causal**, et le rapport le dit.
 - *La base est-elle rejouée à chaque fois ?* **Oui**, même quand aucun commit n'a bougé. Un cache par jeu
   de SHAs a existé et faisait gagner du temps ; il supposait que l'**environnement** n'avait pas bougé non
@@ -4206,6 +4260,9 @@ champ :
 | `{verificateur}` | le nom du vérificateur, seul — utile si tu écris ta propre phrase de verdict |
 | `{date}` | la date de **publication** du commentaire (`17/08/2026`), pas celle du run |
 | `{heure}` | l'heure de publication (`14:12`) |
+
+Les noms anglais `{commands}`, `{verifier}` et `{time}` sont lus aussi : ce sont ceux que montre
+l'écran en anglais, et un gabarit partagé par un collègue anglophone fonctionne tel quel.
 
 **Prévenir quelqu'un.** Le champ *Personnes à prévenir quand ça casse* prend des **handles**
 (`@amady @bruno`) ou un **groupe** (`@mon-equipe`, qui vieillit mieux qu'une liste de personnes),

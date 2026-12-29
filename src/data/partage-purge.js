@@ -13,6 +13,7 @@ const { SHARED_DIR } = require('../core/paths');
 const filtre = require('./partage-filtre');
 const datasync = require('./datasync');
 const identite = require('../core/identite');
+const { t } = require('../core/i18n');
 
 /**
  * @param {string} chemin le chemin canonique du fichier dans le dépôt (`notes/x.md`)
@@ -31,12 +32,12 @@ function binairesSous(canon) {
 async function purger(chemin) {
   const c = String(chemin || '').trim();
   const table = store.tablePour(c);
-  if (!table || !store.existe(c)) throw Object.assign(new Error('purge : élément introuvable dans le dépôt partagé'), { status: 404 });
+  if (!table || !store.existe(c)) throw Object.assign(new Error(t('err.purge.introuvable')), { status: 404 });
   await datasync.majAuteurs(null);   // l'auteur selon git, relu en entier : le geste est rare
   const auteur = datasync.auteursDe([c], { createur: true }).get(c);
   const moi = identite.identite();
   if (!moi.ok || !auteur || auteur !== moi.name) {
-    throw Object.assign(new Error('purge : seul l’auteur de cet élément peut le purger d’ici — sinon, l’outil d’administration'), { status: 403, code: 'PURGE_AUTEUR' });
+    throw Object.assign(new Error(t('err.purge.auteur')), { status: 403, code: 'PURGE_AUTEUR' });
   }
   const tombe = filtre.cheminTombe(c);
   store.ecrireFichier(tombe, `${JSON.stringify({ chemin: c, le: new Date().toISOString(), raison: 'purge', par: moi.name }, null, 2)}\n`);

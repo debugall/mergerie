@@ -212,6 +212,9 @@ describe('Merge requests empilées', () => {
       assert.match(await page.locator('#reportDetail .tag.stack').innerText(), /contient !1|contains !1/, 'le badge est repris dans l’en-tête du rapport');
       await page.locator('#aMore').click();
       await page.waitForSelector('#reportDetail .split-menu:not([hidden])');
+      // Le menu reste DANS le panneau du rapport, même quand « ⋯ » est passé à la ligne au bord gauche.
+      assert.ok(await page.evaluate(() => document.querySelector('#reportDetail .split-menu:not([hidden])').getBoundingClientRect().left
+        >= document.querySelector('#reportDetail').getBoundingClientRect().left), 'le menu ne part pas sous la liste');
       await page.locator('#aTicket').click();
       await page.waitForSelector('#ticketModal:not([hidden])');
       await page.waitForSelector('#ticketStack:not([hidden])');

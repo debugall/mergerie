@@ -50,8 +50,8 @@ function dryrunCommun(prompt, unites, message, focus = null) {
   const parDefaut = focus && focus.length ? unites.filter((u) => focus.includes(u.tg.id)) : unites;
   const cibles = voulu == null ? parDefaut : (voulu === 'aucun' ? [] : unites.filter((u) => voulu.split(',').includes(u.nom)));
   for (const u of cibles) fs.appendFileSync(path.join(u.cwd, 'PROJ_TASK_DRYRUN.md'), `\n## ${message}\n${prompt.slice(0, 120)}\n`, 'utf8');
-  return `# Retour de l'IA (dry-run, espace commun)\n\n${unites.map((u) => `- \`${u.nom}/\` : ${cibles.includes(u) ? 'modifié' : 'rien à changer'}`).join('\n')}`
-    + '\n\n> Simulation dry-run : aucune vraie modification.';
+  return `${t('task.dryrun.commun-retour')}\n\n${unites.map((u) => `- \`${u.nom}/\` : ${t(cibles.includes(u) ? 'task.dryrun.commun-modifie' : 'task.dryrun.commun-rien')}`).join('\n')}`
+    + `\n\n${t('task.dryrun.commun-simulation')}`;
 }
 
 /**
@@ -122,7 +122,7 @@ async function passeCommune(task, opts, h) {
     let coutUsd = null;
     if (copilot.isDryRun()) {
       if (planOnly) {
-        agentText = `# Plan (dry-run, espace commun${doResume ? ', révisé avec tes retours' : ''})\n\n${unites.map((u, i) => `${i + 1}. \`${u.nom}/\` : lire et adapter.`).join('\n')}\n\n> Simulation dry-run : approuve pour que la session code.`;
+        agentText = `${t('task.dryrun.commun-plan', { revise: doResume ? t('task.dryrun.plan-revise') : '' })}\n\n${unites.map((u, i) => `${i + 1}. \`${u.nom}/\`${t('task.dryrun.commun-lire')}`).join('\n')}\n\n${t('task.dryrun.commun-approuve')}`;
       } else if (task.ask_questions && !doResume) {
         agentText = questions.dryrunQuestions(h.nonceQuestionsTache(task));
       } else {

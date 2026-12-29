@@ -104,34 +104,24 @@ function syncStatus(taskId) {
 function cadrer(texte, perimetre = '') {
   const libre = agentpolicy.modeSecurise() ? ''
     : perimetre
-      ? '\n\nTu peux lire et écrire des fichiers en dehors de ce dossier si la tâche l’exige, sauf dans les autres '
-        + 'dossiers de cette session (ci-dessous) : rien d’autre ne te l’interdit.'
-      : '\n\nTu peux lire et écrire des fichiers en dehors de ce dossier si la tâche l’exige : rien ne te l’interdit.';
+      ? `\n\n${t('local.prompt.libre-perimetre')}`
+      : `\n\n${t('local.prompt.libre')}`;
   return avecConsignes(texte, getConfig().ai_extra_instructions) + libre + avecPerimetre('', perimetre);
 }
 const avecPerimetre = (texte, perimetre) => (perimetre ? `${texte}\n\n${perimetre}` : texte);
-const introPremierePasse = (demande) => 'Réalise la tâche de développement suivante dans ce dossier. '
-  + `Modifie directement les fichiers nécessaires.\n\n${demande}`;
+const introPremierePasse = (demande) => `${t('task.prompt.code', { ici: t('local.prompt.ici') })}\n\n${demande}`;
 /* L'ONGLET ASSISTANT IA (Git → Dépôt local, `origine = 'assistant'`) : un PROMPT LIBRE, pas une tâche de
    développement. Le cadrage d'une session de codage (« réalise la tâche », « applique en modifiant les fichiers »)
    pousserait l'agent à écrire du code pour répondre à une simple question : ici, c'est le message qui décide. */
-const REGLE_ASSISTANT = 'Si c’est une question, réponds-y sans modifier aucun fichier. Si c’est une demande de modification, '
-  + 'fais-la directement dans les fichiers de ce dossier. Dans les deux cas, ne commite et ne pousse rien.';
-const introAssistant = (message) => `L’utilisateur t’écrit librement à propos de ce dossier. ${REGLE_ASSISTANT}\n\nMessage : ${message}`;
-const suiviAssistant = (message) => `Suite de la conversation, dans le même dossier. ${REGLE_ASSISTANT}\n\nMessage : ${message}`;
+const introAssistant = (message) => `${t('local.prompt.assistant-intro')} ${t('local.prompt.assistant-regle')}\n\n${t('local.prompt.message')}${message}`;
+const suiviAssistant = (message) => `${t('local.prompt.assistant-suite')} ${t('local.prompt.assistant-regle')}\n\n${t('local.prompt.message')}${message}`;
 /* « PLANIFIER D'ABORD », hors dépôt : la première passe lit le dossier et rend un plan, sans rien écrire
    (l'agent tourne avec la saveur `plan`) ; « Approuver et coder » reprend la session du dossier avec l'ordre
    de le réaliser ; « Régénérer le plan » lui renvoie les retours. Pas de « libre d'écrire à côté » ici :
    une passe de plan n'écrit nulle part. Une reprise impossible repart d'une session neuve qui reçoit la
    tâche, le dernier plan et l'ordre (`repli`). */
-const promptPlan = (demande, perimetre = '') => avecPerimetre(avecConsignes('Tu prépares une tâche de développement dans ce dossier. NE MODIFIE '
-  + 'AUCUN FICHIER et ne lance aucune commande qui écrit : cette passe est une lecture. Étudie le code concerné et '
-  + 'rédige un PLAN d\'implémentation en Markdown : les fichiers à toucher et pourquoi, les étapes dans l\'ordre, les '
-  + 'risques ou effets de bord, les questions que tu te poses. Réponds par le plan seul — il sera relu et approuvé '
-  + `par un humain avant que tu ne codes, dans cette même session.\n\nTâche : ${demande}`, getConfig().ai_extra_instructions), perimetre);
-const promptApprobation = (remarque, perimetre) => cadrer('Le plan que tu as proposé est approuvé. Réalise-le maintenant dans '
-  + 'ce dossier : modifie directement les fichiers nécessaires, dans l\'ordre que tu as prévu. Si un point du plan '
-  + 's\'avère impossible, fais au plus proche et dis-le dans ta réponse.' + (remarque ? `\n\nRemarque avant de coder : ${remarque}` : ''), perimetre);
+const promptPlan = (demande, perimetre = '') => avecPerimetre(avecConsignes(`${t('task.prompt.plan', { ici: t('local.prompt.ici') })}\n\n${t('task.prompt.tache')}${demande}`, getConfig().ai_extra_instructions), perimetre);
+const promptApprobation = (remarque, perimetre) => cadrer(t('task.prompt.plan-approuve', { ici: t('local.prompt.ici') }) + (remarque ? `\n\n${t('task.prompt.remarque')}${remarque}` : ''), perimetre);
 function dernierPlan(d) {
   try { return d.output_path && fs.existsSync(d.output_path) ? fs.readFileSync(d.output_path, 'utf8') : ''; } catch { return ''; }
 }
@@ -207,8 +197,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     : cadrer(repondu || (task.origine === 'assistant'
     ? (followup ? suiviAssistant(`${followup}${imgBlock}`) : introAssistant(`${task.prompt}${imgBlock}`))
     : followup
-    ? 'Tu as déjà travaillé dans ce dossier lors d’une passe précédente. Applique la demande '
-      + `de suivi ci-dessous en modifiant directement les fichiers.\n\nDemande de suivi : ${followup}${imgBlock}`
+    ? `${t('local.prompt.suivi')}\n\n${t('task.prompt.suivi.demande')}${followup}${imgBlock}`
     : introPremierePasse(`${task.prompt}${imgBlock}`)), perim)
     + (chantierCodage ? `\n\n${chantierCodage}` : '')
     /* Option « l'IA peut poser des questions » : hors dépôt aussi. C'est même là qu'elle
@@ -217,7 +206,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     + (task.ask_questions && !planifier ? questions.questionsInstruction(nonceQuestions) : ''));
   // Sans la session du dossier : la tâche, le dernier plan, puis l'ordre — sinon l'agent ne saurait de quoi on parle.
   const repli = (d, promptText, { planifier, approuver }) => ((planifier && reviser) || approuver
-    ? [promptPlan(`${task.prompt}${imgBlock}`), dernierPlan(d) ? `Ton plan précédent :\n\n${dernierPlan(d)}` : '', promptText].filter(Boolean).join('\n\n')
+    ? [promptPlan(`${task.prompt}${imgBlock}`), dernierPlan(d) ? `${t('local.prompt.plan-precedent')}\n\n${dernierPlan(d)}` : '', promptText].filter(Boolean).join('\n\n')
     : promptText);
 
   /* L'AGENT S'EST ARRÊTÉ POUR DEMANDER. Le dossier passe EN ATTENTE — ni succès ni échec —
@@ -244,7 +233,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
     let texte;
     if (copilot.isDryRun()) {
       onLog('$ (DRY-RUN — l’agent rend un plan, sans toucher aux fichiers)');
-      texte = `# Plan (dry-run${reviser ? ', révisé avec tes retours' : ''})\n\n1. Lire les fichiers concernés par « ${String(task.prompt || '').split('\n')[0].slice(0, 80)} ».\n2. Écrire la modification.\n3. Ajouter un test.\n\n> Simulation dry-run : approuve pour que la session code.`;
+      texte = t('task.dryrun.plan', { revise: reviser ? t('task.dryrun.plan-revise') : '', sujet: String(task.prompt || '').split('\n')[0].slice(0, 80) });
     } else if (agentsession.backendName() !== 'unknown') {
       const key = `local-${taskId}-dir-${d.id}`;
       const doResume = !!(reviser && d.session_key);
@@ -362,7 +351,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       } else if (copilot.isDryRun()) {
         // dry-run : trace visible, aucune vraie modification de code.
         fs.appendFileSync(path.join(d.path, 'PROJ_LOCAL_DRYRUN.md'), `\n## ${task.prompt.slice(0, 120)}\n`, 'utf8');
-        passeN = saveAgentOutput(taskId, d.id, `(dry-run) ${followup ? 'Suivi appliqué' : 'Tâche réalisée'} dans \`${d.path}\`.`, { kind: kindIci, prompt: promptText });
+        passeN = saveAgentOutput(taskId, d.id, t(followup ? 'local.dryrun.suivi' : 'local.dryrun.tache', { path: d.path }), { kind: kindIci, prompt: promptText });
       } else if (agentsession.backendName() !== 'unknown') {
         // Session reprenable par dossier (clé local-<task>-dir-<id>) → commande de reprise copiable.
         const key = `local-${taskId}-dir-${d.id}`;

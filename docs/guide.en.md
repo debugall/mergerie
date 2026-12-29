@@ -89,8 +89,8 @@ shared search (title, author, project, ticket, number: "!260").
 **"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
 repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
 puts it back "to review" whenever they like.
-**A card reads in three lines.** The **state** first — the only filled chip (*to review*, *reviewed*, *done*),
-the verification verdict and the buttons that act; then the **alerts**, in red only (failed CI, conflict,
+**A card reads in three lines.** The **state** first — the verification verdict and the buttons that act (the stage
+*to review* / *reviewed* / *done* is no longer written there: it is the tab you are on); then the **alerts**, in red only (failed CI, conflict,
 stale report, risk), absent when all is well; then the rest as **grey text** — reviewers, ticket, batch,
 pipeline, coverage —, where what leads somewhere stays clickable.
 **Where to start.** A dropdown arranges the queue — **usual order** (a ticket in review comes first),
@@ -657,8 +657,9 @@ overridden at launch**. A
 - **Ask a question about the review, without rewriting it.** `Ask the AI for a change`
   **regenerates** the report and makes it one version more: asking why a finding is blocking
   therefore cost you the report you were reading, and the score could move along the way. The
-  `Ask a question about this review` section is for asking without risking any of that: the
-  answer joins the **exchanges** under the report — question and answer together, most recent
+  **Ask a question** tab, next to “Review report” and “Explanation” (it carries the number of exchanges, as
+  the **Comments** tab carries the number of forge comments), is for asking without risking any of that: the
+  answer joins the **exchanges** of that tab — question and answer together, most recent
   first — and **neither the report, nor its score, nor its versions change**. This is not an
   instruction given to the AI: the code that answers writes nowhere else, so an agent rewriting
   the report of its own accord would have no effect. A question **resumes the review session**
@@ -724,6 +725,39 @@ overridden at launch**. A
 - **Sign what is published** (Settings → Merge requests, **off by default**): adds a “Reviewed with Mergerie”
   line under the report or the link published on the forge. Unticked, nothing is added to what you publish.
   The **signature text** is changed right below (Markdown, one line); empty, it is the application's.
+- **Three zones.** The open report reads in three numbered frames: **Decision** (the verdict, the buttons,
+  convergence), **Findings** (their number and state in the title, then the list) and **Report** (the tabs and the
+  text).
+- **The decision, at the top of the report.** In the first zone, the **Decision** block
+  answers four questions, always in the same order: *can it be merged?*, *what blocks?*, *what does it touch
+  beyond the diff?*, *what is left to decide?*. The verdict takes one of four values, the first that applies:
+  - **Blocked** — a fact prevents the merge: conflict with the target branch; last verification red on the
+    current commit; broken base **with a branch that is red too** (nothing is attributable to it, but it cannot be called
+    sound) — a **green** branch on a red base does not block, the block only mentions it; a blocker finding still
+    open; score below the threshold (the convergence one, 8 by default); ticket that is not “in progress”.
+  - **Unknown** — a piece of information is missing: no review or no score; branch changed since the
+    review; last review set aside; no verifier on the repository; no verification, or a stale or
+    inconclusive one.
+  - **To decide** — a human judgement remains: a blocker or major finding that is **uncertain**, or **gone**
+    while the code did not change; findings check not finished; convergence waiting for an answer.
+  - **Ready** — none of the above.
+
+  Each reason is a link to what already exists: the verification report, the findings list, *Rerun
+  (delta)*. The *Beyond the diff* line sums up in one sentence the overlaps, stacked merge requests,
+  dependencies, tests touched, linked projects and out-of-diff findings. The *To decide* line also lists,
+  without changing the verdict, uncertain or gone minor findings and draft remarks (local to your machine).
+  **A line with nothing to say is not shown**: a ready merge request with nothing beyond the diff comes down to
+  the verdict. Why convergence stopped is read in its banner, right under the buttons. The block's **i** recalls
+  the rule. **The score is not changed**: it rates the code
+  produced, the verdict says whether you can merge now — a good score can sit beside “Blocked”. Mergerie holds
+  nothing back: **Merge** stays available. A merged or closed merge request has no verdict. No AI takes part
+  in this computation, and the **Ready to merge** filter, the filled **Ready** (tick) / **Blocked** (lock) pill on cards and the
+  morning brief's number all read it.
+- **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
+  settle it), **Gone** (no longer reported, code unchanged), **Fixed (code changed)** (git shows the targeted
+  code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
+  check — shown struck through, at the end of the list). From **six findings** up, chips above the list hide a state, like the
+  severity ones (a shorter list reads without filters). To clear an uncertain or gone finding: reject it, or rerun the review.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every
   pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
   has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is
@@ -3601,9 +3635,23 @@ The **reports produced by the AI follow the chosen language**, through the defau
 prompt **you have customised is never overwritten** by a language change: only the templates left at their
 default are realigned.
 
-> Migration in progress: the shell of the interface, the notifications and the error messages are
-> translated; the content of the cards and lists is still in French.
-> Consistency check of the dictionary: `npm run i18n:check`.
+What Mergerie **writes itself** follows the language too: job logs, error messages, the instructions it
+adds around your prompt before handing it to the agent, the verification comment, the backup's read-me, the
+start-up lines in the terminal. What **people wrote** is never translated — merge request titles, tickets,
+notes, the names you gave.
+
+The **demo data set** exists in both languages. Its simulated answers (Jira tickets, agent outputs,
+verification results) follow the screen. What it writes to the database once — merge requests, reports,
+sessions, notes — is seeded in one language, chosen at launch: `npx mergerie demo --lang en`, or
+`MERGERIE_DEMO_LANG=en npm run demo` from a clone (French without it). Switching the language afterwards
+translates the interface, not those rows: launch the demo again. Jira status names stay as the fictional
+Jira has them.
+
+A few **identifiers** are fixed words, the same in both languages, because they are stored in what a team
+shares: the output names of pipeline nodes (`perimetre`, `resume`, `rapport`…), written in your `{{…}}`
+expressions. The pipeline help lists them with what each one carries.
+
+> `npm run i18n:check` fails on a hard-coded French sentence outside the dictionary.
 
 ### Everyday comfort
 **Objects have an address.** A review report, a session and a note page are written `#/reviews/216`,
@@ -3777,7 +3825,8 @@ in this order, never guessing:
 2. **TAP in the output**, recognised on its own — see below.
 3. **Nothing.** Then it is the **command** that is blamed: the badge shows `✗ failed: npm test` instead of
    announcing a number of tests nobody knows. And since the delta's key becomes the command, a command
-   already red on the base still gives `⚠ base red` — the regression stays honest.
+   already red on the base still gives `⚠ base red` — the regression stays honest. When the branch itself passes, the badge says so:
+   `base ✗ · branch ✓` (red cross, green tick).
 
 In that last case, the report additionally shows **what is new compared to the base**: the lines present at
 the head and absent from the base run. It costs nothing — both outputs already exist — and it often points
@@ -4001,12 +4050,15 @@ READ the trace, and only appears when the console actually holds one.
 |---|---|
 | `{verdict}` | the verdict line, with the verifier's name — `**integ**: ✗ 2 test(s) broken by this branch`. On a branch verification, “by this branch” disappears |
 | `{tests}` | the broken tests, one per line, with their message when the output gives one. Cut past twenty, and it says so. **Empty when everything passes** |
-| `{commandes}` | the commands that failed, with their exit code (prefixed with the repository when there are several). It answers what `{tests}` leaves open when the output **names** the tests: which ones broke, yes — but which command did. Empty when nothing failed |
+| `{commands}` | the commands that failed, with their exit code (prefixed with the repository when there are several). It answers what `{tests}` leaves open when the output **names** the tests: which ones broke, yes — but which command did. Empty when nothing failed |
 | `{commits}` | the commits actually tested: one per repository, `repository · branch @ sha`. That is what makes the verdict checkable |
 | `{mentions}` | the people declared on the verifier (*People to ping when it breaks*), **only on a red verdict**. Empty on a green one |
-| `{verificateur}` | the verifier's name alone — useful if you write your own verdict sentence |
-| `{date}` | the date the comment is **published** (`17/08/2026`), not the date of the run |
-| `{heure}` | the time it is published (`14:12`) |
+| `{verifier}` | the verifier's name alone — useful if you write your own verdict sentence |
+| `{date}` | the date the comment is **published** (`8/17/2026`), not the date of the run |
+| `{time}` | the time it is published (`14:12`) |
+
+The French names `{commandes}`, `{verificateur}` and `{heure}` are read as well: a template saved before, or
+shared by a French-speaking colleague, keeps working.
 
 **Pinging someone.** The *People to ping when it breaks* field takes **handles** (`@amady @bruno`)
 or a **group** (`@my-team`, which ages better than a list of people), written as is wherever you
@@ -5560,7 +5612,7 @@ per project and exploration answers).
   write gives a corrupted database, which you only discover the day you try to restore it;
 - **`reviews/`**, **`tasks/`** and **`tickets/`**: the reports, agent outputs and screenshots the database
   references by path. Backing up the database alone would leave dead references;
-- a **`LISEZ-MOI.txt`** with the steps to restore — a backup you no longer know how to restore is worth
+- a **`README.txt`** (`LISEZ-MOI.txt` when the interface is in French) with the steps to restore — a backup you no longer know how to restore is worth
   nothing, and it is six months later that you open it.
 
 The **clones and worktrees are excluded**: they come back with a `git clone`, and including them would

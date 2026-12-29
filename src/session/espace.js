@@ -9,6 +9,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { t } = require('../core/i18n');
 
 /** Réservé : le sous-dossier des dépôts de contexte (lecture seule) et celui des pièces jointes. */
 const RESERVES = new Set(['contexte', 'ai-dev-tools-internal']);
@@ -97,32 +98,25 @@ function poser(dossier, unites) {
 
 /**
  * LA CONSIGNE DE L'ESPACE, à la place du bloc de périmètre par cible. Les dépôts à plat, sans principal : quand
- * l'un l'est, c'est la demande de l'utilisateur qui le dit. `unite` : `dépôt` ou `dossier`.
+ * l'un l'est, c'est la demande de l'utilisateur qui le dit. `unite` : `depot` ou `dossier` (clé de `prompt.unite.*`).
  * `unites` : `[{ nom, libelle, branche }]`.
  */
-function blocEspaceCommun({ unites, unite = 'dépôt', avecGit = true }) {
-  const pluriel = `${unite}s`;
-  const lignes = unites.map((u) => `- \`${u.nom}/\` — ${u.libelle}${u.branche ? `, branche \`${u.branche}\`` : ''}`).join('\n');
-  return `ESPACE DE TRAVAIL COMMUN — cette session porte sur ${unites.length} ${pluriel}, tous présents dans le `
-    + `dossier courant, chacun dans son sous-dossier :\n${lignes}\n\n`
-    + `Tu peux lire et modifier TOUS ces ${pluriel}. Un changement dans l'un peut en exiger un dans un autre `
-    + `(une librairie qu'un projet utilise, une API et ses clients) : fais-le, puis reviens vérifier là où le `
-    + `besoin est apparu — autant de fois que nécessaire.\n\n`
-    + (avecGit
-      ? 'Ne commite rien, ne pousse rien et ne change pas de branche : Mergerie commitera chaque '
-        + `${unite} modifié à la fin de ta passe, sur sa branche. `
-      : '')
-    + `N'écris rien en dehors de ces ${pluriel}.\n\n`
-    + `Termine ta réponse par un bilan par ${unite} : ce que tu y as changé, et pourquoi (« rien » s'il n'a pas `
-    + 'eu besoin de changer).';
+function blocEspaceCommun({ unites, unite = 'depot', avecGit = true }) {
+  const pluriel = t(`prompt.unite.${unite}.pl`);
+  const un = t(`prompt.unite.${unite}.un`);
+  const lignes = unites.map((u) => `- \`${u.nom}/\` — ${u.libelle}${u.branche ? t('prompt.espace.branche', { branche: u.branche }) : ''}`).join('\n');
+  return `${t('prompt.espace.intro', { n: unites.length, pluriel })}\n${lignes}\n\n`
+    + `${t('prompt.espace.tous', { pluriel })}\n\n`
+    + (avecGit ? `${t('prompt.espace.git', { unite: un })} ` : '')
+    + `${t('prompt.espace.dehors', { pluriel })}\n\n`
+    + t('prompt.espace.bilan', { unite: un });
 }
 
 /** « Ce suivi porte d'abord sur … » : un suivi envoyé depuis la ligne d'un dépôt, en session commune. */
-function enTeteFocus(noms, unite = 'dépôt') {
+function enTeteFocus(noms, unite = 'depot') {
   if (!noms || !noms.length) return '';
   const liste = noms.map((n) => `\`${n}/\``).join(', ');
-  return `Ce suivi porte d'abord sur ${noms.length > 1 ? `les ${unite}s` : `le ${unite}`} ${liste} — `
-    + `touche les autres si c'est nécessaire.\n\n`;
+  return `${t(noms.length > 1 ? 'prompt.espace.focus-pl' : 'prompt.espace.focus-un', { unite: t(`prompt.unite.${unite}.${noms.length > 1 ? 'pl' : 'un'}`), liste })}\n\n`;
 }
 
 /** Les consignes permanentes de chaque unité, regroupées : une seule fois quand toutes ont les mêmes. */

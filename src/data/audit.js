@@ -26,6 +26,7 @@ const chaine = require('../core/audit-chaine');
 const { ulid } = require('../core/ulid');
 const { DATA_DIR } = require('../core/paths');
 const garde = require('./partage-garde');
+const { t } = require('../core/i18n');
 
 const SCHEMA = 1;
 const DOSSIER = path.join(DATA_DIR, 'audit');
@@ -49,7 +50,7 @@ function actif() {
 /** Une valeur prête pour l'audit : secrets masqués, longs textes réduits. Récursif, sans cycle. */
 function expurger(v, cle = '', profondeur = 0) {
   if (v == null || typeof v === 'number' || typeof v === 'boolean') return v;
-  if (cle && CLE_SECRETE.test(cle)) return v === '' ? '' : '[masqué]';
+  if (cle && CLE_SECRETE.test(cle)) return v === '' ? '' : t('log.masque.valeur');
   if (typeof v === 'string') {
     const s = scan.expurger(v);
     return s.length > TEXTE_MAX ? { empreinte: sha(v), taille: v.length } : s;
@@ -96,7 +97,7 @@ function prendre() {
   fs.mkdirSync(DOSSIER, { recursive: true, mode: 0o700 });
   const v = lireVerrou();
   if (tenuParUnAutre(v)) {
-    if (!ditLecteur) { ditLecteur = true; console.log(`[audit] le journal est tenu par le processus ${v.pid} : celui-ci ne l'écrit pas`); }
+    if (!ditLecteur) { ditLecteur = true; console.log(`[audit] ${t('log.audit.lecteur', { pid: v.pid })}`); }
     ecrivain = false;
     lecteurJusqua = Date.now() + RELIRE_MS;
     return false;
@@ -181,7 +182,7 @@ function ecrire(type, donnees = {}, corr = {}) {
     e.seq += 1;
     return evt;
   } catch (err) {
-    console.log(`[audit] écriture impossible : ${err.message}`);
+    console.log(`[audit] ${t('log.audit.ecriture-ko', { message: err.message })}`);
     return null;
   }
 }

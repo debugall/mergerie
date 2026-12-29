@@ -25,13 +25,13 @@ const modele = require('./profile/modele');
 const { lancer, refreshKnowledge } = require('./profile/lancer');
 
 /* CET AGENT EST-IL LE MIEN ? En mono-poste, `runner` est vide et tout ce qui est planifié
-   tourne ici, comme avant. Dès qu'un dépôt de données est configuré, un agent sans exécutant
+   tourne ici, comme avant. Dès qu'un dépôt de données est configuré, un agent sans executant
    ne tourne NULLE PART tout seul : il faut avoir désigné quelqu'un. */
 function estMonAgent(a) {
   const partage = String(getConfig().data_repo_url || '').trim();
-  const exécutant = String(a.runner || '').trim();
-  if (!partage) return !exécutant || exécutant === identite.nom();
-  return Boolean(exécutant) && exécutant === identite.nom();
+  const executant = String(a.runner || '').trim();
+  if (!partage) return !executant || executant === identite.nom();
+  return Boolean(executant) && executant === identite.nom();
 }
 
 /* Les agents DUS : un horaire, une borne de tours (sans elle la sauvegarde a refusé, mais une

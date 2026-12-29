@@ -102,6 +102,8 @@ function resumeVerification(d) {
        vérificateur « commandes » dont la sortie ne dit rien — le badge nomme la commande au
        lieu d'annoncer un nombre de tests qu'on ne connaît pas. */
     detail_source: (d.head_run && d.head_run.detail_source) || null,
+    // « Base rouge » seule ne dit pas si la BRANCHE passe : le badge l'écrit quand c'est le cas.
+    head_pass: !!(d.head_run && d.head_run.status === 'pass'),
     failed_label: ((d.imputable || [])[0] || {}).test || null,
     lot_id: d.lot_id, lot_name: d.lot_name, finished_at: d.finished_at,
   };
@@ -162,16 +164,15 @@ function promptCorrectionVerif(d, v) {
   });
   const shas = d.targets.map((c) => `- ${c.branch} @ ${String(c.head_sha).slice(0, 8)}`);
   return [
-    `La vérification « ${d.verifier_name} » a échoué${v && v.lot_id ? ' sur le lot' : ''}.`,
+    i18n.t('verify.fix.prompt.intro', { nom: d.verifier_name, lot: v && v.lot_id ? i18n.t('verify.fix.prompt.lot') : '' }),
     '',
-    'Tests cassés par ces branches (et par elles seules — la base passait ou les échouait déjà) :',
-    lignes.length ? lignes.join('\n') : '- (le vérificateur n’a pas détaillé les échecs)',
+    i18n.t('verify.fix.prompt.tests'),
+    lignes.length ? lignes.join('\n') : `- ${i18n.t('verify.fix.prompt.sans-detail')}`,
     '',
-    'Commits testés :',
+    i18n.t('verify.comment.commits'),
     shas.join('\n'),
     '',
-    'Corrige la cause dans le ou les dépôts concernés. Ne touche que ce qui est nécessaire.',
-    'Commit et push sur les branches existantes : les merge requests seront mises à jour en place.',
+    i18n.t('verify.fix.prompt.consigne'),
   ].join('\n');
 }
 /* LE MESSAGE DE COMMIT NOMME CE QUI ÉTAIT CASSÉ. Il disait « fix: <vérificateur> — tests
@@ -181,7 +182,7 @@ function promptCorrectionVerif(d, v) {
    avec « et 1 autre », au-delà on compte. Le message reste court — c'est un sujet de commit. */
 function messageCorrectionVerif(d) {
   const noms = (d.imputable || []).map((f) => String(f.test || '').trim()).filter(Boolean);
-  if (!noms.length) return `fix: ${d.verifier_name} — tests cassés`;
+  if (!noms.length) return `fix: ${d.verifier_name} — ${i18n.t('verify.fix.commit.tests-casses')}`;
   const premier = noms[0].length > 60 ? `${noms[0].slice(0, 57)}…` : noms[0];
   if (noms.length === 1) return `fix: ${premier}`;
   if (noms.length === 2) return `fix: ${premier} (+1 autre test)`;

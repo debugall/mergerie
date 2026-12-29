@@ -212,6 +212,20 @@ test('`mergerie` refuse un argument inconnu et explique', async () => {
   assert.match(err, /usage : mergerie \[demo\|token\|/);
 });
 
+/* `--lang` choisit la langue du jeu de démo semé. Une valeur inconnue s'arrête AVANT d'effacer quoi que ce soit. */
+test('`mergerie demo --lang` refuse une langue inconnue sans rien semer', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mergerie-lang-'));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.MERGERIE_DATA_DIR;
+  const child = spawn(process.execPath, [BIN, 'demo', '--lang', 'de'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
+  let err = ''; child.stderr.on('data', (d) => { err += d; });
+  const code = await new Promise((r) => child.on('exit', r));
+  assert.equal(code, 2);
+  assert.match(err, /usage : mergerie demo \[--lang fr\|en\]/);
+  assert.ok(!fs.existsSync(path.join(home, '.mergerie', 'demo')), 'rien n’a été semé');
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
 /* Revue : `token`, `audit` et `secrets purge` lisent les `.env` comme le serveur — sinon `secrets purge` pouvait
    effacer `~/.mergerie/data` pendant que la base désignée par le `.env` gardait ses jetons. */
 test('`mergerie token` lit le dossier de données désigné par le `.env` du dossier courant', async () => {

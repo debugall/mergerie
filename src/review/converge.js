@@ -170,11 +170,11 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
 function summaryFor(status, { best, passes, threshold }) {
   const n = best.note == null ? '—' : `${best.note}/10`;
   switch (status) {
-    case 'converged': return `convergé : ${n} en ${passes} passe(s) (seuil ${threshold})`;
-    case 'capped': return `plafond atteint (${passes} passes) — meilleure note ${n}`;
-    case 'regressed': return `arrêt : la note a baissé ou stagné — meilleure ${n}`;
-    case 'no_change': return `arrêt : la correction IA n'a rien changé`;
-    case 'stopped': return `arrêté par l'utilisateur — meilleure note ${n}`;
+    case 'converged': return t('converge.resume.converged', { n, passes, threshold });
+    case 'capped': return t('converge.resume.capped', { n, passes });
+    case 'regressed': return t('converge.resume.regressed', { n });
+    case 'no_change': return t('converge.resume.no_change');
+    case 'stopped': return t('converge.resume.stopped', { n });
     default: return status;
   }
 }

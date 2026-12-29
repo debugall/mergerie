@@ -29,7 +29,9 @@ function reportSig(d) {
     r && r.comment_posted_at,
     d.convergence && d.convergence.status, d.stale, t2.text && t2.text.length, t2.has_image,
     t2.jira_text && t2.jira_text.length, (d.comments || []).length, d.resume_cmd,
-    sigCroise(d), sigTests(d), sigDeps(d), sigStack(d)].join('\u0001');
+    sigCroise(d), sigTests(d), sigDeps(d), sigStack(d),
+    // L'en-tête « Décision » : un verdict qui change (vérification finie, constat rejeté) réécrit l'écran.
+    JSON.stringify(d.decision || null)].join('\u0001');
 }
 
 /* UNE DÉCOUVERTE PEUT CHANGER CE QUE LE RAPPORT OUVERT AFFICHE. Une branche qui a bougé rend un rapport « périmé » : le badge et « Relancer
@@ -137,6 +139,12 @@ async function openReport(id, opts = {}) {
       ${m.web_url ? `<a href="${esc(safeUrl(m.web_url))}" target="_blank" rel="noopener noreferrer">${forgeLabel(m.forge)} ↗</a>` : ''}
     </div>
 
+    ${/* TROIS ZONES NOMMÉES, DANS L'ORDRE OÙ L'ON LIT : décider, voir les constats, lire le rapport. Une douzaine de
+          blocs se suivaient au même niveau ; chacun est désormais rangé dans l'une des trois, et rien n'est retiré. */''}
+    <section class="report-zone" id="zoneDecision" aria-labelledby="zoneDecisionTitre">
+    ${zoneTitreHtml(1, 'zoneDecisionTitre', 'report.zone.decision', 'report.zone.decision.sub')}
+    ${decisionHtml(d)}
+
     ${/* QUATRE ACTIONS VISIBLES (trois, puis « Marquer traitée »), le reste dans le menu « ⋯ ». Onze boutons sur trois rangées
           repoussaient la première ligne du rapport hors du premier écran — on venait pour LIRE.
           Les trois retenues sont celles du parcours : ouvrir le code, le faire corriger, merger.
@@ -241,44 +249,62 @@ async function openReport(id, opts = {}) {
 
     ${m.last_error ? errorBox(m.last_error, m.id) : ''}
     ${convergeBoxHtml(d.convergence, d.verification)}
+    </section>
 
+    ${/* Sans constat (pas de review, ou une seule passe sans rien relevé), la zone n'existe pas à l'écran : le CSS la
+          retire tant que `#resolutionBox` est caché. */''}
+    <section class="report-zone" id="zoneConstats" aria-labelledby="zoneConstatsTitre">
+    ${zoneTitreHtml(2, 'zoneConstatsTitre', 'report.zone.findings')}
+    <div id="resolutionBox" hidden></div>
+    </section>
+
+    <section class="report-zone" id="zoneRapport" aria-labelledby="zoneRapportTitre">
+    ${zoneTitreHtml(3, 'zoneRapportTitre', 'report.zone.report', 'report.zone.report.sub')}
+
+    ${/* CINQ ONGLETS, UN SEUL À L'ÉCRAN. « Poser une question » et « Commentaires » étaient deux blocs empilés sous le
+          rapport : il fallait traverser tout le texte pour savoir qu'ils existaient, et la page n'avait pas de fin.
+          Chacun est un onglet, avec son NOMBRE — trois commentaires se voient sans y aller. Leurs champs restent dans
+          la page (cachés) : les brouillons, « Pourquoi ce constat ? » et le rechargement d'une réponse les retrouvent. */''}
     <div class="tabbar">
       <button class="active" data-view="review" title="${tr('report.tab.review-title')}">${tr('report.tab.review')}</button>
       <button data-view="explanation" title="${tr('report.tab.explain-title')}">${tr('report.tab.explain')}</button>
       <button data-view="entities" title="${tr('report.tab.entities-title')}"${rev && rev.entities ? '' : ' hidden'}>${tr('report.tab.entities')}</button>
+      <button data-view="ask" title="${esc(tr('report.tab.ask-title'))}">${esc(tr('report.tab.ask'))}<span class="tab-count" id="tabCountAsk" hidden></span></button>
+      <button data-view="comments" title="${esc(tr('report.tab.comments-title', { forge: forgeLabel(m.forge) }))}">${esc(tr('report.tab.comments'))}<span class="tab-count" id="tabCountComments" hidden></span></button>
       <span class="spacer"></span>
       <select id="mdVersion" class="md-version" title="${tr('report.version.title')}" hidden></select>
       <button id="mdCopy" class="btn btn-sm btn-ghost md-copy" title="${tr('report.btn.copy-title')}"><svg class="ico"><use href="#i-copy"/></svg>${tr('report.btn.copy')}</button>
     </div>
-    <div id="mdVersionNote" class="version-note" hidden></div>
-    <div id="resolutionBox" hidden></div>
-    <div id="mdView" class="md">${mdToHtml(rev && rev.md, IA)}</div>
+    <div id="vueRapport">
+      <div id="mdVersionNote" class="version-note" hidden></div>
+      <div id="mdView" class="md">${mdToHtml(rev && rev.md, IA)}</div>
 
-    <div class="box">
-      <h4>${tr('report.modify.title')}</h4>
-      <div id="modifyHistory" class="modify-history" hidden></div>
-      <textarea id="modifyInput" placeholder="${tr('report.modify.ph')}"></textarea>
-      <button class="btn btn-primary" id="btnModify" title="${tr('report.btn.regen-title')}"><svg class=\"ico\"><use href=\"#i-repeat\"/></svg>${tr('report.btn.regen')}</button>
+      <div class="box">
+        <h4>${tr('report.modify.title')}</h4>
+        <div id="modifyHistory" class="modify-history" hidden></div>
+        <textarea id="modifyInput" placeholder="${tr('report.modify.ph')}"></textarea>
+        <button class="btn btn-primary" id="btnModify" title="${tr('report.btn.regen-title')}"><svg class=\"ico\"><use href=\"#i-repeat\"/></svg>${tr('report.btn.regen')}</button>
+      </div>
     </div>
 
     <!-- DEMANDER SANS RISQUER DE PERDRE CE QU'ON LIT. « Demander une modification » régénère le
          rapport et en fait une version de plus : poser une question coûtait donc le rapport
          qu'on avait sous les yeux, et la note pouvait bouger au passage. Ici, rien ne bouge. -->
-    <div class="box">
-      <h4>${tr('report.ask.title')}</h4>
+    <div class="box" id="vueAsk" hidden>
       <p class="muted">${tr('report.ask.hint')}</p>
-      <div id="askHistory" class="ask-history"></div>
       <textarea id="askInput" placeholder="${tr('report.ask.ph')}"></textarea>
       <button class="btn btn-primary" id="btnAsk" title="${tr('report.ask.btn-title')}"><svg class="ico"><use href="#i-bot"/></svg>${tr('report.ask.btn')}</button>
+      <div id="askHistory" class="ask-history"></div>
     </div>
 
-    <div class="box">
+    <div class="box" id="vueComments" hidden>
       <h4>${tr('report.comments.title', { forge: forgeLabel(m.forge) })}</h4>
       <div id="mrComments" class="mr-comments"><p class="muted">${tr('ui.loading')}</p></div>
       <textarea id="commentInput" placeholder="${tr('report.comments.ph')}"></textarea>
       <button class="btn btn-primary" id="btnComment" title="${tr('report.btn.comment-title', { forge: forgeLabel(m.forge) })}"><svg class=\"ico\"><use href=\"#i-doc\"/></svg>${tr('report.btn.comment', { forge: forgeLabel(m.forge) })}</button>
       <p class="muted" style="margin-top:6px">${tr('report.comments.inline-hint')} <strong><svg class=\"ico\"><use href=\"#i-expand\"/></svg>${tr('report.btn.split')}</strong>.</p>
     </div>
+    </section>
   `;
 
   // charge et affiche les commentaires généraux (non-inline) de la MR
@@ -289,6 +315,15 @@ async function openReport(id, opts = {}) {
   // Rendu d'un onglet. Cas particulier : explication absente (review lancée « seule »)
   // → on propose de la générer à la demande (1 appel IA), sans relancer la review.
   const renderView = (view) => {
+    /* « Poser une question » et « Commentaires » ne rendent rien dans `#mdView` : ils montrent LEUR panneau, et le
+       sélecteur de version comme « Copier », qui ne parlent que du rapport, s'effacent. */
+    const hors = view === 'ask' || view === 'comments';
+    $('#vueRapport').hidden = hors;
+    $('#vueAsk').hidden = view !== 'ask';
+    $('#vueComments').hidden = view !== 'comments';
+    $('#mdCopy').hidden = hors;
+    $('#mdVersion').classList.toggle('hors-rapport', hors);
+    if (hors) return;
     if (view === 'entities') { $('#mdView').innerHTML = entitesHtml(shown.entities, id); return; }
     if (view === 'explanation' && !(shown.explanation && shown.explanation.trim())) {
       $('#mdView').innerHTML = `<div class="empty-explain">
@@ -341,7 +376,7 @@ async function openReport(id, opts = {}) {
         let active = $('#reportDetail .tabbar button[data-view].active');
         if (active && active.hidden) { active.classList.remove('active'); active = $('#reportDetail .tabbar button[data-view="review"]'); active.classList.add('active'); }
         const view = active ? active.dataset.view : 'review';
-        renderView(view);
+        if (view !== 'ask' && view !== 'comments') renderView(view);   // sur un autre onglet, la version se lira au retour
         const boxDuree = $('#reportDureeBox');
         if (boxDuree) boxDuree.innerHTML = reportDureeHtml(data.duration_ms);
         const older = v !== latest;
@@ -365,7 +400,7 @@ async function openReport(id, opts = {}) {
   }
 
   $$('#reportDetail .tabbar button[data-view]').forEach((b) => b.addEventListener('click', () => {
-    $$('#reportDetail .tabbar button[data-view]').forEach((x) => x.classList.toggle('active', x === b));
+    $$('#reportDetail .tabbar button[data-view]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     renderView(b.dataset.view);
   }));
   /* Restauration du contexte de lecture : l'onglet qu'on regardait, puis la position dans la
@@ -394,6 +429,10 @@ async function openReport(id, opts = {}) {
     closeSplitMenus();
     menu.hidden = !ouvrir;
     aMore.setAttribute('aria-expanded', String(ouvrir));
+    /* Le menu s'ouvre aligné à DROITE du bouton. Quand la barre passe à la ligne, « ⋯ » se retrouve au bord gauche du
+       panneau et le menu partait sous la liste des cartes, où l'on ne peut plus cliquer : on l'aligne alors à gauche. */
+    menu.classList.remove('split-menu-a-gauche');
+    if (ouvrir && menu.getBoundingClientRect().left < $('#reportDetail').getBoundingClientRect().left) menu.classList.add('split-menu-a-gauche');
   });
   /* Un item cliqué referme le menu : sans ça il reste ouvert par-dessus la modale de
      confirmation que l'item vient d'ouvrir. */
