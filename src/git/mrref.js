@@ -16,6 +16,7 @@
  * sans `diff_refs`) : le premier parent du merge commit, ou le parent du commit de squash. */
 const git = require('./git');
 const forge = require('../forge');
+const { t } = require('../core/i18n');
 
 const refLocale = (iid) => `refs/mergerie/mr/${iid}`;
 const refspec = (repo, iid) => `+${forge.clientFor(repo).mrHeadRef(iid)}:${refLocale(iid)}`;
@@ -97,18 +98,18 @@ async function diffSansBaseCommune(cwd, mr, repo, cfg, onLog = () => {}) {
     const d = await forge.clientFor(repo).getMergeRequest(cfg, repo.project, mr.iid);
     base = (d && d.base_sha) || null;
     head = (d && (d.head_sha || d.sha)) || null;
-    if (!base) raison = `la forge ne donne pas de diff_refs.base_sha (cible ${d && d.target_branch}, source ${d && d.source_branch}, état ${d && d.state})`;
+    if (!base) raison = t('err.mrref.sans-base', { cible: d && d.target_branch, source: d && d.source_branch, etat: d && d.state });
   } catch (e) {
     base = mr.base_sha || null; head = mr.head_sha || null;
-    if (!base || !head) raison = `détail de la MR injoignable : ${String(e.message).split('\n')[0]}`;
+    if (!base || !head) raison = t('err.mrref.injoignable', { message: String(e.message).split('\n')[0] });
   }
-  if (base && head && base === head) raison = `diff_refs vides : base = tête = ${base.slice(0, 8)}`;
+  if (base && head && base === head) raison = t('err.mrref.vides', { sha: base.slice(0, 8) });
   if (!raison) {
     if (!await existe(cwd, head) && mr.iid) {
       try { await fetchMrRefs(cwd, repo, [mr.iid], onLog); } catch { /* la forge n'a plus la ref */ }
     }
-    if (!await existe(cwd, head)) raison = `tête ${head.slice(0, 8)} absente du clone, même après fetch de la ref de la MR`;
-    else if (!await existe(cwd, base)) raison = `base ${base.slice(0, 8)} absente du clone`;
+    if (!await existe(cwd, head)) raison = t('err.mrref.tete-absente', { sha: head.slice(0, 8) });
+    else if (!await existe(cwd, base)) raison = t('err.mrref.base-absente', { sha: base.slice(0, 8) });
     else return { base, head, diff: await git.diffRange(cwd, base, head, onLog) };
   }
   /* LA FORGE NON PLUS N'A PAS DE BASE (GitLab rend des `diff_refs` sans `base_sha` quand il ne

@@ -9,6 +9,7 @@
  * Un bloc de protocole (`<<<NOM … NOM>>>` : question, rapport…) émis dans un message INTERMÉDIAIRE n'est pas perdu : il
  * est ajouté au retour, comme il l'aurait été en texte. Une sortie où aucune ligne n'est un événement (un CLI qui ignore
  * l'option, une erreur en clair) est rendue brute, comme avant. */
+const { t } = require('../core/i18n');
 
 const TEXTE_MAX = 600;
 const BLOC = /<<<([A-Z]+)(?: [^\n]*)?\n[\s\S]*?\n\1(?: [^\n]*)?>>>/g;
@@ -39,10 +40,10 @@ function lecteur(onLog = () => {}) {
       if (texte.length > TEXTE_MAX) onLog(`${texte.slice(0, TEXTE_MAX)} …`, { kind: 'text', text: texte });
       else onLog(texte);
     } else if (ev.type === 'tool.execution_start') {
-      onLog(`» ${d.toolTitle || d.toolName || 'outil'}${indice(d.arguments)}`);
+      onLog(`» ${d.toolTitle || d.toolName || t('log.copilot.outil')}${indice(d.arguments)}`);
     } else if (ev.type === 'tool.execution_complete' && d.success === false) {
       const m = d.error && (d.error.message || d.error);
-      onLog(`✗ ${String(m || 'outil en échec').split('\n')[0].slice(0, 200)}`);
+      onLog(`✗ ${String(m || t('log.copilot.outil-echec')).split('\n')[0].slice(0, 200)}`);
     }
   }
   // Ce que l'agent rend : sa réponse finale, plus les blocs de protocole émis avant elle.

@@ -153,7 +153,7 @@ function block(node, depth = 0) {
     case 'mediaGroup':
       // Image embarquée : si son nom de fichier correspond à une pièce jointe connue, on émet
       // une image Markdown vers le proxy (rendu inline) ; sinon un placeholder nommé.
-      return kids.map((m) => mediaMd(m)).filter(Boolean).join('\n\n') || '_(pièce jointe)_';
+      return kids.map((m) => mediaMd(m)).filter(Boolean).join('\n\n') || t('jira.piece-jointe');
     default:
       // nœud bloc inconnu : on descend, on ne perd rien.
       return kids.length ? kids.map((k) => block(k, depth)).join('\n\n') : inline(kids);
@@ -233,7 +233,7 @@ function mediaMd(m) {
   const name = at.alt || at.__fileName || at.title || '';
   const id = _mediaMap && name ? _mediaMap[String(name).toLowerCase()] : null;
   if (id) return `![${String(name).replace(/[[\]]/g, '')}](/api/jira/attachment/${id})`;
-  return name ? `_${String(name).replace(/[_]/g, ' ')}_` : '_(pièce jointe)_';
+  return name ? `_${String(name).replace(/[_]/g, ' ')}_` : t('jira.piece-jointe');
 }
 
 function adfToMarkdown(adf, opts) {
@@ -810,7 +810,7 @@ async function issueDetail(cfg, key) {
   const fields = 'summary,description,status,priority,issuetype,assignee,reporter,created,updated,labels,project,duedate,components,fixVersions,attachment,parent,issuelinks,subtasks';
   const data = await jiraGet(cfg, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=${encodeURIComponent(fields)}`);
   const attachments = ((data.fields || {}).attachment || []).map((a) => ({
-    id: String(a.id), filename: a.filename || `pièce-${a.id}`, size: a.size || 0,
+    id: String(a.id), filename: a.filename || `${t('jira.piece-nom')}-${a.id}`, size: a.size || 0,
     mimeType: a.mimeType || '', created: a.created || '', author: a.author ? (a.author.displayName || a.author.name || '') : '',
   }));
   // Map nom→id : sert à résoudre les images EMBARQUÉES (description ET commentaires) vers le proxy.

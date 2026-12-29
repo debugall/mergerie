@@ -107,7 +107,7 @@ function scannerDocument(doc, o = {}) {
 /** Remplace les secrets d'un texte par `[secret masqué]` : pour les journaux (P6), jamais pour le dépôt. */
 function expurger(texte) {
   let s = String(texte == null ? '' : texte);
-  for (const { re } of MOTIFS) s = s.replace(new RegExp(re.source, `${re.flags.replace('g', '')}g`), '[secret masqué]');
+  for (const { re } of MOTIFS) s = s.replace(new RegExp(re.source, `${re.flags.replace('g', '')}g`), require('./i18n').t('log.masque.secret'));
   return s;
 }
 

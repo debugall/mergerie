@@ -77,7 +77,7 @@ async function preparer(gitdir, chemin, onLog) {
     const { stdout } = await git.run('git', ['--git-dir', gitdir, 'ls-files', '-o', '--exclude-standard'],
       { cwd: chemin, maxBuffer: 1024 * 1024 * 8 });
     fichiers = stdout.split('\n').filter(Boolean);
-  } catch { return renoncer(gitdir, onLog, 'dossier trop vaste pour être mesuré'); }
+  } catch { return renoncer(gitdir, onLog, t('log.local.snapshot-vaste')); }
   if (fichiers.length > LIMITES.fichiers) return renoncer(gitdir, onLog, `${fichiers.length} fichiers`);
   let octets = 0;
   for (const f of fichiers) {
@@ -89,7 +89,7 @@ async function preparer(gitdir, chemin, onLog) {
 
 function renoncer(gitdir, onLog, raison) {
   try { fs.writeFileSync(temoinRenonce(gitdir), `${raison}\n`, 'utf8'); } catch { /* best-effort */ }
-  onLog(`⚠ diff par itération non mesuré (${raison}) — le codage, lui, se poursuit normalement.`);
+  onLog(t('log.local.snapshot-renonce', { raison }));
   return false;
 }
 
@@ -123,7 +123,7 @@ async function apres(taskId, dirId, shaAvant, onLog = () => {}) {
     const diff = await git.diffRange(gitdir, shaAvant, sha);
     return { sha, diff };
   } catch (e) {
-    onLog(`⚠ diff par itération non mesuré : ${String(e.message).split('\n')[0]}`);
+    onLog(t('log.local.snapshot-ko', { message: String(e.message).split('\n')[0] }));
     return null;
   }
 }

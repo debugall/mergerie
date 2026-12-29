@@ -38,8 +38,8 @@ function derniereLigneJson(stdout) {
 }
 
 function tronquer(s, max) {
-  const t = String(s == null ? '' : s);
-  return t.length > max ? `${t.slice(0, max)}…` : t;
+  const txt = String(s == null ? '' : s);
+  return txt.length > max ? `${txt.slice(0, max)}…` : txt;
 }
 
 /* Valide et NORMALISE la réponse d'un run. Renvoie { ok: true, run } ou
@@ -48,16 +48,16 @@ function tronquer(s, max) {
 function validerReponse(stdout) {
   const brut = String(stdout || '');
   if (brut.length > MAX_REPONSE) {
-    return { ok: false, erreur: `réponse trop volumineuse (${brut.length} octets, maximum ${MAX_REPONSE})` };
+    return { ok: false, erreur: i18n.t('err.verify.reponse.trop-grosse', { n: brut.length, max: MAX_REPONSE }) };
   }
   const d = derniereLigneJson(brut);
   if (!d) return { ok: false, erreur: 'aucune ligne JSON valide en fin de sortie standard' };
-  if (d.version !== 1) return { ok: false, erreur: `version attendue 1, reçue ${JSON.stringify(d.version)}` };
+  if (d.version !== 1) return { ok: false, erreur: i18n.t('err.verify.reponse.version', { recu: JSON.stringify(d.version) }) };
   if (!['pass', 'fail', 'error'].includes(d.status)) {
-    return { ok: false, erreur: `status attendu pass|fail|error, reçu ${JSON.stringify(d.status)}` };
+    return { ok: false, erreur: i18n.t('err.verify.reponse.status', { recu: JSON.stringify(d.status) }) };
   }
   if (d.failed != null && !Array.isArray(d.failed)) {
-    return { ok: false, erreur: 'failed doit être une liste' };
+    return { ok: false, erreur: i18n.t('err.verify.reponse.failed') };
   }
   const failed = (d.failed || [])
     // Un échec sans nom de test ne peut pas être imputé : le garder brouillerait le delta.
@@ -94,6 +94,7 @@ function validerReponse(stdout) {
 // Métacaractères de shell. Il n'y a pas de shell ici : les laisser passer donnerait un
 // `npm test && lint` qui échoue de façon incompréhensible (« && » deviendrait un argument).
 const { decouperCommande } = require('../core/commande');
+const i18n = require('../core/i18n');
 
 /* Découpe une commande en programme + arguments, guillemets respectés. Même esprit que la
    palette de commandes git : on tokenise nous-mêmes plutôt que de confier la ligne à un shell. */
@@ -179,7 +180,7 @@ function parserTap(sortie) {
     const l = lignes[i];
 
     const bail = RE_TAP_BAILOUT.exec(l);
-    if (bail) { bailOut = bail[1].trim() || 'sans raison indiquée'; continue; }
+    if (bail) { bailOut = bail[1].trim() || i18n.t('verify.bail.sans-raison'); continue; }
 
     const sub = RE_TAP_SUBTEST.exec(l);
     if (sub) {
@@ -361,8 +362,8 @@ function nouvellesLignes(sortieBase, sortieHead, max = 40) {
   const vues = new Set(norm(sortieBase).map((l) => l.trim()).filter(Boolean));
   const out = [];
   for (const l of norm(sortieHead)) {
-    const t = l.trim();
-    if (!t || vues.has(t)) continue;
+    const net = l.trim();
+    if (!net || vues.has(net)) continue;
     out.push(l);
     if (out.length >= max) break;
   }
@@ -503,9 +504,9 @@ function composerVerdict(base, head) {
 /* Un verdict porte sur des SHAs. Si la branche a avancé depuis, il n'est pas faux — il est
    PÉRIMÉ, ce qui n'est pas la même chose et se dit autrement à l'écran. */
 function estPerime(targets, shaCourantParMr) {
-  return (targets || []).some((t) => {
-    const courant = shaCourantParMr && shaCourantParMr[t.mr_id];
-    return !!courant && !!t.head_sha && courant !== t.head_sha;
+  return (targets || []).some((c) => {
+    const courant = shaCourantParMr && shaCourantParMr[c.mr_id];
+    return !!courant && !!c.head_sha && courant !== c.head_sha;
   });
 }
 
@@ -543,38 +544,34 @@ const memeDepot = (a, b) => {
    quelqu'un voudra y mettre le lien de son tableau de bord ou retirer la liste des commits.
    Les champs absents laissent une ligne vide plutôt qu'un `{trou}` : un gabarit qui affiche ses
    propres marqueurs sur une vraie merge request est pire que pas de gabarit. */
-const GABARIT_COMMENTAIRE_DEFAUT = [
-  '{verdict}',
-  '',
-  '{tests}',
-  '',
-  '{commandes}',
-  '',
-  '{commits}',
-  '',
-  '{mentions}',
-  '',
-  '_Vérifié le {date} à {heure}._',
-].join('\n');
-
-const CHAMPS_COMMENTAIRE = ['verdict', 'tests', 'commandes', 'commits', 'mentions', 'verificateur', 'date', 'heure'];
+/* LES NOMS DES CHAMPS SUIVENT LA LANGUE, les deux jeux sont toujours lus : `{commandes}`, `{verificateur}` et
+   `{heure}` s'écrivent aussi `{commands}`, `{verifier}` et `{time}`. Un gabarit est partagé avec le vérificateur —
+   écrit sur un poste en anglais, il doit se rendre à l'identique sur un poste en français. */
+const ALIAS_CHAMPS = { commands: 'commandes', verifier: 'verificateur', time: 'heure' };
+const CHAMPS_FR = ['verdict', 'tests', 'commandes', 'commits', 'mentions', 'verificateur', 'date', 'heure'];
+const CHAMPS_EN = ['verdict', 'tests', 'commands', 'commits', 'mentions', 'verifier', 'date', 'time'];
+const champsCommentaire = () => (i18n.getLang() === 'en' ? CHAMPS_EN : CHAMPS_FR);
+const gabaritCommentaireDefaut = () => {
+  const en = i18n.getLang() === 'en';
+  return ['{verdict}', '', '{tests}', '', en ? '{commands}' : '{commandes}', '', '{commits}', '', '{mentions}', '', i18n.t('verify.comment.horodatage')].join('\n');
+};
 
 /* DES BLOCS D'EXEMPLE, pour montrer à quoi ressemble un gabarit une fois rempli. Ils passent
    par la MÊME fonction que le vrai commentaire : un aperçu composé autrement finirait par
    mentir sur ce qui part. Un cas rouge, parce que c'est celui où le contenu compte. */
-const EXEMPLE_COMMENTAIRE = {
+const exempleCommentaire = () => ({
   verificateur: 'integ',
-  verdict: '**integ** : ✗ 2 test(s) cassé(s) par cette branche',
-  tests: ['Tests cassés :',
-    '- `panier › total` — attendu 42, reçu 41',
-    '- `paiement › devise absente`'].join('\n'),
-  commandes: ['Commandes en échec :',
-    '- grp/api › `npm test` — code de sortie 1'].join('\n'),
+  verdict: i18n.t('verify.comment.verdict.fail-mr', { nom: 'integ', n: 2 }),
+  tests: [i18n.t('verify.comment.tests'),
+    `- ${i18n.t('verify.comment.exemple.test1')}`,
+    `- ${i18n.t('verify.comment.exemple.test2')}`].join('\n'),
+  commandes: [i18n.t('verify.comment.commandes'),
+    `- grp/api › \`npm test\`${i18n.t('verify.comment.code-sortie', { code: 1 })}`].join('\n'),
   mentions: '@amady @bruno',
-  commits: ['Commits testés :',
+  commits: [i18n.t('verify.comment.commits'),
     '- grp/api · `feat/PROJ-720-checkout` @ `a1b2c3d4`',
     '- grp/front · `feat/PROJ-720-tunnel` @ `9f8e7d6c`'].join('\n'),
-};
+});
 
 /* PUBLIER TOUT SEUL, OU SE TAIRE. La case « Publier le verdict en commentaire » n'écrit sur la
    merge request que si LA BASE EST VERTE — et elle publie alors le verdict, vert comme rouge :
@@ -605,7 +602,8 @@ function doitCommenterAuto(base, head) {
    L'horodatage est celui de l'INSTANT où le corps est composé, passé en paramètre plutôt que lu
    de l'horloge : une fonction qui lit l'heure toute seule ne se teste pas. */
 function composerCommentaire(donnees, gabarit, maintenant = new Date()) {
-  const modele = String(gabarit || '').trim() || GABARIT_COMMENTAIRE_DEFAUT;
+  const modele = String(gabarit || '').trim() || gabaritCommentaireDefaut();
+  const locale = i18n.currentLocale();
   const valeurs = {
     verdict: donnees.verdict || '',
     tests: donnees.tests || '',
@@ -613,12 +611,13 @@ function composerCommentaire(donnees, gabarit, maintenant = new Date()) {
     mentions: donnees.mentions || '',
     commits: donnees.commits || '',
     verificateur: donnees.verificateur || '',
-    date: maintenant.toLocaleDateString('fr-FR'),
-    heure: maintenant.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+    date: maintenant.toLocaleDateString(locale),
+    heure: maintenant.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false }),
   };
-  const rendu = modele.replace(/\{(\w+)\}/g, (brut, cle) => (
-    CHAMPS_COMMENTAIRE.includes(cle) ? valeurs[cle] : brut
-  ));
+  const rendu = modele.replace(/\{(\w+)\}/g, (brut, cle) => {
+    const nom = ALIAS_CHAMPS[cle] || cle;
+    return CHAMPS_FR.includes(nom) ? valeurs[nom] : brut;
+  });
   /* Un bloc vide (aucun test cassé sur un verdict vert) laisserait trois sauts de ligne au
      milieu du commentaire : on les ramène à un paragraphe, et on retire les blancs de bout. */
   return rendu.replace(/\n{3,}/g, '\n\n').trim();
@@ -641,7 +640,7 @@ function normaliserCommande(x) {
 
 module.exports = {
   normaliserCommande,
-  GABARIT_COMMENTAIRE_DEFAUT, CHAMPS_COMMENTAIRE, EXEMPLE_COMMENTAIRE, composerCommentaire, doitCommenterAuto,
+  gabaritCommentaireDefaut, champsCommentaire, exempleCommentaire, composerCommentaire, doitCommenterAuto,
   VERDICTS, MAX_FAILED, MAX_LOG, MAX_REPONSE,
   validerReponse, derniereLigneJson, deltaImputable, composerVerdict, estPerime,
   normaliserRemote, memeDepot, tronquer, queue,

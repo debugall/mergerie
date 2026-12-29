@@ -28,6 +28,7 @@ const events = require('../core/events');
 const garde = require('./garde-require');
 const pageplugins = require('./pageplugins');
 const politique = require('../core/politique');
+const i18n = require('../core/i18n');
 
 const RACINE = path.join(__dirname, '..', '..');
 /* Le dossier des plugins embarqués : celui du dépôt — ou, pour les tests d'extériorité, un autre
@@ -85,35 +86,35 @@ function scanner(dir, origin) {
 function exigerPluginsPermis() {
   if (!politique.pluginsCoupes()) return;
   politique.signalerRefus('plugins');
-  throw Object.assign(new Error('plugins désactivés par la politique de l’organisation'), { status: 403, code: 'POLITIQUE_PLUGINS' });
+  throw Object.assign(new Error(i18n.t('err.plugins.politique')), { status: 403, code: 'POLITIQUE_PLUGINS' });
 }
 function decouvrir() {
   if (politique.pluginsCoupes()) return [];
   const trouves = [...scanner(EMBARQUES, 'builtin'), ...scanner(dossierUser(), 'user')];
   const vus = new Set();
-  for (const t of trouves) {
-    const nom = (t.manifeste && t.manifeste.name) || t.dossierNom;
-    if (vus.has(nom)) { journal(`[plugins] ${nom} : déjà vu dans un autre dossier — le premier (${fiches.get(nom).dir}) l'emporte`); continue; }
+  for (const tv of trouves) {
+    const nom = (tv.manifeste && tv.manifeste.name) || tv.dossierNom;
+    if (vus.has(nom)) { journal(i18n.t('log.plugins.doublon', { nom, dir: fiches.get(nom).dir })); continue; }
     vus.add(nom);
-    if (t.manifeste && t.manifeste.name && t.manifeste.name !== t.dossierNom) t.erreurs.push(`le dossier s'appelle « ${t.dossierNom} », le plugin « ${t.manifeste.name} » : ils doivent coïncider`);
+    if (tv.manifeste && tv.manifeste.name && tv.manifeste.name !== tv.dossierNom) tv.erreurs.push(i18n.t('err.plugins.nom-dossier', { dossier: tv.dossierNom, plugin: tv.manifeste.name }));
     const existante = fiches.get(nom);
     const fiche = existante || { nom, actif: false, instance: null, ctx: null, sortie: null, hote: null, error: null };
-    fiche.manifeste = t.manifeste; fiche.dir = t.dir; fiche.origin = t.origin; fiche.erreurs = t.erreurs; fiche.valide = t.ok;
-    const enClair = (t.secretsEnClair || []).join(', ');
-    if (enClair && enClair !== fiche.secretsSignales) journal(`[${nom}] réglage(s) ${enClair} : nom de secret sans "x-secret" — rangé en clair, hors du coffre`);
-    fiche.secretsSignales = enClair; fiche.secretsEnClair = t.secretsEnClair || [];
+    fiche.manifeste = tv.manifeste; fiche.dir = tv.dir; fiche.origin = tv.origin; fiche.erreurs = tv.erreurs; fiche.valide = tv.ok;
+    const enClair = (tv.secretsEnClair || []).join(', ');
+    if (enClair && enClair !== fiche.secretsSignales) journal(i18n.t('log.plugins.secret-clair', { nom, enClair }));
+    fiche.secretsSignales = enClair; fiche.secretsEnClair = tv.secretsEnClair || [];
     const etat = lireEtat(nom);
     if (!etat) {
       // Un embarqué est activé d'office SEULEMENT s'il le dit (`enabledByDefault: true`) ; sinon, comme un tiers, il attend qu'on l'active.
       // Les embarqués du dépôt sont tous désactivés sur une première installation ; un poste qui monte de version garde ses plugins
       // sortis du cœur (Docker, Jenkins, Liens) grâce à l'état que `db/schema/18-plugins.js` pose avant ce passage.
-      const dOffice = t.origin === 'builtin' && !!(t.manifeste && t.manifeste.enabledByDefault === true);
-      ecrireEtat(nom, { enabled: dOffice ? 1 : 0, version: (t.manifeste && t.manifeste.version) || '', origin: t.origin });
+      const dOffice = tv.origin === 'builtin' && !!(tv.manifeste && tv.manifeste.enabledByDefault === true);
+      ecrireEtat(nom, { enabled: dOffice ? 1 : 0, version: (tv.manifeste && tv.manifeste.version) || '', origin: tv.origin });
     }
     const e = lireEtat(nom);
     fiche.enabled = !!e.enabled;
     fiche.versionEnregistree = e.version || '';
-    fiche.updateAvailable = !!(fiche.actif && t.manifeste && t.manifeste.version !== fiche.versionActive);
+    fiche.updateAvailable = !!(fiche.actif && tv.manifeste && tv.manifeste.version !== fiche.versionActive);
     if (!existante) fiches.set(nom, fiche);
   }
   for (const [nom, f] of [...fiches]) if (!vus.has(nom)) { if (f.actif) desactiver(nom, { raison: 'dossier disparu' }); fiches.delete(nom); }
@@ -147,7 +148,7 @@ async function activerBrut(nom, { persister = true } = {}) {
   if (!f.valide) { f.error = f.erreurs.join(' ; '); if (persister) ecrireEtat(nom, { enabled: 1, error: f.error }); f.enabled = true; return f; }
   const manquantes = dependancesManquantes(f);
   if (manquantes.length) {
-    f.error = `dépend de ${manquantes.join(', ')} (inactif)`;
+    f.error = i18n.t('err.plugins.depend', { noms: manquantes.join(', ') }); f.attendDependance = true;
     if (persister) ecrireEtat(nom, { enabled: 1, error: f.error });
     f.enabled = true;
     return f;
@@ -163,7 +164,7 @@ async function activerBrut(nom, { persister = true } = {}) {
       for (const k of Object.keys(require.cache)) if (k.startsWith(f.dir + path.sep)) delete require.cache[k];
       const instance = require(principal);
       if (typeof instance.activate !== 'function') throw new Error('index.js n’exporte pas activate(ctx)');
-      await avecDelai(instance.activate(ctx), 10_000, `activate() de ${nom} n'a pas répondu en 10 s`);
+      await avecDelai(instance.activate(ctx), 10_000, i18n.t('err.plugins.activate-delai', { nom, s: 10 }));
       f.instance = instance; f.ctx = ctx; f.sortie = sortie; f.hote = null;
     } else {
       const { HoteWorker } = require('./hote-worker');
@@ -175,19 +176,19 @@ async function activerBrut(nom, { persister = true } = {}) {
        au lieu de le marquer actif. L'état persisté reste celui d'avant — rien n'est effacé. */
     if (politique.pluginsCoupes()) {
       try {
-        if (f.hote) await avecDelai(f.hote.desactiver(), 5_000, 'deactivate() n’a pas répondu');
-        else if (f.instance && typeof f.instance.deactivate === 'function') await avecDelai(f.instance.deactivate(), 5_000, 'deactivate() n’a pas répondu');
+        if (f.hote) await avecDelai(f.hote.desactiver(), 5_000, i18n.t('err.plugins.deactivate-delai'));
+        else if (f.instance && typeof f.instance.deactivate === 'function') await avecDelai(f.instance.deactivate(), 5_000, i18n.t('err.plugins.deactivate-delai'));
       } catch (e) { log(`deactivate : ${e.message}`); }
       nettoyer(nom, f);
       f.actif = false;
-      log('activation annulée : plugins désactivés par la politique de l’organisation');
+      log(i18n.t('log.plugins.activation-annulee'));
       return f;
     }
-    f.actif = true; f.error = null; f.versionActive = f.manifeste.version; f.updateAvailable = false;
+    f.actif = true; f.error = null; f.attendDependance = false; f.versionActive = f.manifeste.version; f.updateAvailable = false;
     if (persister) ecrireEtat(nom, { enabled: 1, version: f.manifeste.version, error: null, origin: f.origin });
     f.enabled = true;
-    log(`activé (v${f.manifeste.version}${f.origin === 'builtin' ? ', embarqué' : ', worker'})`);
-    for (const [autre, g] of fiches) if (!g.actif && g.enabled && g.valide && !dependancesManquantes(g).length && g.error && /dépend de/.test(g.error)) await activer(autre, { persister }).catch(() => {});
+    log(i18n.t('log.plugins.active', { version: f.manifeste.version, origine: f.origin === 'builtin' ? i18n.t('log.plugins.embarque') : 'worker' }));
+    for (const [autre, g] of fiches) if (!g.actif && g.enabled && g.valide && !dependancesManquantes(g).length && g.error && g.attendDependance) await activer(autre, { persister }).catch(() => {});
   } catch (e) {
     f.error = (e && e.message) || String(e);
     nettoyer(nom, f);
@@ -200,8 +201,8 @@ async function activerBrut(nom, { persister = true } = {}) {
 
 function avecDelai(promesse, ms, message) {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(message)), ms);
-    Promise.resolve(promesse).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+    const minuteur = setTimeout(() => reject(new Error(message)), ms);
+    Promise.resolve(promesse).then((v) => { clearTimeout(minuteur); resolve(v); }, (e) => { clearTimeout(minuteur); reject(e); });
   });
 }
 
@@ -222,20 +223,20 @@ async function desactiver(nom, { persister = true, raison = '' } = {}) {
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });
   if (f.actif) {
     try {
-      if (f.hote) await avecDelai(f.hote.desactiver(), 5_000, 'deactivate() n’a pas répondu');
-      else if (f.instance && typeof f.instance.deactivate === 'function') await avecDelai(f.instance.deactivate(), 5_000, 'deactivate() n’a pas répondu');
+      if (f.hote) await avecDelai(f.hote.desactiver(), 5_000, i18n.t('err.plugins.deactivate-delai'));
+      else if (f.instance && typeof f.instance.deactivate === 'function') await avecDelai(f.instance.deactivate(), 5_000, i18n.t('err.plugins.deactivate-delai'));
     } catch (e) { journal(`[${nom}] deactivate : ${e.message}`); }
   }
   nettoyer(nom, f);
   f.actif = false; f.error = null;
   if (persister) ecrireEtat(nom, { enabled: 0, error: null });
   f.enabled = false;
-  journal(`[${nom}] désactivé${raison ? ` (${raison})` : ''}`);
+  journal(`[${nom}] ${i18n.t('log.plugins.desactive')}${raison ? ` (${raison})` : ''}`);
   // Ceux qui en dépendent s'arrêtent, et le disent.
   for (const [autre, g] of fiches) {
     if (g.actif && Array.isArray(g.manifeste && g.manifeste.requires) && g.manifeste.requires.includes(nom)) {
-      await desactiver(autre, { persister: false, raison: `dépend de ${nom}` });
-      g.enabled = true; g.error = `dépend de ${nom} (inactif)`;
+      await desactiver(autre, { persister: false, raison: i18n.t('log.plugins.raison-depend', { nom }) });
+      g.enabled = true; g.error = i18n.t('err.plugins.depend', { noms: nom }); g.attendDependance = true;
     }
   }
   return f;
@@ -256,8 +257,8 @@ function demarrer(opts) {
 function pret(ms = 10_000) {
   if (!demarrage) return Promise.resolve();
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    demarrage.then(() => { clearTimeout(t); resolve(); }, () => { clearTimeout(t); resolve(); });
+    const minuteur = setTimeout(resolve, ms);
+    demarrage.then(() => { clearTimeout(minuteur); resolve(); }, () => { clearTimeout(minuteur); resolve(); });
   });
 }
 
@@ -286,7 +287,7 @@ async function demarrerPlugins({ log } = {}) {
 async function arreter() {
   // Un démarrage en cours finit d'abord : sinon un plugin activé après ce parcours resterait actif.
   await pret();
-  for (const [nom, f] of fiches) if (f.actif) await desactiver(nom, { persister: false, raison: 'arrêt' }).catch(() => {});
+  for (const [nom, f] of fiches) if (f.actif) await desactiver(nom, { persister: false, raison: i18n.t('log.plugins.raison-arret') }).catch(() => {});
   horloge.arreter();
 }
 
@@ -306,14 +307,14 @@ function installerDepuisDossier(source, { memoriser = true } = {}) {
   const src = path.resolve(String(source || ''));
   if (!src || !fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw Object.assign(new Error('dossier introuvable'), { status: 400 });
   const lu = manifesteMod.lire(src);
-  if (!lu.ok) throw Object.assign(new Error(`plugin refusé : ${lu.erreurs.join(' ; ')}`), { status: 400 });
+  if (!lu.ok) throw Object.assign(new Error(i18n.t('err.plugins.refuse', { erreurs: lu.erreurs.join(' ; ') })), { status: 400 });
   const nom = lu.manifeste.name;
-  if (fiches.has(nom) && fiches.get(nom).origin === 'builtin') throw Object.assign(new Error(`« ${nom} » est un plugin embarqué`), { status: 409 });
+  if (fiches.has(nom) && fiches.get(nom).origin === 'builtin') throw Object.assign(new Error(i18n.t('err.plugins.embarque', { nom })), { status: 409 });
   const dst = path.join(dossierUser(), nom);
   if (path.resolve(src) === path.resolve(dst)) { decouvrir(); return fiches.get(nom); }
   const existait = fs.existsSync(dst);
   if (existait) {
-    if (fiches.get(nom) && fiches.get(nom).actif) throw Object.assign(new Error(`« ${nom} » est actif : désactive-le avant de le remplacer`), { status: 409 });
+    if (fiches.get(nom) && fiches.get(nom).actif) throw Object.assign(new Error(i18n.t('err.plugins.actif', { nom })), { status: 409 });
     fs.rmSync(dst, { recursive: true, force: true });
   }
   copierDossier(src, dst);
@@ -355,18 +356,18 @@ async function mettreAJour(nom) {
   exigerPluginsPermis();
   const f = fiches.get(nom);
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });
-  if (f.origin === 'builtin') throw Object.assign(new Error('un plugin embarqué se met à jour avec Mergerie'), { status: 409 });
+  if (f.origin === 'builtin') throw Object.assign(new Error(i18n.t('err.plugins.maj-embarque')), { status: 409 });
   const source = lireSource(nom);
-  if (!source) throw Object.assign(new Error('adresse d’installation inconnue : installe-le de nouveau une fois (depuis git), elle sera gardée'), { status: 409 });
+  if (!source) throw Object.assign(new Error(i18n.t('err.plugins.source-inconnue')), { status: 409 });
   const avant = (f.manifeste && f.manifeste.version) || '';
   const etaitActif = !!f.actif;
   const voulaitEtreActif = etaitActif || !!(lireEtat(nom) && lireEtat(nom).enabled);
   const c = source.url ? await cloner(source.url, source.ref) : { racine: source.path, nettoyer: () => {} };
   try {
     const lu = manifesteMod.lire(c.racine);
-    if (!lu.ok) throw Object.assign(new Error(`mise à jour refusée : ${lu.erreurs.join(' ; ')}`), { status: 400 });
+    if (!lu.ok) throw Object.assign(new Error(i18n.t('err.plugins.maj-refusee', { erreurs: lu.erreurs.join(' ; ') })), { status: 400 });
     if (lu.manifeste.name !== nom) throw Object.assign(new Error(`la source est le plugin « ${lu.manifeste.name} », pas « ${nom} »`), { status: 400 });
-    if (etaitActif) await desactiver(nom, { persister: false, raison: 'mise à jour' });
+    if (etaitActif) await desactiver(nom, { persister: false, raison: i18n.t('log.plugins.raison-maj') });
     installerDepuisDossier(c.racine, { memoriser: false });
     if (voulaitEtreActif) await activer(nom);
   } finally { c.nettoyer(); }
@@ -378,7 +379,7 @@ async function mettreAJour(nom) {
 async function desinstaller(nom, { garderDonnees = true } = {}) {
   const f = fiches.get(nom);
   if (!f) throw Object.assign(new Error(`plugin inconnu : ${nom}`), { status: 404 });
-  if (f.origin === 'builtin') throw Object.assign(new Error('un plugin embarqué ne se désinstalle pas : désactive-le'), { status: 409 });
+  if (f.origin === 'builtin') throw Object.assign(new Error(i18n.t('err.plugins.desinstaller-embarque')), { status: 409 });
   if (f.actif) await desactiver(nom);
   fs.rmSync(f.dir, { recursive: true, force: true });
   fiches.delete(nom);
@@ -388,8 +389,8 @@ async function desinstaller(nom, { garderDonnees = true } = {}) {
     /* Les tables de CE plugin : celles dont il est le propriétaire (préfixe le plus long). Un `LIKE 'plugin_a_%'` emporterait aussi
        celles de `a-b` — le « _ » y est un joker, et `plugin_a_` est le début de `plugin_a_b_` —, donc les données d'un autre plugin. */
     const connus = [...fiches.keys(), nom];
-    for (const t of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
-      if (dbplugin.proprietaire(t.name, connus) === nom) d.exec(`DROP TABLE IF EXISTS "${t.name.replace(/"/g, '""')}"`);
+    for (const tb of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+      if (dbplugin.proprietaire(tb.name, connus) === nom) d.exec(`DROP TABLE IF EXISTS "${tb.name.replace(/"/g, '""')}"`);
     }
     d.prepare('DELETE FROM plugin_setting WHERE plugin = ?').run(nom);
     try { require('../data/coffre').magasinPlugins.delPlugin(nom); } catch { /* coffre verrouillé : ses secrets restent chiffrés */ }
@@ -422,7 +423,7 @@ function liste() {
       events: { listens: f.actif ? events.ecoutesPar(f.nom) : (m.events && m.events.listens) || [], emits: (m.events && m.events.emits) || [] },
       settingsSchema: m.settingsSchema || null,
       updateAvailable: !!f.updateAvailable,
-      ui: d ? { tabs: d.tabs.map((t) => t.id), settingsTabs: d.settingsTabs.map((t) => t.id), actions: d.actions.length, decorators: d.decorators.length } : null,
+      ui: d ? { tabs: d.tabs.map((o) => o.id), settingsTabs: d.settingsTabs.map((o) => o.id), actions: d.actions.length, decorators: d.decorators.length } : null,
       schedules: f.actif ? horloge.tachesDe(f.nom).length : 0,
       source: f.origin === 'builtin' ? null : lireSource(f.nom),
       canUpdate: f.origin !== 'builtin' && !!lireSource(f.nom),

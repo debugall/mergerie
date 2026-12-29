@@ -17,6 +17,14 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Changed
+- **English is finished on the server side.** What Mergerie writes itself now follows the language everywhere:
+  the instructions added around your prompt, job logs, the verification comment, the backup read-me, the
+  access page, the start-up lines. The comment template takes `{commands}`, `{verifier}` and `{time}` (the
+  French names still work), and the English default agents call their subagent `researcher`.
+- **The demo exists in English.** `npx mergerie demo --lang en` (or `MERGERIE_DEMO_LANG=en npm run demo`)
+  seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
+
 ## [4.6.0] - 2026-12-28
 
 ### Added

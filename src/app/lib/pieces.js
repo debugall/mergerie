@@ -53,7 +53,7 @@ function decodePiece(piece) {
 function savePieces(scope, ownerId, pieces, { followup = 0 } = {}) {
   if (!Array.isArray(pieces) || !pieces.length) return [];
   const dossier = PJ_SCOPES[scope];
-  if (!dossier) throw new Error(`scope de pièce jointe inconnu : ${scope}`);
+  if (!dossier) throw new Error(i18n.t('err.pieces.scope', { scope }));
   const dir = ensureDir(dossier(ownerId));
   const ins = db.prepare(`INSERT INTO piece_jointe (scope, owner_id, path, name, mime, followup, created_at)
     VALUES (?,?,?,?,?,?,?)`);

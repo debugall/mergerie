@@ -316,7 +316,7 @@ app.put('/api/verifiers/:id', wrap((req, res) => {
 /* Le gabarit par défaut, servi au lieu d'être recopié dans l'écran : une seconde copie
    divergerait, et l'utilisateur croirait modifier ce qui part réellement. */
 app.get('/api/verifiers/comment-template-default', wrap((req, res) => {
-  res.json({ template: verifyLib.GABARIT_COMMENTAIRE_DEFAUT, champs: verifyLib.CHAMPS_COMMENTAIRE });
+  res.json({ template: verifyLib.gabaritCommentaireDefaut(), champs: verifyLib.champsCommentaire() });
 }));
 /* L'APERÇU DU GABARIT, composé par le MÊME moteur que le vrai commentaire, à partir de blocs
    d'exemple. Un aperçu rendu autrement finirait par mentir sur ce qui part réellement — et
@@ -327,7 +327,7 @@ app.post('/api/verifiers/comment-preview', wrap((req, res) => {
      champ dont l'utilisateur a la vraie valeur sous les yeux au moment où il regarde l'aperçu,
      et lui en montrer une autre serait exactement le genre de petit mensonge qu'on évite.
      L'aperçu représente un verdict ROUGE — sur un vert, les mentions ne partent pas. */
-  const blocs = { ...verifyLib.EXEMPLE_COMMENTAIRE };
+  const blocs = verifyLib.exempleCommentaire();
   if (req.body && req.body.mentions != null) blocs.mentions = String(req.body.mentions).slice(0, 500).trim();
   res.json({ body: verifyLib.composerCommentaire(blocs, gabarit) });
 }));

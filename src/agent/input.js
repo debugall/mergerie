@@ -77,13 +77,13 @@ async function ecrireRecent(root, repos) {
     morceaux.push(texte);
   }
   if (tronque) morceaux.push(t('agents.input.truncated'));
-  return ecrire(root, 'recent.md', morceaux.join('\n'), 'contexte récent des dépôts');
+  return ecrire(root, 'recent.md', morceaux.join('\n'), t('agents.input.desc.recent'));
 }
 
 // `knowledge.md` — la version active de la connaissance d'un agent de domaine, telle quelle.
 function ecrireKnowledge(root, contenu) {
   if (!String(contenu || '').trim()) return null;
-  return ecrire(root, 'knowledge.md', String(contenu), 'connaissance de domaine');
+  return ecrire(root, 'knowledge.md', String(contenu), t('agents.input.desc.knowledge'));
 }
 
 /* Les trois fichiers d'une MISE À JOUR de connaissance : ce qu'on savait, ce qu'on a vu de
@@ -91,9 +91,9 @@ function ecrireKnowledge(root, contenu) {
    cartographie qui recommence à zéro et une qui vérifie. */
 function ecrireRefresh(root, { precedent, gaps, commits }) {
   const out = [];
-  if (String(precedent || '').trim()) out.push(ecrire(root, 'knowledge-previous.md', String(precedent), 'connaissance précédente'));
-  out.push(ecrire(root, 'gaps.md', rendreGaps(gaps), 'écarts signalés'));
-  out.push(ecrire(root, 'commits.md', rendreCommits(commits), 'commits depuis la carte'));
+  if (String(precedent || '').trim()) out.push(ecrire(root, 'knowledge-previous.md', String(precedent), t('agents.input.desc.previous')));
+  out.push(ecrire(root, 'gaps.md', rendreGaps(gaps), t('agents.input.desc.gaps')));
+  out.push(ecrire(root, 'commits.md', rendreCommits(commits), t('agents.input.desc.commits')));
   return out;
 }
 

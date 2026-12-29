@@ -82,7 +82,7 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
     return bilan;
   }
   refusPolitiqueDit = false;
-  const candidates = await mrsAMoi('vérification automatique', mrIds);
+  const candidates = await mrsAMoi(i18n.t('log.auto.quoi-verif'), mrIds);
   if (!candidates.length) return bilan;
   /* CE QUI N'EST PAS EXÉCUTÉ SANS UN CLIC. Une vérification lance les commandes du projet sur le
      code de la branche : c'est le code de son auteur qui tourne ici.
@@ -103,7 +103,7 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
     const refus = await refusExecutionAuto(m);
     if (refus) {
       bilan.ignorees += 1;
-      if (refus !== 'auteur') console.log(`[verif-auto] MR ${id} : ${t(`log.verify.auto-refus-${refus}`)}, pas de vérification automatique`);
+      if (refus !== 'auteur') console.log(`[verif-auto] MR ${id} : ${t(`log.verify.auto-refus-${refus}`)}${i18n.t('log.auto.pas-de-verif')}`);
       continue;
     }
     miennes.push(id);
@@ -116,7 +116,7 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
   const tous = db.prepare(`SELECT * FROM verifier WHERE ${colonne === 'auto_on_stale' ? 'auto_on_stale' : 'auto_on_mr'} = 1`).all();
   const autos = tous.filter((v) => v.kind === 'commands');
   const herites = tous.length - autos.length;
-  if (herites) console.log(`[verif-auto] ${herites} vérificateur(s) « script » ignoré(s) : famille retirée, à réécrire en liste de commandes`);
+  if (herites) console.log(`[verif-auto] ${i18n.t('log.auto.script-ignores', { n: herites })}`);
   if (!autos.length) return bilan;
 
   for (const mrId of miennes) {
@@ -146,7 +146,7 @@ async function lancerVerificationsAuto(mrIds, { colonne = 'auto_on_mr' } = {}) {
   /* UN PLAFOND SILENCIEUX SE LIT COMME « TOUT A ÉTÉ VÉRIFIÉ ». On dit donc ce qui n'est pas
      parti, dans le journal du serveur comme dans la réponse de la découverte. */
   if (bilan.plafonnees) {
-    console.log(`[verif-auto] plafond atteint (${plafond}) : ${bilan.plafonnees} vérification(s) non lancée(s) — bouton « Vérifier » sur les MR concernées`);
+    console.log(`[verif-auto] ${i18n.t('log.auto.plafond-verif', { plafond, n: bilan.plafonnees })}`);
     /* B12 — ET AILLEURS QUE DANS LE JOURNAL DU SERVEUR. Un plafond silencieux se lit comme
        « tout a été vérifié » : la console n'est pas un écran que quelqu'un regarde, et les
        merge requests laissées de côté attendent un clic que personne ne sait devoir donner. */
@@ -186,11 +186,11 @@ function lancerLotReview(mrIds, { kind, opts = {}, etiquette }) {
     /* Best-effort, comme pour les vérifications : la découverte a fait son travail — trouver
        les MR —, elle ne doit pas échouer parce que la file a refusé le lot. */
     bilan.lancees = 0;
-    console.log(`[${etiquette}] lot refusé : ${e.message}`);
+    console.log(`[${etiquette}] ${i18n.t('log.auto.lot-refuse', { message: e.message })}`);
   }
   /* UN PLAFOND SILENCIEUX SE LIT COMME « TOUT A ÉTÉ REVIEWÉ ». */
   if (bilan.plafonnees) {
-    console.log(`[${etiquette}] plafond atteint (${plafond}) : ${bilan.plafonnees} merge request(s) laissée(s) de côté — bouton « Reviewer » sur les MR concernées`);
+    console.log(`[${etiquette}] ${i18n.t('log.auto.plafond-review', { plafond, n: bilan.plafonnees })}`);
     notify.push('cap_reached', { what: 'review', n: bilan.plafonnees, cap: plafond });
   }
   return bilan;
@@ -233,15 +233,15 @@ async function mrsAMoi(quoi, mrIds) {
   /* LES RÉGLAGES QUI FONT TOURNER LES AUTOMATISMES ONT CHANGÉ PAR LA SYNCHRO, SANS ÊTRE VUS ICI :
      rien ne part tant qu'ils ne sont pas approuvés sur ce poste (Réglages → Merge Request). */
   if (liste.length && !approbation.configApprouvee(configModule.configBrute())) {
-    direRefusAuto(`${quoi} : les réglages d'automatisme ont changé par la synchro — à approuver dans Réglages → Merge Request`);
+    direRefusAuto(i18n.t('log.auto.reglages-changes', { quoi }));
     return [];
   }
   const e = executantAuto();
   if (e.mode === 'tous') return liste;
   if (e.mode === 'personne') {
     direRefusAuto(e.qui
-      ? `${quoi} : exécutant = ${e.qui}, ce poste n'agit pas`
-      : `${quoi} : aucun exécutant désigné (Réglages → Merge Request), personne n'agit`);
+      ? i18n.t('log.auto.executant-autre', { quoi, qui: e.qui })
+      : i18n.t('log.auto.executant-aucun', { quoi }));
     return [];
   }
   const gardees = [];

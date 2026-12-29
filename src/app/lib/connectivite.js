@@ -45,7 +45,7 @@ async function sonderTout() {
 
 function surChangement({ nom, hote, etat, avant, code }) {
   if (etat === 'injoignable') {
-    console.log(`[forge] ${nom} injoignable (${code || 'réseau'}) — ${hote} : VPN déconnecté ? Nouvelle sonde toutes les ${SONDE_MS / 1000} s.`);
+    console.log(`[forge] ${require('../../core/i18n').t('log.forge.injoignable', { nom, code: code || 'net', hote, s: SONDE_MS / 1000 })}`);
     events.emit('forge.unreachable', { forge: nom, host: hote, code: code || null }).catch(() => {});
   } else if (etat === 'joignable' && avant === 'injoignable') {
     console.log(`[forge] ${nom} de nouveau joignable — ${hote}.`);

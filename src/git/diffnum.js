@@ -43,7 +43,7 @@ function annoterDiff(diff) {
     out.push(`${String(n).padStart(6)} ${l.startsWith(' ') ? l : ` ${l}`}`);
     n += 1;
   }
-  if (tronque) out.push(`     … (vue tronquée à ${MAX_LIGNES} lignes)`);
+  if (tronque) out.push(`     ${require('../core/i18n').t('review.diffnum.tronque', { max: MAX_LIGNES })}`);
   return out.join('\n');
 }
 

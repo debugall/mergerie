@@ -62,15 +62,15 @@ async function gitlabFetch(cfg, pathAndQuery, opts = {}) {
     const code = e && e.code ? e.code : '';
     const detail = (e && e.message) || String(e);
     const hints = {
-      ENOTFOUND: "hôte introuvable : vérifie l'URL GitLab (schéma https://, pas de /api/v4, pas de faute de frappe).",
-      UNABLE_TO_GET_ISSUER_CERT_LOCALLY: "CA d'entreprise inconnue de Node. Exporte le CA interne et lance avec GITLAB_CA_CERT=/chemin/ca.pem (recommandé), ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      UNABLE_TO_GET_ISSUER_CERT: "CA d'entreprise inconnue de Node. Fournis GITLAB_CA_CERT=/chemin/ca.pem, ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      CERT_UNTRUSTED: "certificat non fiable pour Node. Fournis GITLAB_CA_CERT=/chemin/ca.pem, ou GITLAB_INSECURE_TLS=1 en dépannage.",
-      ECONNREFUSED: 'connexion refusée : mauvais port/URL, ou GitLab non accessible depuis cette machine (VPN ?).',
-      UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificat TLS non vérifiable (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      SELF_SIGNED_CERT_IN_CHAIN: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      DEPTH_ZERO_SELF_SIGNED_CERT: 'certificat auto-signé (GitLab self-hosted). Fournis GITLAB_CA_CERT ou relance avec GITLAB_INSECURE_TLS=1.',
-      ETIMEDOUT: 'délai dépassé : GitLab injoignable (réseau/proxy/VPN).',
+      ENOTFOUND: t('err.gitlab.reseau.enotfound'),
+      UNABLE_TO_GET_ISSUER_CERT_LOCALLY: t('err.gitlab.reseau.ca-locale'),
+      UNABLE_TO_GET_ISSUER_CERT: t('err.gitlab.reseau.ca'),
+      CERT_UNTRUSTED: t('err.gitlab.reseau.non-fiable'),
+      ECONNREFUSED: t('err.gitlab.reseau.refusee'),
+      UNABLE_TO_VERIFY_LEAF_SIGNATURE: t('err.gitlab.reseau.feuille'),
+      SELF_SIGNED_CERT_IN_CHAIN: t('err.gitlab.reseau.auto-signe'),
+      DEPTH_ZERO_SELF_SIGNED_CERT: t('err.gitlab.reseau.auto-signe'),
+      ETIMEDOUT: t('err.gitlab.reseau.delai'),
     };
     joignable.noter(url, e);
     // Le code réseau reste sur l'erreur : l'appelant distingue « injoignable » d'un refus sans lire le message.

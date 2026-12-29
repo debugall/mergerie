@@ -17,7 +17,7 @@ async function activate(ctx) {
 
   // Chaque événement écouté est journalisé et noté en base : l'onglet les affiche.
   const noter = (nom) => (payload) => {
-    ctx.log(`événement ${nom} (v${payload.version})`);
+    ctx.log(ctx.i18n.t('hello.log.event', { nom, version: payload.version }));
     ctx.db.prepare('INSERT INTO plugin_hello_event (name, payload, at) VALUES (?, ?, ?)').run(nom, JSON.stringify(payload), new Date().toISOString());
   };
   for (const nom of ['app.ready', 'session.finished', 'review.completed', 'verify.finished', 'mr.created', 'converge.finished', 'repo.deleted', 'app.shutdown']) ctx.events.on(nom, noter(nom));
@@ -25,7 +25,7 @@ async function activate(ctx) {
   // /api/plugins/hello/ping et /events : ce que l'onglet lit.
   ctx.http.router.get('/ping', () => ({ ok: true, greeting: ctx.settings.get('greeting') }));
   ctx.http.router.get('/events', () => ({ events: ctx.db.prepare('SELECT name, payload, at FROM plugin_hello_event ORDER BY id DESC LIMIT 50').all().map((e) => ({ ...e, payload: JSON.parse(e.payload) })) }));
-  ctx.log('activé');
+  ctx.log(ctx.i18n.t('hello.log.active'));
 }
 
 async function deactivate() {

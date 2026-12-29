@@ -48,7 +48,7 @@ function oublier(phrase) {
   coffre.effacer();
   // Ni Mergerie ni la forge ne les émettent : on dit lesquels changer, là où ils ont été créés.
   if (noms.agent.length) revoquer.push({ quoi: `variables d'agent : ${noms.agent.join(', ')}`, url: null });
-  if (noms.verificateurs.length) revoquer.push({ quoi: `variables de vérificateur : ${noms.verificateurs.join(', ')}`, url: null });
+  if (noms.verificateurs.length) revoquer.push({ quoi: t('settings.oubli.variables-verificateur', { noms: noms.verificateurs.join(', ') }), url: null });
   const secret = require('../core/protocolesecret');
   try { fs.rmSync(secret.FICHIER, { force: true }); } catch { /* déjà parti */ }
   secret.oublier();

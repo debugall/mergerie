@@ -390,6 +390,11 @@
       "notes.brief.sess.to-run.action": "Lancer",
       "notes.brief.sess.to-push.action": "Pousser",
       "notes.brief.sess.to-mr.action": "Créer la MR",
+      "notes.periode.resume.push": "- push direct sur {branche} par {auteur} le {jour} : {titres}",
+      "notes.periode.resume.mergee": "- !{ref} — {titre} (mergée le {jour} par {auteur})",
+      "notes.periode.resume.ouverte": "- !{ref} — {titre} (ouverte le {jour}, toujours ouverte)",
+      "notes.periode.resume.fermee": "- !{ref} — {titre} (fermée sans merge le {jour})",
+      "notes.periode.resume.nf": "faits de la période",
     },
     en: {
       "notes.brief.fenetre": "Today’s brief",
@@ -772,6 +777,11 @@
       "notes.brief.sess.to-run.action": "Run",
       "notes.brief.sess.to-push.action": "Push",
       "notes.brief.sess.to-mr.action": "Create the MR",
+      "notes.periode.resume.push": "- direct push on {branche} by {auteur} on {jour}: {titres}",
+      "notes.periode.resume.mergee": "- !{ref} — {titre} (merged on {jour} by {auteur})",
+      "notes.periode.resume.ouverte": "- !{ref} — {titre} (opened on {jour}, still open)",
+      "notes.periode.resume.fermee": "- !{ref} — {titre} (closed without merge on {jour})",
+      "notes.periode.resume.nf": "facts of the period",
     },
   };
 }));

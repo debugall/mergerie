@@ -38,7 +38,7 @@ const LIGNE_MAX = 1500;          // un message du fil dans le prompt : un avis p
 const REPONSE_MAX = 4000;        // la taille d'un message du fil (`store-registry`)
 
 const lire = (p) => { try { return p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; } catch { return ''; } };
-const borne = (texte, max) => { const s = String(texte || '').trim(); return s.length > max ? `${s.slice(0, max)}\n[… tronqué : ${s.length} caractères]` : s; };
+const borne = (texte, max) => { const s = String(texte || '').trim(); return s.length > max ? `${s.slice(0, max)}\n${i18n.t('task.fil.prompt.tronque', { n: s.length })}` : s; };
 const tacheParId = (id) => db.prepare('SELECT * FROM task WHERE id = ?').get(Number(id)) || null;
 const ciblesDe = (taskId) => db.prepare(`SELECT tt.*, r.project AS project, r.url AS url, r.forge AS forge FROM task_target tt
   LEFT JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id`).all(taskId);
@@ -59,21 +59,21 @@ const sur = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f`]+/g
 /* Ce que l'agent a sous la main, dépôt par dépôt (`fil-depots.poser`) : QUELLE branche il lit, et ce que ça vaut. */
 function ligneDepot(d) {
   const etat = d.quoi === 'travail'
-    ? `branche de travail \`${sur(d.branche)}\`${d.poussee ? '' : ', telle qu’elle est sur ce poste (pas encore poussée, ou en avance sur la forge)'}`
-    : `branche SOURCE \`${sur(d.branche)}\` — la branche de travail n'existe pas sur ce poste (rien de codé encore, ou rien de poussé) : tu lis le code AVANT la session`;
+    ? `${i18n.t('task.fil.prompt.branche-travail', { branche: sur(d.branche) })}${d.poussee ? '' : i18n.t('task.fil.prompt.non-poussee')}`
+    : i18n.t('task.fil.prompt.branche-source', { branche: sur(d.branche) });
   // La base entre dans une COMMANDE proposée à l'agent : un nom de référence strict, ou pas de commande du tout.
-  const diff = d.base && /^[A-Za-z0-9._/-]{1,200}$/.test(d.base) && !d.base.startsWith('-') ? ` ; ce que la branche change : \`git diff ${sur(d.base)}...HEAD\` dans ce dossier` : '';
-  return `- ${sur(d.project)} : \`${d.rel}\` — ${etat}, commit ${d.sha.slice(0, 8)}${d.rafraichi ? '' : ' (forge injoignable : non rafraîchi)'}${diff}`;
+  const diff = d.base && /^[A-Za-z0-9._/-]{1,200}$/.test(d.base) && !d.base.startsWith('-') ? i18n.t('task.fil.prompt.diff-cmd', { base: sur(d.base) }) : '';
+  return `- ${sur(d.project)} : \`${d.rel}\` — ${etat}, commit ${d.sha.slice(0, 8)}${d.rafraichi ? '' : i18n.t('task.fil.prompt.non-rafraichi')}${diff}`;
 }
 
 /* Une ligne du fil, telle que l'agent la lit. Les lignes d'événement sont dites en clair : il n'a pas l'écran. */
 function ligne(x) {
-  const qui = x.ia ? `IA (à la demande de ${x.author || '?'})` : (x.author || '?');
+  const qui = x.ia ? i18n.t('task.fil.prompt.ia', { qui: x.author || '?' }) : (x.author || '?');
   const quoi = {
-    accord: `est d'accord avec le prompt${x.body ? ` — ${x.body}` : ''}`,
-    demande: `${x.cible ? `demande l'avis de ${x.cible}` : "demande l'avis de l'équipe"}${x.body ? ` — ${x.body}` : ''}`,
-    prompt: x.body === 'depots' ? 'a modifié les dépôts de la session' : 'a modifié le prompt',
-    reprise: 'a repris cette session sur son poste',
+    accord: `${i18n.t('task.fil.prompt.ev.accord')}${x.body ? ` — ${x.body}` : ''}`,
+    demande: `${x.cible ? i18n.t('task.fil.prompt.ev.demande-a', { cible: x.cible }) : i18n.t('task.fil.prompt.ev.demande')}${x.body ? ` — ${x.body}` : ''}`,
+    prompt: i18n.t(x.body === 'depots' ? 'task.fil.prompt.ev.depots' : 'task.fil.prompt.ev.prompt'),
+    reprise: i18n.t('task.fil.prompt.ev.reprise'),
   }[x.kind];
   // Un message venu d'un poste d'avant les étapes n'en porte pas : on ne l'invente pas.
   return `${x.etape ? `[${x.etape}] ` : ''}${qui} ${quoi ? `(${quoi})` : `: ${borne(x.body, LIGNE_MAX)}`}`;
@@ -85,20 +85,20 @@ function materiau(tache, cibles, etape) {
   const blocs = [];
   if (tache.kind === 'explore') {
     const rapport = lire(tache.md_path);
-    if (rapport) blocs.push(nonFiable('rapport de l’exploration', borne(rapport, RETOUR_MAX)));
+    if (rapport) blocs.push(nonFiable(i18n.t('task.fil.prompt.nf.rapport'), borne(rapport, RETOUR_MAX)));
   }
   for (const c of cibles) {
-    const nom = c.project || `dépôt ${c.repo_id}`;
+    const nom = c.project || i18n.t('task.fil.prompt.depot', { id: c.repo_id });
     const passes = agentpass.list('task', tache.id, c.id);
     const questions = reprise.questionsDe(c).filter((q) => q && q.question && !q.answer);
-    if (questions.length) blocs.push(nonFiable(`questions de l’agent en attente — ${nom}`, questions.map((q) => `- ${q.question}${q.context ? ` (${q.context})` : ''}`).join('\n')));
+    if (questions.length) blocs.push(nonFiable(`${i18n.t('task.fil.prompt.nf.questions')} — ${nom}`, questions.map((q) => `- ${q.question}${q.context ? ` (${q.context})` : ''}`).join('\n')));
     const voulue = etape === 'plan' ? [...passes].reverse().find((p) => p.kind === 'plan') : null;
     const derniere = voulue || passes[passes.length - 1];
     const retour = derniere ? lire(derniere.output_path) : lire(c.output_path);
-    if (retour) blocs.push(nonFiable(`${derniere && derniere.kind === 'plan' ? 'plan proposé par l’agent' : 'dernier retour de l’agent'} — ${nom}`, borne(retour, RETOUR_MAX)));
+    if (retour) blocs.push(nonFiable(`${i18n.t(derniere && derniere.kind === 'plan' ? 'task.fil.prompt.nf.plan' : 'task.fil.prompt.nf.retour')} — ${nom}`, borne(retour, RETOUR_MAX)));
     if (etape !== 'plan') {
       const avecDiff = [...passes].reverse().find((p) => agentpass.diffDe(p));
-      if (avecDiff) blocs.push(nonFiable(`diff de la dernière passe — ${nom}`, reprise.borneDiff(agentpass.diffDe(avecDiff)).texte));
+      if (avecDiff) blocs.push(nonFiable(`${i18n.t('task.fil.prompt.nf.diff')} — ${nom}`, reprise.borneDiff(agentpass.diffDe(avecDiff)).texte));
     }
   }
   return blocs.filter(Boolean);
@@ -112,25 +112,22 @@ function composerPrompt(tache, { question = '', depots: sortis = [] } = {}) {
   const etape = f.etape;
   const demandeur = sur(identite.nom()) || '?';
   const proprio = sur(auteurs('task', [tache]).get(tache.id) || demandeur);
-  const depots = cibles.map((c) => `- ${c.project || `dépôt ${c.repo_id}`}${c.branch ? ` — branche ${c.branch}` : ''}${c.base_branch ? ` (depuis ${c.base_branch})` : ''}`).join('\n');
+  const depots = cibles.map((c) => `- ${c.project || i18n.t('task.fil.prompt.depot', { id: c.repo_id })}${c.branch ? i18n.t('task.fil.prompt.branche', { branch: c.branch }) : ''}${c.base_branch ? i18n.t('task.fil.prompt.depuis', { base: c.base_branch }) : ''}`).join('\n');
   const messages = f.messages.slice(-MESSAGES_PROMPT).map(ligne).join('\n');
   const q = String(question || '').trim().slice(0, QUESTION_MAX);
   const morceaux = [
-    `Une équipe discute d'une session de ${tache.kind === 'explore' ? "d'exploration (lecture seule)" : 'codage'} menée par ${proprio} avec un agent IA. `
-      + `${demandeur} te demande TON AVIS, à verser dans leur discussion. Étape en cours : ${i18n.t(`task.fil.etape.${etape}`)}.`,
-    'Tu ne modifies RIEN : tu ne peux écrire aucun fichier, tu ne lances aucune commande qui change quoi que ce soit, et tu ne réalises pas la demande — tu donnes un avis.',
-    nonFiable('prompt de la session', tache.prompt || ''),
-    depots ? nonFiable('dépôts de la session', depots) : '',
+    i18n.t('task.fil.prompt.intro', { genre: i18n.t(tache.kind === 'explore' ? 'task.fil.prompt.genre-explore' : 'task.fil.prompt.genre-code'), proprio, demandeur, etape: i18n.t(`task.fil.etape.${etape}`) }),
+    i18n.t('task.fil.prompt.rien'),
+    nonFiable(i18n.t('task.fil.prompt.nf.prompt'), tache.prompt || ''),
+    depots ? nonFiable(i18n.t('task.fil.prompt.nf.depots'), depots) : '',
     sortis.length
-      ? `Le code est lisible dans ton répertoire courant :\n${sortis.map(ligneDepot).join('\n')}\nLis-y ce qui t'aide à juger ; n'y écris rien.`
-      : "Aucun clone local de ces dépôts n'est disponible sur ce poste : ton avis porte sur les textes ci-dessous, dis-le quand il te manque le code pour trancher.",
+      ? `${i18n.t('task.fil.prompt.code-lisible')}\n${sortis.map(ligneDepot).join('\n')}\n${i18n.t('task.fil.prompt.code-lis')}`
+      : i18n.t('task.fil.prompt.sans-clone'),
     ...materiau(tache, cibles, etape),
-    messages ? nonFiable('discussion de l’équipe (du plus ancien au plus récent)', messages) : '',
-    q ? nonFiable(`ce que ${demandeur} te demande précisément`, q)
-      : `Aucune question précise : dis ce que tu penses de ce qui est en jeu à cette étape (${i18n.t(`task.fil.etape.${etape}`)}) et des points soulevés dans la discussion.`,
-    `Réponds en Markdown, en ${i18n.t('task.fil.ia.langue')}, en 250 mots au plus : ta position d'abord, puis les deux ou trois raisons qui comptent, `
-      + 'les risques que personne n’a relevés, et ce que tu trancherais à leur place. Pas d’introduction, pas de formule de politesse. '
-      + 'Rends ce texte comme ta réponse finale, complète.',
+    messages ? nonFiable(i18n.t('task.fil.prompt.nf.discussion'), messages) : '',
+    q ? nonFiable(i18n.t('task.fil.prompt.nf.question', { demandeur }), q)
+      : i18n.t('task.fil.prompt.sans-question', { etape: i18n.t(`task.fil.etape.${etape}`) }),
+    i18n.t('task.fil.prompt.reponds', { langue: i18n.t('task.fil.ia.langue') }),
   ];
   return { prompt: morceaux.filter(Boolean).join('\n\n'), etape };
 }

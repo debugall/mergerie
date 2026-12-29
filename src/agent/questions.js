@@ -7,6 +7,7 @@
  */
 
 const { nonceRun } = require('../core/nonfiable');
+const { t } = require('../core/i18n');
 
 const MAX_QUESTIONS = 5;
 
@@ -14,31 +15,10 @@ const MAX_QUESTIONS = 5;
    RUN (plan_secure.md, lot D, point 1) : une donnée qui en contiendrait un exemplaire tout formé
    ne connaît pas ce nonce et n'est donc jamais lue comme la sortie du run courant. On demande à
    l'agent de s'arrêter AVANT d'implémenter la partie ambiguë, pour minimiser le travail perdu (§8). */
-const questionsInstruction = (nonce) => `
+const questionsInstruction = (nonce, { sansRepondre = false } = {}) => `
 
 ---
-IMPORTANT — Tu peux poser des questions. Si tu rencontres une décision structurante que tu
-ne peux PAS trancher avec confiance (choix d'architecture, ambiguïté du besoin, conflit entre
-deux conventions du dépôt), n'invente pas : émets à la toute fin de ta sortie un bloc exactement
-au format ci-dessous, puis ARRÊTE-TOI avant d'implémenter la partie ambiguë.
-
-<<<QUESTIONS ${nonce}
-[
-  {
-    "id": "q1",
-    "question": "La question, formulée simplement.",
-    "context": "Pourquoi ça se pose / ce qui rend le choix ambigu (1-2 phrases).",
-    "options": [
-      { "value": "a", "label": "Option A (courte)" },
-      { "value": "b", "label": "Option B (courte)" }
-    ]
-  }
-]
-QUESTIONS ${nonce}>>>
-
-Règles : 5 questions maximum ; "options" à null si un choix fermé n'a pas de sens (réponse
-libre attendue) ; ne mets ce bloc QUE si tu as réellement besoin d'une décision humaine. Si tu
-peux trancher raisonnablement toi-même, fais-le et n'émets aucun bloc.`;
+${t('task.questions.instruction', { nonce, arret: t(sansRepondre ? 'task.questions.arret-sans-repondre' : 'task.questions.arret') })}`;
 
 /* Extrait et valide le bloc PORTANT LE NONCE DU RUN. Renvoie un tableau de questions normalisées,
    ou null si absent / malformé (dans ce cas l'appelant traite la sortie comme un résultat
@@ -82,11 +62,10 @@ function buildAnswerInstruction(questions) {
     .filter((q) => q && q.answer != null && String(q.answer).trim())
     .map((q) => `- ${q.question} → ${String(q.answer).trim()}`);
   return [
-    'Voici les réponses à tes questions :',
+    t('task.questions.reponses'),
     ...lines,
     '',
-    'Poursuis la tâche à partir de là. L\'état courant des fichiers reflète le travail déjà',
-    'effectué avant ta question.',
+    t('task.questions.poursuis'),
   ].join('\n');
 }
 
@@ -94,12 +73,12 @@ function buildAnswerInstruction(questions) {
    questions : c'est ce qui permet d'exercer tout le flux ask → attente → réponses → reprise
    sans agent installé — pour les trois saveurs de session, qui partagent donc ce décor. Le nonce
    simulé est celui que `questionsInstruction` a posé dans le prompt de CE run. */
-const dryrunQuestions = (nonce) => `Analyse préalable effectuée.
+const dryrunQuestions = (nonce) => `${t('task.questions.dryrun.intro')}
 <<<QUESTIONS ${nonce}
-[
-  {"id":"q1","question":"Où placer la logique de retry ?","context":"Deux conventions coexistent dans le dépôt.","options":[{"value":"decorator","label":"Décorateur (comme OrderService)"},{"value":"middleware","label":"Middleware HTTP (comme PaymentClient)"}]},
-  {"id":"q2","question":"Faut-il migrer les données existantes ?","context":"La colonne change de type.","options":null}
-]
+${JSON.stringify([
+    { id: 'q1', question: t('task.questions.dryrun.q1'), context: t('task.questions.dryrun.q1-ctx'), options: [{ value: 'decorator', label: t('task.questions.dryrun.q1-a') }, { value: 'middleware', label: t('task.questions.dryrun.q1-b') }] },
+    { id: 'q2', question: t('task.questions.dryrun.q2'), context: t('task.questions.dryrun.q2-ctx'), options: null },
+  ])}
 QUESTIONS ${nonce}>>>`;
 
 module.exports = {

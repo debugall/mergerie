@@ -10,6 +10,7 @@
  * Les valeurs exactes passées dans `masques` (les jetons de ce poste) sont remplacées avant les motifs. */
 
 const { expurger } = require('../core/secrets-scan');
+const { t } = require('../core/i18n');
 
 const MAX_LIGNES = 2000;
 const MAX_OCTETS = 400 * 1024;
@@ -30,7 +31,7 @@ function nettoyerJournal(brut, { masques = [] } = {}) {
   let s = String(brut == null ? '' : brut).replace(/^\uFEFF/, '');
   let coupeBrute = false;
   if (s.length > MAX_BRUT) { s = s.slice(-MAX_BRUT).replace(/^[^\n]*\n/, ''); coupeBrute = true; }
-  s = s.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, '[clé privée masquée]');
+  s = s.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, t('log.masque.cle'));
   const lignes = s.split('\n').map((l) => {
     // Une barre de progression réécrit sa ligne par `\r` : seule la dernière version se lit.
     const parts = l.replace(/\r$/, '').split('\r');
@@ -49,9 +50,9 @@ function nettoyerJournal(brut, { masques = [] } = {}) {
     tronque = true;
   }
   for (const m of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) {
-    s = s.split(m).join('[secret masqué]');
+    s = s.split(m).join(t('log.masque.secret'));
   }
-  s = expurger(s.replace(FIN_CLE_ORPHELINE, '[clé privée masquée]'));
+  s = expurger(s.replace(FIN_CLE_ORPHELINE, t('log.masque.cle')));
   // Coupé dès le brut, le nombre total de lignes n'est pas connu : `null`, et l'écran ne l'invente pas.
   return { texte: s, lignes: coupeBrute ? null : total, montrees: garde.length, tronque };
 }
@@ -98,8 +99,8 @@ function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, m
   const masquer = (part) => {
     /* Les habillages du terminal partent AVANT : un code de couleur au milieu d'un en-tête de clé ou d'un jeton le
        rendait méconnaissable au masque, puis disparaissait au nettoyage — le secret ressortait entier. */
-    let m = part.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, '[clé privée masquée]').replace(FIN_CLE_ORPHELINE, '[clé privée masquée]');
-    for (const v of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) m = m.split(v).join('[secret masqué]');
+    let m = part.replace(ANSI, '').replace(SECTION, '').replace(BLOC_CLE, t('log.masque.cle')).replace(FIN_CLE_ORPHELINE, t('log.masque.cle'));
+    for (const v of [...new Set(masques.filter((x) => typeof x === 'string' && x.length >= 8))].sort((a, b) => b.length - a.length)) m = m.split(v).join(t('log.masque.secret'));
     return m;
   };
   let entier = String(brut == null ? '' : brut).replace(/^\uFEFF/, '');
@@ -141,10 +142,10 @@ function extraireEchecs(brut, { masques = [], avant = 3, apres = 22, fin = 25, m
     let s = texteDe(z);
     if (s.length > reste) s = s.slice(0, reste).replace(/\n[^\n]*$/, '');
     reste -= s.length;
-    morceaux.push(`[ligne ${z[0] + 1}]\n${s}`);
+    morceaux.push(`${t('log.ci.ligne', { n: z[0] + 1 })}\n${s}`);
   }
-  if (omises) morceaux.push(`[… ${omises} autre(s) zone(s) d'échec non reprise(s)]`);
-  morceaux.push(`[fin du journal, ligne ${queue[0] + 1} à ${n}]\n${finTexte}`);
+  if (omises) morceaux.push(t('log.ci.zones-omises', { n: omises }));
+  morceaux.push(`${t('log.ci.fin-journal', { de: queue[0] + 1, a: n })}\n${finTexte}`);
   return { texte: propre(morceaux.join('\n[…]\n')), zones: zones.length, lignes: n };
 }
 

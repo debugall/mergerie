@@ -3601,9 +3601,23 @@ The **reports produced by the AI follow the chosen language**, through the defau
 prompt **you have customised is never overwritten** by a language change: only the templates left at their
 default are realigned.
 
-> Migration in progress: the shell of the interface, the notifications and the error messages are
-> translated; the content of the cards and lists is still in French.
-> Consistency check of the dictionary: `npm run i18n:check`.
+What Mergerie **writes itself** follows the language too: job logs, error messages, the instructions it
+adds around your prompt before handing it to the agent, the verification comment, the backup's read-me, the
+start-up lines in the terminal. What **people wrote** is never translated — merge request titles, tickets,
+notes, the names you gave.
+
+The **demo data set** exists in both languages. Its simulated answers (Jira tickets, agent outputs,
+verification results) follow the screen. What it writes to the database once — merge requests, reports,
+sessions, notes — is seeded in one language, chosen at launch: `npx mergerie demo --lang en`, or
+`MERGERIE_DEMO_LANG=en npm run demo` from a clone (French without it). Switching the language afterwards
+translates the interface, not those rows: launch the demo again. Jira status names stay as the fictional
+Jira has them.
+
+A few **identifiers** are fixed words, the same in both languages, because they are stored in what a team
+shares: the output names of pipeline nodes (`perimetre`, `resume`, `rapport`…), written in your `{{…}}`
+expressions. The pipeline help lists them with what each one carries.
+
+> `npm run i18n:check` fails on a hard-coded French sentence outside the dictionary.
 
 ### Everyday comfort
 **Objects have an address.** A review report, a session and a note page are written `#/reviews/216`,
@@ -4001,12 +4015,15 @@ READ the trace, and only appears when the console actually holds one.
 |---|---|
 | `{verdict}` | the verdict line, with the verifier's name — `**integ**: ✗ 2 test(s) broken by this branch`. On a branch verification, “by this branch” disappears |
 | `{tests}` | the broken tests, one per line, with their message when the output gives one. Cut past twenty, and it says so. **Empty when everything passes** |
-| `{commandes}` | the commands that failed, with their exit code (prefixed with the repository when there are several). It answers what `{tests}` leaves open when the output **names** the tests: which ones broke, yes — but which command did. Empty when nothing failed |
+| `{commands}` | the commands that failed, with their exit code (prefixed with the repository when there are several). It answers what `{tests}` leaves open when the output **names** the tests: which ones broke, yes — but which command did. Empty when nothing failed |
 | `{commits}` | the commits actually tested: one per repository, `repository · branch @ sha`. That is what makes the verdict checkable |
 | `{mentions}` | the people declared on the verifier (*People to ping when it breaks*), **only on a red verdict**. Empty on a green one |
-| `{verificateur}` | the verifier's name alone — useful if you write your own verdict sentence |
-| `{date}` | the date the comment is **published** (`17/08/2026`), not the date of the run |
-| `{heure}` | the time it is published (`14:12`) |
+| `{verifier}` | the verifier's name alone — useful if you write your own verdict sentence |
+| `{date}` | the date the comment is **published** (`8/17/2026`), not the date of the run |
+| `{time}` | the time it is published (`14:12`) |
+
+The French names `{commandes}`, `{verificateur}` and `{heure}` are read as well: a template saved before, or
+shared by a French-speaking colleague, keeps working.
 
 **Pinging someone.** The *People to ping when it breaks* field takes **handles** (`@amady @bruno`)
 or a **group** (`@my-team`, which ages better than a list of people), written as is wherever you
@@ -5560,7 +5577,7 @@ per project and exploration answers).
   write gives a corrupted database, which you only discover the day you try to restore it;
 - **`reviews/`**, **`tasks/`** and **`tickets/`**: the reports, agent outputs and screenshots the database
   references by path. Backing up the database alone would leave dead references;
-- a **`LISEZ-MOI.txt`** with the steps to restore — a backup you no longer know how to restore is worth
+- a **`README.txt`** (`LISEZ-MOI.txt` when the interface is in French) with the steps to restore — a backup you no longer know how to restore is worth
   nothing, and it is six months later that you open it.
 
 The **clones and worktrees are excluded**: they come back with a `git clone`, and including them would

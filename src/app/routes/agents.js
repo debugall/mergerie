@@ -216,7 +216,7 @@ async function testerAgent() {
   const logs = [];
   const debut = Date.now();
   try {
-    const output = await copilot.runPrompt('Réponds exactement le mot OK, sans rien d\'autre.', cwd,
+    const output = await copilot.runPrompt(i18n.t('agents.sonde.ok'), cwd,
       { kind: 'ask', saveur: 'ask' }, (m) => logs.push(String(m)));
     return {
       ok: /\bOK\b/i.test(String(output || '')) || copilot.isDryRun(),

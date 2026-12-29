@@ -89,6 +89,9 @@ npx mergerie         # pour de vrai : http://localhost:4319, tes données dans ~
 Depuis un clone, ce sont `npm install` puis `npm run demo` ou `npm start`, avec les données à côté
 du code (`data-demo/`, `data/`).
 
+Le jeu de démo est écrit en français ; `npx mergerie demo --lang en` (ou `MERGERIE_DEMO_LANG=en`
+devant `npm run demo`) le sème en anglais.
+
 Au **premier lancement**, `npx mergerie` cherche `claude` puis `copilot` sur la machine et écrit un
 `.env` court dans `~/.mergerie/` qui pointe `AGENT_BIN` sur celui qu'il trouve. **L'agent se règle
 ensuite à l'écran** — Réglages → Session IA : une liste de **binaires** (binaire, arguments, délai,

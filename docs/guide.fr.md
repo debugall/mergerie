@@ -3790,9 +3790,25 @@ Les **rapports produits par l'IA suivent la langue choisie**, via les gabarits d
 défaut. Un prompt que tu as **personnalisé n'est jamais écrasé** par un changement de langue :
 seuls les gabarits restés au défaut sont réalignés.
 
-> Migration en cours : la coquille de l'interface, les notifications et les messages d'erreur
-> sont traduits ; le contenu des cartes et des listes est encore en français.
-> Contrôle de cohérence du dictionnaire : `npm run i18n:check`.
+Ce que Mergerie **écrit lui-même** suit la langue aussi : journaux de jobs, messages d'erreur,
+consignes qu'il ajoute autour de ton prompt avant de le confier à l'agent, commentaire de
+vérification, mode d'emploi de la sauvegarde, lignes de démarrage dans le terminal. Ce que **des
+personnes ont écrit** n'est jamais traduit — titres de merge requests, tickets, notes, les noms que
+tu as donnés.
+
+Le **jeu de données de la démo** existe dans les deux langues. Ses réponses simulées (tickets Jira,
+sorties d'agents, résultats de vérification) suivent l'écran. Ce qu'il écrit en base une fois — merge
+requests, rapports, sessions, notes — est semé dans une langue, choisie au lancement :
+`npx mergerie demo --lang en`, ou `MERGERIE_DEMO_LANG=en npm run demo` depuis un clone (français sans
+cela). Changer de langue ensuite traduit l'interface, pas ces lignes : relance la démo. Les noms de
+statut Jira restent ceux du Jira fictif.
+
+Quelques **identifiants** sont des mots fixes, les mêmes dans les deux langues, parce qu'ils sont
+enregistrés dans ce qu'une équipe partage : les noms de sortie des nœuds de pipeline (`perimetre`,
+`resume`, `rapport`…), écrits dans tes expressions `{{…}}`. L'aide des pipelines les liste avec ce
+que chacun porte.
+
+> `npm run i18n:check` échoue sur une phrase française en dur hors du dictionnaire.
 
 ### Confort d'usage
 **Les objets ont une adresse.** Un rapport de review, une session et une page de notes s'écrivent
@@ -4206,6 +4222,9 @@ champ :
 | `{verificateur}` | le nom du vérificateur, seul — utile si tu écris ta propre phrase de verdict |
 | `{date}` | la date de **publication** du commentaire (`17/08/2026`), pas celle du run |
 | `{heure}` | l'heure de publication (`14:12`) |
+
+Les noms anglais `{commands}`, `{verifier}` et `{time}` sont lus aussi : ce sont ceux que montre
+l'écran en anglais, et un gabarit partagé par un collègue anglophone fonctionne tel quel.
 
 **Prévenir quelqu'un.** Le champ *Personnes à prévenir quand ça casse* prend des **handles**
 (`@amady @bruno`) ou un **groupe** (`@mon-equipe`, qui vieillit mieux qu'une liste de personnes),

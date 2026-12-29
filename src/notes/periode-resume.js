@@ -28,10 +28,10 @@ function faits(items, repos) {
     if (l.length >= MAX_LIGNES_PAR_DEPOT) continue;
     const x = it.extra || {};
     const jour = String(it.at || '').slice(0, 10);
-    if (it.kind === 'push') l.push(`- push direct sur ${x.branche || '?'} par ${it.author || '?'} le ${jour} : ${(x.commits || []).map((c) => c.title).join(' · ') || it.title || ''}`);
-    else if (it.kind === 'mr_merged') l.push(`- !${it.ref} — ${it.title || ''} (mergée le ${jour} par ${it.author || '?'})`);
-    else if (it.kind === 'mr_new') l.push(`- !${it.ref} — ${it.title || ''} (ouverte le ${jour}, toujours ouverte)`);
-    else l.push(`- !${it.ref} — ${it.title || ''} (fermée sans merge le ${jour})`);
+    if (it.kind === 'push') l.push(t('notes.periode.resume.push', { branche: x.branche || '?', auteur: it.author || '?', jour, titres: (x.commits || []).map((c) => c.title).join(' · ') || it.title || '' }));
+    else if (it.kind === 'mr_merged') l.push(t('notes.periode.resume.mergee', { ref: it.ref, titre: it.title || '', jour, auteur: it.author || '?' }));
+    else if (it.kind === 'mr_new') l.push(t('notes.periode.resume.ouverte', { ref: it.ref, titre: it.title || '', jour }));
+    else l.push(t('notes.periode.resume.fermee', { ref: it.ref, titre: it.title || '', jour }));
   }
   return [...parDepot].map(([k, l]) => `## ${k}\n${l.join('\n')}`).join('\n\n');
 }
@@ -43,7 +43,7 @@ async function resumer(periodeId, onLog = () => {}) {
     .map((it) => { let extra = {}; try { extra = JSON.parse(it.extra || '{}'); } catch { /* illisible */ } return { ...it, extra }; });
   const repos = db.prepare('SELECT id, project FROM repo').all();
   const corps = faits(items, repos) || t('notes.periode.resume.nothing');
-  const prompt = `${t('notes.periode.resume.prompt', { from: p.depuis.slice(0, 10), to: p.jusqua.slice(0, 10) })}\n\n${nonFiable('faits de la période', corps)}`;
+  const prompt = `${t('notes.periode.resume.prompt', { from: p.depuis.slice(0, 10), to: p.jusqua.slice(0, 10) })}\n\n${nonFiable(t('notes.periode.resume.nf'), corps)}`;
   const cwd = path.join(TASKS_DIR, 'periode', String(p.id));
   ensureDir(cwd);
   onLog(t('log.periode.resume-run', { mode: copilot.isDryRun() ? 'dry-run' : t('log.mode.ai') }));

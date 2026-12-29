@@ -370,7 +370,7 @@ function exigerPreuveRestrictions(bin, ecriture, restrictions) {
   const c = (politique.appliquee() && politique.agents().copilot) || {};
   if (!c.exiger_prouve || !ecriture) return;
   const info = infoBinaire(bin);
-  if (!info || !preuveEnregistree(info.empreinte, restrictions, info.version)) refuser('copilot-non-prouve', `${(info && info.version) || '?'} — restrictions changées depuis la preuve`);
+  if (!info || !preuveEnregistree(info.empreinte, restrictions, info.version)) refuser('copilot-non-prouve', `${(info && info.version) || '?'} — ${traduire('err.politique.copilot-restrictions-changees')}`);
 }
 /** Une saveur d'écriture sous `exiger_prouve` : refusée tant que ce binaire n'a pas été prouvé. */
 function exigerPreuve(backend, ecriture, info) {

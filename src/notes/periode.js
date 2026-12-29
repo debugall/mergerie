@@ -31,6 +31,7 @@ const { apresMerge } = require('./discover');
 const { classer, regrouperPushs, classerMr } = require('./periode-classement');
 const { faitParLEquipe, faitParMergerie, ticketsJira } = require('./periode-sources');
 const { estBot } = require('../core/bots');
+const i18n = require('../core/i18n');
 
 const isDemo = () => process.env.MERGERIE_DEMO === '1';
 const JOUR_MS = 24 * 3600 * 1000;
@@ -149,7 +150,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
   catch (e) { partiel.push(`forge : ${String(e.message).split('\n')[0]}`); }
   const classees = toutes.map((m) => ({ m, kind: classerMr(m, depuis, jusqua) })).filter((x) => x.kind);
   const mergees = classees.filter((x) => x.kind === 'mr_merged').map((x) => x.m);
-  log(`${classees.length} merge request(s) dans la fenêtre, dont ${mergees.length} mergée(s)`);
+  log(i18n.t('log.periode.mrs', { n: classees.length, mergees: mergees.length }));
 
   // 2. Le détail des mergées : leurs SHA, écrits dans `mr` — ils serviront à la review.
   const details = new Map();
@@ -157,7 +158,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
     try { details.set(m.iid, await client.getMergeRequest(cfg, repo.project, m.iid)); }
     catch { /* la liste suffit pour classer ; le commit de merge restera « non vérifié » */ }
   }
-  if (mergees.length > MAX_DETAILS_MR) partiel.push(`détails de MR plafonnés à ${MAX_DETAILS_MR}`);
+  if (mergees.length > MAX_DETAILS_MR) partiel.push(i18n.t('log.periode.partiel.details', { max: MAX_DETAILS_MR }));
 
   // Réparation de la base et lignes de l'écran, pour chaque MR classée.
   const clesJira = new Set();
@@ -202,11 +203,11 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
   for (const b of branches) {
     try {
       const r = await git.logFirstParent(cwd, `origin/${b}`, { since: depuis, until: jusqua, max: MAX_CANDIDATS });
-      if (r.partiel) partiel.push(`${b} : commits coupés à ${MAX_CANDIDATS}`);
+      if (r.partiel) partiel.push(i18n.t('log.periode.partiel.commits', { b, max: MAX_CANDIDATS }));
       for (const c of r.commits) candidats.push({ ...c, branche: b });
     } catch (e) { partiel.push(`${b} : ${String(e.message).split('\n')[0]}`); }
   }
-  log(`${candidats.length} commit(s) sur ${branches.join(', ') || 'aucune branche surveillée'}`);
+  log(i18n.t('log.periode.commits', { n: candidats.length, branches: branches.join(', ') || i18n.t('log.periode.aucune-branche') }));
 
   // Passe 1 bis — un merge commit dont le second parent descend d'une MR mergée (merge train,
   // branche mise à jour avant le merge) : testé sur les MR de la même cible, mergées à ±2 jours.
@@ -214,8 +215,8 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
   const tetesConnues = new Set(mrs.flatMap((m) => [m.head_sha, m.merge_commit_sha, m.squash_commit_sha]).filter(Boolean));
   for (const c of candidats) {
     if ((c.parents || []).length < 2 || tetesConnues.has(c.sha) || tetesConnues.has(c.parents[1])) continue;
-    const t = Date.parse(c.date || '') || 0;
-    const proches = mrs.filter((m) => m.head_sha && m.target_branch === c.branche && Math.abs((Date.parse(m.merged_at || '') || 0) - t) <= 2 * JOUR_MS);
+    const quand = Date.parse(c.date || '') || 0;
+    const proches = mrs.filter((m) => m.head_sha && m.target_branch === c.branche && Math.abs((Date.parse(m.merged_at || '') || 0) - quand) <= 2 * JOUR_MS);
     for (const m of proches.slice(0, 6)) {
       if (await git.isAncestor(cwd, m.head_sha, c.parents[1])) { secondParentMr.set(c.sha, m.iid); break; }
     }
@@ -232,7 +233,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
     let empreintesMr = 0;
     for (const m of mrs) {
       if (!m.base_sha || !m.head_sha) continue;
-      if (empreintesMr >= MAX_EMPREINTES_MR) { partiel.push(`empreintes de MR plafonnées à ${MAX_EMPREINTES_MR}`); break; }
+      if (empreintesMr >= MAX_EMPREINTES_MR) { partiel.push(i18n.t('log.periode.partiel.empreintes-mr', { max: MAX_EMPREINTES_MR })); break; }
       let shas = [];
       try { shas = await git.revList(cwd, `${m.base_sha}..${m.head_sha}`, { max: MAX_COMMITS_PAR_MR }); } catch { continue; }
       for (const sha of shas.slice(0, MAX_EMPREINTES_MR - empreintesMr)) {
@@ -244,7 +245,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
     let empreintes = 0;
     for (const c of candidats) {
       if ((c.parents || []).length > 1 || !resultat.directs.some((d) => d.sha === c.sha)) continue;
-      if (empreintes >= MAX_PATCH_IDS) { partiel.push(`empreintes plafonnées à ${MAX_PATCH_IDS}`); break; }
+      if (empreintes >= MAX_PATCH_IDS) { partiel.push(i18n.t('log.periode.partiel.empreintes', { max: MAX_PATCH_IDS })); break; }
       empreintes += 1;
       c.patch_id = await git.patchId(cwd, c.sha).catch(() => null);
     }
@@ -264,7 +265,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
   }
   // Ce qu'on n'a pas demandé du tout (bots) compte comme vérifié : un robot n'est pas un contournement.
   for (const sha of resultat.aVerifier) if (!mrsParCommit.has(sha) && !nonVerifies.has(sha)) mrsParCommit.set(sha, []);
-  if (nonVerifies.size) partiel.push(`passe forge plafonnée : ${nonVerifies.size} commit(s) non vérifié(s)`);
+  if (nonVerifies.size) partiel.push(i18n.t('log.periode.partiel.forge', { n: nonVerifies.size }));
   resultat = classer({ candidats, mrs, secondParentMr, patchIdsParMr, mrsParCommit, nonVerifies });
 
   // 5. Les pushs, avec leur diffstat. GitLab dit quels commits sont partis ensemble
@@ -278,7 +279,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
         let lus = 0;
         for (const ev of evts) {
           if (!surveillees.has(ev.ref) || !ev.commit_to) continue;
-          if (lus >= MAX_EVENEMENTS_PUSH) { partiel.push(`pushs de la forge coupés à ${MAX_EVENEMENTS_PUSH}`); break; }
+          if (lus >= MAX_EVENEMENTS_PUSH) { partiel.push(i18n.t('log.periode.partiel.pushs', { max: MAX_EVENEMENTS_PUSH })); break; }
           lus += 1;
           const plage = ev.commit_from ? `${ev.commit_from}..${ev.commit_to}` : ev.commit_to;
           let shas = [];
@@ -302,7 +303,7 @@ async function construireDepot(cfg, repo, { depuis, jusqua, onLog }) {
       },
     });
   }
-  log(`${pushs.length} push(s) direct(s), ${resultat.attribues.length} commit(s) attribué(s) à une merge request`);
+  log(i18n.t('log.periode.pushs', { n: pushs.length, attribues: resultat.attribues.length }));
 
   // 6. Les tags posés dans la fenêtre (date GitLab, ou lue dans le clone pour GitHub).
   try {
@@ -348,7 +349,7 @@ async function construire({ depuis, jusqua, repoIds = null, onLog = () => {} } =
     try { out.repos.push(await construireDepot(cfg, repo, { ...b, onLog })); }
     catch (e) { out.repos.push({ repo_id: repo.id, project: repo.project, partiel: [String(e.message).split('\n')[0]], items: [], non_calcule: ['push', 'tag', 'branch_gone', 'pipeline'], cles_jira: [] }); }
   }
-  try { out.team = faitParLEquipe(b); } catch (e) { onLog(`équipe : ${e.message}`); }
+  try { out.team = faitParLEquipe(b); } catch (e) { onLog(i18n.t('log.periode.equipe-ko', { message: e.message })); }
   try { out.mergerie = faitParMergerie(b); } catch (e) { onLog(`mergerie : ${e.message}`); }
   try { out.jira = await ticketsJira({ ...b, cfg, cles: out.repos.flatMap((r) => r.cles_jira || []) }); }
   catch (e) { onLog(`jira : ${String(e.message).split('\n')[0]}`); out.partiel_jira = String(e.message).split('\n')[0]; }

@@ -78,12 +78,15 @@ methods**, not a server.
 Requires **Node 22.9+** and `git`.
 
 ```bash
-npx mergerie demo    # see it live in 30 seconds — nothing to clone, no config, no token
+npx mergerie demo --lang en   # see it live in 30 seconds — nothing to clone, no config, no token
 npx mergerie         # the real thing: http://localhost:4319, your data in ~/.mergerie/data
 ```
 
 From a clone, the same two things are `npm install` then `npm run demo` or `npm start`, with the
 data next to the code (`data-demo/`, `data/`).
+
+The demo data set is written in French unless asked otherwise: `--lang en` (or `MERGERIE_DEMO_LANG=en`
+before `npm run demo`) seeds it in English.
 
 On its **first launch**, `npx mergerie` looks for `claude` then `copilot` on the machine and writes a
 short `.env` in `~/.mergerie/` pointing `AGENT_BIN` at the one it finds. **The agent is then set on
@@ -118,7 +121,7 @@ visible on both sides without an agent. A second local repo session shows the op
 branch, pushed commit and open merge request on the folder's line.
 
 ```bash
-npm run demo       # http://localhost:4319
+MERGERIE_DEMO_LANG=en npm run demo       # http://localhost:4319
 ```
 
 ## Built for N repositories

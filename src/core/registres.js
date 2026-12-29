@@ -43,9 +43,9 @@ function normaliserUrls(texte) {
   const out = [];
   lignes.forEach((l, i) => {
     const m = l.match(/^([a-z]+)\s*=\s*(.*)$/i);
-    if (!m) throw new Error(`registry_urls : ligne ${i + 1} — attendu « écosystème=url »`);
+    if (!m) throw new Error(require('./i18n').t('err.registres.ligne', { n: i + 1 }));
     const eco = m[1].toLowerCase();
-    if (!(eco in REGISTRES)) throw new Error(`registry_urls : ligne ${i + 1} — écosystème inconnu « ${m[1]} » (${ECOSYSTEMES.join(', ')})`);
+    if (!(eco in REGISTRES)) throw new Error(require('./i18n').t('err.registres.ecosysteme', { n: i + 1, nom: m[1], connus: ECOSYSTEMES.join(', ') }));
     const url = m[2].trim();
     if (url) {
       let u = null;

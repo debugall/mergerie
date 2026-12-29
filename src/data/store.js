@@ -38,6 +38,7 @@ const registre = require('./store-registry');
 const crypto = require('node:crypto');
 const { etat } = require('./localstate');
 const filtre = require('./partage-filtre');
+const i18n = require('../core/i18n');
 
 /* ---------- « Ajout seul », appliqué et non plus seulement déclaré ----------
  *
@@ -94,7 +95,7 @@ function absolu(relatif) {
   const p = path.resolve(SHARED_DIR, relatif);
   const racine = path.resolve(SHARED_DIR) + path.sep;
   if (p !== path.resolve(SHARED_DIR) && !p.startsWith(racine)) {
-    throw new Error(`store : chemin hors du dépôt de données — ${relatif}`);
+    throw new Error(i18n.t('err.store.hors-depot', { relatif }));
   }
   return p;
 }
@@ -108,7 +109,7 @@ function sousDonnees(sousDossier, nom) {
   const racine = path.resolve(DATA_DIR) + path.sep;
   const p = path.resolve(DATA_DIR, String(sousDossier || ''), String(nom || ''));
   if (!p.startsWith(racine) || /\0/.test(`${sousDossier}${nom}`)) {
-    throw new Error(`store : chemin hors du dossier de données — ${sousDossier}/${nom}`);
+    throw new Error(i18n.t('err.store.hors-dossier', { chemin: `${sousDossier}/${nom}` }));
   }
   return p;
 }
@@ -551,7 +552,7 @@ function ecrire(table, ecrireEnBase) {
   return db.transaction(() => {
     const id = ecrireEnBase();
     const row = lire.get(Number(id));
-    if (!row) throw new Error(`store : ${table}#${id} introuvable après écriture`);
+    if (!row) throw new Error(i18n.t('err.store.introuvable', { table, id }));
     const ctx = contexte();
     poser(table, row, ctx);
     prevenir(table, row, 'ecrit');
@@ -656,7 +657,7 @@ function ecouler() {
       const cle = `${tbl}#${rid}`;
       if (!signales.has(cle)) {
         signales.add(cle);
-        console.log(`[store] ${cle} ${garder ? 'pas encore écrivable' : 'ne peut pas devenir un fichier'} : ${message}`);
+        console.log(`[store] ${cle} ${i18n.t(garder ? 'log.store.pas-encore' : 'log.store.pas-fichier')} : ${message}`);
       }
     }
     if (!garder) oublier.run(tbl, rid);
@@ -729,7 +730,7 @@ function balayer(table, ctx = contexte()) {
      balayage y effacerait le travail de toute l'équipe, et le pousserait. Supprimer sa dernière
      note, elle, retire un ou deux fichiers : ce cas-là passe toujours. */
   if (!attendus.size && aRetirer.length >= 10) {
-    console.log(`[store] balayage de « ${table} » refusé : ${aRetirer.length} fichier(s) dans le dépôt et aucune ligne ici — base non hydratée, pas objets supprimés`);
+    console.log(`[store] ${i18n.t('log.store.balayage-refuse', { table, n: aRetirer.length })}`);
     return 0;
   }
   for (const relatif of aRetirer) supprimerFichier(relatif);
@@ -756,7 +757,7 @@ function verserEnMarge(repoId) {
     /* La cible telle que la session l'écrit dans son fichier : on demande son `toFile` à la
        session plutôt que de recopier ses champs ici. */
     ['task_target', 'task', 'task_id', (r, p) => (registre.pour('task').toFile(p, ctx).targets || [])
-      .find((t) => t.uid === r.uid)],
+      .find((cible) => cible.uid === r.uid)],
   ];
   const ctx = contexte();
   const lire = db.prepare("SELECT value FROM local_state WHERE kind = 'store_hors_perimetre' AND ref = ? AND key = ?");
@@ -822,7 +823,7 @@ function verifierFormat() {
   try { doc = JSON.parse(brut); } catch { return { ok: false, raison: 'marqueur illisible' }; }
   const n = Number(doc.schema);
   if (!Number.isFinite(n)) return { ok: false, raison: 'marqueur sans version de format' };
-  if (n > SCHEMA) return { ok: false, raison: `format ${n} — mettez Mergerie à jour (cette version lit ${SCHEMA})` };
+  if (n > SCHEMA) return { ok: false, raison: i18n.t('err.store.format', { n, schema: SCHEMA }) };
   return { ok: true, neuf: false };
 }
 
@@ -851,7 +852,7 @@ const RACINES_RETIREES = ['git-commands', 'git-ops', 'docker-backups', 'jira'];
     for (const racine of RACINES_RETIREES) {
       for (const relatif of listerFichiers(racine)) { supprimerFichier(relatif); n += 1; }
     }
-    if (n) console.log(`[store] ${n} fichier(s) d'onglets redevenus locaux retirés du dépôt`);
+    if (n) console.log(`[store] ${i18n.t('log.store.onglets-retires', { n })}`);
     try {
       db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'repo', rowid FROM repo").run();
     } catch { /* la file sera remplie au prochain démarrage */ }
@@ -878,7 +879,7 @@ const RACINES_RETIREES = ['git-commands', 'git-ops', 'docker-backups', 'jira'];
   if (!fait) {
     let n = 0;
     for (const relatif of listerFichiers('repos')) { supprimerFichier(relatif); n += 1; }
-    if (n) console.log(`[store] ${n} fichier(s) de dépôts suivis, redevenus locaux, retirés du dépôt`);
+    if (n) console.log(`[store] ${i18n.t('log.store.depots-retires', { n })}`);
     db.prepare(`INSERT INTO local_state (kind, ref, key, value, updated_at)
       VALUES ('data', 'depot', 'repos_locaux', '1', ?)`).run(new Date().toISOString());
   }
@@ -1100,10 +1101,10 @@ function lireFichierImport(relatif) {
   const chemin = absolu(relatif);
   let st;
   try { st = fs.lstatSync(chemin); } catch { return null; }          // absent : c'est une disparition
-  if (st.isSymbolicLink()) throw new Error(`store : ${relatif} est un lien symbolique — refusé`);
+  if (st.isSymbolicLink()) throw new Error(i18n.t('err.store.lien', { relatif }));
   if (!st.isFile()) return null;
   if (st.size > TAILLE_MAX_DOCUMENT) {
-    throw new Error(`store : ${relatif} pèse ${Math.round(st.size / 1e6)} Mo — refusé (plafond ${TAILLE_MAX_DOCUMENT / 1e6} Mo)`);
+    throw new Error(i18n.t('err.store.trop-gros', { relatif, mo: Math.round(st.size / 1e6), max: TAILLE_MAX_DOCUMENT / 1e6 }));
   }
   return fs.readFileSync(chemin, 'utf8');
 }
@@ -1160,7 +1161,7 @@ function validerDocument(table, doc) {
       && (c.repo == null || typeof c.repo === 'string') && (c.global == null || typeof c.global === 'boolean'));
   if (table === 'verifier' && doc.commands !== undefined
     && (!Array.isArray(doc.commands) || doc.commands.some((c) => !ligneAdmise(c)))) {
-    return 'commands n’est pas une liste de chaînes (ou d’objets { command, global, repo })';
+    return i18n.t('err.store.commands');
   }
   return null;
 }
@@ -1275,10 +1276,10 @@ function hydraterFichiers(relatifs) {
   /* LES PIERRES TOMBALES (P5) : une suppression VOULUE par l'administration, dite explicitement — elle échappe donc
      au garde-fou des disparitions massives, et un collègue qui a encore la ligne ne la fait plus revenir. */
   const tombees = [];
-  for (const t of relatifs.filter((r) => r.startsWith(`${filtre.TOMBES}/`))) {
+  for (const tombe of relatifs.filter((r) => r.startsWith(`${filtre.TOMBES}/`))) {
     let chemin = null;
-    try { chemin = JSON.parse(lireFichierImport(t) || 'null').chemin; } catch { /* illisible : ignorée */ }
-    const table = chemin && filtre.cheminTombe(chemin) === t && tablePour(chemin);   // son nom est l'empreinte de son chemin
+    try { chemin = JSON.parse(lireFichierImport(tombe) || 'null').chemin; } catch { /* illisible : ignorée */ }
+    const table = chemin && filtre.cheminTombe(chemin) === tombe && tablePour(chemin);   // son nom est l'empreinte de son chemin
     if (table && !filtre.exclue(table)) tombees.push({ e: registre.pour(table), table, relatif: chemin });
   }
   // Authentifiées (signature), elles s'appliquent ; sinon, elles comptent comme des disparitions (garde-fou plus bas).
@@ -1309,13 +1310,13 @@ function hydraterFichiers(relatifs) {
     }
     if (doc === null) { disparus.push({ e, table, relatif }); continue; }
     const invalide = validerDocument(table, doc) || filtre.importer(table, canonique(e, relatif), doc);
-    if (invalide) { bilan.orphelins.push(`${relatif} : refusé — ${invalide}`); continue; }
+    if (invalide) { bilan.orphelins.push(i18n.t('log.store.orphelin.refuse', { relatif, raison: invalide })); continue; }
     if (e.cheminExact) {
       const m = motifDe(e).exec(canonique(e, relatif));
       const champs = (e.chemin.match(/\{(\w+)\}/g) || []).map((x) => x.slice(1, -1));
       // Des identifiants sans surprise : un nom que git citerait entre guillemets ne retrouverait pas son auteur.
       if (!m || champs.some((c, i) => String(doc[c]) !== m[i + 1] || !/^[0-9A-Za-z_-]{1,64}$/.test(m[i + 1]))) {
-        bilan.orphelins.push(`${relatif} : refusé — le document ne désigne pas ce fichier`);
+        bilan.orphelins.push(i18n.t('log.store.orphelin.autre-fichier', { relatif }));
         continue;
       }
     }
@@ -1324,7 +1325,7 @@ function hydraterFichiers(relatifs) {
       const sha = empreinte(doc[e.corps]);
       const connu = etat.lire(APPEND, md, 'sha');
       if (connu && connu !== sha) {
-        bilan.orphelins.push(`${md} : modifié après sa création — ignoré, l'original reste celui qu'on lit`);
+        bilan.orphelins.push(i18n.t('log.store.orphelin.modifie', { relatif: md }));
         continue;
       }
       if (!connu) etat.ecrire(APPEND, md, 'sha', sha);
@@ -1349,14 +1350,14 @@ function hydraterFichiers(relatifs) {
       const champs = [...e.verdictImmuable, ...(e.verdictImmuableSiPresent || []).filter((c) => doc[c] != null)];
       const sha = empreinte(JSON.stringify(champs.map((champ) => (doc[champ] == null ? null : doc[champ]))));
       if (connuAvant && connuAvant !== sha) {
-        bilan.orphelins.push(`${relatif} : modifié après sa création — ignoré, l'original reste celui qu'on lit`);
+        bilan.orphelins.push(i18n.t('log.store.orphelin.modifie', { relatif }));
         continue;
       }
       if (!connuAvant) etat.ecrire(APPEND, relatif, 'sha', sha);
     }
     /* Une entité se reconnaît à son uid — sauf celles qui ont une clé naturelle et une seule
        ligne possible : `settings.json`, ou un ticket Jira nommé par sa clé. */
-    if (!doc.uid && e.cle !== 'id' && !doc[e.cle]) { bilan.orphelins.push(`${relatif} : sans identité`); continue; }
+    if (!doc.uid && e.cle !== 'id' && !doc[e.cle]) { bilan.orphelins.push(i18n.t('log.store.orphelin.sans-identite', { relatif })); continue; }
     enAttente.push({ table, relatif, doc });
   }
 
@@ -1385,7 +1386,7 @@ function hydraterFichiers(relatifs) {
       }
       /* `fromFile` peut REFUSER une ligne : une pièce jointe dont le binaire n'est pas dans le
          dépôt (clone sans LFS) vaut mieux absente qu'affichée en vignette cassée. */
-      if (!row) { bilan.orphelins.push(`${item.relatif} : ignoré ici (contenu absent du dépôt)`); continue; }
+      if (!row) { bilan.orphelins.push(i18n.t('log.store.orphelin.sans-contenu', { relatif: item.relatif })); continue; }
       const manque = (e.referencesDifferees || [])
         .filter((c) => row[c] === null && item.doc[e.refSource[c]]);
       if (manque.length && tour < 3) { encore.push(item); continue; }
@@ -1449,7 +1450,7 @@ function hydraterFichiers(relatifs) {
        d'un dépôt par un `pull` : ça se fait chez soi, et ça passe par un autre chemin. */
     if ((disparus.length >= 10 && disparus.length > restants) || restants === 0) {
       bilan.refuses = disparus.length;
-      bilan.raison = `hydratation refusée : ${disparus.length} document(s) disparus pour ${restants} restant(s) — le dépôt a été vidé, pas les objets supprimés`;
+      bilan.raison = i18n.t('err.store.hydratation', { n: disparus.length, restants });
       bilan.vide = restants === 0;
       console.log(`[store] ${bilan.raison}`);
     } else {
@@ -1483,7 +1484,7 @@ function hydraterFichiers(relatifs) {
   const remettre = db.prepare('INSERT INTO store_sale (tbl, rid) VALUES (?, ?)');
   for (const r of fileDAvant) remettre.run(r.tbl, r.rid);
   const remettreMenage = db.prepare('INSERT INTO store_menage (tbl) VALUES (?)');
-  for (const t of menagesDAvant) remettreMenage.run(t);
+  for (const m of menagesDAvant) remettreMenage.run(m);
   return bilan;
 }
 
@@ -1573,7 +1574,7 @@ function garderMarge(table, refParent, items) {
 /** Hydrate TOUT le dépôt — au premier démarrage, après un clone, ou quand la base a disparu. */
 function hydraterTout() {
   const format = verifierFormat();
-  if (!format.ok) throw new Error(`store : dépôt de données illisible — ${format.raison}`);
+  if (!format.ok) throw new Error(i18n.t('err.store.illisible', { raison: format.raison }));
   return hydraterFichiers(listerFichiers());
 }
 

@@ -98,6 +98,17 @@ describe('Verdict publié en commentaire', () => {
     /* Un marqueur inconnu reste TEL QUEL au lieu de disparaître : une faute de frappe doit se
        voir dans l'aperçu, pas se traduire par un trou silencieux dans le commentaire. */
     assert.match(verify.composerCommentaire(blocs, '{verdict} {inconnu}', quand), /V \{inconnu\}/);
+
+    /* LES NOMS ANGLAIS sont lus dans les deux langues : un gabarit écrit sur un poste en anglais se rend à
+       l'identique sur un poste en français. En anglais, le gabarit par défaut et la liste des champs les portent. */
+    assert.equal(verify.composerCommentaire({ ...blocs, commandes: 'K' }, '{verifier} {commands} {time}', quand), 'integ K 14:12');
+    const i18n = require('../src/core/i18n');
+    i18n.setLang('en');
+    try {
+      assert.match(verify.gabaritCommentaireDefaut(), /\{commands\}[\s\S]*_Verified on \{date\} at \{time\}\._$/);
+      assert.deepEqual(verify.champsCommentaire(), ['verdict', 'tests', 'commands', 'commits', 'mentions', 'verifier', 'date', 'time']);
+      assert.match(verify.composerCommentaire(blocs, '', quand), /_Verified on 8\/17\/2026 at 14:12\._$/);
+    } finally { i18n.setLang('fr'); }
   });
 
   test('un gabarit vide retombe sur le défaut, et un bloc vide ne laisse pas de trou', () => {
@@ -295,7 +306,7 @@ describe('Verdict publié en commentaire', () => {
 
   test('le gabarit par défaut est servi par le serveur, pas recopié dans l’écran', async () => {
     const { body } = await app.api('GET', '/api/verifiers/comment-template-default');
-    assert.equal(body.template, verify.GABARIT_COMMENTAIRE_DEFAUT);
+    assert.equal(body.template, verify.gabaritCommentaireDefaut());
     assert.ok(body.champs.includes('date') && body.champs.includes('heure'));
   });
 });

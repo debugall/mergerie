@@ -25,6 +25,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const i18n = require('../core/i18n');
 
 const TYPES = ['action', 'ia', 'decision', 'attente', 'git', 'forge', 'donnees', 'notification', 'fin'];
 const NATURES = ['succes', 'echec', 'annulation', 'attente'];
@@ -103,9 +104,9 @@ function normaliser(brut) {
       resultat: txt(w.resultat, 400),
       etapes,
       // Une transition vers une étape qui n'existe pas dessinerait une flèche vers rien.
-      transitions: tableau(w.transitions).filter((t) => t && ids.has(String(t.de)) && ids.has(String(t.vers)))
+      transitions: tableau(w.transitions).filter((tn) => tn && ids.has(String(tn.de)) && ids.has(String(tn.vers)))
         .slice(0, MAX.transitions)
-        .map((t) => ({ de: String(t.de), vers: String(t.vers), libelle: txt(t.libelle, 120), async: !!(t.async || t.asynchrone) })),
+        .map((tn) => ({ de: String(tn.de), vers: String(tn.vers), libelle: txt(tn.libelle, 120), async: !!(tn.async || tn.asynchrone) })),
       issues: tableau(w.issues).filter((i) => i && ids.has(String(i.etape)) && NATURES.includes(i.nature))
         .map((i) => ({ etape: String(i.etape), nature: i.nature })),
       attention: liste(w.attention, 4, 300),
@@ -223,8 +224,8 @@ function rattacher(workflows, composants) {
       let change = false;
       w.etapes.forEach((e, i) => {
         if (e.composant) return;
-        const t = w.transitions.find((x) => x.vers === e.id && (w.etapes.find((y) => y.id === x.de) || {}).composant);
-        const avant = t ? w.etapes.find((y) => y.id === t.de) : null;
+        const tn = w.transitions.find((x) => x.vers === e.id && (w.etapes.find((y) => y.id === x.de) || {}).composant);
+        const avant = tn ? w.etapes.find((y) => y.id === tn.de) : null;
         const prec = avant || (i > 0 && w.etapes[i - 1].composant ? w.etapes[i - 1] : null);
         if (prec) { e.composant = prec.composant; change = true; }
       });
@@ -280,28 +281,28 @@ function relire(json) {
 
 /* Le gabarit du bloc, envoyé au cartographe tel quel : c'est un contrat de machine, comme
    l'en-tête `<<<AGENT>>>`. Les noms de champs sont ceux que `normaliser` lit. */
-const GABARIT = JSON.stringify({
+const gabarit = () => { const g = (cle) => i18n.t(`agents.wf.gabarit.${cle}`); return JSON.stringify({
   workflows: [{
-    id: '<kebab-case>', nom: '<3 à 7 mots>', but: '<1 à 2 phrases>', declencheur: '<écran → bouton, échéance, événement…>',
-    resultat: '<ce qui existe ou a changé à la fin>',
+    id: '<kebab-case>', nom: g('mots-3-7'), but: g('phrases'), declencheur: g('declencheur'),
+    resultat: g('resultat'),
     etapes: [{
-      id: 'e1', titre: '<2 à 6 mots>', type: 'action|ia|decision|attente|git|forge|donnees|notification|fin',
-      explication: '<1 à 2 phrases : ce qui se passe et pourquoi>', regles: ['<règle avec ses valeurs>'],
-      preuves: [{ projet: '<projet>', fichier: '<chemin dans le dépôt>', ligne: 1, symbole: '<texte présent sur cette ligne>' }],
-      composant: '<id du composant où se passe l’étape>',
+      id: 'e1', titre: g('mots-2-6'), type: 'action|ia|decision|attente|git|forge|donnees|notification|fin',
+      explication: g('explication'), regles: [g('regle')],
+      preuves: [{ projet: g('projet'), fichier: g('chemin'), ligne: 1, symbole: g('symbole') }],
+      composant: g('composant'),
     }],
-    transitions: [{ de: 'e1', vers: 'e2', libelle: '<condition courte>', async: false }],
-    issues: [{ etape: '<id d’une étape fin>', nature: 'succes|echec|annulation|attente' }],
-    attention: ['<coût IA, écriture chez les autres, irréversible, fragile…>'],
-    liens: [{ vers: '<id d’un autre workflow>', libelle: '<déclenche, alimente…>' }],
+    transitions: [{ de: 'e1', vers: 'e2', libelle: g('condition'), async: false }],
+    issues: [{ etape: g('etape-fin'), nature: 'succes|echec|annulation|attente' }],
+    attention: [g('attention')],
+    liens: [{ vers: g('autre-wf'), libelle: g('lien') }],
   }],
   composants: [{
-    id: '<kebab-case>', nom: '<2 à 5 mots>', couche: COUCHES.join('|'), role: '<1 phrase>',
-    preuve: { projet: '<projet>', fichier: '<chemin dans le dépôt>', ligne: 1, symbole: '<texte présent sur cette ligne>' },
+    id: '<kebab-case>', nom: g('mots-2-5'), couche: COUCHES.join('|'), role: g('phrase'),
+    preuve: { projet: g('projet'), fichier: g('chemin'), ligne: 1, symbole: g('symbole') },
   }],
-});
+}); };
 
 module.exports = {
   lire, normaliser, normaliserComposants, coucheDuChemin, rattacher, assembler, verifierPreuves, stats, construire, relire,
-  sansPreuve, GABARIT, TYPES, NATURES, COUCHES, MAX,
+  sansPreuve, gabarit, TYPES, NATURES, COUCHES, MAX,
 };

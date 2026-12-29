@@ -10,7 +10,7 @@ function brancher(fn) { demarreur = fn; }
 function inscrire(plugin, kind, runner, exec) { runners.set(cle(plugin, kind), { plugin, kind, runner, exec }); }
 function demarrer(plugin, kind, payload, options) {
   if (!runners.has(cle(plugin, kind))) throw new Error(`${plugin} : jobs.start('${kind}') — genre non inscrit (jobs.register)`);
-  if (!demarreur) throw new Error('la file de jobs n’est pas démarrée');
+  if (!demarreur) throw new Error(require('../core/i18n').t('err.plugins.file-arretee'));
   return demarreur(plugin, kind, payload, options || {});
 }
 /* Les jobs en cours : un plugin tiers pilote le sien, op par op, par l'identifiant. */

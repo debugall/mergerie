@@ -12,13 +12,14 @@
  */
 
 const db = require('../db');
+const { L } = require('./langue');
 
 const isDemo = () => process.env.MERGERIE_DEMO === '1';
 
-const ECHECS = [
-  { test: 'connexion › jeton expiré', message: 'attendu 401, reçu 500',
+const echecs = () => [
+  { test: L('connexion › jeton expiré', 'login › expired token'), message: L('attendu 401, reçu 500', 'expected 401, received 500'),
     log_excerpt: 'AuthController.login\n  TypeError: cannot read property "exp" of undefined' },
-  { test: 'santé › readiness quand la base est absente', message: 'attendu « degraded », reçu « ok »' },
+  { test: L('santé › readiness quand la base est absente', 'health › readiness when the database is missing'), message: L('attendu « degraded », reçu « ok »', 'expected "degraded", received "ok"') },
 ];
 
 /* Rend le couple (base, head) que le script AURAIT répondu, plus le verdict qui en découle.
@@ -28,6 +29,7 @@ function verdictSimule(verifier) {
   const n = db.prepare("SELECT COUNT(*) c FROM verification WHERE status IN ('done','error')").get().c;
   const rouge = n % 2 === 0;
   const base = { version: 1, status: 'pass', total: 218, duration_ms: 89000 };
+  const ECHECS = echecs();
 
   /* Un vérificateur « commandes » ne rend pas la même forme de run qu'un script : le rapport
      montre le déroulé commande par commande. La démo doit donc rejouer LA BONNE forme, sinon
@@ -40,8 +42,8 @@ function verdictSimule(verifier) {
       code: rouge && i === cmds.length - 1 ? 1 : 0,
       duration_ms: i === 0 ? 41000 : 55000,
       output_tail: rouge && i === cmds.length - 1
-        ? 'TAP version 13\nok 1 - panier › calcule le total\nnot ok 2 - connexion › jeton expiré\n# fail 1'
-        : 'ajout de 412 paquets en 41 s',
+        ? `TAP version 13\nok 1 - ${L('panier › calcule le total', 'cart › computes the total')}\nnot ok 2 - ${ECHECS[0].test}\n# fail 1`
+        : L('ajout de 412 paquets en 41 s', 'added 412 packages in 41s'),
     }));
     return {
       verdict: rouge ? 'verified_fail' : 'verified_pass',

@@ -123,52 +123,28 @@ async function construire(db, { maintenant = new Date() } = {}) {
 
   /* Un mode d'emploi DANS l'archive : une sauvegarde qu'on ne sait plus restaurer ne vaut
      rien, et c'est six mois plus tard qu'on l'ouvre, sans se rappeler d'où elle vient. */
-  entrees.push({ nom: 'LISEZ-MOI.txt', data: Buffer.from(modeDEmploi(maintenant, contenu, { sansJetons }), 'utf8') });
+  entrees.push({ nom: t('settings.backup.readme.nom'), data: Buffer.from(modeDEmploi(maintenant, contenu, { sansJetons }), 'utf8') });
 
   return { buffer: zipper(entrees), contenu, octets: total };
 }
 
 function modeDEmploi(maintenant, contenu, { sansJetons = false } = {}) {
-  const jetons = sansJetons ? [
-    'CETTE ARCHIVE NE CONTIENT PAS VOS JETONS EN CLAIR',
-    '  La politique de votre organisation les retire : jetons de forge, de Jira, de Confluence',
-    '  et des plugins. Après restauration, ressaisissez-les (Réglages). Si le coffre est actif,',
-    '  ses jetons, chiffrés par le mot de passe maître, sont restés : il le redemandera.',
-  ] : [
-    'CETTE ARCHIVE CONTIENT VOS JETONS',
-    '  La base qu’elle emporte garde les jetons de ce poste (forge, Jira, plugins) :',
-    '  gardez-la comme un mot de passe — pas dans un dossier partagé, pas en pièce jointe.',
-    '  Avec le coffre (Réglages → Sécurité), ils y sont chiffrés par le mot de passe maître :',
-    '  restaurée, l’archive le redemandera au lancement.',
-  ];
   const lignes = [
-    'Sauvegarde Mergerie',
-    `Faite le ${maintenant.toISOString()}`,
+    t('settings.backup.readme.titre'),
+    t('settings.backup.readme.date', { date: maintenant.toISOString() }),
     '',
-    'CONTENU',
-    ...contenu.map((c) => `  ${c.nom.padEnd(12)} ${String(c.fichiers).padStart(5)} fichier(s)  ${Math.round(c.octets / 1024)} Ko`),
+    t('settings.backup.readme.contenu'),
+    ...contenu.map((c) => `  ${c.nom.padEnd(12)} ${String(c.fichiers).padStart(5)} ${t('settings.backup.readme.fichiers')}  ${Math.round(c.octets / 1024)} ${t('settings.backup.readme.ko')}`),
     '',
-    'CE QUI N’EST PAS DEDANS',
-    '  Les clones git et les worktrees : ils se retrouvent avec un « git clone », et les',
-    '  inclure multiplierait la taille de cette archive sans rien sauver d’irremplaçable.',
+    t('settings.backup.readme.absent'),
     '',
-    ...jetons,
+    t(sansJetons ? 'settings.backup.readme.sans-jetons' : 'settings.backup.readme.jetons'),
     '',
-    'SI VOUS PARTAGEZ VOS DONNÉES AVEC UNE ÉQUIPE',
-    '  Le travail accumulé — reviews, règles, vérificateurs, agents, notes, todos — vit alors',
-    '  dans le dépôt git configuré dans Réglages → Données partagées, et c’est LUI qui fait foi.',
-    '  Cette archive reste utile : elle porte ce qui n’appartient qu’à ce poste (jetons compris,',
-    '  voir plus haut), et elle permet de repartir sans attendre. Mais pour ne rien',
-    '  perdre d’une équipe, c’est le dépôt de données qu’il faut sauvegarder — la forge s’en',
-    '  charge déjà, avec son historique.',
+    t('settings.backup.readme.equipe'),
     '',
-    'RESTAURER',
-    '  1. Arrêter Mergerie (la base ne doit pas être écrite pendant la copie).',
-    '  2. Mettre l’ancien dossier de données de côté :  mv data data.avant-restauration',
-    '  3. Décompresser cette archive à sa place :       mkdir data && unzip <archive> -d data',
-    '  4. Relancer Mergerie. Les clones manquants seront refaits à la demande.',
+    t('settings.backup.readme.restaurer'),
     '',
-    'Le chemin du dossier de données est celui de MERGERIE_DATA_DIR, ou « data/ » par défaut.',
+    t('settings.backup.readme.chemin'),
   ];
   return `${lignes.join('\n')}\n`;
 }

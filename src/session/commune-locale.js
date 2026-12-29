@@ -29,7 +29,7 @@ const dossierEspace = (taskId) => path.join(TASKS_DIR, 'local', String(taskId), 
 
 /* « dans ce dossier » → « dans les dossiers de l'espace » : les gabarits de `localcoder` parlent d'un dossier. */
 const auPluriel = (texte) => String(texte)
-  .split('dans ce dossier').join('dans les dossiers de l’espace de travail décrit plus bas');
+  .split(t('local.prompt.ici')).join(t('local.prompt.ici-espace'));
 
 /**
  * `tous` : les dossiers de la session, chemin résolu sur ce poste. `mode` : `{ planifier, approuver, passKind,
@@ -95,7 +95,7 @@ async function passeLocaleCommune(task, tous, mode, h) {
         const parDefaut = mode.focus && mode.focus.length ? tous.filter((d) => mode.focus.includes(d.id)) : tous;
         const cibles = voulu == null ? parDefaut : (voulu === 'aucun' ? [] : tous.filter((d) => voulu.split(',').includes(noms.get(d.id))));
         for (const d of cibles) fs.appendFileSync(path.join(d.path, 'PROJ_LOCAL_DRYRUN.md'), `\n## ${String(task.prompt).slice(0, 120)}\n`, 'utf8');
-        texte = `(dry-run, espace commun)\n\n${tous.map((d) => `- \`${noms.get(d.id)}/\` : ${cibles.includes(d) ? 'modifié' : 'rien à changer'}`).join('\n')}`;
+        texte = `${t('task.dryrun.commun')}\n\n${tous.map((d) => `- \`${noms.get(d.id)}/\` : ${t(cibles.includes(d) ? 'task.dryrun.commun-modifie' : 'task.dryrun.commun-rien')}`).join('\n')}`;
       }
     } else if (agentsession.backendName() !== 'unknown') {
       const key = `local-${taskId}-commune`;

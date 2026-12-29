@@ -256,21 +256,18 @@ function enrichCopilotError(e, bootstrap, home) {
   const msg = String(e.message || '');
   if (NETWORK_RE.test(msg)) {
     return new Error([
-      'Copilot : échec réseau lors de la validation du jeton — ce n’est pas un problème d’authentification.',
-      `Message d’origine : ${msg.slice(0, 400)}`,
-      'Causes probables : proxy d’entreprise bloquant api.github.com ou api.business.githubcopilot.com, DNS, pare-feu.',
-      `Solutions : 1) vérifier que le serveur joint ces hôtes (curl -x "$HTTP_PROXY" https://api.github.com) ;`,
-      `2) si un proxy est en cause, ajouter un NO_PROXY couvrant ${COPILOT_HOSTS} dans le .env du serveur ;`,
-      '3) relancer ensuite le job.',
+      t('err.copilot.reseau.titre'),
+      t('err.copilot.reseau.origine', { message: msg.slice(0, 400) }),
+      t('err.copilot.reseau.causes'),
+      t('err.copilot.reseau.solutions', { hotes: COPILOT_HOSTS }),
     ].join('\n'));
   }
   if (!AUTH_RE.test(msg)) return e;
   const src = bootstrap && bootstrap.source;
   return new Error([
-    'Copilot : authentification introuvable dans le home isolé.',
-    src ? `Auth liée depuis ${src} : ${bootstrap.linked.join(', ') || '(rien)'} — mais non reconnue.` : 'Aucun home Copilot source trouvé pour importer l’auth.',
-    'Solutions : 1) définir COPILOT_GITHUB_TOKEN / GH_TOKEN dans l’environnement du serveur (.env) ;',
-    `2) ou authentifier ce home une fois : COPILOT_HOME=${home} copilot puis /login.`,
+    t('err.copilot.auth.titre'),
+    src ? t('err.copilot.auth.liee', { src, liens: bootstrap.linked.join(', ') || t('err.copilot.auth.rien') }) : t('err.copilot.auth.sans-source'),
+    t('err.copilot.auth.solutions', { home }),
   ].join('\n'));
 }
 

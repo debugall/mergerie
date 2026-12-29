@@ -28,6 +28,7 @@ const dependances = require('./dependances');
 const empilees = require('./empilees');
 const registre = require('./registre');
 const retouches = require('./retouches');
+const { t } = require('../core/i18n');
 
 const MAX_FICHIERS = 5000;
 const PLAFOND_DEFAUT = 20;
@@ -217,7 +218,7 @@ async function releverTour(cfg, { onLog = (m) => console.log(`[croisements] ${m}
   const pris = max > 0 ? candidats.slice(0, max) : candidats;
   bilan.restants = candidats.length - pris.length;
   bilan.dependances = candidats.filter((c) => c.pour_deps).length;
-  if (bilan.dependances) onLog(`${bilan.dependances} MR à relever pour les dépendances`);
+  if (bilan.dependances) onLog(t('log.croisements.dependances', { n: bilan.dependances }));
   for (const mr of pris) {
     const repo = { id: mr.repo_id, project: mr.project, forge: mr.forge, url: mr.url };
     if (mr.pour_fichiers) {
@@ -226,11 +227,11 @@ async function releverTour(cfg, { onLog = (m) => console.log(`[croisements] ${m}
         bilan.sources[r.source] = (bilan.sources[r.source] || 0) + 1;
         if (r.refused) {
           bilan.refuses += 1;
-          onLog(`!${mr.iid} (${mr.project}) : ${r.files} fichiers, liste non relevée — au-delà de ${MAX_FICHIERS}, un croisement ne dirait plus rien`);
+          onLog(t('log.croisements.trop-fichiers', { iid: mr.iid, project: mr.project, n: r.files, max: MAX_FICHIERS }));
         } else bilan.releves += 1;
       } catch (e) {
         bilan.erreurs += 1;
-        onLog(`!${mr.iid} (${mr.project}) : fichiers non relevés${mr.is_fork ? ' (merge request venue d’un fork)' : ''} — ${e.message}`);
+        onLog(t('log.croisements.fichiers-ko', { iid: mr.iid, project: mr.project, fork: mr.is_fork ? t('log.croisements.fork') : '', message: e.message }));
       }
     }
     if (mr.pour_commits) {
@@ -238,7 +239,7 @@ async function releverTour(cfg, { onLog = (m) => console.log(`[croisements] ${m}
         const r = await empilees.releverEtPoser(cfg, repo, mr);
         if (r.refused) {
           bilan.commits.refuses += 1;
-          onLog(`!${mr.iid} (${mr.project}) : ${r.count} commits, liste non relevée — ${r.refused === 'truncated' ? 'tronquée par la forge' : `au-delà de ${empilees.MAX_COMMITS}`}, une inclusion ne se calcule pas sur une liste partielle`);
+          onLog(t('log.croisements.trop-commits', { iid: mr.iid, project: mr.project, n: r.count, raison: r.refused === 'truncated' ? t('log.croisements.tronquee') : t('log.croisements.au-dela', { max: empilees.MAX_COMMITS }) }));
         } else bilan.commits.releves += 1;
       } catch (e) {
         /* Une forge muette sur les commits ne prend pas une place du plafond à chaque tour : le refus
@@ -246,7 +247,7 @@ async function releverTour(cfg, { onLog = (m) => console.log(`[croisements] ${m}
         bilan.commits.erreurs += 1;
         // …sauf quand c'est le RÉSEAU qui a manqué (forge injoignable) : rien n'est posé, le tour du retour reprendra.
         if (!(e && (e.reseau || e.code === 'FORGE_INJOIGNABLE'))) empilees.poserCommits(mr.id, { sha: mr.current_sha, target: mr.target_branch, refused: 'error' });
-        onLog(`!${mr.iid} (${mr.project}) : commits non relevés — ${e.message}`);
+        onLog(t('log.croisements.commits-ko', { iid: mr.iid, project: mr.project, message: e.message }));
       }
     }
   }

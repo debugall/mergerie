@@ -27,6 +27,18 @@ const { diffPour } = require('../src/demo/diff');
 const agentpassDemo = require('../src/agent/pass');
 initDirs();
 
+/* LA LANGUE DU JEU DE DÉMO SE CHOISIT AU SEMIS. Ce que ce script écrit est du contenu — titres de merge
+   requests, rapports, sessions, notes — posé en base UNE fois : il ne peut pas suivre l'écran comme le font
+   les réponses simulées de `src/demo/`. `MERGERIE_DEMO_LANG=en` (ou `mergerie demo --lang en`) le sème en
+   anglais ; changer de langue ensuite à l'écran traduit l'interface, pas ces lignes — il faut re-semer.
+   Chaque texte porte ses deux versions côte à côte : `L('français', 'English')`. La langue est aussi posée
+   dans la configuration AVANT tout le reste : les agents livrés, les prompts par défaut et les modules de
+   `src/demo/` appelés d'ici (cartes de processus, lancements de pipeline) s'écrivent alors dans la même. */
+const LANGUE = process.env.MERGERIE_DEMO_LANG === 'en' ? 'en' : 'fr';
+const L = (fr, en) => (LANGUE === 'en' ? en : fr);
+require('../src/data/config').updateConfig({ language: LANGUE });
+require('../src/core/i18n').setLang(LANGUE);
+
 /* Un PNG uni, fabriqué à la main : la démo a besoin d'une image, pas d'un binaire versionné.
    Un PNG = signature + IHDR + IDAT (zlib) + IEND, chaque bloc préfixé de sa taille et suivi
    de son CRC32 — c'est tout ce que réclame le format pour une image sans transparence. */
@@ -101,7 +113,7 @@ function depotLocalDeDemo() {
   /* Identité posée sur CE dépôt : la machine qui joue la démo n'a pas forcément de
      `user.email` global, et `git commit` refuserait. */
   g(travail, 'config', 'user.email', 'demo@mergerie.local');
-  g(travail, 'config', 'user.name', 'Démo Mergerie');
+  g(travail, 'config', 'user.name', L('Démo Mergerie', 'Mergerie Demo'));
   g(travail, 'remote', 'add', 'origin', DEPOT_LOCAL);
 
   const tarif = (remise, note) => `// Tarification des abonnements\n`
@@ -112,8 +124,8 @@ function depotLocalDeDemo() {
     + `}\n\nmodule.exports = { prixAnnuel, REMISE_FIDELITE };\n`;
 
   fs.writeFileSync(path.join(travail, 'tarification.js'), tarif('0.05', 'remise fidélité : 5 %'));
-  fs.writeFileSync(path.join(travail, 'README.md'), '# Tarification\n\nLe calcul des prix d’abonnement.\n');
-  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', 'tarification : calcul du prix annuel');
+  fs.writeFileSync(path.join(travail, 'README.md'), L('# Tarification\n\nLe calcul des prix d’abonnement.\n', '# Pricing\n\nSubscription price calculation.\n'));
+  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', L('tarification : calcul du prix annuel', 'pricing: annual price calculation'));
   g(travail, 'push', '-q', '-u', 'origin', 'main');
 
   // La branche : la remise passe à 10 %, et un plafond apparaît.
@@ -122,14 +134,14 @@ function depotLocalDeDemo() {
     tarif('0.10', 'remise fidélité : 10 % à partir de 2 ans'));
   fs.writeFileSync(path.join(travail, 'plafond.js'),
     '// Plafond de remise, ajouté par la branche\nmodule.exports = { PLAFOND: 200 };\n');
-  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', 'remise fidélité portée à 10 %');
+  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', L('remise fidélité portée à 10 %', 'loyalty discount raised to 10%'));
   g(travail, 'push', '-q', '-u', 'origin', 'feature/remise-fidelite');
 
   // Pendant ce temps, `main` a bougé sur LA MÊME LIGNE : voilà le conflit.
   g(travail, 'checkout', '-q', 'main');
   fs.writeFileSync(path.join(travail, 'tarification.js'),
     tarif('0.07', 'remise fidélité : 7 % (décision du comité tarifaire)'));
-  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', 'remise fidélité portée à 7 %');
+  g(travail, 'add', '-A'); g(travail, 'commit', '-qm', L('remise fidélité portée à 7 %', 'loyalty discount raised to 7%'));
   g(travail, 'push', '-q', 'origin', 'main');
   fs.rmSync(travail, { recursive: true, force: true });   // seul le bare sert ensuite
 }
@@ -167,37 +179,37 @@ function posteDeDemo() {
   const MOI = ['Moi', 'moi@boutique.demo'];
   const panier = (lignes) => `// Panier : lignes, total, remise\n${lignes.join('\n')}\n\nmodule.exports = { total };\n`;
 
-  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n');
+  ecrire('README.md', L('# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n', '# boutique-api\n\nThe shop API: catalogue, cart, orders.\n'));
   ecrire('package.json', '{\n  "name": "boutique-api",\n  "version": "1.4.0",\n  "main": "src/index.js"\n}\n');
   ecrire('src/index.js', "const panier = require('./panier');\nconst catalogue = require('./catalogue');\n\nmodule.exports = { panier, catalogue };\n");
   ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n];\n\nmodule.exports = { PRODUITS };\n");
   ecrire('src/panier.js', panier(['function total(lignes) {', '  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '}']));
   ecrire('src/ancien-export.js', "// Export CSV des paniers — remplacé par l'API commandes.\nmodule.exports = () => '';\n");
-  commit('catalogue et panier : première version', LINA, 9, 3);
+  commit(L('catalogue et panier : première version', 'catalogue and cart: first version'), LINA, 9, 3);
   ecrire('src/catalogue.js', "const PRODUITS = [\n  { id: 1, nom: 'Carnet', prix: 4.5 },\n  { id: 2, nom: 'Stylo', prix: 1.2 },\n  { id: 3, nom: 'Agenda 2027', prix: 12 },\n];\n\nmodule.exports = { PRODUITS };\n");
-  commit('catalogue : agenda 2027', KARIM, 7, 5);
+  commit(L('catalogue : agenda 2027', 'catalogue: 2027 diary'), KARIM, 7, 5);
   ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nmodule.exports = { creer };\n");
-  commit('commandes : création d’une commande depuis le panier', LINA, 5, 2);
+  commit(L('commandes : création d’une commande depuis le panier', 'orders: create an order from the cart'), LINA, 5, 2);
   // Des versions, pour la Chronologie : un tag annoté par release, poussé avec main.
-  g({ GIT_COMMITTER_DATE: jour(5, 1) }, 'tag', '-a', 'v1.3.0', '-m', 'Release 1.3 — commandes');
+  g({ GIT_COMMITTER_DATE: jour(5, 1) }, 'tag', '-a', 'v1.3.0', '-m', L('Release 1.3 — commandes', 'Release 1.3 — orders'));
   ecrire('src/panier.js', panier(['function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round(brut * 100) / 100;', '}']));
-  commit('panier : total arrondi au centime', KARIM, 3, 6);
-  g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', 'Release 1.4 — total arrondi');
+  commit(L('panier : total arrondi au centime', 'cart: total rounded to the cent'), KARIM, 3, 6);
+  g({ GIT_COMMITTER_DATE: jour(3, 5) }, 'tag', '-a', 'v1.4.0', '-m', L('Release 1.4 — total arrondi', 'Release 1.4 — rounded total'));
   /* Un sous-module, pour l'onglet Sous-modules : le SDK de paiement, enregistré sur v2.0.0 alors que v2.1.0 et un
      commit de plus sont sortis — « Dernier tag » et « Dernier commit de main » ont de quoi faire. */
   const sdk = path.join(DEMO_DIR, 'depots', 'paiement-sdk');
   fs.mkdirSync(sdk, { recursive: true });
   const s = (env, ...a) => execFileSync('git', a, { cwd: sdk, stdio: 'pipe', env: { ...process.env, ...env } });
   s({}, 'init', '-q', '-b', 'main', '.');
-  [['v2.0.0', 'paiement : carte bancaire', 12], ['v2.1.0', 'paiement : 3-D Secure 2', 6], [null, 'paiement : délai de réponse configurable', 2]].forEach(([tag, msg, j]) => {
-    const env = { GIT_AUTHOR_NAME: 'Équipe paiement', GIT_AUTHOR_EMAIL: 'paiement@boutique.demo', GIT_COMMITTER_NAME: 'Équipe paiement', GIT_COMMITTER_EMAIL: 'paiement@boutique.demo', GIT_AUTHOR_DATE: jour(j, 0), GIT_COMMITTER_DATE: jour(j, 0) };
+  [['v2.0.0', L('paiement : carte bancaire', 'payment: bank card'), 12], ['v2.1.0', L('paiement : 3-D Secure 2', 'payment: 3-D Secure 2'), 6], [null, L('paiement : délai de réponse configurable', 'payment: configurable response timeout'), 2]].forEach(([tag, msg, j]) => {
+    const env = { GIT_AUTHOR_NAME: L('Équipe paiement', 'Payments team'), GIT_AUTHOR_EMAIL: 'paiement@boutique.demo', GIT_COMMITTER_NAME: L('Équipe paiement', 'Payments team'), GIT_COMMITTER_EMAIL: 'paiement@boutique.demo', GIT_AUTHOR_DATE: jour(j, 0), GIT_COMMITTER_DATE: jour(j, 0) };
     fs.writeFileSync(path.join(sdk, 'index.js'), `// SDK de paiement\nmodule.exports = { version: '${tag || 'main'}' };\n`);
     s(env, 'add', '-A'); s(env, 'commit', '-qm', msg);
     if (tag) s(env, 'tag', '-a', tag, '-m', `SDK ${tag}`);
   });
   g({}, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sdk, 'vendor/paiement-sdk');
   execFileSync('git', ['checkout', '-q', 'v2.0.0'], { cwd: path.join(w, 'vendor/paiement-sdk'), stdio: 'pipe' });
-  commit('vendor : SDK de paiement en sous-module (v2.0.0)', KARIM, 3, 4);
+  commit(L('vendor : SDK de paiement en sous-module (v2.0.0)', 'vendor: payment SDK as a submodule (v2.0.0)'), KARIM, 3, 4);
   g({}, 'push', '-q', '-u', 'origin', 'main', '--follow-tags');
   // De quoi changer de branche : une locale, et une distante qu'on n'a pas encore chez soi.
   g({}, 'branch', 'correctif/tva');
@@ -207,16 +219,16 @@ function posteDeDemo() {
   g({}, 'fetch', '-q', 'origin');
   // Deux commits locaux, pas encore poussés.
   ecrire('src/commandes.js', "// Commandes : création et suivi\nfunction creer(panier) {\n  return { id: Date.now(), lignes: panier, statut: 'nouvelle' };\n}\n\nfunction annuler(commande) {\n  return { ...commande, statut: 'annulée' };\n}\n\nmodule.exports = { creer, annuler };\n");
-  commit('commandes : annulation', MOI, 1, 4);
-  ecrire('README.md', '# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n\n## Lancer\n\n    npm start\n');
-  commit('readme : comment lancer', MOI, 0, 5);
+  commit(L('commandes : annulation', 'orders: cancellation'), MOI, 1, 4);
+  ecrire('README.md', L('# boutique-api\n\nL’API de la boutique : catalogue, panier, commandes.\n\n## Lancer\n\n    npm start\n', '# boutique-api\n\nThe shop API: catalogue, cart, orders.\n\n## Run\n\n    npm start\n'));
+  commit(L('readme : comment lancer', 'readme: how to run'), MOI, 0, 5);
 
   // Deux stashs : une piste abandonnée, puis une idée mise de côté avec un fichier nouveau.
   ecrire('src/catalogue.js', fs.readFileSync(path.join(w, 'src/catalogue.js'), 'utf8').replace("prix: 12 }", "prix: 12, stock: 40 }"));
-  g({}, 'stash', 'push', '-q', '-m', 'essai : stock dans le catalogue');
+  g({}, 'stash', 'push', '-q', '-m', L('essai : stock dans le catalogue', 'trial: stock in the catalogue'));
   ecrire('src/livraison.js', "// Frais de livraison — idée à reprendre\nmodule.exports = (total) => (total >= 50 ? 0 : 4.9);\n");
   ecrire('src/panier.js', panier(['const livraison = require(\'./livraison\');', '', 'function total(lignes) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  return Math.round((brut + livraison(brut)) * 100) / 100;', '}']));
-  g({}, 'stash', 'push', '-q', '--include-untracked', '-m', 'frais de livraison (à reprendre)');
+  g({}, 'stash', 'push', '-q', '--include-untracked', '-m', L('frais de livraison (à reprendre)', 'delivery fees (to pick up again)'));
 
   // Le travail en cours : de chaque nature.
   ecrire('src/panier.js', panier(['const REMISE_FIDELITE = 0.05;', '', 'function total(lignes, fidele = false) {', '  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);', '  const net = fidele ? brut * (1 - REMISE_FIDELITE) : brut;', '  return Math.round(net * 100) / 100;', '}']));
@@ -224,7 +236,7 @@ function posteDeDemo() {
   g({}, 'add', 'package.json');
   fs.rmSync(path.join(w, 'src/ancien-export.js'));
   ecrire('src/remise.js', "// Remise fidélité : à brancher sur le panier\nmodule.exports = { taux: 0.05 };\n");
-  ecrire('notes.txt', 'À faire : brancher la remise sur la commande.\n');
+  ecrire('notes.txt', L('À faire : brancher la remise sur la commande.\n', 'To do: wire the discount into the order.\n'));
 }
 posteDeDemo();
 
@@ -253,8 +265,8 @@ function posteEnConflitDeDemo() {
     'export const police = "Inter, sans-serif";']));
   ecrire('src/styles.css', ':root {\n  --rayon: 6px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
   ecrire('src/panier.js', "export function total(lignes) {\n  return lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n}\n");
-  ecrire('README.md', '# boutique-web\n\nLe site de la boutique.\n');
-  commit('init : thème, styles et panier', 'Lina Roux', 6);
+  ecrire('README.md', L('# boutique-web\n\nLe site de la boutique.\n', '# boutique-web\n\nThe shop website.\n'));
+  commit(L('init : thème, styles et panier', 'init: theme, styles and cart'), 'Lina Roux', 6);
   g({}, 'checkout', '-q', '-b', 'feature/theme-sombre');
   ecrire('src/theme.js', theme([
     'export const couleurs = {', "  fond: '#0f1420',", "  texte: '#e6ebf5',", "  accent: '#2563eb',", '};', '',
@@ -262,7 +274,7 @@ function posteEnConflitDeDemo() {
     "  racine.dataset.theme = 'sombre';", '}', '',
     'export const police = "Inter, sans-serif";']));
   ecrire('src/styles.css', ':root {\n  --rayon: 4px;\n  --espace: 8px;\n  color-scheme: dark;\n}\n\n.bouton {\n  padding: var(--espace);\n  border-radius: var(--rayon);\n}\n');
-  commit('thème sombre : couleurs et color-scheme', 'Karim Belkacem', 3);
+  commit(L('thème sombre : couleurs et color-scheme', 'dark theme: colours and color-scheme'), 'Karim Belkacem', 3);
   g({}, 'checkout', '-q', 'develop');
   ecrire('src/theme.js', theme([
     'export const couleurs = {', "  fond: '#f5f7fb',", "  texte: '#1b2230',", "  accent: '#1d4ed8',", '};', '',
@@ -270,7 +282,7 @@ function posteEnConflitDeDemo() {
     'export const police = "Inter, system-ui, sans-serif";']));
   ecrire('src/styles.css', ':root {\n  --rayon: 8px;\n  --espace: 8px;\n}\n\n.bouton {\n  padding: var(--espace) calc(var(--espace) * 2);\n  border-radius: var(--rayon);\n}\n');
   ecrire('src/panier.js', "export function total(lignes) {\n  const brut = lignes.reduce((s, l) => s + l.prix * l.qte, 0);\n  return Math.round(brut * 100) / 100;\n}\n");
-  commit('develop : fond plus doux, accent plus foncé, boutons plus larges', 'Lina Roux', 1);
+  commit(L('develop : fond plus doux, accent plus foncé, boutons plus larges', 'develop: softer background, darker accent, wider buttons'), 'Lina Roux', 1);
   try { g({}, 'merge', '--no-edit', 'feature/theme-sombre'); } catch { /* attendu : deux conflits */ }
 }
 posteEnConflitDeDemo();
@@ -307,7 +319,7 @@ const PROJECTS = [
 db.prepare(`UPDATE config SET gitlab_url = ?, access_token = '', jira_url = ?, ai_extra_instructions = ? WHERE id = 1`)
   .run('https://gitlab.demo', 'https://jira.demo',
     // Des consignes permanentes remplies : un champ vide ne montrerait pas à quoi il sert.
-    'Commente en français.\nLance `npm run check` avant de committer.\nN’ajoute aucune dépendance sans le demander.');
+    L('Commente en français.\nLance `npm run check` avant de committer.\nN’ajoute aucune dépendance sans le demander.', 'Comment in English.\nRun `npm run check` before committing.\nDo not add any dependency without asking.'));
 
 // Un autre binaire que le défaut : la modale de session montre alors son sélecteur « Binaire ».
 const cliOllama = db.prepare(`INSERT INTO agent_cli (name, bin, args, env, timeout_ms, backend, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 'claude', ?, ?)`)
@@ -323,22 +335,22 @@ for (const p of PROJECTS) {
 
 // ---------- règle par chemin (fait apparaître le badge « risque ») ----------
 db.prepare('INSERT INTO review_rule (branch_match, path_match, label, content, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-  .run('', '**/migrations/**, *.sql', 'migrations', 'Vérifier la réversibilité de la migration et le risque de lock sur les grosses tables.', at(50));
+  .run('', '**/migrations/**, *.sql', 'migrations', L('Vérifier la réversibilité de la migration et le risque de lock sur les grosses tables.', 'Check that the migration is reversible and the risk of a lock on large tables.'), at(50));
 db.prepare('INSERT INTO review_rule (branch_match, path_match, label, content, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-  .run('hotfix', '', '', 'Branche hotfix : vérifier qu\'un test de non-régression couvre le correctif.', at(50));
+  .run('hotfix', '', '', L('Branche hotfix : vérifier qu\'un test de non-régression couvre le correctif.', 'Hotfix branch: check that a regression test covers the fix.'), at(50));
 
 // ---------- un groupe de dépôts : « backend », et ce qu'il porte ----------
 const groupeBackend = db.prepare('INSERT INTO repo_group (name, description, ai_extra_instructions, created_at) VALUES (?, ?, ?, ?)')
-  .run('backend', 'Les services de l\'API et leurs bibliothèques', 'Commente en français ; lance `npm test` avant de committer.', at(45)).lastInsertRowid;
+  .run('backend', L('Les services de l\'API et leurs bibliothèques', 'The API services and their libraries'), L('Commente en français ; lance `npm test` avant de committer.', 'Comment in English; run `npm test` before committing.'), at(45)).lastInsertRowid;
 for (const projet of ['groupe/api-core', 'groupe/webapp-front']) {
   if (repoIds[projet]) db.prepare('INSERT INTO repo_group_member (group_id, repo_id) VALUES (?, ?)').run(groupeBackend, repoIds[projet]);
 }
 db.prepare('INSERT INTO review_rule (branch_match, path_match, label, content, group_id, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)')
-  .run('', 'src/api/**', 'contrat API', 'Un changement de route ou de schéma de réponse met à jour le contrat OpenAPI et ses tests.', groupeBackend, at(44));
+  .run('', 'src/api/**', L('contrat API', 'API contract'), L('Un changement de route ou de schéma de réponse met à jour le contrat OpenAPI et ses tests.', 'A change to a route or a response schema updates the OpenAPI contract and its tests.'), groupeBackend, at(44));
 
 // ---------- rapport Markdown réaliste ----------
 function reviewMd(mr, note, findings) {
-  return `# Revue de code — !${mr.iid} ${mr.title}
+  return L(`# Revue de code — !${mr.iid} ${mr.title}
 
 > Branche \`${mr.source_branch}\` → \`${mr.target_branch}\` · projet \`${mr.project}\`
 
@@ -354,15 +366,36 @@ ${findings.map((f) => `- **[${f.severity}]** \`${f.file}:${f.line}\` — ${f.tit
 
 ## Note globale
 **${note}/10** — ${note >= 8 ? 'bon niveau, corrections mineures' : note >= 6 ? 'correct, quelques points à traiter' : 'à revoir avant merge'}.
-`;
+`, `# Code review — !${mr.iid} ${mr.title}
+
+> Branch \`${mr.source_branch}\` → \`${mr.target_branch}\` · project \`${mr.project}\`
+
+## Summary
+This MR ${mr.summary}. The changes are consistent overall; a few points to watch below.
+
+## Findings
+${findings.map((f) => `- **[${f.severity}]** \`${f.file}:${f.line}\` — ${f.title}.`).join('\n')}
+
+## What's good
+- The commits are clearly split and the scope stays under control.
+- The business logic is readable and the main edge cases are covered.
+
+## Overall score
+**${note}/10** — ${note >= 8 ? 'good level, minor fixes' : note >= 6 ? 'acceptable, a few points to address' : 'needs rework before merge'}.
+`);
 }
 function explainMd(mr) {
-  return `# Explication — !${mr.iid}
+  return L(`# Explication — !${mr.iid}
 
 Cette merge request ${mr.summary}. Concrètement, elle touche ${mr.changed.length} fichier(s) et
 s'inscrit dans le flux ${mr.target_branch}. Pour un relecteur pressé : concentre-toi sur les fichiers
 listés dans le rapport de revue, c'est là que se situent les points de vigilance.
-`;
+`, `# Explanation — !${mr.iid}
+
+This merge request ${mr.summary}. In practice, it touches ${mr.changed.length} file(s) and
+belongs to the ${mr.target_branch} flow. For a reviewer in a hurry: focus on the files
+listed in the review report, that is where the points to watch are.
+`);
 }
 
 const SEVERITIES = ['blocker', 'major', 'minor', 'info'];
@@ -373,29 +406,29 @@ function fp(file, title) {
 
 // ---------- MR fictives ----------
 const MRS = [
-  { project: 'groupe/api-core', title: 'Ajout endpoint /health et readiness probe', branch: 'feat/PROJ-812-health', status: 'to_review', changed: ['src/routes/health.js', 'src/app.js'], summary: 'ajoute une sonde de santé et de disponibilité' },
-  { project: 'groupe/api-core', title: 'Migration : index sur orders(created_at)', branch: 'feat/PROJ-833-order-index', status: 'to_review', changed: ['db/migrations/041_orders_index.sql', 'src/dao/orders.js'], summary: 'ajoute un index pour accélérer les requêtes de commandes' },
-  { project: 'groupe/webapp-front', title: 'Refonte du formulaire de connexion', branch: 'feat/PROJ-790-login', status: 'to_review', changed: ['src/pages/Login.jsx', 'src/api/auth.js', 'src/styles/login.css'], summary: 'refond l\'écran de connexion et sa validation' },
-  { project: 'groupe/batch-jobs', title: 'Hotfix : timeout export nocturne', branch: 'hotfix/export-timeout', status: 'to_review', changed: ['jobs/nightlyExport.js'], summary: 'corrige un timeout sur l\'export de nuit' },
-  { project: 'groupe/webapp-front', title: 'Ajout du dark mode', branch: 'feat/PROJ-701-dark', status: 'to_review', changed: ['src/theme.js', 'src/components/Toggle.jsx'], summary: 'introduit un thème sombre configurable' },
-  { project: 'acme/design-system', title: 'Tokens de couleur : passage en HSL', branch: 'feat/DS-118-hsl-tokens', status: 'to_review', changed: ['src/tokens/color.ts', 'docs/theming.md'], summary: 'convertit les tokens de couleur en HSL' },
+  { project: 'groupe/api-core', title: L('Ajout endpoint /health et readiness probe', 'Add /health endpoint and readiness probe'), branch: 'feat/PROJ-812-health', status: 'to_review', changed: ['src/routes/health.js', 'src/app.js'], summary: L('ajoute une sonde de santé et de disponibilité', 'adds a health and readiness probe') },
+  { project: 'groupe/api-core', title: L('Migration : index sur orders(created_at)', 'Migration: index on orders(created_at)'), branch: 'feat/PROJ-833-order-index', status: 'to_review', changed: ['db/migrations/041_orders_index.sql', 'src/dao/orders.js'], summary: L('ajoute un index pour accélérer les requêtes de commandes', 'adds an index to speed up order queries') },
+  { project: 'groupe/webapp-front', title: L('Refonte du formulaire de connexion', 'Login form redesign'), branch: 'feat/PROJ-790-login', status: 'to_review', changed: ['src/pages/Login.jsx', 'src/api/auth.js', 'src/styles/login.css'], summary: L('refond l\'écran de connexion et sa validation', 'reworks the login screen and its validation') },
+  { project: 'groupe/batch-jobs', title: L('Hotfix : timeout export nocturne', 'Hotfix: nightly export timeout'), branch: 'hotfix/export-timeout', status: 'to_review', changed: ['jobs/nightlyExport.js'], summary: L('corrige un timeout sur l\'export de nuit', 'fixes a timeout on the nightly export') },
+  { project: 'groupe/webapp-front', title: L('Ajout du dark mode', 'Add dark mode'), branch: 'feat/PROJ-701-dark', status: 'to_review', changed: ['src/theme.js', 'src/components/Toggle.jsx'], summary: L('introduit un thème sombre configurable', 'introduces a configurable dark theme') },
+  { project: 'acme/design-system', title: L('Tokens de couleur : passage en HSL', 'Colour tokens: switch to HSL'), branch: 'feat/DS-118-hsl-tokens', status: 'to_review', changed: ['src/tokens/color.ts', 'docs/theming.md'], summary: L('convertit les tokens de couleur en HSL', 'converts the colour tokens to HSL') },
   /* B7 — CELLE-CI TOUCHE LA CARTE « Notifications » : ses chemins sont exactement ceux que la
      carte de l'agent de domaine cite (`src/notify.js`, `src/templates/notifications`). Sans
      elle, le badge « touche la carte … » et le contexte de domaine ajouté au prompt de review
      n'auraient rien à montrer en démo — et une fonctionnalité qu'on ne voit pas en démo est
      une fonctionnalité qu'on croit cassée. */
-  { project: 'groupe/api-core', title: 'Notifications : canal Slack pour les alertes', branch: 'feat/PROJ-845-slack', status: 'to_review', changed: ['src/notify.js', 'src/templates/notifications/slack.md'], summary: 'ajoute un canal Slack aux notifications' },
+  { project: 'groupe/api-core', title: L('Notifications : canal Slack pour les alertes', 'Notifications: Slack channel for alerts'), branch: 'feat/PROJ-845-slack', status: 'to_review', changed: ['src/notify.js', 'src/templates/notifications/slack.md'], summary: L('ajoute un canal Slack aux notifications', 'adds a Slack channel to notifications') },
 ];
 // MR déjà reviewées / traitées, réparties dans le temps pour les stats
 const REVIEWED = [
-  { project: 'groupe/api-core', title: 'Validation stricte des payloads webhooks', branch: 'feat/PROJ-640-webhook', daysAgo: 3, note: 8.4, status: 'reviewed', changed: ['src/webhooks/validate.js'], summary: 'renforce la validation des webhooks entrants' },
-  { project: 'groupe/api-core', title: 'Cache Redis sur le catalogue', branch: 'feat/PROJ-655-cache', daysAgo: 6, note: 7.1, status: 'reviewed', changed: ['src/services/catalog.js', 'src/cache/redis.js'], summary: 'met en cache le catalogue produit' },
-  { project: 'groupe/webapp-front', title: 'Pagination de la liste clients', branch: 'feat/PROJ-620-pagination', daysAgo: 9, note: 6.2, status: 'reviewed', changed: ['src/pages/Clients.jsx'], summary: 'ajoute la pagination côté liste clients' },
-  { project: 'groupe/batch-jobs', title: 'Parallélisation de l\'import CSV', branch: 'feat/PROJ-590-import', daysAgo: 13, note: 5.5, status: 'done', changed: ['jobs/importCsv.js', 'db/migrations/038_import_state.sql'], summary: 'parallélise l\'import de gros fichiers CSV' },
-  { project: 'groupe/api-core', title: 'Rate limiting par clé d\'API', branch: 'feat/PROJ-560-ratelimit', daysAgo: 17, note: 7.8, status: 'done', changed: ['src/middleware/rateLimit.js'], summary: 'limite le débit par clé d\'API' },
-  { project: 'groupe/webapp-front', title: 'Accessibilité : labels et focus', branch: 'feat/PROJ-540-a11y', daysAgo: 22, note: 8.9, status: 'done', changed: ['src/components/Form.jsx', 'src/components/Modal.jsx'], summary: 'améliore l\'accessibilité des formulaires' },
-  { project: 'groupe/batch-jobs', title: 'Reprise sur erreur de l\'export', branch: 'feat/PROJ-500-retry', daysAgo: 27, note: 6.8, status: 'done', changed: ['jobs/export.js'], summary: 'ajoute une reprise sur erreur à l\'export' },
-  { project: 'acme/design-system', title: 'Composant Tooltip accessible', branch: 'feat/DS-102-tooltip', daysAgo: 11, note: 8.1, status: 'reviewed', changed: ['src/components/Tooltip.tsx'], summary: 'ajoute un tooltip accessible au clavier' },
+  { project: 'groupe/api-core', title: L('Validation stricte des payloads webhooks', 'Strict validation of webhook payloads'), branch: 'feat/PROJ-640-webhook', daysAgo: 3, note: 8.4, status: 'reviewed', changed: ['src/webhooks/validate.js'], summary: L('renforce la validation des webhooks entrants', 'tightens the validation of incoming webhooks') },
+  { project: 'groupe/api-core', title: L('Cache Redis sur le catalogue', 'Redis cache on the catalogue'), branch: 'feat/PROJ-655-cache', daysAgo: 6, note: 7.1, status: 'reviewed', changed: ['src/services/catalog.js', 'src/cache/redis.js'], summary: L('met en cache le catalogue produit', 'caches the product catalogue') },
+  { project: 'groupe/webapp-front', title: L('Pagination de la liste clients', 'Pagination of the customer list'), branch: 'feat/PROJ-620-pagination', daysAgo: 9, note: 6.2, status: 'reviewed', changed: ['src/pages/Clients.jsx'], summary: L('ajoute la pagination côté liste clients', 'adds pagination to the customer list') },
+  { project: 'groupe/batch-jobs', title: L('Parallélisation de l\'import CSV', 'Parallel CSV import'), branch: 'feat/PROJ-590-import', daysAgo: 13, note: 5.5, status: 'done', changed: ['jobs/importCsv.js', 'db/migrations/038_import_state.sql'], summary: L('parallélise l\'import de gros fichiers CSV', 'parallelises the import of large CSV files') },
+  { project: 'groupe/api-core', title: L('Rate limiting par clé d\'API', 'Rate limiting per API key'), branch: 'feat/PROJ-560-ratelimit', daysAgo: 17, note: 7.8, status: 'done', changed: ['src/middleware/rateLimit.js'], summary: L('limite le débit par clé d\'API', 'limits the request rate per API key') },
+  { project: 'groupe/webapp-front', title: L('Accessibilité : labels et focus', 'Accessibility: labels and focus'), branch: 'feat/PROJ-540-a11y', daysAgo: 22, note: 8.9, status: 'done', changed: ['src/components/Form.jsx', 'src/components/Modal.jsx'], summary: L('améliore l\'accessibilité des formulaires', 'improves form accessibility') },
+  { project: 'groupe/batch-jobs', title: L('Reprise sur erreur de l\'export', 'Export retry on error'), branch: 'feat/PROJ-500-retry', daysAgo: 27, note: 6.8, status: 'done', changed: ['jobs/export.js'], summary: L('ajoute une reprise sur erreur à l\'export', 'adds a retry on error to the export') },
+  { project: 'acme/design-system', title: L('Composant Tooltip accessible', 'Accessible Tooltip component'), branch: 'feat/DS-102-tooltip', daysAgo: 11, note: 8.1, status: 'reviewed', changed: ['src/components/Tooltip.tsx'], summary: L('ajoute un tooltip accessible au clavier', 'adds a keyboard-accessible tooltip') },
 ];
 
 let iid = 200;
@@ -448,7 +481,7 @@ for (const m of REVIEWED) {
   const dir = ensureDir(path.join(REVIEWS_DIR, slugify(m.project), String(mr.iid)));
   const findings = (m.changed || []).slice(0, 3).map((file, i) => ({
     file, line: (i + 1) * 12, severity: SEVERITIES[i % SEVERITIES.length],
-    title: ['gérer le cas nul', 'ajouter un test', 'extraire la constante magique', 'documenter le contrat'][i % 4],
+    title: [L('gérer le cas nul', 'handle the null case'), L('ajouter un test', 'add a test'), L('extraire la constante magique', 'extract the magic constant'), L('documenter le contrat', 'document the contract')][i % 4],
   }));
   const md = reviewMd(mr, m.note, findings);
   const mdPath = path.join(dir, 'review-v1.md');
@@ -472,28 +505,28 @@ for (const m of REVIEWED) {
 
 // ---- une MR à DEUX passes pour montrer le suivi de résolution + tendance de note ----
 {
-  const base = { project: 'groupe/api-core', title: 'Sécurisation de l\'upload de fichiers', branch: 'feat/PROJ-700-upload', status: 'reviewed', changed: ['src/upload/handler.js', 'src/upload/scan.js'], summary: 'durcit la validation des fichiers uploadés' };
+  const base = { project: 'groupe/api-core', title: L('Sécurisation de l\'upload de fichiers', 'Securing file upload'), branch: 'feat/PROJ-700-upload', status: 'reviewed', changed: ['src/upload/handler.js', 'src/upload/scan.js'], summary: L('durcit la validation des fichiers uploadés', 'hardens the validation of uploaded files') };
   const mr = insertMr(base, { date: iso(2), reviewed_sha: 'r' + require('crypto').randomBytes(8).toString('hex') });
   const dir = ensureDir(path.join(REVIEWS_DIR, slugify(base.project), String(mr.iid)));
   // v1 (il y a 5 j, note 6.4) : 3 constats
   const v1f = [
-    { file: 'src/upload/handler.js', line: 22, severity: 'blocker', title: 'valider le type MIME réel' },
-    { file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' },
-    { file: 'src/upload/scan.js', line: 8, severity: 'minor', title: 'journaliser le résultat du scan' },
-    { file: 'src/upload/handler.js', line: 12, severity: 'minor', title: 'sortir la taille maximale en configuration' },
+    { file: 'src/upload/handler.js', line: 22, severity: 'blocker', title: L('valider le type MIME réel', 'validate the real MIME type') },
+    { file: 'src/upload/handler.js', line: 40, severity: 'major', title: L('limiter la taille du fichier', 'limit the file size') },
+    { file: 'src/upload/scan.js', line: 8, severity: 'minor', title: L('journaliser le résultat du scan', 'log the scan result') },
+    { file: 'src/upload/handler.js', line: 12, severity: 'minor', title: L('sortir la taille maximale en configuration', 'move the maximum size to configuration') },
   ];
   const v1md = path.join(dir, 'review-v1.md'); fs.writeFileSync(v1md, reviewMd(mr, 6.4, v1f), 'utf8');
   db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .run(mr.id, 1, v1md, 0.64, 'sha_v1', 'review', iso(5), 4, 0, 0, 0);
   for (const f of v1f) db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 1, fp(f.file, f.title), f.file, f.line, f.severity, f.title, 'new', iso(5));
   // v2 (il y a 2 j, note 8.1) : 1 persiste, 2 résolus
-  const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier' }];
+  const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: L('limiter la taille du fichier', 'limit the file size') }];
   /* La v2 est passée par le CONTRÔLE DES CONSTATS : un constat du brouillon a été réfuté dans le
      code avant la note — sa section en fin de rapport, et le badge « Constats contrôlés ». */
   const sectionControle = require('../src/review/controle-constats').section({
     verdicts: [
-      { verdict: 'confirmed', file: 'src/upload/handler.js', line: 40, title: 'limiter la taille du fichier', raison: '' },
-      { verdict: 'refuted', file: 'src/upload/scan.js', line: 31, title: 'scan antivirus contourné sur les archives', raison: 'scan.js:12 décompresse et scanne chaque entrée avant l’écriture' },
+      { verdict: 'confirmed', file: 'src/upload/handler.js', line: 40, title: L('limiter la taille du fichier', 'limit the file size'), raison: '' },
+      { verdict: 'refuted', file: 'src/upload/scan.js', line: 31, title: L('scan antivirus contourné sur les archives', 'antivirus scan bypassed on archives'), raison: L('scan.js:12 décompresse et scanne chaque entrée avant l’écriture', 'scan.js:12 unpacks and scans every entry before writing') },
     ],
     garde: { reintroduits: [], noteBloquant: false }, statut: 'verified',
   });
@@ -502,19 +535,19 @@ for (const m of REVIEWED) {
   const diffPath = path.join(dir, 'diff.patch'); fs.writeFileSync(diffPath, diffPour(mr), 'utf8');
   /* Son détail nourrit Statistiques → Qualité → Contrôle des constats. */
   const detailControle = { agent: 'claude', items: [
-    { fingerprint: fp('src/upload/handler.js', 'limiter la taille du fichier'), file: 'src/upload/handler.js', line: 40, severity: 'major', title: 'limiter la taille du fichier', verdict: 'confirmed', source: 'ia', raison: '', repris: false },
-    { fingerprint: fp('src/upload/scan.js', 'scan antivirus contourné sur les archives'), file: 'src/upload/scan.js', line: 31, severity: 'blocker', title: 'scan antivirus contourné sur les archives', verdict: 'refuted', source: 'ia', raison: 'scan.js:12 décompresse et scanne chaque entrée avant l’écriture', repris: false },
+    { fingerprint: fp('src/upload/handler.js', L('limiter la taille du fichier', 'limit the file size')), file: 'src/upload/handler.js', line: 40, severity: 'major', title: L('limiter la taille du fichier', 'limit the file size'), verdict: 'confirmed', source: 'ia', raison: '', repris: false },
+    { fingerprint: fp('src/upload/scan.js', L('scan antivirus contourné sur les archives', 'antivirus scan bypassed on archives')), file: 'src/upload/scan.js', line: 31, severity: 'blocker', title: L('scan antivirus contourné sur les archives', 'antivirus scan bypassed on archives'), verdict: 'refuted', source: 'ia', raison: L('scan.js:12 décompresse et scanne chaque entrée avant l’écriture', 'scan.js:12 unpacks and scans every entry before writing'), repris: false },
   ] };
   db.prepare('INSERT INTO review_version (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared, findings_check, findings_check_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(mr.id, 2, v2md, explPath, 0.81, 'sha_v2', 'review', iso(2), 0, 1, 2, 0, 'verified', JSON.stringify(detailControle));
-  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'limiter la taille du fichier'), 'src/upload/handler.js', 40, 'major', 'limiter la taille du fichier', 'persistent', iso(2));
-  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', 'valider le type MIME réel'), 'src/upload/handler.js', 22, 'blocker', 'valider le type MIME réel', 'resolved', iso(2));
-  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', 'journaliser le résultat du scan'), 'src/upload/scan.js', 8, 'minor', 'journaliser le résultat du scan', 'resolved', iso(2));
+  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', L('limiter la taille du fichier', 'limit the file size')), 'src/upload/handler.js', 40, 'major', L('limiter la taille du fichier', 'limit the file size'), 'persistent', iso(2));
+  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', L('valider le type MIME réel', 'validate the real MIME type')), 'src/upload/handler.js', 22, 'blocker', L('valider le type MIME réel', 'validate the real MIME type'), 'resolved', iso(2));
+  db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', L('journaliser le résultat du scan', 'log the scan result')), 'src/upload/scan.js', 8, 'minor', L('journaliser le résultat du scan', 'log the scan result'), 'resolved', iso(2));
   db.prepare('INSERT INTO review (mr_id, md_path, explanation_path, diff_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, v2md, explPath, diffPath, 0.81, iso(2), iso(2));
   /* UN CONSTAT REJETÉ À LA MAIN entre v1 et v2 (« Rejeter », raison obligatoire) : absent de v2, compté
      dans « 1 constat écarté » du bandeau, avec qui, pourquoi et « Annuler le rejet ». */
   {
-    const rej = { fingerprint: fp('src/upload/handler.js', 'sortir la taille maximale en configuration'), file: 'src/upload/handler.js', title: 'sortir la taille maximale en configuration', reason: 'La limite est fixée par le contrat du prestataire de stockage : une configuration laisserait croire qu’on peut la changer.', author: 'Karim Belkacem' };
+    const rej = { fingerprint: fp('src/upload/handler.js', L('sortir la taille maximale en configuration', 'move the maximum size to configuration')), file: 'src/upload/handler.js', title: L('sortir la taille maximale en configuration', 'move the maximum size to configuration'), reason: L('La limite est fixée par le contrat du prestataire de stockage : une configuration laisserait croire qu’on peut la changer.', 'The limit is set by the storage provider’s contract: a configuration would suggest it can be changed.'), author: 'Karim Belkacem' };
     const uidRej = require('../src/core/ulid').ulid();
     db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
       .run(uidRej, mr.id, rej.fingerprint, rej.file, rej.title, rej.reason, rej.author, iso(3));
@@ -527,11 +560,11 @@ for (const m of REVIEWED) {
      différence avec « Demander une modification », qui, lui, ajoute une version. */
   const ECHANGES = [
     { jours: 1.8,
-      q: 'Le constat sur la taille du fichier est marqué « majeur » : qu’est-ce qui le rend bloquant en pratique ?',
-      r: `La limite manquante n’est pas un confort : \`src/upload/handler.js\` (ligne 40) lit le corps de la requête en entier avant tout contrôle, donc un envoi de plusieurs gigaoctets est accepté, mis en mémoire, puis rejeté. Le service tombe avant d’avoir pu refuser.\n\nC’est pour ça que le constat est classé « majeur » et pas « mineur » : le coût n’est pas la place occupée, c’est la disponibilité du service.\n\n*Le rapport n’a pas été modifié.*\n` },
+      q: L('Le constat sur la taille du fichier est marqué « majeur » : qu’est-ce qui le rend bloquant en pratique ?', 'The finding about the file size is marked “major”: what makes it blocking in practice?'),
+      r: L(`La limite manquante n’est pas un confort : \`src/upload/handler.js\` (ligne 40) lit le corps de la requête en entier avant tout contrôle, donc un envoi de plusieurs gigaoctets est accepté, mis en mémoire, puis rejeté. Le service tombe avant d’avoir pu refuser.\n\nC’est pour ça que le constat est classé « majeur » et pas « mineur » : le coût n’est pas la place occupée, c’est la disponibilité du service.\n\n*Le rapport n’a pas été modifié.*\n`, `The missing limit is not a nicety: \`src/upload/handler.js\` (line 40) reads the whole request body before any check, so an upload of several gigabytes is accepted, held in memory, then rejected. The service goes down before it could refuse.\n\nThat is why the finding is rated “major” and not “minor”: the cost is not the space taken, it is the availability of the service.\n\n*The report was not modified.*\n`) },
     { jours: 1.2,
-      q: 'La remarque vaut-elle aussi pour l’upload d’avatar, qui passe par un autre appelant ?',
-      r: `Oui. Les deux chemins finissent dans la même fonction \`recevoir()\` de \`src/upload/handler.js\`, et c’est elle qui lit le corps. L’avatar a bien une limite côté client, mais rien ne l’impose côté serveur — la contourner suffit à retomber sur le même cas.\n\nÀ noter : le rapport ne le dit pas, parce que le diff de cette merge request ne touche pas l’appelant avatar. La remarque le concerne quand même.\n\n*Le rapport n’a pas été modifié.*\n` },
+      q: L('La remarque vaut-elle aussi pour l’upload d’avatar, qui passe par un autre appelant ?', 'Does the remark also apply to the avatar upload, which goes through another caller?'),
+      r: L(`Oui. Les deux chemins finissent dans la même fonction \`recevoir()\` de \`src/upload/handler.js\`, et c’est elle qui lit le corps. L’avatar a bien une limite côté client, mais rien ne l’impose côté serveur — la contourner suffit à retomber sur le même cas.\n\nÀ noter : le rapport ne le dit pas, parce que le diff de cette merge request ne touche pas l’appelant avatar. La remarque le concerne quand même.\n\n*Le rapport n’a pas été modifié.*\n`, `Yes. Both paths end in the same \`recevoir()\` function of \`src/upload/handler.js\`, and that is the one reading the body. The avatar does have a client-side limit, but nothing enforces it on the server — bypassing it is enough to land on the same case.\n\nNote: the report does not say so, because the diff of this merge request does not touch the avatar caller. The remark applies to it all the same.\n\n*The report was not modified.*\n`) },
   ];
   const dirEch = ensureDir(path.join(TASKS_DIR, 'review', String(mr.id), '0'));
   ECHANGES.forEach((e, i) => {
@@ -547,7 +580,7 @@ for (const m of REVIEWED) {
 // panneau de run affiche « convergé ». reviewed_sha = tête courante → MR non périmée.
 {
   const rnd8 = () => require('crypto').randomBytes(8).toString('hex');
-  const base = { project: 'groupe/webapp-front', title: 'Refonte du tunnel de paiement', branch: 'feat/PROJ-720-checkout', status: 'reviewed', changed: ['src/checkout/total.js', 'src/checkout/tunnel.js'], summary: 'refond le panier et sécurise le tunnel de paiement' };
+  const base = { project: 'groupe/webapp-front', title: L('Refonte du tunnel de paiement', 'Checkout flow redesign'), branch: 'feat/PROJ-720-checkout', status: 'reviewed', changed: ['src/checkout/total.js', 'src/checkout/tunnel.js'], summary: L('refond le panier et sécurise le tunnel de paiement', 'reworks the cart and secures the checkout flow') };
   const headSha = 'c' + rnd8() + rnd8();
   const mr = insertMr(base, { date: iso(1), reviewed_sha: headSha });
   db.prepare('UPDATE mr SET current_sha = ? WHERE id = ?').run(headSha, mr.id); // non périmée : reviewed == current
@@ -555,17 +588,17 @@ for (const m of REVIEWED) {
 
   // Chaque passe résout des constats → la note monte. (severity, fichier, ligne, titre)
   const v1f = [
-    { file: 'src/checkout/tunnel.js', line: 12, severity: 'blocker', title: 'ne pas journaliser le numéro de carte' },
-    { file: 'src/checkout/tunnel.js', line: 24, severity: 'major', title: 'gérer l’échec réseau du PSP' },
-    { file: 'src/checkout/total.js', line: 8, severity: 'major', title: 'recalculer le total côté serveur' },
-    { file: 'src/checkout/total.js', line: 14, severity: 'minor', title: 'valider la devise' },
+    { file: 'src/checkout/tunnel.js', line: 12, severity: 'blocker', title: L('ne pas journaliser le numéro de carte', 'do not log the card number') },
+    { file: 'src/checkout/tunnel.js', line: 24, severity: 'major', title: L('gérer l’échec réseau du PSP', 'handle the PSP network failure') },
+    { file: 'src/checkout/total.js', line: 8, severity: 'major', title: L('recalculer le total côté serveur', 'recompute the total on the server') },
+    { file: 'src/checkout/total.js', line: 14, severity: 'minor', title: L('valider la devise', 'validate the currency') },
   ];
   const v2f = [
-    { file: 'src/checkout/tunnel.js', line: 24, severity: 'major', title: 'gérer l’échec réseau du PSP' },
-    { file: 'src/checkout/total.js', line: 8, severity: 'major', title: 'recalculer le total côté serveur' },
+    { file: 'src/checkout/tunnel.js', line: 24, severity: 'major', title: L('gérer l’échec réseau du PSP', 'handle the PSP network failure') },
+    { file: 'src/checkout/total.js', line: 8, severity: 'major', title: L('recalculer le total côté serveur', 'recompute the total on the server') },
   ];
   const v3f = [
-    { file: 'src/checkout/total.js', line: 8, severity: 'minor', title: 'recalculer le total côté serveur' },
+    { file: 'src/checkout/total.js', line: 8, severity: 'minor', title: L('recalculer le total côté serveur', 'recompute the total on the server') },
   ];
   const writeVer = (v, note, findings, daysAgo, agg) => {
     const md = path.join(dir, `review-v${v}.md`); fs.writeFileSync(md, reviewMd(mr, note, findings), 'utf8');
@@ -593,7 +626,7 @@ for (const m of REVIEWED) {
   // la RUN de convergence : partie de 5,8, convergée à 8,4 (≥ 8) en 2 passes de correction.
   db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, best_version, message, started_at, finished_at)
     VALUES (?, 'converged', 8, 3, 2, 5.8, 8.4, 3, ?, ?, ?)`)
-    .run(mr.id, 'convergé : 8.4/10 en 2 passe(s) (seuil 8)', iso(1.5), iso(1));
+    .run(mr.id, L('convergé : 8.4/10 en 2 passe(s) (seuil 8)', 'converged: 8.4/10 in 2 pass(es) (threshold 8)'), iso(1.5), iso(1));
   // La note de chaque review, dans l'ordre : la frise du cockpit les montre passe par passe.
   db.prepare("UPDATE convergence_run SET notes_json = '[5.8,7.1,8.4]' WHERE mr_id = ?").run(mr.id);
 
@@ -601,7 +634,7 @@ for (const m of REVIEWED) {
   // (du prompt → code → push → MR → convergée). Dans Dev IA, la carte pointe la MR convergée.
   const mrUrl = `https://gitlab.demo/${base.project}/-/merge_requests/${mr.iid}`;
   const ct = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, auto_push, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?)')
-    .run(repoIds[base.project], 'Refonds le tunnel de paiement : sécurise la saisie carte (pas de log du numéro), recalcule le total côté serveur, gère l’échec réseau du PSP, valide la devise. Ajoute des tests.', base.branch, 'main', 'pushed', 'code', iso(1.6), iso(1));
+    .run(repoIds[base.project], L('Refonds le tunnel de paiement : sécurise la saisie carte (pas de log du numéro), recalcule le total côté serveur, gère l’échec réseau du PSP, valide la devise. Ajoute des tests.', 'Rework the checkout flow: secure the card entry (no logging of the number), recompute the total on the server, handle the PSP network failure, validate the currency. Add tests.'), base.branch, 'main', 'pushed', 'code', iso(1.6), iso(1));
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?)')
     .run(ct.lastInsertRowid, repoIds[base.project], base.branch, 'main', 'pushed', headSha, mr.iid, mrUrl, iso(1));
 }
@@ -663,16 +696,16 @@ for (let d = 55; d >= 0; d -= 2) {
 }
 
 // ---------- feed (footer vivant) ----------
-db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_opened', 201, 'groupe/api-core', 'lina', 'Ajout endpoint /health', at(0.1));
-db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_merged', 190, 'groupe/webapp-front', 'sofia', 'Accessibilité : labels et focus', at(0.5));
-db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_opened', 203, 'groupe/webapp-front', 'karim', 'Refonte connexion', at(1));
+db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_opened', 201, 'groupe/api-core', 'lina', L('Ajout endpoint /health', 'Add /health endpoint'), at(0.1));
+db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_merged', 190, 'groupe/webapp-front', 'sofia', L('Accessibilité : labels et focus', 'Accessibility: labels and focus'), at(0.5));
+db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)').run('mr_opened', 203, 'groupe/webapp-front', 'karim', L('Refonte connexion', 'Login redesign'), at(1));
 
 // ---------- sessions Dev IA ----------
 // task.branch / base_branch sont NOT NULL (schéma mono-projet historique) : on les
 // renseigne même si l'état réel vit désormais dans task_target.
 // Cette session a choisi l'autre binaire : sa carte porte le badge, son édition le relit.
 const t1 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, cli_id, cli_name, label, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-  .run(repoIds['groupe/api-core'], 'Ajouter un endpoint /metrics au format Prometheus', 'ai/metrics-endpoint', 'main', 'pushed', 'code', cliOllama, 'Ollama local', 'Endpoint /metrics', at(4), at(4));
+  .run(repoIds['groupe/api-core'], L('Ajouter un endpoint /metrics au format Prometheus', 'Add a /metrics endpoint in Prometheus format'), 'ai/metrics-endpoint', 'main', 'pushed', 'code', cliOllama, 'Ollama local', L('Endpoint /metrics', '/metrics endpoint'), at(4), at(4));
 db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, mr_iid, mr_url, mr_merged, session_key, session_backend, session_cwd, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
   .run(t1.lastInsertRowid, repoIds['groupe/api-core'], 'ai/metrics-endpoint', 'main', 'pushed', 250, 'https://gitlab.demo/groupe/api-core/-/merge_requests/250', 1,
     '6ba7b810-9dad-11d1-80b4-00c04fd430c8', 'claude', '/home/moi/clones/groupe-api-core', at(4));
@@ -702,8 +735,8 @@ const tgt1 = db.prepare('SELECT id FROM task_target WHERE task_id = ?').get(t1.l
 const PASSES_T1 = [
   {
     kind: 'run', jours: 4.3,
-    prompt: 'Ajouter un endpoint /metrics au format Prometheus',
-    out: `## Ce que j'ai fait\n\n- Ajouté \`src/metrics.js\` : registre en mémoire et rendu au format texte Prometheus.\n- Branché \`GET /metrics\` dans \`src/index.js\`.\n\n## Point d'attention\n\nLes compteurs sont globaux : aucune dimension par route pour l'instant.\n`,
+    prompt: L('Ajouter un endpoint /metrics au format Prometheus', 'Add a /metrics endpoint in Prometheus format'),
+    out: L(`## Ce que j'ai fait\n\n- Ajouté \`src/metrics.js\` : registre en mémoire et rendu au format texte Prometheus.\n- Branché \`GET /metrics\` dans \`src/index.js\`.\n\n## Point d'attention\n\nLes compteurs sont globaux : aucune dimension par route pour l'instant.\n`, `## What I did\n\n- Added \`src/metrics.js\`: in-memory registry and rendering in the Prometheus text format.\n- Wired \`GET /metrics\` into \`src/index.js\`.\n\n## Point to watch\n\nThe counters are global: no per-route dimension for now.\n`),
     diff: `diff --git a/src/metrics.js b/src/metrics.js
 new file mode 100644
 index 0000000..a1b2c3d
@@ -744,9 +777,9 @@ index 4d5e6f7..8a9b0c1 100644
 `,
   },
   {
-    kind: 'followup', jours: 4.15, favori: true, titre: 'un label par route',
-    prompt: 'Les compteurs sont trop grossiers : mets un label par route, sinon on ne peut pas isoler /webhooks.',
-    out: `## Ce que j'ai fait\n\n- \`incrementer(nom, labels)\` accepte désormais un objet de labels, rendu au format Prometheus.\n- Le compteur de requêtes porte \`route\`.\n`,
+    kind: 'followup', jours: 4.15, favori: true, titre: L('un label par route', 'one label per route'),
+    prompt: L('Les compteurs sont trop grossiers : mets un label par route, sinon on ne peut pas isoler /webhooks.', 'The counters are too coarse: add one label per route, otherwise we cannot isolate /webhooks.'),
+    out: L(`## Ce que j'ai fait\n\n- \`incrementer(nom, labels)\` accepte désormais un objet de labels, rendu au format Prometheus.\n- Le compteur de requêtes porte \`route\`.\n`, `## What I did\n\n- \`incrementer(nom, labels)\` now accepts an object of labels, rendered in the Prometheus format.\n- The request counter carries \`route\`.\n`),
     diff: `diff --git a/src/metrics.js b/src/metrics.js
 index a1b2c3d..b2c3d4e 100644
 --- a/src/metrics.js
@@ -769,9 +802,9 @@ index a1b2c3d..b2c3d4e 100644
   },
   {
     kind: 'followup', jours: 4.05,
-    prompt: 'Ajoute un paragraphe dans le README qui explique ce qu\'expose /metrics.',
-    out: `## Ce que j'ai fait\n\n- Ajouté une section « Métriques » au README : ce qui est exposé, sous quels labels, et comment brancher Prometheus dessus.\n\nAucun changement de code.\n`,
-    diff: `diff --git a/README.md b/README.md
+    prompt: L('Ajoute un paragraphe dans le README qui explique ce qu\'expose /metrics.', 'Add a paragraph to the README explaining what /metrics exposes.'),
+    out: L(`## Ce que j'ai fait\n\n- Ajouté une section « Métriques » au README : ce qui est exposé, sous quels labels, et comment brancher Prometheus dessus.\n\nAucun changement de code.\n`, `## What I did\n\n- Added a “Metrics” section to the README: what is exposed, under which labels, and how to plug Prometheus into it.\n\nNo code change.\n`),
+    diff: L(`diff --git a/README.md b/README.md
 index 1122334..5566778 100644
 --- a/README.md
 +++ b/README.md
@@ -785,7 +818,21 @@ index 1122334..5566778 100644
 +Aucune authentification : l'endpoint est destiné au réseau interne.
 +
  ## Tests
-`,
+`, `diff --git a/README.md b/README.md
+index 1122334..5566778 100644
+--- a/README.md
++++ b/README.md
+@@ -24,6 +24,13 @@ npm start
+ 
++## Metrics
++
++\`GET /metrics\` exposes the counters in the Prometheus text format. Each request counter
++carries a \`route\` label, which makes it possible to isolate \`/webhooks\` from the rest of the traffic.
++
++No authentication: the endpoint is meant for the internal network.
++
+ ## Tests
+`),
   },
 ];
 {
@@ -815,19 +862,19 @@ index 1122334..5566778 100644
   const noms = ['portail-client', 'facturation', 'webhooks-php', 'back-office'];
   const tc = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, commune, label, commit_message, created_at, updated_at, finished_at)
     VALUES (?,?,?,?,?,?,1,?,?,?,?,?)`).run(repoIds[depots[0]],
-    'Passe portail-client en PHP 8.3. Ses librairies internes (facturation, webhooks-php, back-office) doivent suivre : si composer refuse une version, corrige la librairie puis reviens au portail.',
-    'ai/php-8.3', 'main', 'pushed', 'code', 'Migration PHP 8.3 — app et librairies', 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
+    L('Passe portail-client en PHP 8.3. Ses librairies internes (facturation, webhooks-php, back-office) doivent suivre : si composer refuse une version, corrige la librairie puis reviens au portail.', 'Move portail-client to PHP 8.3. Its internal libraries (facturation, webhooks-php, back-office) must follow: if composer rejects a version, fix the library then come back to the portal.'),
+    'ai/php-8.3', 'main', 'pushed', 'code', L('Migration PHP 8.3 — app et librairies', 'PHP 8.3 migration — app and libraries'), 'chore: migrate to PHP 8.3', at(0.4), at(0.3), at(0.3));
   const insT = db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, espace_nom, mr_iid, mr_url, updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?)`);
   depots.forEach((p, i) => insT.run(tc.lastInsertRowid, repoIds[p], 'ai/php-8.3', 'main', i === 3 ? 'unchanged' : 'pushed',
     i === 3 ? null : `c0ffee${i}a1b2c3d4e5f60718293a4b5c6d7e8f9`, noms[i],
     i === 3 ? null : 271 + i, i === 3 ? null : `https://gitlab.demo/${p}/-/merge_requests/${271 + i}`, at(0.3)));
   db.prepare('UPDATE task SET auto_push = 1, followup_draft = ? WHERE id = ?')
-    .run('Ajoute la CI PHP 8.3 dans les trois dépôts modifiés.', tc.lastInsertRowid);
+    .run(L('Ajoute la CI PHP 8.3 dans les trois dépôts modifiés.', 'Add the PHP 8.3 CI to the three modified repositories.'), tc.lastInsertRowid);
   const porteuse = db.prepare('SELECT id FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(tc.lastInsertRowid).id;
   const dossier = ensureDir(path.join(TASKS_DIR, String(tc.lastInsertRowid), String(porteuse)));
   const sortie = path.join(dossier, 'output-v1.md');
-  fs.writeFileSync(sortie, `## Bilan par dépôt
+  fs.writeFileSync(sortie, L(`## Bilan par dépôt
 
 - \`portail-client/\` : \`composer.json\` en \`php: ^8.3\`, propriétés typées dans \`src/Panier.php\`, \`utf8_encode\` retiré.
 - \`facturation/\` : composer refusait la contrainte \`php: ^7.4\` — passée en \`^8.1\`, \`each()\` remplacé dans \`src/Arrondi.php\`.
@@ -835,18 +882,26 @@ index 1122334..5566778 100644
 - \`back-office/\` : rien — déjà compatible 8.3.
 
 J'ai relancé \`composer update\` dans \`portail-client/\` après chaque correction de librairie : il passe.
-`, 'utf8');
+`, `## Summary per repository
+
+- \`portail-client/\`: \`composer.json\` set to \`php: ^8.3\`, typed properties in \`src/Panier.php\`, \`utf8_encode\` removed.
+- \`facturation/\`: composer rejected the \`php: ^7.4\` constraint — moved to \`^8.1\`, \`each()\` replaced in \`src/Arrondi.php\`.
+- \`webhooks-php/\`: optional parameter before a required one (deprecated in 8.0) fixed in \`src/Signature.php\`.
+- \`back-office/\`: nothing — already compatible with 8.3.
+
+I re-ran \`composer update\` in \`portail-client/\` after each library fix: it passes.
+`), 'utf8');
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,1,'run',?,?,?)`)
-    .run(tc.lastInsertRowid, porteuse, 'Réalise la tâche de développement suivante dans les dépôts de l’espace de travail décrit plus bas. …\n\nESPACE DE TRAVAIL COMMUN — cette session porte sur 4 dépôts…', sortie, at(0.3));
+    .run(tc.lastInsertRowid, porteuse, L('Réalise la tâche de développement suivante dans les dépôts de l’espace de travail décrit plus bas. …\n\nESPACE DE TRAVAIL COMMUN — cette session porte sur 4 dépôts…', 'Carry out the following development task in the repositories of the workspace described below. …\n\nSHARED WORKSPACE — this session covers 4 repositories…'), sortie, at(0.3));
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(sortie, porteuse);
 }
 /* Un suivi écrit PENDANT que la session travaillait, et toujours pas envoyé : c'est l'état
    qu'on veut montrer. Il attend un geste — la case « automatiquement » est décochée, donc rien
    ne le déclenche à la fin de la session. */
 db.prepare('UPDATE task SET followup_draft = ? WHERE id = ?')
-  .run('Ajoute aussi un compteur des erreurs 5xx, et un mot dans le README.', t1.lastInsertRowid);
+  .run(L('Ajoute aussi un compteur des erreurs 5xx, et un mot dans le README.', 'Also add a counter of 5xx errors, and a word in the README.'), t1.lastInsertRowid);
 const t2 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, created_at, updated_at, md_path) VALUES (?,?,?,?,?,?,?,?,?)')
-  .run(repoIds['groupe/batch-jobs'], 'Comment est gérée la reprise sur erreur dans les jobs ?', '', '', 'done', 'explore', at(6), at(6), path.join(TASKS_DIR, 'demo-explore.md'));
+  .run(repoIds['groupe/batch-jobs'], L('Comment est gérée la reprise sur erreur dans les jobs ?', 'How is error recovery handled in the jobs?'), '', '', 'done', 'explore', at(6), at(6), path.join(TASKS_DIR, 'demo-explore.md'));
 /* Cible explicite : sans elle, c'est le backfill de `db.js` qui en crée une au démarrage —
    donc sans session, et la carte n'aurait pas son « Reprendre au terminal ». Une exploration
    tourne dans UNE session pour tous ses dépôts, dont le répertoire de travail est la RACINE
@@ -858,7 +913,7 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
    n'existait aucun exemple à l'écran. Une question transverse est d'ailleurs l'usage le plus
    naturel de l'exploration — on cherche rarement dans un seul dépôt. */
 const t2b = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, created_at, updated_at, md_path) VALUES (?,?,?,?,?,?,?,?,?)')
-  .run(repoIds['groupe/api-core'], 'Où est vérifié le jeton d’authentification, et le contrat est-il le même partout ?', '', '', 'done', 'explore', at(3), at(3), path.join(TASKS_DIR, 'demo-explore-multi.md'));
+  .run(repoIds['groupe/api-core'], L('Où est vérifié le jeton d’authentification, et le contrat est-il le même partout ?', 'Where is the authentication token verified, and is the contract the same everywhere?'), '', '', 'done', 'explore', at(3), at(3), path.join(TASKS_DIR, 'demo-explore-multi.md'));
 for (const projet of ['groupe/api-core', 'groupe/webapp-front', 'groupe/batch-jobs']) {
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, session_key, session_backend, session_cwd, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(t2b.lastInsertRowid, repoIds[projet], '', '', 'done',
@@ -866,20 +921,20 @@ for (const projet of ['groupe/api-core', 'groupe/webapp-front', 'groupe/batch-jo
 }
 
 ensureDir(TASKS_DIR);
-fs.writeFileSync(path.join(TASKS_DIR, 'demo-explore-multi.md'), '# Vérification du jeton — synthèse\n\nTrois implémentations coexistent : un middleware Express dans `api-core`, un intercepteur côté `webapp-front`, et une vérification maison dans `batch-jobs` qui n’applique pas la même tolérance d’horloge…\n', 'utf8');
-fs.writeFileSync(path.join(TASKS_DIR, 'demo-explore.md'), '# Reprise sur erreur — synthèse\n\nLes jobs utilisent un état persistant en base et rejouent les lots échoués au prochain passage…\n', 'utf8');
+fs.writeFileSync(path.join(TASKS_DIR, 'demo-explore-multi.md'), L('# Vérification du jeton — synthèse\n\nTrois implémentations coexistent : un middleware Express dans `api-core`, un intercepteur côté `webapp-front`, et une vérification maison dans `batch-jobs` qui n’applique pas la même tolérance d’horloge…\n', '# Token verification — summary\n\nThree implementations coexist: an Express middleware in `api-core`, an interceptor on the `webapp-front` side, and a home-made check in `batch-jobs` that does not apply the same clock tolerance…\n'), 'utf8');
+fs.writeFileSync(path.join(TASKS_DIR, 'demo-explore.md'), L('# Reprise sur erreur — synthèse\n\nLes jobs utilisent un état persistant en base et rejouent les lots échoués au prochain passage…\n', '# Error recovery — summary\n\nThe jobs use a persistent state in the database and replay the failed batches on the next run…\n'), 'utf8');
 
 // Session « l'IA pose une question » (ask → stop → resume) EN ATTENTE : montre le formulaire
 // de réponses sur la carte. La session s'est arrêtée pour demander une décision structurante.
 const t3 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, ask_questions, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?)')
-  .run(repoIds['groupe/webapp-front'], 'Ajoute un mécanisme de retry sur les appels au PSP de paiement, avec back-off exponentiel.', 'ai/psp-retry', 'main', 'needs_input', 'code', at(0.3), at(0.3));
+  .run(repoIds['groupe/webapp-front'], L('Ajoute un mécanisme de retry sur les appels au PSP de paiement, avec back-off exponentiel.', 'Add a retry mechanism on the calls to the payment PSP, with exponential back-off.'), 'ai/psp-retry', 'main', 'needs_input', 'code', at(0.3), at(0.3));
 db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, questions_json, updated_at) VALUES (?,?,?,?,?,?,?)')
   .run(t3.lastInsertRowid, repoIds['groupe/webapp-front'], 'ai/psp-retry', 'main', 'needs_input', JSON.stringify([
-    { id: 'q1', question: 'Où placer la logique de retry ?', context: 'Le dépôt a deux conventions : un décorateur dans src/shared, ou un middleware HTTP.', options: [
-      { value: 'decorator', label: 'Décorateur (cohérent avec OrderService)' },
-      { value: 'middleware', label: 'Middleware HTTP (cohérent avec PaymentClient)' },
+    { id: 'q1', question: L('Où placer la logique de retry ?', 'Where should the retry logic go?'), context: L('Le dépôt a deux conventions : un décorateur dans src/shared, ou un middleware HTTP.', 'The repository has two conventions: a decorator in src/shared, or an HTTP middleware.'), options: [
+      { value: 'decorator', label: L('Décorateur (cohérent avec OrderService)', 'Decorator (consistent with OrderService)') },
+      { value: 'middleware', label: L('Middleware HTTP (cohérent avec PaymentClient)', 'HTTP middleware (consistent with PaymentClient)') },
     ], answer: null },
-    { id: 'q2', question: 'Combien de tentatives au maximum avant d’abandonner ?', context: 'Aucune valeur n’est imposée par le code existant.', options: null, answer: null },
+    { id: 'q2', question: L('Combien de tentatives au maximum avant d’abandonner ?', 'How many attempts at most before giving up?'), context: L('Aucune valeur n’est imposée par le code existant.', 'No value is imposed by the existing code.'), options: null, answer: null },
   ]), at(0.3));
 
 /* LA SESSION PARTAGÉE « DE CLAIRE », reprenable sur ce poste : une session de codage reçue du dépôt
@@ -887,18 +942,18 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
    deux passes, et une question en attente — le bouton dit « Répondre et reprendre sur ce poste ». */
 {
   const tC = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, ask_questions, shared, label, created_at, updated_at) VALUES (?,?,?,?,?,?,1,1,?,?,?)')
-    .run(repoIds['groupe/tarification'], 'Introduis des paliers de remise (5 %, 10 %, 15 %) selon le volume annuel, configurables par pays.',
-      'feature/remise-paliers', 'main', 'needs_input', 'code', 'Paliers de remise par pays', at(2), at(0.5));
+    .run(repoIds['groupe/tarification'], L('Introduis des paliers de remise (5 %, 10 %, 15 %) selon le volume annuel, configurables par pays.', 'Introduce discount tiers (5%, 10%, 15%) based on annual volume, configurable per country.'),
+      'feature/remise-paliers', 'main', 'needs_input', 'code', L('Paliers de remise par pays', 'Discount tiers per country'), at(2), at(0.5));
   const tgC = Number(db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, push_command, questions_json, updated_at)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(tC.lastInsertRowid, repoIds['groupe/tarification'], 'feature/remise-paliers', 'main', 'needs_input', require('crypto').randomBytes(20).toString('hex'),
     'git push -u origin feature/remise-paliers', JSON.stringify([
-      { id: 'q1', question: 'Les paliers se cumulent-ils avec la remise fidélité ?', context: 'Le code applique aujourd’hui une seule remise, la plus forte.', options: [
-        { value: 'cumul', label: 'Oui, cumul plafonné à 20 %' }, { value: 'max', label: 'Non, la plus forte seulement' }], answer: null },
+      { id: 'q1', question: L('Les paliers se cumulent-ils avec la remise fidélité ?', 'Do the tiers stack with the loyalty discount?'), context: L('Le code applique aujourd’hui une seule remise, la plus forte.', 'Today the code applies a single discount, the highest one.'), options: [
+        { value: 'cumul', label: L('Oui, cumul plafonné à 20 %', 'Yes, stacked and capped at 20%') }, { value: 'max', label: L('Non, la plus forte seulement', 'No, the highest one only') }], answer: null },
     ]), at(0.5)).lastInsertRowid);
   const dossierC = ensureDir(path.join(TASKS_DIR, String(tC.lastInsertRowid), String(tgC)));
   [
-    { kind: 'run', prompt: 'Introduis des paliers de remise (5 %, 10 %, 15 %) selon le volume annuel, configurables par pays.', out: '# Retour de l’IA\n\nJ’ai ajouté `src/remise/paliers.js` (lecture des paliers par pays) et branché le calcul dans `calcul.js`. Les tests existants passent ; j’en ai ajouté trois sur les bornes.', jours: 2 },
-    { kind: 'followup', prompt: 'Les paliers doivent se lire dans la configuration par pays, pas dans une table en dur.', out: '# Retour de l’IA\n\nLes paliers viennent maintenant de `config/remises/<pays>.json`, avec un défaut. Je me suis arrêté sur une question : les paliers se cumulent-ils avec la remise fidélité ?', jours: 0.5 },
+    { kind: 'run', prompt: L('Introduis des paliers de remise (5 %, 10 %, 15 %) selon le volume annuel, configurables par pays.', 'Introduce discount tiers (5%, 10%, 15%) based on annual volume, configurable per country.'), out: L('# Retour de l’IA\n\nJ’ai ajouté `src/remise/paliers.js` (lecture des paliers par pays) et branché le calcul dans `calcul.js`. Les tests existants passent ; j’en ai ajouté trois sur les bornes.', '# AI output\n\nI added `src/remise/paliers.js` (reads the tiers per country) and wired the calculation into `calcul.js`. The existing tests pass; I added three on the boundaries.'), jours: 2 },
+    { kind: 'followup', prompt: L('Les paliers doivent se lire dans la configuration par pays, pas dans une table en dur.', 'The tiers must be read from the per-country configuration, not from a hard-coded table.'), out: L('# Retour de l’IA\n\nLes paliers viennent maintenant de `config/remises/<pays>.json`, avec un défaut. Je me suis arrêté sur une question : les paliers se cumulent-ils avec la remise fidélité ?', '# AI output\n\nThe tiers now come from `config/remises/<pays>.json`, with a default. I stopped on a question: do the tiers stack with the loyalty discount?'), jours: 0.5 },
   ].forEach((passe, i) => {
     const sortie = path.join(dossierC, `output-v${i + 1}.md`);
     fs.writeFileSync(sortie, passe.out, 'utf8');
@@ -924,8 +979,8 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   etatDemo.ecrire('author_last', 'Claire', 'at', new Date(Date.now() - 10 * 60000).toISOString());
   etatDemo.ecrire('author_last', 'Ali', 'at', at(7));
   const tR = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, shared, label, resumed_from_uid, resumed_target_uid, created_at, updated_at, finished_at) VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?)')
-    .run(repoIds['groupe/tarification'], 'Réponse : cumul plafonné à 20 %. Termine les paliers et ajoute les tests par pays.', 'feature/remise-paliers-reprise-amady', 'feature/remise-paliers', 'done', 'code',
-      'Reprise de la session de Claire', uidC, db.prepare('SELECT uid FROM task_target WHERE id = ?').get(tgC).uid, at(1), at(1), at(1));
+    .run(repoIds['groupe/tarification'], L('Réponse : cumul plafonné à 20 %. Termine les paliers et ajoute les tests par pays.', 'Answer: stacked, capped at 20%. Finish the tiers and add the per-country tests.'), 'feature/remise-paliers-reprise-amady', 'feature/remise-paliers', 'done', 'code',
+      L('Reprise de la session de Claire', "Takeover of Claire's session"), uidC, db.prepare('SELECT uid FROM task_target WHERE id = ?').get(tgC).uid, at(1), at(1), at(1));
   db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)`)
     .run(tR.lastInsertRowid, repoIds['groupe/tarification'], 'feature/remise-paliers-reprise-amady', 'feature/remise-paliers', 'committed', require('crypto').randomBytes(20).toString('hex'), at(1));
   /* La reprise est À MOI : son fichier porte mon nom git, comme si je l'avais poussé — la carte dit
@@ -939,7 +994,7 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
      adressée à personne. */
   if (moiDemo) {
     db.prepare('UPDATE task SET asked_to = ?, asked_by = ?, asked_at = ?, asked_note = ? WHERE id = ?')
-      .run(moiDemo, 'Claire', at(1.2), 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', tC.lastInsertRowid);
+      .run(moiDemo, 'Claire', at(1.2), L('Tu as écrit le calcul des remises : le cumul est-il plafonné ?', 'You wrote the discount calculation: is the stacking capped?'), tC.lastInsertRowid);
     /* LA SESSION D'ÉQUIPE : la discussion est ouverte sur la session de Claire, j'y participe. Son fil raconte
        l'histoire — sa demande, ma réponse, puis ma reprise. L'auteur d'un message est celui de son fichier
        (`data/auteurs.js`) : semé dans l'état local, comme pour la session. */
@@ -952,23 +1007,23 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
       etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', auteur);
       return uid;
     };
-    fil('demande', 'Tu as écrit le calcul des remises : le cumul est-il plafonné ?', moiDemo, 1.2, 'Claire');
-    fil('message', 'Oui, plafonné à 20 % : au-delà le service facturation refuse la ligne.', null, 1.15, moiDemo);
-    fil('message', 'Attention au Portugal, le plafond y est à 15 %.', null, 1.1, 'Ali');
+    fil('demande', L('Tu as écrit le calcul des remises : le cumul est-il plafonné ?', 'You wrote the discount calculation: is the stacking capped?'), moiDemo, 1.2, 'Claire');
+    fil('message', L('Oui, plafonné à 20 % : au-delà le service facturation refuse la ligne.', 'Yes, capped at 20%: beyond that the billing service rejects the line.'), null, 1.15, moiDemo);
+    fil('message', L('Attention au Portugal, le plafond y est à 15 %.', 'Mind Portugal, the cap there is 15%.'), null, 1.1, 'Ali');
     fil('reprise', '', null, 1, moiDemo);
     /* Ali a demandé l'avis de SON agent sur la question : la réponse est un message comme un autre, marqué IA. */
-    const avisIa = fil('message', '**Un plafond par pays**, lu dans une table plutôt qu’en dur.\n\n- Le code compare déjà `pays` pour la TVA : le plafond y a sa place.\n- Risque non relevé : les remises déjà émises au-delà de 15 % au Portugal.\n- À trancher : qui tient la table à jour.', null, 0.6, 'Ali');
-    db.prepare('UPDATE session_message SET ia = 1, question = ? WHERE uid = ?').run('Plafond unique ou par pays ?', avisIa);
+    const avisIa = fil('message', L('**Un plafond par pays**, lu dans une table plutôt qu’en dur.\n\n- Le code compare déjà `pays` pour la TVA : le plafond y a sa place.\n- Risque non relevé : les remises déjà émises au-delà de 15 % au Portugal.\n- À trancher : qui tient la table à jour.', '**One cap per country**, read from a table rather than hard-coded.\n\n- The code already compares `pays` for VAT: the cap belongs there.\n- Risk not raised: the discounts already issued above 15% in Portugal.\n- To decide: who keeps the table up to date.'), null, 0.6, 'Ali');
+    db.prepare('UPDATE session_message SET ia = 1, question = ? WHERE uid = ?').run(L('Plafond unique ou par pays ?', 'A single cap or one per country?'), avisIa);
     /* Puis Claire demande l'avis de TOUTE l'équipe sur la question de l'agent : la session est dans mon « À faire »
        à ce titre, jusqu'à ce que j'écrive dans le fil. */
-    fil('demande', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', null, 0.2, 'Claire');
+    fil('demande', L('Avant que je réponde à l’agent : on garde un plafond par pays ?', 'Before I answer the agent: do we keep one cap per country?'), null, 0.2, 'Claire');
     /* UNE NOUVELLE D'ÉQUIPE DANS LE BRIEF (`notes/equipe.js`) : Claire a répondu dans le fil de MA session (la
        reprise). Le point de départ des nouvelles d'équipe est posé deux jours plus tôt, sans quoi la première
        lecture ne dirait rien. */
     {
       // eslint-disable-next-line global-require
       const uid = require('../src/core/ulid').ulid();
-      msg.run(uid, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR.lastInsertRowid).uid, 'message', 'Vu ta reprise : les tests par pays passent chez moi aussi.', null, at(0.1), at(0.1));
+      msg.run(uid, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR.lastInsertRowid).uid, 'message', L('Vu ta reprise : les tests par pays passent chez moi aussi.', 'Saw your takeover: the per-country tests pass on my side too.'), null, at(0.1), at(0.1));
       etatDemo.ecrire('author', storeDemo.cheminSur('session_message', db.prepare('SELECT * FROM session_message WHERE uid = ?').get(uid)), 'name', 'Claire');
       etatDemo.ecrire('equipe', 'poste', 'init', at(2));
     }
@@ -989,7 +1044,7 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
       }
     }
     db.prepare('UPDATE task SET avis_at = ?, avis_etape = ?, avis_note = ? WHERE id = ?')
-      .run(at(0.2), 'question', 'Avant que je réponde à l’agent : on garde un plafond par pays ?', tC.lastInsertRowid);
+      .run(at(0.2), 'question', L('Avant que je réponde à l’agent : on garde un plafond par pays ?', 'Before I answer the agent: do we keep one cap per country?'), tC.lastInsertRowid);
   }
   // compté plus bas, avec les autres (`counts` n'existe pas encore ici)
 }
@@ -999,12 +1054,12 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
    raccourci « Relancer les projets en échec », et « Vérifier l'état des branches ». C'est
    exactement la situation qui a motivé ces trois ajouts. */
 const t5 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, auto_push, last_error, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)')
-  .run(repoIds['groupe/api-core'], 'Ajoute un timeout de 30 s sur tous les appels HTTP sortants, et un log structuré en cas de dépassement.',
-    'feature/http-timeout', 'main', 'error', 'code', 'push refusé : la branche distante a divergé', at(0.6), at(0.6));
+  .run(repoIds['groupe/api-core'], L('Ajoute un timeout de 30 s sur tous les appels HTTP sortants, et un log structuré en cas de dépassement.', 'Add a 30 s timeout on all outgoing HTTP calls, and a structured log when it is exceeded.'),
+    'feature/http-timeout', 'main', 'error', 'code', L('push refusé : la branche distante a divergé', 'push refused: the remote branch has diverged'), at(0.6), at(0.6));
 const MULTI = [
   ['groupe/api-core', 'committed', null],
-  ['groupe/webapp-front', 'error', 'push refusé : la branche distante a divergé'],
-  ['groupe/batch-jobs', 'error', 'L’IA n’a modifié aucun fichier — elle a répondu au lieu de coder :\n\n« Je ne trouve aucun appel HTTP sortant dans ce dépôt. »'],
+  ['groupe/webapp-front', 'error', L('push refusé : la branche distante a divergé', 'push refused: the remote branch has diverged')],
+  ['groupe/batch-jobs', 'error', L('L’IA n’a modifié aucun fichier — elle a répondu au lieu de coder :\n\n« Je ne trouve aucun appel HTTP sortant dans ce dépôt. »', 'The AI changed no files — it replied instead of coding:\n\n“I cannot find any outgoing HTTP call in this repository.”')],
   ['acme/design-system', 'pushed', null],
 ];
 for (const [projet, statut, err] of MULTI) {
@@ -1018,56 +1073,56 @@ for (const [projet, statut, err] of MULTI) {
 /* Session « PLANIFIER D'ABORD » dont le plan attend son approbation : la ligne du projet montre
    « Lire le plan », la remarque facultative et « Approuver et coder ». */
 const t6 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, plan_first, label, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)')
-  .run(repoIds['groupe/api-core'], 'Ajoute un cache LRU de 5 minutes sur GET /catalog/products, invalidé à chaque écriture du catalogue.',
-    'ai/catalog-cache', 'main', 'planned', 'code', 'Cache du catalogue', at(0.2), at(0.2));
+  .run(repoIds['groupe/api-core'], L('Ajoute un cache LRU de 5 minutes sur GET /catalog/products, invalidé à chaque écriture du catalogue.', 'Add a 5-minute LRU cache on GET /catalog/products, invalidated on every catalogue write.'),
+    'ai/catalog-cache', 'main', 'planned', 'code', L('Cache du catalogue', 'Catalogue cache'), at(0.2), at(0.2));
 {
   const tg = db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at) VALUES (?,?,?,?,?,?)')
     .run(t6.lastInsertRowid, repoIds['groupe/api-core'], 'ai/catalog-cache', 'main', 'planned', at(0.2));
   const dir = ensureDir(path.join(TASKS_DIR, String(t6.lastInsertRowid), String(tg.lastInsertRowid)));
   const f = path.join(dir, 'output-v1.md');
-  fs.writeFileSync(f, ['# Plan — cache du catalogue', '',
-    '1. `src/catalog/service.js` : envelopper `listProducts()` dans un cache LRU (clé = filtres, TTL 5 min) via `lru-cache`, déjà en dépendance.',
-    '2. `src/catalog/writes.js` : invalider le cache dans `createProduct`, `updateProduct`, `deleteProduct` — un seul point, `cache.clear()`.',
-    '3. `test/catalog.test.js` : deux tests — une lecture répétée ne touche la base qu’une fois ; une écriture rend la lecture suivante fraîche.', '',
-    '**Risques** : les filtres non normalisés (ordre des clés) feraient deux entrées pour la même requête — je normalise la clé en JSON trié.', '',
-    '**Question ouverte** : faut-il aussi mettre en cache `GET /catalog/products/:id` ? Je ne le fais pas sans ton accord.'].join('\n'), 'utf8');
+  fs.writeFileSync(f, [L('# Plan — cache du catalogue', '# Plan — catalogue cache'), '',
+    L('1. `src/catalog/service.js` : envelopper `listProducts()` dans un cache LRU (clé = filtres, TTL 5 min) via `lru-cache`, déjà en dépendance.', '1. `src/catalog/service.js`: wrap `listProducts()` in an LRU cache (key = filters, TTL 5 min) via `lru-cache`, already a dependency.'),
+    L('2. `src/catalog/writes.js` : invalider le cache dans `createProduct`, `updateProduct`, `deleteProduct` — un seul point, `cache.clear()`.', '2. `src/catalog/writes.js`: invalidate the cache in `createProduct`, `updateProduct`, `deleteProduct` — a single point, `cache.clear()`.'),
+    L('3. `test/catalog.test.js` : deux tests — une lecture répétée ne touche la base qu’une fois ; une écriture rend la lecture suivante fraîche.', '3. `test/catalog.test.js`: two tests — a repeated read hits the database only once; a write makes the next read fresh.'), '',
+    L('**Risques** : les filtres non normalisés (ordre des clés) feraient deux entrées pour la même requête — je normalise la clé en JSON trié.', '**Risks**: non-normalised filters (key order) would make two entries for the same request — I normalise the key as sorted JSON.'), '',
+    L('**Question ouverte** : faut-il aussi mettre en cache `GET /catalog/products/:id` ? Je ne le fais pas sans ton accord.', '**Open question**: should `GET /catalog/products/:id` be cached too? I will not do it without your agreement.')].join('\n'), 'utf8');
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,1,'plan',?,?,?)`)
-    .run(t6.lastInsertRowid, tg.lastInsertRowid, 'Rédige un plan d’implémentation pour : cache LRU sur le catalogue.', f, at(0.2));
+    .run(t6.lastInsertRowid, tg.lastInsertRowid, L('Rédige un plan d’implémentation pour : cache LRU sur le catalogue.', 'Write an implementation plan for: LRU cache on the catalogue.'), f, at(0.2));
   /* UN TOUR DE RETOURS : le plan a été régénéré une fois (« pas de cache sur /:id, et un TTL
      configurable ») — la ligne attend encore l'approbation, avec deux itérations « plan ». */
   const f2 = path.join(dir, 'output-v2.md');
-  fs.writeFileSync(f2, ['# Plan — cache du catalogue (révisé)', '',
-    '1. `src/catalog/service.js` : envelopper `listProducts()` dans un cache LRU (clé = filtres normalisés en JSON trié) via `lru-cache`, déjà en dépendance.',
-    '2. `src/config.js` : `CATALOG_CACHE_TTL_MS`, défaut 5 min — le TTL se règle sans redéployer, comme demandé.',
-    '3. `src/catalog/writes.js` : invalider le cache dans `createProduct`, `updateProduct`, `deleteProduct` — un seul point, `cache.clear()`.',
-    '4. `test/catalog.test.js` : trois tests — lecture répétée, écriture puis lecture fraîche, TTL à 0 = pas de cache.', '',
-    '**Retiré suite à tes retours** : aucun cache sur `GET /catalog/products/:id`.', '',
-    '**Risques** : un TTL très long masque une écriture faite hors API (import batch) — documenté dans le README du service.'].join('\n'), 'utf8');
+  fs.writeFileSync(f2, [L('# Plan — cache du catalogue (révisé)', '# Plan — catalogue cache (revised)'), '',
+    L('1. `src/catalog/service.js` : envelopper `listProducts()` dans un cache LRU (clé = filtres normalisés en JSON trié) via `lru-cache`, déjà en dépendance.', '1. `src/catalog/service.js`: wrap `listProducts()` in an LRU cache (key = filters normalised as sorted JSON) via `lru-cache`, already a dependency.'),
+    L('2. `src/config.js` : `CATALOG_CACHE_TTL_MS`, défaut 5 min — le TTL se règle sans redéployer, comme demandé.', '2. `src/config.js`: `CATALOG_CACHE_TTL_MS`, default 5 min — the TTL is set without redeploying, as requested.'),
+    L('3. `src/catalog/writes.js` : invalider le cache dans `createProduct`, `updateProduct`, `deleteProduct` — un seul point, `cache.clear()`.', '3. `src/catalog/writes.js`: invalidate the cache in `createProduct`, `updateProduct`, `deleteProduct` — a single point, `cache.clear()`.'),
+    L('4. `test/catalog.test.js` : trois tests — lecture répétée, écriture puis lecture fraîche, TTL à 0 = pas de cache.', '4. `test/catalog.test.js`: three tests — repeated read, write then fresh read, TTL at 0 = no cache.'), '',
+    L('**Retiré suite à tes retours** : aucun cache sur `GET /catalog/products/:id`.', '**Removed following your feedback**: no cache on `GET /catalog/products/:id`.'), '',
+    L('**Risques** : un TTL très long masque une écriture faite hors API (import batch) — documenté dans le README du service.', '**Risks**: a very long TTL hides a write made outside the API (batch import) — documented in the service README.')].join('\n'), 'utf8');
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,2,'plan',?,?,?)`)
-    .run(t6.lastInsertRowid, tg.lastInsertRowid, 'Retours : pas de cache sur /catalog/products/:id, et rends le TTL configurable. Réécris le plan complet.', f2, at(0.15));
+    .run(t6.lastInsertRowid, tg.lastInsertRowid, L('Retours : pas de cache sur /catalog/products/:id, et rends le TTL configurable. Réécris le plan complet.', 'Feedback: no cache on /catalog/products/:id, and make the TTL configurable. Rewrite the whole plan.'), f2, at(0.15));
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
 }
 
 /* Session « PLANIFIER D'ABORD » dont le plan a été APPROUVÉ puis codé : la ligne du projet garde « Plan approuvé »,
    qui rouvre le plan réalisé, marqué dans la liste des itérations. */
 const t6b = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, plan_first, label, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?)')
-  .run(repoIds['groupe/api-core'], 'Ajoute une limite de débit de 100 requêtes par minute et par clé d’API sur /search.',
-    'ai/search-rate-limit', 'main', 'committed', 'code', 'Limite de débit /search', at(1.2), at(1));
+  .run(repoIds['groupe/api-core'], L('Ajoute une limite de débit de 100 requêtes par minute et par clé d’API sur /search.', 'Add a rate limit of 100 requests per minute and per API key on /search.'),
+    'ai/search-rate-limit', 'main', 'committed', 'code', L('Limite de débit /search', '/search rate limit'), at(1.2), at(1));
 {
   const tg = db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
     .run(t6b.lastInsertRowid, repoIds['groupe/api-core'], 'ai/search-rate-limit', 'main', 'committed', 'a11ce5e', at(1));
   const dir = ensureDir(path.join(TASKS_DIR, String(t6b.lastInsertRowid), String(tg.lastInsertRowid)));
   const f1 = path.join(dir, 'output-v1.md');
-  fs.writeFileSync(f1, ['# Plan — limite de débit sur /search', '',
-    '1. `src/http/ratelimit.js` : un compteur à fenêtre glissante par clé d’API, en mémoire (pas de Redis : une seule instance).',
-    '2. `src/routes/search.js` : le middleware devant la route ; au-delà de 100/min, une 429 avec `Retry-After`.',
-    '3. `test/search.test.js` : la 101e requête de la minute est refusée, la première de la minute suivante passe.'].join('\n'), 'utf8');
+  fs.writeFileSync(f1, [L('# Plan — limite de débit sur /search', '# Plan — rate limit on /search'), '',
+    L('1. `src/http/ratelimit.js` : un compteur à fenêtre glissante par clé d’API, en mémoire (pas de Redis : une seule instance).', '1. `src/http/ratelimit.js`: a sliding-window counter per API key, in memory (no Redis: a single instance).'),
+    L('2. `src/routes/search.js` : le middleware devant la route ; au-delà de 100/min, une 429 avec `Retry-After`.', '2. `src/routes/search.js`: the middleware in front of the route; above 100/min, a 429 with `Retry-After`.'),
+    L('3. `test/search.test.js` : la 101e requête de la minute est refusée, la première de la minute suivante passe.', '3. `test/search.test.js`: the 101st request of the minute is rejected, the first of the next minute passes.')].join('\n'), 'utf8');
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at, approved_at) VALUES ('task',?,?,1,'plan',?,?,?,?)`)
-    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Rédige un plan d’implémentation pour : limite de débit sur /search.', f1, at(1.2), at(1.1));
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, L('Rédige un plan d’implémentation pour : limite de débit sur /search.', 'Write an implementation plan for: rate limit on /search.'), f1, at(1.2), at(1.1));
   const f2 = path.join(dir, 'output-v2.md');
-  fs.writeFileSync(f2, 'Plan réalisé : middleware `ratelimit` devant /search (429 + Retry-After), trois tests ajoutés.', 'utf8');
+  fs.writeFileSync(f2, L('Plan réalisé : middleware `ratelimit` devant /search (429 + Retry-After), trois tests ajoutés.', 'Plan carried out: `ratelimit` middleware in front of /search (429 + Retry-After), three tests added.'), 'utf8');
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('task',?,?,2,'run',?,?,?)`)
-    .run(t6b.lastInsertRowid, tg.lastInsertRowid, 'Le plan que tu as proposé est approuvé. Réalise-le maintenant.', f2, at(1));
+    .run(t6b.lastInsertRowid, tg.lastInsertRowid, L('Le plan que tu as proposé est approuvé. Réalise-le maintenant.', 'The plan you proposed is approved. Carry it out now.'), f2, at(1));
   db.prepare('UPDATE task_target SET output_path = ? WHERE id = ?').run(f2, tg.lastInsertRowid);
 }
 
@@ -1076,18 +1131,18 @@ const t6b = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, 
    trois lignes, donc « Voir plus » s'y affiche. */
 const t4 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, hidden, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?)')
   .run(repoIds['groupe/api-core'], [
-    'Migre la couche de persistance des commandes vers le nouveau schéma : la table `orders` doit',
-    'porter `currency` et `tax_rate` au lieu du montant TTC pré-calculé, et le total doit être',
-    'recalculé côté serveur à chaque lecture. Prévois une migration réversible, un backfill des',
-    'lignes existantes à partir du taux en vigueur à la date de la commande, et des tests couvrant',
-    'les commandes multi-devises ainsi que celles créées avant le changement de taux de 2025.',
-    'Ne touche pas au format de l’API publique : la réponse doit rester identique octet pour octet.',
-    'Documente la migration dans `docs/migrations/` en expliquant pourquoi le total n’est plus stocké,',
-    'et ajoute une note dans le CHANGELOG. Si tu rencontres des commandes dont la devise est absente,',
-    'ne devine pas : arrête-toi et remonte la liste des identifiants concernés plutôt que d’appliquer',
-    'une valeur par défaut qui serait fausse pour une partie du parc. Enfin, vérifie que les rapports',
-    'comptables mensuels donnent exactement les mêmes totaux avant et après migration sur les douze',
-    'derniers mois — c’est le seul contrôle qui prouve que le backfill est correct.',
+    L('Migre la couche de persistance des commandes vers le nouveau schéma : la table `orders` doit', 'Migrate the persistence layer of the orders to the new schema: the `orders` table must'),
+    L('porter `currency` et `tax_rate` au lieu du montant TTC pré-calculé, et le total doit être', 'carry `currency` and `tax_rate` instead of the pre-computed amount including tax, and the total must be'),
+    L('recalculé côté serveur à chaque lecture. Prévois une migration réversible, un backfill des', 'recomputed server-side on every read. Plan a reversible migration, a backfill of the'),
+    L('lignes existantes à partir du taux en vigueur à la date de la commande, et des tests couvrant', 'existing rows from the rate in force on the date of the order, and tests covering'),
+    L('les commandes multi-devises ainsi que celles créées avant le changement de taux de 2025.', 'multi-currency orders as well as those created before the 2025 rate change.'),
+    L('Ne touche pas au format de l’API publique : la réponse doit rester identique octet pour octet.', 'Do not touch the format of the public API: the response must stay identical byte for byte.'),
+    L('Documente la migration dans `docs/migrations/` en expliquant pourquoi le total n’est plus stocké,', 'Document the migration in `docs/migrations/`, explaining why the total is no longer stored,'),
+    L('et ajoute une note dans le CHANGELOG. Si tu rencontres des commandes dont la devise est absente,', 'and add a note to the CHANGELOG. If you come across orders whose currency is missing,'),
+    L('ne devine pas : arrête-toi et remonte la liste des identifiants concernés plutôt que d’appliquer', 'do not guess: stop and report the list of the identifiers concerned rather than applying'),
+    L('une valeur par défaut qui serait fausse pour une partie du parc. Enfin, vérifie que les rapports', 'a default value that would be wrong for part of the orders. Finally, check that the monthly'),
+    L('comptables mensuels donnent exactement les mêmes totaux avant et après migration sur les douze', 'accounting reports give exactly the same totals before and after migration over the last'),
+    L('derniers mois — c’est le seul contrôle qui prouve que le backfill est correct.', 'twelve months — it is the only check that proves the backfill is correct.'),
   ].join(' '), 'ai/orders-schema', 'main', 'pushed', 'code', at(9), at(9));
 db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,1,?)')
   .run(t4.lastInsertRowid, repoIds['groupe/api-core'], 'ai/orders-schema', 'main', 'pushed', 244,
@@ -1107,28 +1162,28 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   const recCode = ulid();
   const quandCode = at(3);
   const tR1 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, auto_push, label, triggered_by, recurrence_uid, created_at, updated_at) VALUES (?,?,?,?,?,?,1,?,?,?,?,?)')
-    .run(repoIds['groupe/api-core'], 'Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.',
-      `ai/deps-${jourDe(quandCode)}`, 'main', 'pushed', 'code', `Dépendances à jour — ${jourDe(quandCode)}`, 'recurrence', recCode, quandCode, quandCode);
+    .run(repoIds['groupe/api-core'], L('Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.', 'Update the minor and patch dependencies, run the tests, and summarise the notable changes in the MR description.'),
+      `ai/deps-${jourDe(quandCode)}`, 'main', 'pushed', 'code', L(`Dépendances à jour — ${jourDe(quandCode)}`, `Dependencies up to date — ${jourDe(quandCode)}`), 'recurrence', recCode, quandCode, quandCode);
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,0,?)')
     .run(tR1.lastInsertRowid, repoIds['groupe/api-core'], `ai/deps-${jourDe(quandCode)}`, 'main', 'pushed', 261,
       'https://gitlab.demo/groupe/api-core/-/merge_requests/261', quandCode);
-  insRec.run(recCode, 'Dépendances à jour', 'code', 'weekly mon 07:00', JSON.stringify({
-    kind: 'code', prompt: 'Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.',
-    commitMessage: 'chore: dépendances à jour', autoPush: 1, askQuestions: 0, verifierId: null, notifyJira: 0, reviewAfter: 1,
+  insRec.run(recCode, L('Dépendances à jour', 'Dependencies up to date'), 'code', 'weekly mon 07:00', JSON.stringify({
+    kind: 'code', prompt: L('Mets à jour les dépendances mineures et correctives, lance les tests, et résume les changements notables dans la description de la MR.', 'Update the minor and patch dependencies, run the tests, and summarise the notable changes in the MR description.'),
+    commitMessage: L('chore: dépendances à jour', 'chore: dependencies up to date'), autoPush: 1, askQuestions: 0, verifierId: null, notifyJira: 0, reviewAfter: 1,
     targets: [{ repo_id: repoIds['groupe/api-core'], branch: 'ai/deps-{date}', base_branch: 'main' }], contextRepos: [], shared: 0, planFirst: 0,
   }), 0, 8, at(0), quandCode, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR1.lastInsertRowid).uid, null, null, null, at(40), at(3));
 
   const recExplo = ulid();
   const quandExplo = at(20);
   const tR2 = db.prepare('INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, triggered_by, recurrence_uid, created_at, updated_at, md_path) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(repoIds['groupe/batch-jobs'], 'Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.', '', '', 'done', 'explore',
-      `Audit des TODO — ${jourDe(quandExplo)}`, 'recurrence', recExplo, quandExplo, quandExplo, path.join(TASKS_DIR, 'demo-recurrence-todo.md'));
+    .run(repoIds['groupe/batch-jobs'], L('Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.', 'Take an inventory of the TODO and FIXME markers in the code, sorted by age and by risk.'), '', '', 'done', 'explore',
+      L(`Audit des TODO — ${jourDe(quandExplo)}`, `TODO audit — ${jourDe(quandExplo)}`), 'recurrence', recExplo, quandExplo, quandExplo, path.join(TASKS_DIR, 'demo-recurrence-todo.md'));
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, updated_at) VALUES (?,?,?,?,?,?)')
     .run(tR2.lastInsertRowid, repoIds['groupe/batch-jobs'], '', '', 'done', quandExplo);
   ensureDir(TASKS_DIR);
-  fs.writeFileSync(path.join(TASKS_DIR, 'demo-recurrence-todo.md'), '# TODO et FIXME — inventaire\n\nDouze marqueurs, dont trois de plus d’un an dans la reprise des lots échoués…\n', 'utf8');
-  insRec.run(recExplo, 'Audit des TODO', 'explore', 'monthly 1 07:00', JSON.stringify({
-    kind: 'explore', prompt: 'Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.',
+  fs.writeFileSync(path.join(TASKS_DIR, 'demo-recurrence-todo.md'), L('# TODO et FIXME — inventaire\n\nDouze marqueurs, dont trois de plus d’un an dans la reprise des lots échoués…\n', '# TODO and FIXME — inventory\n\nTwelve markers, three of them over a year old in the retry of failed batches…\n'), 'utf8');
+  insRec.run(recExplo, L('Audit des TODO', 'TODO audit'), 'explore', 'monthly 1 07:00', JSON.stringify({
+    kind: 'explore', prompt: L('Fais l’inventaire des TODO et FIXME du code, classés par ancienneté et par risque.', 'Take an inventory of the TODO and FIXME markers in the code, sorted by age and by risk.'),
     commitMessage: null, autoPush: 0, askQuestions: 0, verifierId: null, notifyJira: 0, reviewAfter: 0,
     targets: [{ repo_id: repoIds['groupe/batch-jobs'], branch: '', base_branch: null }], contextRepos: [], shared: 0, planFirst: 0,
   }), 1, 12, at(0), quandExplo, db.prepare('SELECT uid FROM task WHERE id = ?').get(tR2.lastInsertRowid).uid,
@@ -1145,9 +1200,9 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   const demoJiraSeed = require('../src/demo/jira');
   const cles = ['PROJ-1421', 'PROJ-1408', 'PROJ-1402', 'PROJ-1375'];
   const p = planDemo.creer({
-    label: 'Paiement et panier', epic_keys: ['PROJ-1100', 'PROJ-1050'], ticket_keys: cles,
+    label: L('Paiement et panier', 'Payment and cart'), epic_keys: ['PROJ-1100', 'PROJ-1050'], ticket_keys: cles,
     repo_ids: [repoIds['groupe/api-core'], repoIds['groupe/webapp-front']], repo_branches: { [repoIds['groupe/api-core']]: 'main' },
-    complement: 'Le paiement en 3× doit sortir avant la fin du sprint ; l’équipe front est réduite de moitié cette semaine.',
+    complement: L('Le paiement en 3× doit sortir avant la fin du sprint ; l’équipe front est réduite de moitié cette semaine.', 'Payment in 3 instalments must ship before the end of the sprint; the front-end team is at half strength this week.'),
     include_comments: false, ask_questions: true,
   }, { verifierOrigine: false });
   const tickets = cles.map((k) => demoJiraSeed.issue(k));
@@ -1159,57 +1214,57 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
   });
   const resultat = {
     ordre: [
-      { key: 'PROJ-1421', raison: 'le paiement fractionné relit le panier restauré : sans ce correctif, il calcule sur un panier vide', nouveau: false },
-      { key: 'NOUVEAU-1', raison: 'le contrat de l’API de paiement fractionné doit exister avant que front et back s’y branchent', nouveau: true },
-      { key: 'PROJ-1408', raison: 'dépend du panier corrigé et du contrat d’API', nouveau: false },
-      { key: 'PROJ-1402', raison: 'indépendant : peut avancer en parallèle, côté journal structuré', nouveau: false },
+      { key: 'PROJ-1421', raison: L('le paiement fractionné relit le panier restauré : sans ce correctif, il calcule sur un panier vide', 'instalment payment re-reads the restored cart: without this fix, it computes on an empty cart'), nouveau: false },
+      { key: 'NOUVEAU-1', raison: L('le contrat de l’API de paiement fractionné doit exister avant que front et back s’y branchent', 'the contract of the instalment-payment API must exist before front and back plug into it'), nouveau: true },
+      { key: 'PROJ-1408', raison: L('dépend du panier corrigé et du contrat d’API', 'depends on the fixed cart and on the API contract'), nouveau: false },
+      { key: 'PROJ-1402', raison: L('indépendant : peut avancer en parallèle, côté journal structuré', 'independent: can move forward in parallel, on the structured-log side'), nouveau: false },
     ],
     complements: {
-      'PROJ-1421': '**À préciser** :\n- la durée de vie attendue du panier d’un visiteur non connecté (le code la fixe à 30 min dans `cart/session.ts`) ;\n- le comportement quand un article du panier n’est plus en stock à la reconnexion.',
-      'PROJ-1408': '**À préciser** :\n- qui paie les frais du paiement fractionné quand l’offre est « sans frais » (marge ou partenaire) ;\n- le montant minimum et maximum éligibles ;\n- le remboursement partiel d’une commande payée en 3×.',
+      'PROJ-1421': L('**À préciser** :\n- la durée de vie attendue du panier d’un visiteur non connecté (le code la fixe à 30 min dans `cart/session.ts`) ;\n- le comportement quand un article du panier n’est plus en stock à la reconnexion.', '**To clarify**:\n- the expected lifetime of the cart of a visitor who is not logged in (the code sets it to 30 min in `cart/session.ts`);\n- the behaviour when a cart item is no longer in stock on logging back in.'),
+      'PROJ-1408': L('**À préciser** :\n- qui paie les frais du paiement fractionné quand l’offre est « sans frais » (marge ou partenaire) ;\n- le montant minimum et maximum éligibles ;\n- le remboursement partiel d’une commande payée en 3×.', '**To clarify**:\n- who pays the fees of the instalment payment when the offer is “interest-free” (margin or partner);\n- the minimum and maximum eligible amounts;\n- the partial refund of an order paid in 3 instalments.'),
     },
-    nouveaux: [{ ref: 'NOUVEAU-1', titre: 'Définir le contrat de l’API de paiement fractionné', markdown: 'Décrire les routes, les états d’un paiement en plusieurs fois et les erreurs, avant que `api-core` et `webapp-front` ne s’y branchent.\n\n**Critères d’acceptation** : un schéma OpenAPI relu par le front et le back.' }],
+    nouveaux: [{ ref: 'NOUVEAU-1', titre: L('Définir le contrat de l’API de paiement fractionné', 'Define the contract of the instalment-payment API'), markdown: L('Décrire les routes, les états d’un paiement en plusieurs fois et les erreurs, avant que `api-core` et `webapp-front` ne s’y branchent.\n\n**Critères d’acceptation** : un schéma OpenAPI relu par le front et le back.', 'Describe the routes, the states of a payment in several instalments and the errors, before `api-core` and `webapp-front` plug into it.\n\n**Acceptance criteria**: an OpenAPI schema reviewed by the front and the back.') }],
     fonctionnel: [
-      '### Objectif et périmètre',
-      'Fiabiliser le tunnel de commande : le panier survit à la reconnexion, et le client peut payer en 3× sans frais. **Hors périmètre** : le paiement en 4×, les cartes cadeaux.',
-      '', '### Acteurs', '- le client, connecté ou non ;', '- le partenaire de paiement fractionné ;', '- le service client, qui rembourse.',
-      '', '### Parcours',
-      '1. Le client remplit son panier sans être connecté, puis se connecte : il retrouve ses articles, fusionnés avec ceux de son compte (PROJ-1421).',
-      '2. À la caisse, l’option « 3× sans frais » s’affiche quand le montant est éligible (PROJ-1408).',
-      '3. Il valide : la première échéance est prélevée, les deux suivantes à 30 et 60 jours.',
-      '', '### Règles de gestion',
-      '- **RG-1** : un panier anonyme vit 30 min sans activité (PROJ-1421 — valeur lue dans `cart/session.ts`).',
-      '- **RG-2** : à la reconnexion, un article présent des deux côtés garde la plus grande quantité (PROJ-1421).',
-      '- **RG-3** : le 3× n’est proposé qu’entre un montant minimum et un maximum (PROJ-1408 — bornes à fixer).',
-      '- **RG-4** : chaque étape du paiement écrit un événement au journal structuré (PROJ-1402).',
-      '', '### États et transitions', 'Paiement fractionné : `créé → 1re échéance payée → soldé`, ou `→ en défaut` sur un rejet d’échéance.',
-      '', '### Cas limites et erreurs', '- un article du panier n’est plus en stock à la reconnexion ;', '- le partenaire refuse le dossier : retour au paiement comptant, panier intact.',
-      '', '### Critères d’acceptation',
-      '- **PROJ-1421** : après reconnexion, le panier contient les articles des deux sessions.',
-      '- **PROJ-1408** : une commande éligible se paie en 3×, une non éligible ne voit pas l’option.',
-      '- **PROJ-1402** : chaque transition du paiement laisse un événement au journal.',
-      '', '### Points ouverts et hypothèses', '- qui paie les frais du 3× « sans frais » ;', '- **hypothèse** : le remboursement partiel suit l’échéancier restant.',
+      L('### Objectif et périmètre', '### Goal and scope'),
+      L('Fiabiliser le tunnel de commande : le panier survit à la reconnexion, et le client peut payer en 3× sans frais. **Hors périmètre** : le paiement en 4×, les cartes cadeaux.', 'Make the checkout funnel reliable: the cart survives logging back in, and the customer can pay in 3 interest-free instalments. **Out of scope**: payment in 4 instalments, gift cards.'),
+      '', L('### Acteurs', '### Actors'), L('- le client, connecté ou non ;', '- the customer, logged in or not;'), L('- le partenaire de paiement fractionné ;', '- the instalment-payment partner;'), L('- le service client, qui rembourse.', '- customer service, which refunds.'),
+      '', L('### Parcours', '### User journeys'),
+      L('1. Le client remplit son panier sans être connecté, puis se connecte : il retrouve ses articles, fusionnés avec ceux de son compte (PROJ-1421).', '1. The customer fills the cart without being logged in, then logs in: they find their items again, merged with those of their account (PROJ-1421).'),
+      L('2. À la caisse, l’option « 3× sans frais » s’affiche quand le montant est éligible (PROJ-1408).', '2. At checkout, the “3 interest-free instalments” option shows when the amount is eligible (PROJ-1408).'),
+      L('3. Il valide : la première échéance est prélevée, les deux suivantes à 30 et 60 jours.', '3. They confirm: the first instalment is charged, the next two at 30 and 60 days.'),
+      '', L('### Règles de gestion', '### Business rules'),
+      L('- **RG-1** : un panier anonyme vit 30 min sans activité (PROJ-1421 — valeur lue dans `cart/session.ts`).', '- **RG-1**: an anonymous cart lives 30 min without activity (PROJ-1421 — value read in `cart/session.ts`).'),
+      L('- **RG-2** : à la reconnexion, un article présent des deux côtés garde la plus grande quantité (PROJ-1421).', '- **RG-2**: on logging back in, an item present on both sides keeps the larger quantity (PROJ-1421).'),
+      L('- **RG-3** : le 3× n’est proposé qu’entre un montant minimum et un maximum (PROJ-1408 — bornes à fixer).', '- **RG-3**: payment in 3 instalments is only offered between a minimum and a maximum amount (PROJ-1408 — bounds to be set).'),
+      L('- **RG-4** : chaque étape du paiement écrit un événement au journal structuré (PROJ-1402).', '- **RG-4**: each step of the payment writes an event to the structured log (PROJ-1402).'),
+      '', L('### États et transitions', '### States and transitions'), L('Paiement fractionné : `créé → 1re échéance payée → soldé`, ou `→ en défaut` sur un rejet d’échéance.', 'Instalment payment: `created → 1st instalment paid → settled`, or `→ in default` when an instalment is rejected.'),
+      '', L('### Cas limites et erreurs', '### Edge cases and errors'), L('- un article du panier n’est plus en stock à la reconnexion ;', '- a cart item is no longer in stock on logging back in;'), L('- le partenaire refuse le dossier : retour au paiement comptant, panier intact.', '- the partner rejects the application: back to paying in full, cart intact.'),
+      '', L('### Critères d’acceptation', '### Acceptance criteria'),
+      L('- **PROJ-1421** : après reconnexion, le panier contient les articles des deux sessions.', '- **PROJ-1421**: after logging back in, the cart holds the items of both sessions.'),
+      L('- **PROJ-1408** : une commande éligible se paie en 3×, une non éligible ne voit pas l’option.', '- **PROJ-1408**: an eligible order can be paid in 3 instalments, a non-eligible one does not see the option.'),
+      L('- **PROJ-1402** : chaque transition du paiement laisse un événement au journal.', '- **PROJ-1402**: each transition of the payment leaves an event in the log.'),
+      '', L('### Points ouverts et hypothèses', '### Open points and assumptions'), L('- qui paie les frais du 3× « sans frais » ;', '- who pays the fees of the “interest-free” 3 instalments;'), L('- **hypothèse** : le remboursement partiel suit l’échéancier restant.', '- **assumption**: the partial refund follows the remaining payment schedule.'),
     ].join('\n'),
-    synthese: 'Chemin critique : **PROJ-1421 → contrat d’API → PROJ-1408**. PROJ-1402 avance en parallèle. Risque principal : la règle des frais du paiement en 3×, à trancher avec le PO avant de coder.',
+    synthese: L('Chemin critique : **PROJ-1421 → contrat d’API → PROJ-1408**. PROJ-1402 avance en parallèle. Risque principal : la règle des frais du paiement en 3×, à trancher avec le PO avant de coder.', 'Critical path: **PROJ-1421 → API contract → PROJ-1408**. PROJ-1402 moves forward in parallel. Main risk: the rule on the fees of payment in 3 instalments, to be settled with the PO before coding.'),
   };
   planDemo.ajouterVersion(planDemo.planById(p.id), resultat, 'ai');
   planDemo.poser(p.id, { status: 'done' });
   const v = planDemo.versionCourante(p.id);
   planDemo.noterPost(p.id, 'PROJ-1421', { commentId: 'demo-plan-1', version: v.version,
-    text: jiraplanDemo.corpsCommentaire({ marker: '📋 Complément de plan — Mergerie', label: p.label, uid: p.uid, version: v.version, markdown: resultat.complements['PROJ-1421'] }) });
+    text: jiraplanDemo.corpsCommentaire({ marker: L('📋 Complément de plan — Mergerie', '📋 Plan complement — Mergerie'), label: p.label, uid: p.uid, version: v.version, markdown: resultat.complements['PROJ-1421'] }) });
 }
 
 // ---------- codage hors dépôt (« Codage personnalisé ») ----------
 // Session de codage IA dans des dossiers locaux, SANS git : remplit l'onglet dédié.
 // (Une réussie sur deux dossiers, une en erreur, pour montrer les deux états agrégés.)
-const lt1prompt = 'Ajoute un logger structuré (niveau + timestamp ISO), remplace les console.log de ces utilitaires et écris un test pour chacun.';
+const lt1prompt = L('Ajoute un logger structuré (niveau + timestamp ISO), remplace les console.log de ces utilitaires et écris un test pour chacun.', 'Add a structured logger (level + ISO timestamp), replace the console.log calls of these utilities and write a test for each.');
 const lt1 = db.prepare('INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES (?,?,?,?)')
   .run(lt1prompt, 'done', at(2), at(2));
 // Chaque dossier porte le RETOUR DE L'IA (fichier sur disque, comme en vrai) : le bouton
 // « Retour de l'IA » et « Envoyer un suivi » sont donc démontrables sans agent.
 const LOCAL_OUT = {
-  '/home/moi/dev/backup-tool': `## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` : niveau (\`debug\`/\`info\`/\`warn\`/\`error\`) + timestamp ISO.\n- Remplacé les 14 \`console.log\` de \`backup.js\` et \`restore.js\`.\n- Ajouté \`test/logger.test.js\` (4 cas : format, niveaux, filtrage, sortie stderr).\n\n## Points d'attention\n\n- \`restore.js\` écrivait sur \`stdout\` des données consommées par un script appelant : j'ai gardé \`stdout\` pour celles-là et routé les logs vers \`stderr\`.\n`,
-  '/home/moi/dev/csv-cleaner': `## Ce que j'ai fait\n\n- Ajouté le même \`src/logger.js\` (copie locale, ce dossier n'est pas un paquet partagé).\n- Remplacé les 6 \`console.log\` de \`clean.js\`.\n- Ajouté \`test/logger.test.js\`.\n\n## Question\n\nLes deux outils dupliquent maintenant le logger. Si tu veux, je peux extraire un petit paquet commun — dis-moi où le placer.\n`,
+  '/home/moi/dev/backup-tool': L(`## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` : niveau (\`debug\`/\`info\`/\`warn\`/\`error\`) + timestamp ISO.\n- Remplacé les 14 \`console.log\` de \`backup.js\` et \`restore.js\`.\n- Ajouté \`test/logger.test.js\` (4 cas : format, niveaux, filtrage, sortie stderr).\n\n## Points d'attention\n\n- \`restore.js\` écrivait sur \`stdout\` des données consommées par un script appelant : j'ai gardé \`stdout\` pour celles-là et routé les logs vers \`stderr\`.\n`, `## What I did\n\n- Added \`src/logger.js\`: level (\`debug\`/\`info\`/\`warn\`/\`error\`) + ISO timestamp.\n- Replaced the 14 \`console.log\` calls of \`backup.js\` and \`restore.js\`.\n- Added \`test/logger.test.js\` (4 cases: format, levels, filtering, stderr output).\n\n## Points to watch\n\n- \`restore.js\` wrote to \`stdout\` data consumed by a calling script: I kept \`stdout\` for that data and routed the logs to \`stderr\`.\n`),
+  '/home/moi/dev/csv-cleaner': L(`## Ce que j'ai fait\n\n- Ajouté le même \`src/logger.js\` (copie locale, ce dossier n'est pas un paquet partagé).\n- Remplacé les 6 \`console.log\` de \`clean.js\`.\n- Ajouté \`test/logger.test.js\`.\n\n## Question\n\nLes deux outils dupliquent maintenant le logger. Si tu veux, je peux extraire un petit paquet commun — dis-moi où le placer.\n`, `## What I did\n\n- Added the same \`src/logger.js\` (local copy, this folder is not a shared package).\n- Replaced the 6 \`console.log\` calls of \`clean.js\`.\n- Added \`test/logger.test.js\`.\n\n## Question\n\nBoth tools now duplicate the logger. If you want, I can extract a small shared package — tell me where to put it.\n`),
 };
 /* Les ITÉRATIONS de chaque dossier. Sans elles, « Retour de l'IA » n'aurait qu'une entrée et la
    colonne de gauche — la liste des demandes, avec sa recherche — ne se montrerait jamais. Le
@@ -1222,23 +1277,23 @@ const LOCAL_PASSES = {
       fichiers: {
         'src/logger.js': "'use strict';\n\nconst NIVEAUX = ['debug', 'info', 'warn', 'error'];\n\nfunction log(niveau, message) {\n  if (!NIVEAUX.includes(niveau)) throw new Error(`niveau inconnu : ${niveau}`);\n  process.stderr.write(`${new Date().toISOString()} ${niveau.toUpperCase()} ${message}\\n`);\n}\n\nmodule.exports = { log, NIVEAUX };\n",
         'backup.js': "'use strict';\nconst { log } = require('./src/logger');\n\nfunction sauvegarder(source, cible) {\n  log('info', `sauvegarde ${source} → ${cible}`);\n  return { source, cible };\n}\n\nmodule.exports = { sauvegarder };\n",
-      }, out: `## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` avec les quatre niveaux.\n- Remplacé les \`console.log\` de \`backup.js\`.\n\n## Reste à faire\n\n\`restore.js\` n'est pas traité : ses sorties sont lues par un script appelant, je préfère une consigne avant d'y toucher.\n` },
-    { kind: 'followup', favori: true, titre: 'stdout gardé pour les données', prompt: 'Les sorties de restore.js sont consommées par un script appelant : garde stdout pour ces données-là et route les logs vers stderr.', jours: 2.2,
+      }, out: L(`## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` avec les quatre niveaux.\n- Remplacé les \`console.log\` de \`backup.js\`.\n\n## Reste à faire\n\n\`restore.js\` n'est pas traité : ses sorties sont lues par un script appelant, je préfère une consigne avant d'y toucher.\n`, `## What I did\n\n- Added \`src/logger.js\` with the four levels.\n- Replaced the \`console.log\` calls of \`backup.js\`.\n\n## Still to do\n\n\`restore.js\` is not handled: its output is read by a calling script, I would rather have an instruction before touching it.\n`) },
+    { kind: 'followup', favori: true, titre: L('stdout gardé pour les données', 'stdout kept for the data'), prompt: L('Les sorties de restore.js sont consommées par un script appelant : garde stdout pour ces données-là et route les logs vers stderr.', 'The output of restore.js is consumed by a calling script: keep stdout for that data and route the logs to stderr.'), jours: 2.2,
       fichiers: {
         'restore.js': "'use strict';\nconst { log } = require('./src/logger');\n\nfunction restaurer(archive) {\n  log('info', `restauration de ${archive}`);\n  // Les DONNÉES restent sur stdout : un script appelant les consomme.\n  process.stdout.write(JSON.stringify({ archive, ok: true }) + '\\n');\n}\n\nmodule.exports = { restaurer };\n",
-      }, out: `## Ce que j'ai fait\n\n- \`restore.js\` : logs vers \`stderr\`, données utiles laissées sur \`stdout\`.\n- Vérifié les 14 appels remplacés.\n` },
-    { kind: 'followup', prompt: 'Ajoute un test par cas : format, niveaux, filtrage, sortie stderr.', jours: 2,
+      }, out: L(`## Ce que j'ai fait\n\n- \`restore.js\` : logs vers \`stderr\`, données utiles laissées sur \`stdout\`.\n- Vérifié les 14 appels remplacés.\n`, `## What I did\n\n- \`restore.js\`: logs to \`stderr\`, useful data left on \`stdout\`.\n- Checked the 14 replaced calls.\n`) },
+    { kind: 'followup', prompt: L('Ajoute un test par cas : format, niveaux, filtrage, sortie stderr.', 'Add one test per case: format, levels, filtering, stderr output.'), jours: 2,
       fichiers: {
         'test/logger.test.js': "'use strict';\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst { log, NIVEAUX } = require('../src/logger');\n\ntest('les quatre niveaux sont acceptés', () => {\n  for (const n of NIVEAUX) assert.doesNotThrow(() => log(n, 'coucou'));\n});\n\ntest('un niveau inconnu est refusé', () => {\n  assert.throws(() => log('verbeux', 'x'), /niveau inconnu/);\n});\n",
       } },
   ],
   '/home/moi/dev/csv-cleaner': [
-    { kind: 'run', prompt: lt1prompt, jours: 2.4, out: `## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` (copie locale).\n- Remplacé les 6 \`console.log\` de \`clean.js\`.\n`,
+    { kind: 'run', prompt: lt1prompt, jours: 2.4, out: L(`## Ce que j'ai fait\n\n- Ajouté \`src/logger.js\` (copie locale).\n- Remplacé les 6 \`console.log\` de \`clean.js\`.\n`, `## What I did\n\n- Added \`src/logger.js\` (local copy).\n- Replaced the 6 \`console.log\` calls of \`clean.js\`.\n`),
       fichiers: {
         'src/logger.js': "'use strict';\n\nfunction log(niveau, message) {\n  process.stderr.write(`${new Date().toISOString()} ${niveau.toUpperCase()} ${message}\\n`);\n}\n\nmodule.exports = { log };\n",
         'clean.js': "'use strict';\nconst { log } = require('./src/logger');\n\nfunction nettoyer(lignes) {\n  log('info', `${lignes.length} lignes à nettoyer`);\n  return lignes.map((l) => l.trim()).filter(Boolean);\n}\n\nmodule.exports = { nettoyer };\n",
       } },
-    { kind: 'followup', prompt: 'Ajoute aussi un test du logger, comme dans backup-tool.', jours: 2,
+    { kind: 'followup', prompt: L('Ajoute aussi un test du logger, comme dans backup-tool.', 'Also add a test of the logger, as in backup-tool.'), jours: 2,
       fichiers: {
         'test/logger.test.js': "'use strict';\nconst test = require('node:test');\nconst { log } = require('../src/logger');\n\ntest('le logger écrit sur stderr', () => { log('info', 'ok'); });\n",
       } },
@@ -1300,7 +1355,7 @@ async function semerDiffsLocaux() {
    bouton « Lancer », et le badge du menu compte le travail en attente. Sans cet exemple,
    rien à l'écran ne montre qu'on peut préparer un traitement pour plus tard. */
 const lt0 = db.prepare('INSERT INTO local_task (prompt, status, created_at, updated_at) VALUES (?,?,?,?)')
-  .run('Passe ces scripts en ES modules et remplace les require() restants.', 'new', at(0.4), at(0.4));
+  .run(L('Passe ces scripts en ES modules et remplace les require() restants.', 'Move these scripts to ES modules and replace the remaining require() calls.'), 'new', at(0.4), at(0.4));
 db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
   .run(lt0.lastInsertRowid, '/home/moi/dev/scripts', 'new', at(0.4));
 /* Codage hors dépôt dont UN SUIVI A ÉCHOUÉ dans un dossier : l'agent a fait sa passe, le push a été refusé.
@@ -1309,18 +1364,18 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
    carte propose d'envoyer (« Envoyer les suivis enregistrés (1) »). */
 {
   const lt = db.prepare('INSERT INTO local_task (prompt, label, status, created_at, updated_at) VALUES (?,?,?,?,?)')
-    .run('Passe les deux scripts de purge en PHP 8.4 et mets à jour leur Dockerfile.', 'Purges en PHP 8.4', 'error', at(0.2), at(0.2));
+    .run(L('Passe les deux scripts de purge en PHP 8.4 et mets à jour leur Dockerfile.', 'Move the two purge scripts to PHP 8.4 and update their Dockerfile.'), L('Purges en PHP 8.4', 'Purges on PHP 8.4'), 'error', at(0.2), at(0.2));
   const dossiers = [
-    ['/home/moi/dev/purge-comptes', 'done', null, null, 'Ajoute un test de la purge sur une base vide.'],
-    ['/home/moi/dev/purge-journaux', 'error', 'git push : la connexion TLS au serveur a été refusée (certificat inconnu)',
-      'Garde aussi la compatibilité PHP 8.3 dans le Dockerfile.'],
+    ['/home/moi/dev/purge-comptes', 'done', null, null, L('Ajoute un test de la purge sur une base vide.', 'Add a test of the purge on an empty database.')],
+    ['/home/moi/dev/purge-journaux', 'error', L('git push : la connexion TLS au serveur a été refusée (certificat inconnu)', 'git push: the TLS connection to the server was refused (unknown certificate)'),
+      L('Garde aussi la compatibilité PHP 8.3 dans le Dockerfile.', 'Also keep PHP 8.3 compatibility in the Dockerfile.')],
   ];
   for (const [p, statut, erreur, suivi, enregistre] of dossiers) {
     const info = db.prepare('INSERT INTO local_task_dir (task_id, path, status, last_error, followup_failed, followup_draft, updated_at) VALUES (?,?,?,?,?,?,?)')
       .run(lt.lastInsertRowid, p, statut, erreur, suivi, enregistre || null, at(0.2));
     const dir = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(info.lastInsertRowid)));
     const out = path.join(dir, 'output.md');
-    fs.writeFileSync(out, '## Ce que j’ai fait\n\n- Image passée en `php:8.4-cli`.\n- Paramètres implicitement nullables rendus explicites.\n', 'utf8');
+    fs.writeFileSync(out, L('## Ce que j’ai fait\n\n- Image passée en `php:8.4-cli`.\n- Paramètres implicitement nullables rendus explicites.\n', '## What I did\n\n- Image moved to `php:8.4-cli`.\n- Implicitly nullable parameters made explicit.\n'), 'utf8');
     db.prepare('UPDATE local_task_dir SET output_path = ?, session_key = ?, session_backend = ? WHERE id = ?')
       .run(out, `demo-local-${info.lastInsertRowid}`, 'claude', info.lastInsertRowid);
   }
@@ -1330,20 +1385,20 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
    « Approuver et coder » ; la frise de la carte s'arrête sur l'étape Plan, à toi. */
 {
   const lt = db.prepare('INSERT INTO local_task (prompt, label, status, plan_first, created_at, updated_at) VALUES (?,?,?,1,?,?)')
-    .run('Ajoute un mode --dry-run au script de sauvegarde : il liste ce qu’il copierait, sans rien écrire.', 'Sauvegarde à blanc', 'planned', at(0.3), at(0.3));
+    .run(L('Ajoute un mode --dry-run au script de sauvegarde : il liste ce qu’il copierait, sans rien écrire.', 'Add a --dry-run mode to the backup script: it lists what it would copy, without writing anything.'), L('Sauvegarde à blanc', 'Dry-run backup'), 'planned', at(0.3), at(0.3));
   const dir = db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUES (?,?,?,?)')
     .run(lt.lastInsertRowid, '/home/moi/dev/scripts', 'planned', at(0.3));
   const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));
   const f = path.join(sortie, 'output-v1.md');
-  fs.writeFileSync(f, ['# Plan — sauvegarde à blanc', '',
-    '1. `backup.sh` : lire une option `--dry-run` (ou `-n`) au début, dans la boucle des arguments existante.',
-    '2. Remplacer chaque `cp` et `rsync` par une fonction `copier()` qui, à blanc, affiche `would copy <src> → <dst>` au lieu de copier.',
-    '3. `README.md` : documenter l’option, avec un exemple.', '',
-    '**Risque** : `rsync --delete` supprime aussi ; à blanc, je passe `--dry-run` à rsync plutôt que de le sauter, pour lister les suppressions.', '',
-    '**Question** : faut-il un code de sortie différent quand il y aurait quelque chose à copier ?'].join('\n'), 'utf8');
+  fs.writeFileSync(f, [L('# Plan — sauvegarde à blanc', '# Plan — dry-run backup'), '',
+    L('1. `backup.sh` : lire une option `--dry-run` (ou `-n`) au début, dans la boucle des arguments existante.', '1. `backup.sh`: read a `--dry-run` (or `-n`) option at the start, in the existing argument loop.'),
+    L('2. Remplacer chaque `cp` et `rsync` par une fonction `copier()` qui, à blanc, affiche `would copy <src> → <dst>` au lieu de copier.', '2. Replace each `cp` and `rsync` with a `copier()` function which, in dry-run, prints `would copy <src> → <dst>` instead of copying.'),
+    L('3. `README.md` : documenter l’option, avec un exemple.', '3. `README.md`: document the option, with an example.'), '',
+    L('**Risque** : `rsync --delete` supprime aussi ; à blanc, je passe `--dry-run` à rsync plutôt que de le sauter, pour lister les suppressions.', '**Risk**: `rsync --delete` deletes too; in dry-run, I pass `--dry-run` to rsync rather than skipping it, to list the deletions.'), '',
+    L('**Question** : faut-il un code de sortie différent quand il y aurait quelque chose à copier ?', '**Question**: should the exit code differ when there would be something to copy?')].join('\n'), 'utf8');
   db.prepare('UPDATE local_task_dir SET output_path = ? WHERE id = ?').run(f, dir.lastInsertRowid);
   db.prepare(`INSERT INTO agent_pass (scope, task_id, unit_id, n, kind, prompt, output_path, created_at) VALUES ('local',?,?,1,'plan',?,?,?)`)
-    .run(lt.lastInsertRowid, dir.lastInsertRowid, 'Rédige un plan d’implémentation pour : mode --dry-run du script de sauvegarde.', f, at(0.3));
+    .run(lt.lastInsertRowid, dir.lastInsertRowid, L('Rédige un plan d’implémentation pour : mode --dry-run du script de sauvegarde.', 'Write an implementation plan for: --dry-run mode of the backup script.'), f, at(0.3));
 }
 /* Codage hors dépôt AVEC UNE BRANCHE : le dossier est un dépôt git (`boutique-api`), la session y a créé
    sa branche, commité, poussé, et la merge request s'est ouverte parce que son remote est un dépôt connu.
@@ -1351,7 +1406,7 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
 {
   const lt = db.prepare(`INSERT INTO local_task (prompt, label, status, branch, auto_push, create_mr, created_at, updated_at)
     VALUES (?,?,?,?,1,1,?,?)`)
-    .run('Ajoute la pagination à GET /orders (limit/offset) et un test de bout en bout.', 'Pagination des commandes', 'done',
+    .run(L('Ajoute la pagination à GET /orders (limit/offset) et un test de bout en bout.', 'Add pagination to GET /orders (limit/offset) and an end-to-end test.'), L('Pagination des commandes', 'Order pagination'), 'done',
       'feature/orders-pagination', at(1.2), at(1.2));
   // Depuis mergée sur la forge : la ligne du dossier le dit (« mergée »).
   const dir = db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, mr_iid, mr_url, mr_merged, updated_at)
@@ -1360,7 +1415,7 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
       'https://gitlab.demo/groupe/boutique-api/-/merge_requests/312', at(1.2));
   const sortie = ensureDir(path.join(TASKS_DIR, 'local', String(lt.lastInsertRowid), String(dir.lastInsertRowid)));
   fs.writeFileSync(path.join(sortie, 'output.md'),
-    '## Ce que j\'ai fait\n\n- `GET /orders` accepte `limit` (50 par défaut, 200 max) et `offset`.\n- Test de bout en bout ajouté.\n- Branche `feature/orders-pagination` commitée et poussée ; merge request !312 ouverte.\n', 'utf8');
+    L('## Ce que j\'ai fait\n\n- `GET /orders` accepte `limit` (50 par défaut, 200 max) et `offset`.\n- Test de bout en bout ajouté.\n- Branche `feature/orders-pagination` commitée et poussée ; merge request !312 ouverte.\n', '## What I did\n\n- `GET /orders` accepts `limit` (50 by default, 200 max) and `offset`.\n- End-to-end test added.\n- Branch `feature/orders-pagination` committed and pushed; merge request !312 opened.\n'), 'utf8');
   db.prepare('UPDATE local_task_dir SET output_path = ? WHERE id = ?').run(path.join(sortie, 'output.md'), dir.lastInsertRowid);
 }
 /* …ET PROGRAMMÉE : elle partira demain à 7:00, toute seule. La date est de poste (`local_pref`,
@@ -1387,48 +1442,58 @@ db.prepare('INSERT INTO local_task_dir (task_id, path, status, updated_at) VALUE
     if (!reponse) return id;
     const dir = ensureDir(path.join(TASKS_DIR, 'ask', String(id)));
     const md = path.join(dir, 'question.md');
-    fs.writeFileSync(md, `# ${prompt}\n\n> Question libre du ${new Date().toLocaleDateString('fr-FR')}\n\n---\n\n${reponse}`, 'utf8');
+    fs.writeFileSync(md, `# ${prompt}\n\n> ${L(`Question libre du ${new Date().toLocaleDateString('fr-FR')}`, `Free question, ${new Date().toLocaleDateString('fr-FR')}`)}\n\n---\n\n${reponse}`, 'utf8');
     db.prepare('UPDATE question SET md_path = ? WHERE id = ?').run(md, id);
     return id;
   };
 
   poser({
-    label: 'Concurrence',
-    prompt: 'Quelles différences entre un mutex et un sémaphore, et lequel choisir pour limiter à 5 appels simultanés sortants ?',
+    label: L('Concurrence', 'Concurrency'),
+    prompt: L('Quelles différences entre un mutex et un sémaphore, et lequel choisir pour limiter à 5 appels simultanés sortants ?', 'What are the differences between a mutex and a semaphore, and which one should I pick to cap outgoing calls at 5 at a time?'),
     status: 'done', jours: 0.6,
-    reponse: '## En deux mots\n\nUn **mutex** protège une ressource : un seul détenteur à la fois, et c\'est celui qui '
+    reponse: L('## En deux mots\n\nUn **mutex** protège une ressource : un seul détenteur à la fois, et c\'est celui qui '
       + 'a pris qui rend. Un **sémaphore** compte des jetons : il en distribue N, et n\'importe qui peut en rendre un.\n\n'
       + '## Pour ton cas\n\nLimiter à cinq appels sortants simultanés, c\'est **compter des places**, pas protéger une '
       + 'ressource unique : c\'est un sémaphore à 5 jetons.\n\n> ⚠️ Le piège classique : libérer le jeton dans un `finally`. '
       + 'Sans ça, une exception fuit une place, et au bout de cinq erreurs le service se bloque définitivement.\n',
-    suivi: 'Et comment on teste qu’aucune place ne fuit ?',
+      '## In short\n\nA **mutex** protects a resource: one holder at a time, and whoever took it gives it back. '
+      + 'A **semaphore** counts tokens: it hands out N of them, and anyone can give one back.\n\n'
+      + '## For your case\n\nCapping outgoing calls at five at a time means **counting seats**, not protecting a '
+      + 'single resource: that is a semaphore with 5 tokens.\n\n> ⚠️ The classic trap: release the token in a `finally`. '
+      + 'Without it, an exception leaks a seat, and after five errors the service locks up for good.\n'),
+    suivi: L('Et comment on teste qu’aucune place ne fuit ?', 'And how do we test that no seat leaks?'),
   });
   poser({
     label: 'Architecture',
-    prompt: 'Explique le théorème CAP avec un exemple concret, et ce que « choisir AP » implique au quotidien.',
+    prompt: L('Explique le théorème CAP avec un exemple concret, et ce que « choisir AP » implique au quotidien.', 'Explain the CAP theorem with a concrete example, and what "choosing AP" means day to day.'),
     status: 'done', jours: 2,
-    reponse: '## Le théorème\n\nEn cas de **partition réseau**, il faut choisir : rester **cohérent** (refuser de répondre) '
+    reponse: L('## Le théorème\n\nEn cas de **partition réseau**, il faut choisir : rester **cohérent** (refuser de répondre) '
       + 'ou rester **disponible** (répondre avec une donnée peut-être périmée). Hors partition, la question ne se pose pas.\n\n'
       + '## Choisir AP, concrètement\n\nLe panier d\'un utilisateur reste modifiable pendant l\'incident, et deux versions '
       + 'divergentes devront être **réconciliées** ensuite. C\'est un choix de produit avant d\'être un choix technique : '
       + 'quelqu\'un doit décider ce qui gagne quand les deux paniers se contredisent.\n',
+      '## The theorem\n\nDuring a **network partition**, you have to choose: stay **consistent** (refuse to answer) '
+      + 'or stay **available** (answer with data that may be stale). Outside a partition, the question does not arise.\n\n'
+      + '## Choosing AP, in practice\n\nA user\'s cart stays editable during the incident, and two diverging versions '
+      + 'will have to be **reconciled** afterwards. It is a product decision before it is a technical one: '
+      + 'someone has to decide what wins when the two carts contradict each other.\n'),
   });
   poser({
-    prompt: 'Quelles questions poser en entretien pour évaluer quelqu’un sur l’observabilité ?',
+    prompt: L('Quelles questions poser en entretien pour évaluer quelqu’un sur l’observabilité ?', 'Which questions should I ask in an interview to assess someone on observability?'),
     status: 'new', jours: 0.2,
   });
 }
 
 const lt2 = db.prepare('INSERT INTO local_task (prompt, status, last_error, created_at, updated_at) VALUES (?,?,?,?,?)')
-  .run('Convertis ce petit script Python en module réutilisable avec des tests pytest.', 'error', 'Le dossier n’a pas pu être traité (agent indisponible en démo).', at(1.2), at(1.2));
+  .run(L('Convertis ce petit script Python en module réutilisable avec des tests pytest.', 'Turn this small Python script into a reusable module with pytest tests.'), 'error', L('Le dossier n’a pas pu être traité (agent indisponible en démo).', 'The folder could not be processed (agent unavailable in demo).'), at(1.2), at(1.2));
 db.prepare('INSERT INTO local_task_dir (task_id, path, status, last_error, updated_at) VALUES (?,?,?,?,?)')
-  .run(lt2.lastInsertRowid, '/home/moi/dev/legacy-report', 'error', 'agent indisponible', at(1.2));
+  .run(lt2.lastInsertRowid, '/home/moi/dev/legacy-report', 'error', L('agent indisponible', 'agent unavailable'), at(1.2));
 
 // ---------- commentaires (comment_log : mr_id, body, sent_at) ----------
 const someMr = db.prepare("SELECT id FROM mr WHERE status IN ('reviewed','done') LIMIT 1").get();
 if (someMr) {
-  db.prepare('INSERT INTO comment_log (mr_id, body, sent_at) VALUES (?, ?, ?)').run(someMr.id, 'Merci, LGTM après le point 2.', at(3));
-  db.prepare('INSERT INTO comment_log (mr_id, body, sent_at) VALUES (?, ?, ?)').run(someMr.id, 'Bien vu pour la validation MIME.', at(2));
+  db.prepare('INSERT INTO comment_log (mr_id, body, sent_at) VALUES (?, ?, ?)').run(someMr.id, L('Merci, LGTM après le point 2.', 'Thanks, LGTM after point 2.'), at(3));
+  db.prepare('INSERT INTO comment_log (mr_id, body, sent_at) VALUES (?, ?, ?)').run(someMr.id, L('Bien vu pour la validation MIME.', 'Good catch on the MIME validation.'), at(2));
 }
 
 /* LE DIFF DE CHAQUE REVIEW APPARTIENT À SA DERNIÈRE VERSION (`diff_version_uid`). Sans ce
@@ -1457,9 +1522,9 @@ db.prepare(`UPDATE review SET diff_version_uid = (
     const ins = db.prepare(`INSERT INTO mr_comment_draft (mr_id, old_path, new_path, old_line, new_line, body, created_at, updated_at)
       VALUES (?, NULL, ?, NULL, ?, ?, ?, ?)`);
     ins.run(mrPaiement.id, 'src/checkout/total.js', 5,
-      'L’arrondi est fait ligne par ligne : sur un gros panier, les centimes s’accumulent. Arrondis le total, pas chaque ligne.', at(2), at(2));
+      L('L’arrondi est fait ligne par ligne : sur un gros panier, les centimes s’accumulent. Arrondis le total, pas chaque ligne.', 'The rounding is done line by line: on a big cart, the cents add up. Round the total, not each line.'), at(2), at(2));
     ins.run(mrPaiement.id, 'src/checkout/tunnel.js', 12,
-      'Cette erreur réseau devient un message générique : on perd la cause, et un paiement déjà encaissé se rejouerait.', at(2), at(2));
+      L('Cette erreur réseau devient un message générique : on perd la cause, et un paiement déjà encaissé se rejouerait.', 'This network error becomes a generic message: the cause is lost, and a payment already taken would be replayed.'), at(2), at(2));
   }
 }
 
@@ -1491,8 +1556,8 @@ db.prepare(`UPDATE review SET diff_version_uid = (
    affiche « dernier changement … ». Montrer la fonctionnalité vaut mieux que la décrire. */
 db.prepare(`INSERT OR IGNORE INTO jira_watch (key, summary, status, status_category, added_at, checked_at, note)
             VALUES (?,?,?,?,?,?,?)`)
-  .run('PROJ-1390', 'Migrer les logs vers le nouveau format JSON', 'À faire', 'new', at(4), at(0.2),
-    'bloque la migration de la facturation — prévenir Sofia dès que c’est en revue');
+  .run('PROJ-1390', L('Migrer les logs vers le nouveau format JSON', 'Migrate the logs to the new JSON format'), 'À faire', 'new', at(4), at(0.2),
+    L('bloque la migration de la facturation — prévenir Sofia dès que c’est en revue', 'blocks the billing migration — tell Sofia as soon as it is in review'));
 
 /* Un second ticket surveillé. Trois raisons, dont une seule saute aux yeux : la liste montre
    qu'elle EST une liste, la raison « pourquoi je le surveille » s'étale sur plusieurs lignes
@@ -1505,8 +1570,8 @@ db.prepare(`INSERT OR IGNORE INTO jira_watch (key, summary, status, status_categ
    autre ticket : on se retrouve avec une ligne qui dit autre chose que ce qu'on a semé. */
 db.prepare(`INSERT OR IGNORE INTO jira_watch (key, summary, status, status_category, added_at, checked_at, note)
             VALUES (?,?,?,?,?,?,?)`)
-  .run('PROJ-1408', 'Ajouter le paiement en 3× sans frais', 'En revue', 'indeterminate', at(11), at(0.2),
-    'dépend du tunnel refondu par !216.\nÀ replanifier si la recette de vendredi glisse.');
+  .run('PROJ-1408', L('Ajouter le paiement en 3× sans frais', 'Add interest-free payment in 3 instalments'), 'En revue', 'indeterminate', at(11), at(0.2),
+    L('dépend du tunnel refondu par !216.\nÀ replanifier si la recette de vendredi glisse.', 'depends on the checkout flow reworked by !216.\nTo be rescheduled if Friday’s acceptance testing slips.'));
 
 /* ---------- vérification objective (plan_add_verify.md §12) ----------
    L'histoire qu'on montre est celle qui donne son sens à la fonctionnalité : deux merge
@@ -1516,7 +1581,7 @@ db.prepare(`INSERT OR IGNORE INTO jira_watch (key, summary, status, status_categ
    les merge requests qui ne valent qu'ensemble. */
 const verifierId = db.prepare(`INSERT INTO verifier
   (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
-  VALUES (?, 'commands', '', ?,?,?,1,?)`).run('integ (démo)', 900, 1, 0, at(20)).lastInsertRowid;
+  VALUES (?, 'commands', '', ?,?,?,1,?)`).run(L('integ (démo)', 'integ (demo)'), 900, 1, 0, at(20)).lastInsertRowid;
 /* Sa couverture passe par le GROUPE : « teste tout backend » — un dépôt ajouté au groupe demain
    sera couvert sans retoucher le vérificateur. */
 db.prepare('INSERT INTO verifier_group (verifier_id, group_id) VALUES (?, ?)').run(verifierId, groupeBackend);
@@ -1536,8 +1601,8 @@ db.prepare('INSERT INTO verifier_group (verifier_id, group_id) VALUES (?, ?)').r
 const cmdId = db.prepare(`INSERT INTO verifier
   (name, kind, command, timeout_s, run_base, comment_on_forge, auto_on_mr, auto_on_stale,
    comment_template, mentions, parse_tap, created_at)
-  VALUES (?,?,'',?,?,?,1,1,?,?,1,?)`).run('tests front (démo)', 'commands', 600, 1, 1,
-  '{verdict}\n\n{tests}\n\n{commandes}\n\n{commits}\n\n{mentions}\n\n_Vérification automatique du {date} à {heure} — relancez-la depuis Mergerie._',
+  VALUES (?,?,'',?,?,?,1,1,?,?,1,?)`).run(L('tests front (démo)', 'front tests (demo)'), 'commands', 600, 1, 1,
+  L('{verdict}\n\n{tests}\n\n{commandes}\n\n{commits}\n\n{mentions}\n\n_Vérification automatique du {date} à {heure} — relancez-la depuis Mergerie._', '{verdict}\n\n{tests}\n\n{commands}\n\n{commits}\n\n{mentions}\n\n_Automatic verification on {date} at {time} — rerun it from Mergerie._'),
   '@equipe-front',
   at(18)).lastInsertRowid;
 /* Deux dépôts pour ce vérificateur : la même liste est rejouée dans chacun. C'est le cas
@@ -1551,7 +1616,7 @@ for (const projet of ['groupe/webapp-front', 'groupe/batch-jobs']) {
 });
 
 const lotId = db.prepare('INSERT INTO lot (name, kind, created_at) VALUES (?,?,?)')
-  .run('Connexion + endpoint santé', 'mr', at(2)).lastInsertRowid;
+  .run(L('Connexion + endpoint santé', 'Login + health endpoint'), 'mr', at(2)).lastInsertRowid;
 const membresLot = [
   mrsAtraiter.find((m) => m.project === 'groupe/api-core'),
   mrsAtraiter.find((m) => m.project === 'groupe/webapp-front'),
@@ -1569,18 +1634,18 @@ const semerVerification = (quand, verdict, imputable, head) => db.prepare(`INSER
   (verifier_id, verifier_name, lot_id, lot_name, status, verdict, targets_json, base_run_json,
    head_run_json, imputable_json, started_at, finished_at, created_at)
   VALUES (?,?,?,?,'done',?,?,?,?,?,?,?,?)`).run(
-  verifierId, 'integ (démo)', lotId, 'Connexion + endpoint santé', verdict,
+  verifierId, L('integ (démo)', 'integ (demo)'), lotId, L('Connexion + endpoint santé', 'Login + health endpoint'), verdict,
   JSON.stringify(ciblesLot),
   JSON.stringify({ version: 1, status: 'pass', total: 218 }),
   JSON.stringify(head), JSON.stringify(imputable), quand, quand, quand);
 
 /* D'abord l'échec, avec des messages qu'on pourrait vraiment lire dans une suite de tests…  */
 semerVerification(at(1.4), 'verified_fail', [
-  { test: 'connexion › jeton expiré', message: 'attendu 401, reçu 500', log_excerpt: 'AuthController.login\n  TypeError: cannot read property "exp" of undefined' },
-  { test: 'santé › readiness quand la base est absente', message: 'attendu « degraded », reçu « ok »' },
+  { test: L('connexion › jeton expiré', 'login › expired token'), message: L('attendu 401, reçu 500', 'expected 401, received 500'), log_excerpt: 'AuthController.login\n  TypeError: cannot read property "exp" of undefined' },
+  { test: L('santé › readiness quand la base est absente', 'health › readiness when the database is missing'), message: L('attendu « degraded », reçu « ok »', 'expected "degraded", received "ok"') },
 ], { version: 1, status: 'fail', total: 218, duration_ms: 96000, failed: [
-  { test: 'connexion › jeton expiré', message: 'attendu 401, reçu 500' },
-  { test: 'santé › readiness quand la base est absente', message: 'attendu « degraded », reçu « ok »' },
+  { test: L('connexion › jeton expiré', 'login › expired token'), message: L('attendu 401, reçu 500', 'expected 401, received 500') },
+  { test: L('santé › readiness quand la base est absente', 'health › readiness when the database is missing'), message: L('attendu « degraded », reçu « ok »', 'expected "degraded", received "ok"') },
 ] });
 // …puis le vert qui suit la correction : c'est cette séquence qui rend la fonctionnalité lisible.
 semerVerification(at(0.3), 'verified_pass', [], { version: 1, status: 'pass', total: 218, duration_ms: 91000 });
@@ -1591,19 +1656,19 @@ semerVerification(at(0.3), 'verified_pass', [], { version: 1, status: 'pass', to
    vert : sans cette troisième vérification, aucun écran ne montrerait un rouge courant. */
 const mrRouge = mrsAtraiter.find((m) => m.project === 'groupe/batch-jobs');
 const echecsCmd = [
-  { test: 'export › reprend après une coupure réseau', message: 'attendu 3 tentatives, reçu 1',
+  { test: L('export › reprend après une coupure réseau', 'export › resumes after a network outage'), message: L('attendu 3 tentatives, reçu 1', 'expected 3 attempts, received 1'),
     log_excerpt: 'nightlyExport.js:88\n  AssertionError [ERR_ASSERTION]: 1 !== 3' },
 ];
 db.prepare(`INSERT INTO verification
   (verifier_id, verifier_name, lot_id, lot_name, status, verdict, targets_json, base_run_json,
    head_run_json, imputable_json, started_at, finished_at, created_at)
   VALUES (?,?,NULL,NULL,'done','verified_fail',?,?,?,?,?,?,?)`).run(
-  cmdId, 'tests front (démo)',
+  cmdId, L('tests front (démo)', 'front tests (demo)'),
   JSON.stringify([{ repo_id: repoIds['groupe/batch-jobs'], mr_id: mrRouge.id, head_sha: mrRouge.sha,
     base_sha: 'b' + require('crypto').randomBytes(19).toString('hex'),
     branch: mrRouge.source_branch, mode: 'worktree' }]),
   JSON.stringify({ version: 1, status: 'pass', total: 96,
-    commands: [{ command: 'npm ci', code: 0, duration_ms: 39000, output_tail: 'ajout de 384 paquets en 39 s' },
+    commands: [{ command: 'npm ci', code: 0, duration_ms: 39000, output_tail: L('ajout de 384 paquets en 39 s', 'added 384 packages in 39s') },
       { command: 'npm test', code: 0, duration_ms: 51000, output_tail: '# pass 96\n# fail 0' }] }),
   JSON.stringify({ version: 1, status: 'fail', total: 96, duration_ms: 94000,
     failed: echecsCmd, detail_source: 'tap', detail_partiel: false, incoherence: false,
@@ -1611,15 +1676,15 @@ db.prepare(`INSERT INTO verification
        la démo ne montrerait pas que la donnée existe — et un test lent est presque toujours
        VERT, ce qui est exactement la raison pour laquelle personne ne le voit. */
     slowest: [
-      { test: 'export › rejoue un mois complet', ms: 18450 },
-      { test: 'export › écrit le fichier', ms: 9120 },
-      { test: 'import › lit un CSV de 200 Mo', ms: 4310 },
-      { test: 'export › reprend après une coupure réseau', ms: 880 },
-      { test: 'santé › ping', ms: 12.4 },
+      { test: L('export › rejoue un mois complet', 'export › replays a full month'), ms: 18450 },
+      { test: L('export › écrit le fichier', 'export › writes the file'), ms: 9120 },
+      { test: L('import › lit un CSV de 200 Mo', 'import › reads a 200 MB CSV'), ms: 4310 },
+      { test: L('export › reprend après une coupure réseau', 'export › resumes after a network outage'), ms: 880 },
+      { test: L('santé › ping', 'health › ping'), ms: 12.4 },
     ],
-    commands: [{ command: 'npm ci', code: 0, duration_ms: 40000, output_tail: 'ajout de 384 paquets en 40 s' },
+    commands: [{ command: 'npm ci', code: 0, duration_ms: 40000, output_tail: L('ajout de 384 paquets en 40 s', 'added 384 packages in 40s') },
       { command: 'npm test', code: 1, duration_ms: 54000,
-        output_tail: 'TAP version 13\nok 1 - export › écrit le fichier\nnot ok 2 - export › reprend après une coupure réseau\n# fail 1' }] }),
+        output_tail: L('TAP version 13\nok 1 - export › écrit le fichier\nnot ok 2 - export › reprend après une coupure réseau\n# fail 1', 'TAP version 13\nok 1 - export › writes the file\nnot ok 2 - export › resumes after a network outage\n# fail 1') }] }),
   JSON.stringify(echecsCmd), at(0.15), at(0.15), at(0.15));
 
 /* A26 — UN TEST INSTABLE, pour que la démo le montre. Deux runs sur le MÊME code : le premier
@@ -1627,7 +1692,7 @@ db.prepare(`INSERT INTO verification
    n'ait bougé est instable — et le rapport le dit à côté de son nom. Les lignes à `test` NULL
    sont les runs eux-mêmes : sans elles, un run tout vert ne laisserait aucune trace. */
 {
-  const vRouge = db.prepare("SELECT id FROM verification WHERE verifier_name = 'tests front (démo)' ORDER BY id DESC LIMIT 1").get();
+  const vRouge = db.prepare("SELECT id FROM verification WHERE verifier_name = ? ORDER BY id DESC LIMIT 1").get(L('tests front (démo)', 'front tests (demo)'));
   const cle = `${repoIds['groupe/batch-jobs']}:${String(mrRouge.sha).slice(0, 12)}`;
   const ins = db.prepare(`INSERT INTO verify_run_test (verification_id, verifier_id, targets_key, test, created_at)
     VALUES (?,?,?,?,?)`);
@@ -1635,10 +1700,10 @@ db.prepare(`INSERT INTO verification
      est donc rouge AUJOURD'HUI sans que rien n'ait bougé — c'est la définition d'un test
      instable, et c'est bien lui qu'on veut voir marqué sur le rapport courant. */
   ins.run(vRouge.id, cmdId, cle, null, at(0.9));
-  ins.run(vRouge.id, cmdId, cle, 'export › écrit le fichier', at(0.9));
+  ins.run(vRouge.id, cmdId, cle, L('export › écrit le fichier', 'export › writes the file'), at(0.9));
   // Le run courant : « reprend après une coupure réseau » est rouge.
   ins.run(vRouge.id, cmdId, cle, null, at(0.15));
-  ins.run(vRouge.id, cmdId, cle, 'export › reprend après une coupure réseau', at(0.15));
+  ins.run(vRouge.id, cmdId, cle, L('export › reprend après une coupure réseau', 'export › resumes after a network outage'), at(0.15));
 }
 
 /* ---------- LE CHANGEMENT TRANSVERSE : un ticket, cinq dépôts, cinq merge requests ----------
@@ -1651,16 +1716,16 @@ db.prepare(`INSERT INTO verification
    des merge requests indépendantes. */
 const P3X_BRANCHE = 'feat/PROJ-1408-paiement-3x';
 const P3X = [
-  { project: 'groupe/api-core', title: 'Paiement 3× : intégration du partenaire de paiement',
-    changed: ['src/payment/provider.js', 'src/payment/schedule.js'], summary: 'branche le partenaire de paiement en trois fois' },
-  { project: 'groupe/orders-service', title: 'Paiement 3× : éligibilité des commandes > 100 €',
-    changed: ['src/orders/eligibility.js'], summary: 'ouvre le paiement fractionné aux commandes éligibles' },
-  { project: 'groupe/webapp-front', title: 'Paiement 3× : échéancier affiché avant validation',
-    changed: ['src/checkout/Schedule.jsx', 'src/i18n/fr.json'], summary: 'affiche l’échéancier avant de valider' },
-  { project: 'groupe/notif-service', title: 'Paiement 3× : e-mail de confirmation de l’échéancier',
-    changed: ['src/templates/schedule.html', 'src/sender/notify.js'], summary: 'confirme l’échéancier par e-mail' },
-  { project: 'groupe/batch-jobs', title: 'Paiement 3× : relance des échéances impayées',
-    changed: ['jobs/dunning.js'], summary: 'relance les échéances non honorées' },
+  { project: 'groupe/api-core', title: L('Paiement 3× : intégration du partenaire de paiement', '3× payment: payment partner integration'),
+    changed: ['src/payment/provider.js', 'src/payment/schedule.js'], summary: L('branche le partenaire de paiement en trois fois', 'wires in the three-instalment payment partner') },
+  { project: 'groupe/orders-service', title: L('Paiement 3× : éligibilité des commandes > 100 €', '3× payment: eligibility of orders > €100'),
+    changed: ['src/orders/eligibility.js'], summary: L('ouvre le paiement fractionné aux commandes éligibles', 'opens split payment to eligible orders') },
+  { project: 'groupe/webapp-front', title: L('Paiement 3× : échéancier affiché avant validation', '3× payment: payment schedule shown before validation'),
+    changed: ['src/checkout/Schedule.jsx', 'src/i18n/fr.json'], summary: L('affiche l’échéancier avant de valider', 'shows the payment schedule before validating') },
+  { project: 'groupe/notif-service', title: L('Paiement 3× : e-mail de confirmation de l’échéancier', '3× payment: payment schedule confirmation e-mail'),
+    changed: ['src/templates/schedule.html', 'src/sender/notify.js'], summary: L('confirme l’échéancier par e-mail', 'confirms the payment schedule by e-mail') },
+  { project: 'groupe/batch-jobs', title: L('Paiement 3× : relance des échéances impayées', '3× payment: reminder for unpaid instalments'),
+    changed: ['jobs/dunning.js'], summary: L('relance les échéances non honorées', 'sends reminders for missed instalments') },
 ];
 /* Des auteurs entièrement inventés : ces cinq merge requests servent aussi de captures
    publiées, et rien de ce qui s'y lit ne doit renvoyer à une personne réelle. */
@@ -1677,7 +1742,7 @@ const mrsP3x = P3X.map((m, idx) => insertMr(
    C'est ce qui rend le verdict collectif — cinq merge requests qui ne valent qu'ensemble. */
 const p3xVerifId = db.prepare(`INSERT INTO verifier
   (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
-  VALUES (?, 'commands', '', ?,?,?,1,?)`).run('intégration paiement (démo)', 1200, 1, 1, at(6)).lastInsertRowid;
+  VALUES (?, 'commands', '', ?,?,?,1,?)`).run(L('intégration paiement (démo)', 'payment integration (demo)'), 1200, 1, 1, at(6)).lastInsertRowid;
 for (const m of P3X) {
   db.prepare("INSERT INTO verifier_repo (verifier_id, repo_id, mode, workdir, checkout_allowed) VALUES (?,?,'worktree',NULL,0)")
     .run(p3xVerifId, repoIds[m.project]);
@@ -1687,7 +1752,7 @@ for (const m of P3X) {
 });
 
 const lotP3x = db.prepare('INSERT INTO lot (name, kind, created_at) VALUES (?,?,?)')
-  .run('Paiement en 3× — tunnel complet', 'mr', at(0.5)).lastInsertRowid;
+  .run(L('Paiement en 3× — tunnel complet', '3× payment — full checkout flow'), 'mr', at(0.5)).lastInsertRowid;
 for (const mr of mrsP3x) {
   db.prepare("INSERT INTO lot_member (lot_id, kind, ref_id) VALUES (?, 'mr', ?)").run(lotP3x, mr.id);
 }
@@ -1702,13 +1767,13 @@ db.prepare(`INSERT INTO verification
   (verifier_id, verifier_name, lot_id, lot_name, status, verdict, targets_json, base_run_json,
    head_run_json, imputable_json, started_at, finished_at, created_at)
   VALUES (?,?,?,?,'done','verified_pass',?,?,?,?,?,?,?)`).run(
-  p3xVerifId, 'intégration paiement (démo)', lotP3x, 'Paiement en 3× — tunnel complet',
+  p3xVerifId, L('intégration paiement (démo)', 'payment integration (demo)'), lotP3x, L('Paiement en 3× — tunnel complet', '3× payment — full checkout flow'),
   JSON.stringify(ciblesP3x),
   JSON.stringify({ version: 1, status: 'pass', total: 444, duration_ms: 128000,
-    commands: [{ command: 'npm ci', code: 0, duration_ms: 41000, output_tail: 'ajout de 512 paquets en 41 s' },
+    commands: [{ command: 'npm ci', code: 0, duration_ms: 41000, output_tail: L('ajout de 512 paquets en 41 s', 'added 512 packages in 41s') },
       { command: 'npm run test:integ -- --tag paiement-3x', code: 0, duration_ms: 87000, output_tail: '# pass 444\n# fail 0' }] }),
   JSON.stringify({ version: 1, status: 'pass', total: 452, duration_ms: 131000, failed: [],
-    commands: [{ command: 'npm ci', code: 0, duration_ms: 42000, output_tail: 'ajout de 512 paquets en 42 s' },
+    commands: [{ command: 'npm ci', code: 0, duration_ms: 42000, output_tail: L('ajout de 512 paquets en 42 s', 'added 512 packages in 42s') },
       { command: 'npm run test:integ -- --tag paiement-3x', code: 0, duration_ms: 89000, output_tail: '# pass 452\n# fail 0' }] }),
   JSON.stringify([]), at(0.3515), at(0.35), at(0.35));
 
@@ -1717,11 +1782,15 @@ const tP3x = db.prepare(`INSERT INTO task
   (repo_id, prompt, label, branch, base_branch, status, kind, auto_push, created_at, updated_at)
   VALUES (?,?,?,?,?,?,?,1,?,?)`).run(
   repoIds['groupe/api-core'],
-  'PROJ-1408 — Ajoute le paiement en 3× sans frais pour les commandes de plus de 100 € : '
+  L('PROJ-1408 — Ajoute le paiement en 3× sans frais pour les commandes de plus de 100 € : '
   + 'intègre le partenaire de paiement, calcule l’échéancier côté serveur et affiche-le AVANT '
   + 'la validation de la commande. Même contrat d’échéancier partout, un test couvre le calcul, '
   + 'et rien ne change pour les commandes en dessous du seuil.',
-  'Paiement en 3× — tunnel complet', P3X_BRANCHE, 'main', 'pushed', 'code', at(0.55), at(0.5));
+  'PROJ-1408 — Add interest-free payment in 3 instalments for orders over €100: '
+  + 'integrate the payment partner, compute the payment schedule on the server and show it BEFORE '
+  + 'the order is validated. Same schedule contract everywhere, one test covers the computation, '
+  + 'and nothing changes for orders below the threshold.'),
+  L('Paiement en 3× — tunnel complet', '3× payment — full checkout flow'), P3X_BRANCHE, 'main', 'pushed', 'code', at(0.55), at(0.5));
 mrsP3x.forEach((mr) => {
   db.prepare(`INSERT INTO task_target
     (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, updated_at)
@@ -1736,7 +1805,7 @@ mrsP3x.forEach((mr) => {
   const premier = mrsP3x[0];
   if (premier) {
     db.prepare('UPDATE task_target SET followup_draft = ? WHERE task_id = ? AND repo_id = ?')
-      .run('Renomme instalments en installments partout, y compris dans le contrat.', tP3x.lastInsertRowid, repoIds[premier.project]);
+      .run(L('Renomme instalments en installments partout, y compris dans le contrat.', 'Rename instalments to installments everywhere, including in the contract.'), tP3x.lastInsertRowid, repoIds[premier.project]);
   }
 }
 
@@ -1751,7 +1820,7 @@ mrsP3x.forEach((mr) => {
     { repo_id: repoIds['groupe/batch-jobs'], branch: null, tag: 'v2.4.0' },
   ];
   const planId = db.prepare('INSERT INTO verif_plan (name, targets_json, verifier_ids_json, created_at, updated_at) VALUES (?,?,?,?,?)')
-    .run('Recette du vendredi', JSON.stringify(cibles), JSON.stringify([verifierId, cmdId, p3xVerifId]), at(3), at(3)).lastInsertRowid;
+    .run(L('Recette du vendredi', 'Friday acceptance testing'), JSON.stringify(cibles), JSON.stringify([verifierId, cmdId, p3xVerifId]), at(3), at(3)).lastInsertRowid;
   const sha = () => require('crypto').randomBytes(20).toString('hex');
   const cible = (c) => ({ repo_id: c.repo_id, mr_id: null, head_sha: sha(), base_sha: null, branch: c.tag || c.branch, tag: c.tag, mode: 'worktree' });
   const verif = (runId, vid, nom, verdict, siennes, quand, echecs = []) => db.prepare(`INSERT INTO verification
@@ -1767,15 +1836,15 @@ mrsP3x.forEach((mr) => {
   };
   const [api, front, batch] = cibles;
   lancement(at(2), [
-    { vid: verifierId, nom: 'integ (démo)', verdict: 'verified_pass', cibles: [api, front] },
-    { vid: cmdId, nom: 'tests front (démo)', verdict: 'verified_pass', cibles: [front, batch] },
-    { vid: p3xVerifId, nom: 'intégration paiement (démo)', verdict: 'verified_pass', cibles: [api, front, batch] },
+    { vid: verifierId, nom: L('integ (démo)', 'integ (demo)'), verdict: 'verified_pass', cibles: [api, front] },
+    { vid: cmdId, nom: L('tests front (démo)', 'front tests (demo)'), verdict: 'verified_pass', cibles: [front, batch] },
+    { vid: p3xVerifId, nom: L('intégration paiement (démo)', 'payment integration (demo)'), verdict: 'verified_pass', cibles: [api, front, batch] },
   ]);
   lancement(at(0.2), [
-    { vid: verifierId, nom: 'integ (démo)', verdict: 'verified_pass', cibles: [api, front] },
-    { vid: cmdId, nom: 'tests front (démo)', verdict: 'verified_fail', cibles: [front, batch],
-      echecs: [{ test: 'panier › total avec remise', message: 'attendu 90, reçu 100' }] },
-    { vid: p3xVerifId, nom: 'intégration paiement (démo)' },
+    { vid: verifierId, nom: L('integ (démo)', 'integ (demo)'), verdict: 'verified_pass', cibles: [api, front] },
+    { vid: cmdId, nom: L('tests front (démo)', 'front tests (demo)'), verdict: 'verified_fail', cibles: [front, batch],
+      echecs: [{ test: L('panier › total avec remise', 'cart › total with discount'), message: L('attendu 90, reçu 100', 'expected 90, received 100') }] },
+    { vid: p3xVerifId, nom: L('intégration paiement (démo)', 'payment integration (demo)') },
   ]);
 
   /* LA CHAÎNE DE VALIDATION de la session « Endpoint /metrics » : le premier vérificateur vert sur la base
@@ -1787,25 +1856,25 @@ mrsP3x.forEach((mr) => {
   const chaineId = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
     .run(tache, '[]', 'attention', at(3.9), at(3.9)).lastInsertRowid;
   const enChaine = (vid, nom, verdict, ref, quand) => {
-    const id = verif(null, vid, nom, verdict, [{ ...api, branch: ref }], quand, verdict === 'verified_pass' ? [] : [{ test: 'migration › colonne metrics', message: 'table absente sur main' }]);
+    const id = verif(null, vid, nom, verdict, [{ ...api, branch: ref }], quand, verdict === 'verified_pass' ? [] : [{ test: L('migration › colonne metrics', 'migration › metrics column'), message: L('table absente sur main', 'table missing on main') }]);
     db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(chaineId, id);
     return { verification_id: id, sig: '', at: quand };
   };
   const etapes = [
-    { verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
-      base: { depuis: 0, runs: [enChaine(verifierId, 'integ (démo)', 'verified_pass', 'main', at(3.95))] },
-      head: { depuis: 0, runs: [enChaine(verifierId, 'integ (démo)', 'verified_pass', 'ai/metrics-endpoint', at(3.94))] } },
-    { verifier_id: cmdId, verifier_name: 'tests front (démo)', erreur: null,
-      base: { depuis: 0, runs: [enChaine(cmdId, 'tests front (démo)', 'verified_fail', 'main', at(3.93)), enChaine(cmdId, 'tests front (démo)', 'verified_fail', 'main', at(3.92))] },
+    { verifier_id: verifierId, verifier_name: L('integ (démo)', 'integ (demo)'), erreur: null,
+      base: { depuis: 0, runs: [enChaine(verifierId, L('integ (démo)', 'integ (demo)'), 'verified_pass', 'main', at(3.95))] },
+      head: { depuis: 0, runs: [enChaine(verifierId, L('integ (démo)', 'integ (demo)'), 'verified_pass', 'ai/metrics-endpoint', at(3.94))] } },
+    { verifier_id: cmdId, verifier_name: L('tests front (démo)', 'front tests (demo)'), erreur: null,
+      base: { depuis: 0, runs: [enChaine(cmdId, L('tests front (démo)', 'front tests (demo)'), 'verified_fail', 'main', at(3.93)), enChaine(cmdId, L('tests front (démo)', 'front tests (demo)'), 'verified_fail', 'main', at(3.92))] },
       head: { depuis: 0, runs: [] } },
     /* Le troisième : rouge deux fois sur la BRANCHE ; la session qui a écrit le code a diagnostiqué —
        l'environnement, pas la branche —, la carte montre sa conclusion et sa preuve. */
-    { verifier_id: p3xVerifId, verifier_name: 'intégration paiement (démo)', erreur: null,
-      base: { depuis: 0, runs: [enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_pass', 'main', at(3.91))] },
-      head: { depuis: 0, runs: [enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_fail', 'ai/metrics-endpoint', at(3.9)),
-        enChaine(p3xVerifId, 'intégration paiement (démo)', 'verified_fail', 'ai/metrics-endpoint', at(3.89))] },
+    { verifier_id: p3xVerifId, verifier_name: L('intégration paiement (démo)', 'payment integration (demo)'), erreur: null,
+      base: { depuis: 0, runs: [enChaine(p3xVerifId, L('intégration paiement (démo)', 'payment integration (demo)'), 'verified_pass', 'main', at(3.91))] },
+      head: { depuis: 0, runs: [enChaine(p3xVerifId, L('intégration paiement (démo)', 'payment integration (demo)'), 'verified_fail', 'ai/metrics-endpoint', at(3.9)),
+        enChaine(p3xVerifId, L('intégration paiement (démo)', 'payment integration (demo)'), 'verified_fail', 'ai/metrics-endpoint', at(3.89))] },
       diag: { rounds: 1, en_cours: null, dernier: { cause: 'environnement', sig: '', at: at(3.85),
-        preuve: 'Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.' } } },
+        preuve: L('Le scénario échoue sur un délai de connexion au bac à sable de paiement ; la branche ne touche pas ce client.', 'The scenario fails on a connection timeout to the payment sandbox; the branch does not touch that client.') } } },
   ];
   db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify(etapes), chaineId);
   /* …et la branche est en retard de trois commits sur `main` (merge propre) : la carte et la frise proposent
@@ -1818,33 +1887,33 @@ mrsP3x.forEach((mr) => {
      au vert. La carte hors dépôt dit « tout est vert » et ouvre la session de validation, qui ramène à elle. */
   {
     const branche = 'feature/cache-tarifs';
-    const demande = 'Mets en cache la grille tarifaire (5 min) et invalide-la à chaque import.';
+    const demande = L('Mets en cache la grille tarifaire (5 min) et invalide-la à chaque import.', 'Cache the price grid (5 min) and invalidate it on every import.');
     const lt = db.prepare(`INSERT INTO local_task (prompt, label, status, branch, auto_push, verify_chain, created_at, updated_at, finished_at)
-      VALUES (?,?,?,?,1,?,?,?,?)`).run(demande, 'Cache des tarifs', 'done', branche, JSON.stringify([verifierId]), at(0.9), at(0.9), at(0.9)).lastInsertRowid;
+      VALUES (?,?,?,?,1,?,?,?,?)`).run(demande, L('Cache des tarifs', 'Pricing cache'), 'done', branche, JSON.stringify([verifierId]), at(0.9), at(0.9), at(0.9)).lastInsertRowid;
     // Le dossier est resté au SHA qu'il a poussé ; la chaîne a poussé une correction depuis : la carte dit « à récupérer ».
     db.prepare(`INSERT INTO local_task_dir (task_id, path, status, branch, base_branch, git_status, commit_sha, repo_id, updated_at)
       VALUES (?,?,?,?,?,?,?,?,?)`).run(lt, '/home/moi/dev/api-core', 'done', branche, 'main', 'pushed', 'c4ce7a1', repoIds['groupe/api-core'], at(0.9));
     const val = db.prepare(`INSERT INTO task (repo_id, prompt, label, branch, base_branch, status, kind, verify_chain, auto_push, local_task_id, created_at, updated_at)
-      VALUES (?,?,?,?,?,'pushed','code',?,1,?,?,?)`).run(repoIds['groupe/api-core'], demande, 'Validation · Cache des tarifs', branche, 'main',
+      VALUES (?,?,?,?,?,'pushed','code',?,1,?,?,?)`).run(repoIds['groupe/api-core'], demande, L('Validation · Cache des tarifs', 'Validation · Pricing cache'), branche, 'main',
       JSON.stringify([verifierId]), lt, at(0.89), at(0.89)).lastInsertRowid;
     db.prepare(`INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at)
       VALUES (?,?,?,?,'pushed',?,?)`).run(val, repoIds['groupe/api-core'], branche, 'main', 'd9e1b07', at(0.89));
     const cid = db.prepare('INSERT INTO verif_chaine (task_id, steps_json, status, created_at, updated_at) VALUES (?,?,?,?,?)')
       .run(val, '[]', 'passed', at(0.88), at(0.85)).lastInsertRowid;
     const run = (ref, quand) => {
-      const id = verif(null, verifierId, 'integ (démo)', 'verified_pass', [{ ...api, branch: ref }], quand);
+      const id = verif(null, verifierId, L('integ (démo)', 'integ (demo)'), 'verified_pass', [{ ...api, branch: ref }], quand);
       db.prepare('UPDATE verification SET chaine_id = ? WHERE id = ?').run(cid, id);
       return { verification_id: id, sig: `${repoIds['groupe/api-core']}:d9e1b07`, at: quand };
     };
-    db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify([{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null,
+    db.prepare('UPDATE verif_chaine SET steps_json = ? WHERE id = ?').run(JSON.stringify([{ verifier_id: verifierId, verifier_name: L('integ (démo)', 'integ (demo)'), erreur: null,
       base: { depuis: 0, runs: [run('main', at(0.87))] }, head: { depuis: 0, runs: [run(branche, at(0.86))] } }]), cid);
   }
 
   /* « PRÊT À LANCER » : une session de la journée enregistrée sans être lancée — ticket PROJ-1421, dépôt saisi
      dans la fenêtre, chaîne reprise du modèle. Le cockpit la propose avec Lancer, Éditer, Supprimer. */
   const pret = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, auto_push, created_at, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/api-core'], 'Contexte du ticket PROJ-1421\n\n---\n\nCorrige la déconnexion après 30 minutes de session.',
-    'feature/PROJ-1421-deconnexion', 'main', 'new', 'code', 'PROJ-1421 Déconnexion après 30 min', 'PROJ-1421', JSON.stringify([verifierId, cmdId]), at(0.1), at(0.1)).lastInsertRowid;
+    VALUES (?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/api-core'], L('Contexte du ticket PROJ-1421\n\n---\n\nCorrige la déconnexion après 30 minutes de session.', 'Context of ticket PROJ-1421\n\n---\n\nFix the logout after 30 minutes of session.'),
+    'feature/PROJ-1421-deconnexion', 'main', 'new', 'code', L('PROJ-1421 Déconnexion après 30 min', 'PROJ-1421 Logout after 30 min'), 'PROJ-1421', JSON.stringify([verifierId, cmdId]), at(0.1), at(0.1)).lastInsertRowid;
   /* Sur deux dépôts — l'API et le front : chacun a sa frise, et sa validation y est rangée — « integ » couvre
      les deux (groupe backend), « tests front » le seul front. */
   for (const projet of ['groupe/api-core', 'groupe/webapp-front']) {
@@ -1859,13 +1928,13 @@ mrsP3x.forEach((mr) => {
   const mrHotfix = db.prepare("SELECT id, iid, web_url FROM mr WHERE repo_id = ? AND source_branch = 'hotfix/export-timeout'").get(repoIds['groupe/batch-jobs']);
   if (mrHotfix) {
     const conv = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/batch-jobs'], 'Corrige le timeout de l’export nocturne.', 'hotfix/export-timeout', 'main', 'needs_input', 'code',
-      'PROJ-1430 Timeout export nocturne', 'PROJ-1430', JSON.stringify([verifierId, cmdId]), JSON.stringify({ verifier_id: verifierId, skill: null }), at(0.08), at(0.01)).lastInsertRowid;
+      VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(repoIds['groupe/batch-jobs'], L('Corrige le timeout de l’export nocturne.', 'Fix the nightly export timeout.'), 'hotfix/export-timeout', 'main', 'needs_input', 'code',
+      L('PROJ-1430 Timeout export nocturne', 'PROJ-1430 Nightly export timeout'), 'PROJ-1430', JSON.stringify([verifierId, cmdId]), JSON.stringify({ verifier_id: verifierId, skill: null }), at(0.08), at(0.01)).lastInsertRowid;
     db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(conv, repoIds['groupe/batch-jobs'], 'hotfix/export-timeout', 'main', 'needs_input', 'b7e1c0d', mrHotfix.iid, mrHotfix.web_url, at(0.05));
     // La question est posée depuis un quart d'heure : la frise dit « à toi · depuis 14 min ».
     db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note, phase, phase_at, notes_json, message, started_at, finished_at)
-      VALUES (?, 'needs_input', 8, 3, 2, 5.1, 7.2, 'fix', ?, '[5.1,6.4,7.2]', ?, ?, ?)`).run(mrHotfix.id, at(0.01), 'En attente de tes réponses.', at(0.04), at(0.01));
+      VALUES (?, 'needs_input', 8, 3, 2, 5.1, 7.2, 'fix', ?, '[5.1,6.4,7.2]', ?, ?, ?)`).run(mrHotfix.id, at(0.01), L('En attente de tes réponses.', 'Waiting for your answers.'), at(0.04), at(0.01));
   }
 }
 
@@ -1880,9 +1949,9 @@ mrsP3x.forEach((mr) => {
   const h = () => require('crypto').randomBytes(20).toString('hex');
   const shaCode = h(); const shaTests = h(); const departFront = h(); const finFront = h();
   const tId = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, 'Contexte du ticket PROJ-1433\n\n---\n\nAjoute l’export CSV des factures du mois.', BR, 'main', 'pushed', 'code',
-    'PROJ-1433 Export CSV des factures', 'PROJ-1433', JSON.stringify([verifierId, cmdId]),
-    JSON.stringify({ actif: true, attendu: 'Un export de 3 factures produit un CSV de 4 lignes (en-tête compris),\nmontants au format 1 234,56 et dates au format JJ/MM/AAAA.', attendu_source: 'jira' }),
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, L('Contexte du ticket PROJ-1433\n\n---\n\nAjoute l’export CSV des factures du mois.', 'Context of ticket PROJ-1433\n\n---\n\nAdd the CSV export of the month’s invoices.'), BR, 'main', 'pushed', 'code',
+    L('PROJ-1433 Export CSV des factures', 'PROJ-1433 CSV export of invoices'), 'PROJ-1433', JSON.stringify([verifierId, cmdId]),
+    JSON.stringify({ actif: true, attendu: L('Un export de 3 factures produit un CSV de 4 lignes (en-tête compris),\nmontants au format 1 234,56 et dates au format JJ/MM/AAAA.', 'An export of 3 invoices produces a 4-line CSV (header included),\namounts formatted as 1 234,56 and dates as DD/MM/YYYY.'), attendu_source: 'jira' }),
     at(0.06), at(0.02)).lastInsertRowid;
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(tId, api, BR, 'main', 'pushed', shaTests, 271, 'https://gitlab.demo/groupe/api-core/-/merge_requests/271', at(0.03));
@@ -1898,8 +1967,8 @@ mrsP3x.forEach((mr) => {
   const sigRejeu = `${api}:${shaTests}|${front}:${finFront}`;
   const cote = (vid, nom, quand, head, sig) => ({ runs: [{ verification_id: lancement(vid, nom, quand, head), sig, at: quand }], depuis: 0 });
   const etapes = [
-    { verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null, base: cote(verifierId, 'integ (démo)', at(0.05), 'main', ''), head: cote(verifierId, 'integ (démo)', at(0.045), shaCode, sigChaine) },
-    { verifier_id: cmdId, verifier_name: 'tests front (démo)', erreur: null, base: cote(cmdId, 'tests front (démo)', at(0.044), 'main', ''), head: cote(cmdId, 'tests front (démo)', at(0.04), shaCode, sigChaine) },
+    { verifier_id: verifierId, verifier_name: L('integ (démo)', 'integ (demo)'), erreur: null, base: cote(verifierId, L('integ (démo)', 'integ (demo)'), at(0.05), 'main', ''), head: cote(verifierId, L('integ (démo)', 'integ (demo)'), at(0.045), shaCode, sigChaine) },
+    { verifier_id: cmdId, verifier_name: L('tests front (démo)', 'front tests (demo)'), erreur: null, base: cote(cmdId, L('tests front (démo)', 'front tests (demo)'), at(0.044), 'main', ''), head: cote(cmdId, L('tests front (démo)', 'front tests (demo)'), at(0.04), shaCode, sigChaine) },
   ];
   const scenario = {
     prepare: false, ecrit: true, a_rejouer: true, final: 'vert', corrections: 0, code_modifie: [],
@@ -1914,8 +1983,8 @@ mrsP3x.forEach((mr) => {
         mr_iid: 88, mr_url: 'https://gitlab.demo/groupe/webapp-front/-/merge_requests/88', mr_pret: true },
     ],
     rejeu: {
-      [verifierId]: { runs: [{ verification_id: lancement(verifierId, 'integ (démo)', at(0.025), shaTests), sig: sigRejeu, at: at(0.025) }], depuis: 0 },
-      [cmdId]: { runs: [{ verification_id: lancement(cmdId, 'tests front (démo)', at(0.022), shaTests), sig: sigRejeu, at: at(0.022) }], depuis: 0 },
+      [verifierId]: { runs: [{ verification_id: lancement(verifierId, L('integ (démo)', 'integ (demo)'), at(0.025), shaTests), sig: sigRejeu, at: at(0.025) }], depuis: 0 },
+      [cmdId]: { runs: [{ verification_id: lancement(cmdId, L('tests front (démo)', 'front tests (demo)'), at(0.022), shaTests), sig: sigRejeu, at: at(0.022) }], depuis: 0 },
     },
   };
   db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
@@ -1930,9 +1999,9 @@ mrsP3x.forEach((mr) => {
   const BR = 'fix/PROJ-1437-arrondi-tva';
   const sha = require('crypto').randomBytes(20).toString('hex');
   const tId = db.prepare(`INSERT INTO task (repo_id, prompt, branch, base_branch, status, kind, label, jira_key, verify_chain, verify_chain_scenario, auto_push, created_at, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, 'Corrige l’arrondi de la TVA sur les lignes à quantité décimale.', BR, 'main', 'pushed', 'code',
-    'PROJ-1437 Arrondi de la TVA', 'PROJ-1437', JSON.stringify([verifierId]),
-    JSON.stringify({ actif: true, attendu: 'Une ligne de 2,5 × 3,99 € donne une TVA de 1,99 €, pas 2,00 €.', attendu_source: 'saisi' }),
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)`).run(api, L('Corrige l’arrondi de la TVA sur les lignes à quantité décimale.', 'Fix the VAT rounding on lines with a decimal quantity.'), BR, 'main', 'pushed', 'code',
+    L('PROJ-1437 Arrondi de la TVA', 'PROJ-1437 VAT rounding'), 'PROJ-1437', JSON.stringify([verifierId]),
+    JSON.stringify({ actif: true, attendu: L('Une ligne de 2,5 × 3,99 € donne une TVA de 1,99 €, pas 2,00 €.', 'A line of 2.5 × €3.99 gives €1.99 of VAT, not €2.00.'), attendu_source: 'saisi' }),
     at(0.04), at(0.015)).lastInsertRowid;
   db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, updated_at) VALUES (?,?,?,?,?,?,?)')
     .run(tId, api, BR, 'main', 'pushed', sha, at(0.03));
@@ -1940,17 +2009,17 @@ mrsP3x.forEach((mr) => {
     .run(tId, '[]', 'attention', at(0.03), at(0.015)).lastInsertRowid;
   const run = (ref, quand, sig) => {
     const id = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, started_at, finished_at, created_at, chaine_id)
-      VALUES (?,?, 'done', 'verified_pass', ?, ?, ?, ?, ?)`).run(verifierId, 'integ (démo)', JSON.stringify([{ repo_id: api, mr_id: null, head_sha: ref, base_sha: null, branch: BR, mode: 'worktree' }]),
+      VALUES (?,?, 'done', 'verified_pass', ?, ?, ?, ?, ?)`).run(verifierId, L('integ (démo)', 'integ (demo)'), JSON.stringify([{ repo_id: api, mr_id: null, head_sha: ref, base_sha: null, branch: BR, mode: 'worktree' }]),
       quand, quand, quand, chaineId).lastInsertRowid;
     return { runs: [{ verification_id: id, sig, at: quand }], depuis: 0 };
   };
   const sig = `${api}:${sha}`;
-  const etapes = [{ verifier_id: verifierId, verifier_name: 'integ (démo)', erreur: null, base: run('main', at(0.028), ''), head: run(sha, at(0.025), sig) }];
+  const etapes = [{ verifier_id: verifierId, verifier_name: L('integ (démo)', 'integ (demo)'), erreur: null, base: run('main', at(0.028), ''), head: run(sha, at(0.025), sig) }];
   const scenario = {
     prepare: false, ecrit: true, a_rejouer: false, final: null, a_confirmer: true, corrections: 0, code_modifie: [], depots: [],
     sig_chaine: sig, sigs_etape: [sig],
     couvert: { par: [{ project: 'groupe/api-core', repo_id: api, chemin: 'tests/facturation/tva.test.js', inchange: true }],
-      raison: 'tva.test.js vérifie déjà l’arrondi au centime de chaque ligne (« arrondit au centime le plus proche »).' },
+      raison: L('tva.test.js vérifie déjà l’arrondi au centime de chaque ligne (« arrondit au centime le plus proche »).', 'tva.test.js already checks the rounding to the cent of each line ("rounds to the nearest cent").') },
   };
   db.prepare('UPDATE verif_chaine SET steps_json = ?, scenario_json = ? WHERE id = ?').run(JSON.stringify(etapes), JSON.stringify(scenario), chaineId);
 }
@@ -1970,24 +2039,24 @@ mrsP3x.forEach((mr) => {
     WHERE repo.project = 'groupe/api-core' AND mr.status = 'reviewed' ORDER BY mr.iid LIMIT 1`).get();
   const insPage = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
     VALUES (?,?,?,?,?)`);
-  insPage.run('Points à aborder au daily',
-    ['- Relancer le PSP sur le retry : la session IA attend une réponse.',
-      `- Reparler de !${mrHealth.iid} — la sonde de santé change le readiness du déploiement.`,
-      '- PROJ-1390 bloque la facturation ; Sofia doit être prévenue dès la revue.',
-      `- La validation des webhooks (!${mrCitee.iid}) reste à trancher : on garde le schéma strict ?`,
+  insPage.run(L('Points à aborder au daily', 'Points to raise at the daily'),
+    [L('- Relancer le PSP sur le retry : la session IA attend une réponse.', '- Chase the PSP about the retry: the AI session is waiting for an answer.'),
+      L(`- Reparler de !${mrHealth.iid} — la sonde de santé change le readiness du déploiement.`, `- Bring up !${mrHealth.iid} again — the health probe changes the deployment’s readiness.`),
+      L('- PROJ-1390 bloque la facturation ; Sofia doit être prévenue dès la revue.', '- PROJ-1390 blocks billing; Sofia must be told as soon as it is in review.'),
+      L(`- La validation des webhooks (!${mrCitee.iid}) reste à trancher : on garde le schéma strict ?`, `- The webhook validation (!${mrCitee.iid}) is still to be settled: do we keep the strict schema?`),
       '',
-      '## À ne pas oublier',
-      'Le point archi de jeudi porte sur le cache : préparer deux chiffres.'].join('\n'),
+      L('## À ne pas oublier', '## Not to forget'),
+      L('Le point archi de jeudi porte sur le cache : préparer deux chiffres.', 'Thursday’s architecture meeting is about the cache: prepare two figures.')].join('\n'),
     1, at(3), at(0.2));
   /* Une page AVEC UNE CAPTURE : coller une image est un geste de l'onglet Notes, et sans un
      exemple semé la démo ne montrerait qu'un éditeur de texte. L'image est fabriquée ici même
      (un PNG uni, quelques dizaines d'octets) : pas de binaire à versionner, et le fichier vit
      où l'application le range, `data/notes/<page>/`. */
   {
-    const id = insPage.run('Bug du tunnel de paiement',
-      ['Le total affiché à l’étape 3 ne correspond pas au panier — reproduit deux fois ce matin.',
+    const id = insPage.run(L('Bug du tunnel de paiement', 'Checkout flow bug'),
+      [L('Le total affiché à l’étape 3 ne correspond pas au panier — reproduit deux fois ce matin.', 'The total shown at step 3 does not match the cart — reproduced twice this morning.'),
         '',
-        'Capture :',
+        L('Capture :', 'Screenshot:'),
         ''].join('\n'), 0, at(1), at(0.5)).lastInsertRowid;
     const dossier = ensureDir(path.join(DEMO_DIR, 'notes', String(id)));
     const fichier = path.join(dossier, 'img_1.png');
@@ -1995,20 +2064,20 @@ mrsP3x.forEach((mr) => {
     const imgId = db.prepare('INSERT INTO note_image (page_id, path, created_at) VALUES (?,?,?)')
       .run(id, fichier, at(0.5)).lastInsertRowid;
     db.prepare('UPDATE note_page SET content = content || ? WHERE id = ?')
-      .run(`![capture](/api/notes/${id}/images/${imgId})\n`, id);
+      .run(L(`![capture](/api/notes/${id}/images/${imgId})\n`, `![screenshot](/api/notes/${id}/images/${imgId})\n`), id);
   }
-  insPage.run('Notes migration TypeORM',
-    ['Bilan de l’essai de la semaine dernière.',
+  insPage.run(L('Notes migration TypeORM', 'TypeORM migration notes'),
+    [L('Bilan de l’essai de la semaine dernière.', 'Review of last week’s trial.'),
       '',
-      '| étape | état |',
+      L('| étape | état |', '| step | status |'),
       '|---|---|',
-      '| entités | fait |',
-      '| relations | en cours |',
-      '| migrations | à faire |',
+      L('| entités | fait |', '| entities | done |'),
+      L('| relations | en cours |', '| relations | in progress |'),
+      L('| migrations | à faire |', '| migrations | to do |'),
       '',
-      '`repository.find()` remplace les requêtes brutes ; attention au N+1 sur les relations.',
+      L('`repository.find()` remplace les requêtes brutes ; attention au N+1 sur les relations.', '`repository.find()` replaces the raw queries; watch out for N+1 on relations.'),
       '',
-      `Suite dans !${mrHealth.iid}, ticket PROJ-833.`].join('\n'),
+      L(`Suite dans !${mrHealth.iid}, ticket PROJ-833.`, `Continued in !${mrHealth.iid}, ticket PROJ-833.`)].join('\n'),
     0, at(9), at(2));
 
   const insTodo = db.prepare(`INSERT INTO todo
@@ -2021,23 +2090,23 @@ mrsP3x.forEach((mr) => {
   });
 
   // Haute priorité SANS date : c'est ce qui se perd, et que le brief remonte tout seul.
-  todo({ title: 'Décider du format de log avant le point archi', priority: 'high', created_at: at(5) });
+  todo({ title: L('Décider du format de log avant le point archi', 'Decide on the log format before the architecture meeting'), priority: 'high', created_at: at(5) });
   /* Échéance DÉPASSÉE : au chargement de la démo, le rappel part vraiment. C'est inoffensif
      et ça montre la fonctionnalité mieux que n'importe quelle capture d'écran. */
-  todo({ title: 'Relancer la plateforme sur le quota Redis', priority: 'high',
-    note: 'sans réponse depuis mardi', due_at: at(0.05) });
-  todo({ title: 'Vérifier la migration d’index avant le déploiement',
+  todo({ title: L('Relancer la plateforme sur le quota Redis', 'Chase the platform team about the Redis quota'), priority: 'high',
+    note: L('sans réponse depuis mardi', 'no answer since Tuesday'), due_at: at(0.05) });
+  todo({ title: L('Vérifier la migration d’index avant le déploiement', 'Check the index migration before the deployment'),
     due_at: new Date(Date.now() + 0.4 * day).toISOString() });
   // Liée à une MR : le lien vers l'objet suivi est cliquable depuis la liste.
-  todo({ title: `Suivre !${mrHealth.iid} — sonde de santé`, link_kind: 'mr', link_ref: String(mrHealth.id),
-    note: 'à merger avant la mise en prod de jeudi' });
-  todo({ title: 'Relire la note de migration TypeORM', priority: 'low' });
-  todo({ title: 'Repasser sur les libellés d’erreur du tunnel de paiement',
+  todo({ title: L(`Suivre !${mrHealth.iid} — sonde de santé`, `Follow !${mrHealth.iid} — health probe`), link_kind: 'mr', link_ref: String(mrHealth.id),
+    note: L('à merger avant la mise en prod de jeudi', 'to merge before Thursday’s production release') });
+  todo({ title: L('Relire la note de migration TypeORM', 'Reread the TypeORM migration note'), priority: 'low' });
+  todo({ title: L('Repasser sur les libellés d’erreur du tunnel de paiement', 'Go over the error labels of the checkout flow again'),
     priority: 'normal', created_at: at(2) });
   // Faite hier : elle reste barrée sept jours, on voit ce qu'on a fait cette semaine.
-  todo({ title: 'Préparer les chiffres du cache catalogue', status: 'done', done_at: at(1), created_at: at(4) });
+  todo({ title: L('Préparer les chiffres du cache catalogue', 'Prepare the catalogue cache figures'), status: 'done', done_at: at(1), created_at: at(4) });
   // Archivée : le tiroir n'est pas vide, et rien n'a jamais été supprimé.
-  todo({ title: 'Nettoyer les branches de l’ancien sprint', status: 'done',
+  todo({ title: L('Nettoyer les branches de l’ancien sprint', 'Clean up the branches of the previous sprint'), status: 'done',
     done_at: at(12), archived_at: at(5), created_at: at(20) });
 }
 
@@ -2101,35 +2170,35 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
   };
 
   // « Notifications » : trois versions — une remplacée, une en service, une à valider.
-  const notif = insAgent.run('Notifications', 'Où les notifications sont émises, par quel mécanisme, et comment on les teste.',
-    'les notifications : émission, routage, types, configuration, tests', at(20), at(1)).lastInsertRowid;
+  const notif = insAgent.run('Notifications', L('Où les notifications sont émises, par quel mécanisme, et comment on les teste.', 'Where notifications are emitted, through which mechanism, and how they are tested.'),
+    L('les notifications : émission, routage, types, configuration, tests', 'notifications: emission, routing, types, configuration, tests'), at(20), at(1)).lastInsertRowid;
   for (const projet of ['groupe/api-core', 'groupe/webapp-front']) insRepoAgent.run(notif, repoIds[projet]);
   const reposNotif = JSON.stringify([
-    { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', role: 'émission et routage', sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', paths: ['src/notify.js', 'src/templates/notifications'], unverified: ['src/notify-inexistant.js'] },
-    { repo_id: repoIds['groupe/webapp-front'], project: 'groupe/webapp-front', role: 'affichage', sha: 'b2c3d4e5f60718293a4b5c6d7e8f901234567890', paths: ['src/components/Toast.jsx'], unverified: [] },
+    { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', role: L('émission et routage', 'emission and routing'), sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', paths: ['src/notify.js', 'src/templates/notifications'], unverified: ['src/notify-inexistant.js'] },
+    { repo_id: repoIds['groupe/webapp-front'], project: 'groupe/webapp-front', role: L('affichage', 'display'), sha: 'b2c3d4e5f60718293a4b5c6d7e8f901234567890', paths: ['src/components/Toast.jsx'], unverified: [] },
   ]);
-  const corpsNotif = (v) => [`# Les notifications`, '## Périmètre',
-    'Ce que le sujet couvre : l’émission, le routage et l’affichage. Ce qu’il ne couvre pas : les e-mails transactionnels.',
-    '## Dépôts concernés',
-    '- **groupe/api-core** — émission et routage — chemins clés : `src/notify.js`, `src/templates/notifications`',
-    '- **groupe/webapp-front** — affichage — chemins clés : `src/components/Toast.jsx`',
-    '## Points d’entrée', '- `src/notify.js` : `push(kind, payload)`.',
-    '## Mécanismes', '- Un bus interne, écouté par un worker qui appelle le canal choisi.',
-    '## Types / variantes', '- `queue_done`, `review_done`, `job_failed`, `session_done`.',
-    '## Configuration', '- Les canaux actifs vivent dans la table `config`.',
-    '## Tests', '- `test/unit-notify.test.js` couvre le routage, pas l’affichage.',
-    '## Pièges', '- Le worker avale les erreurs de canal.',
-    '## Non trouvé', '- `src/notify-inexistant.js` *(non vérifié)*',
-    '## Notes de l’équipe',
-    'Le canal Slack est désactivé depuis l’incident de mars — ne pas le rallumer sans prévenir l’astreinte.',
-    v === 3 ? '## Ce qui a changé\nLe dossier des gabarits a été renommé ; deux types de notification se sont ajoutés.' : '',
+  const corpsNotif = (v) => [L(`# Les notifications`, `# Notifications`), L('## Périmètre', '## Scope'),
+    L('Ce que le sujet couvre : l’émission, le routage et l’affichage. Ce qu’il ne couvre pas : les e-mails transactionnels.', 'What the subject covers: emitting, routing and displaying. What it does not cover: transactional emails.'),
+    L('## Dépôts concernés', '## Repositories involved'),
+    L('- **groupe/api-core** — émission et routage — chemins clés : `src/notify.js`, `src/templates/notifications`', '- **groupe/api-core** — emission and routing — key paths: `src/notify.js`, `src/templates/notifications`'),
+    L('- **groupe/webapp-front** — affichage — chemins clés : `src/components/Toast.jsx`', '- **groupe/webapp-front** — display — key paths: `src/components/Toast.jsx`'),
+    L('## Points d’entrée', '## Entry points'), L('- `src/notify.js` : `push(kind, payload)`.', '- `src/notify.js`: `push(kind, payload)`.'),
+    L('## Mécanismes', '## Mechanisms'), L('- Un bus interne, écouté par un worker qui appelle le canal choisi.', '- An internal bus, listened to by a worker that calls the chosen channel.'),
+    L('## Types / variantes', '## Types / variants'), '- `queue_done`, `review_done`, `job_failed`, `session_done`.',
+    '## Configuration', L('- Les canaux actifs vivent dans la table `config`.', '- The active channels live in the `config` table.'),
+    '## Tests', L('- `test/unit-notify.test.js` couvre le routage, pas l’affichage.', '- `test/unit-notify.test.js` covers routing, not display.'),
+    L('## Pièges', '## Pitfalls'), L('- Le worker avale les erreurs de canal.', '- The worker swallows channel errors.'),
+    L('## Non trouvé', '## Not found'), L('- `src/notify-inexistant.js` *(non vérifié)*', '- `src/notify-inexistant.js` *(unverified)*'),
+    L('## Notes de l’équipe', '## Team notes'),
+    L('Le canal Slack est désactivé depuis l’incident de mars — ne pas le rallumer sans prévenir l’astreinte.', 'The Slack channel has been disabled since the March incident — do not switch it back on without telling the on-call engineer.'),
+    v === 3 ? L('## Ce qui a changé\nLe dossier des gabarits a été renommé ; deux types de notification se sont ajoutés.', '## What changed\nThe templates folder was renamed; two notification types were added.') : '',
   ].filter(Boolean).join('\n');
   insK.run(notif, 1, ecrireK(notif, 1, corpsNotif(1)), reposNotif, null, null, '[]', 'superseded', at(20), at(20));
   insK.run(notif, 2, ecrireK(notif, 2, corpsNotif(2)), reposNotif, null, null,
-    JSON.stringify([{ task_id: 0, project: 'groupe/api-core', path: 'src/templates/notifications', note: 'le dossier a été renommé en src/notifications/templates', at: at(2) }]),
+    JSON.stringify([{ task_id: 0, project: 'groupe/api-core', path: 'src/templates/notifications', note: L('le dossier a été renommé en src/notifications/templates', 'the folder was renamed to src/notifications/templates'), at: at(2) }]),
     'active', at(9), at(9));
   insK.run(notif, 3, ecrireK(notif, 3, corpsNotif(3)), reposNotif, null,
-    'Dépôts ajoutés : aucun.\n2 chemins apparus.\nLe dossier des gabarits a été renommé.', '[]', 'pending', at(1), null);
+    L('Dépôts ajoutés : aucun.\n2 chemins apparus.\nLe dossier des gabarits a été renommé.', 'Repositories added: none.\n2 paths appeared.\nThe templates folder was renamed.'), '[]', 'pending', at(1), null);
   /* La CARTE DES WORKFLOWS de « Notifications » : celle que rend le cartographe de démonstration,
      sur les deux versions récentes. Les dépôts de démo ne sont pas clonés au seed : les preuves
      sont marquées comme le contrôle les marquerait — celle qui cite un fichier absent du dépôt
@@ -2145,21 +2214,21 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
   }
 
   // « BDD » : une seule version, en service.
-  const bdd = insAgent.run('Accès base de données', 'Comment on parle à la base : connexions, migrations, transactions.',
-    'l’accès à la base : connexions, migrations, transactions, jeux d’essai', at(12), at(12)).lastInsertRowid;
+  const bdd = insAgent.run(L('Accès base de données', 'Database access'), L('Comment on parle à la base : connexions, migrations, transactions.', 'How we talk to the database: connections, migrations, transactions.'),
+    L('l’accès à la base : connexions, migrations, transactions, jeux d’essai', 'database access: connections, migrations, transactions, test data sets'), at(12), at(12)).lastInsertRowid;
   insRepoAgent.run(bdd, repoIds['groupe/api-core']);
   insRepoAgent.run(bdd, repoIds['groupe/batch-jobs']);
-  insK.run(bdd, 1, ecrireK(bdd, 1, [`# L’accès à la base`, '## Périmètre',
-    'Ce que le sujet couvre : la connexion, les migrations et les transactions. Pas le schéma métier.',
-    '## Dépôts concernés',
-    '- **groupe/api-core** — connexion et transactions — chemins clés : `src/db.js`',
-    '- **groupe/batch-jobs** — migrations — chemins clés : `db/migrations`',
-    '## Points d’entrée', '- `src/db.js` ouvre un pool unique.',
-    '## Mécanismes', '- Les migrations sont jouées au démarrage, jamais à la main.',
-    '## Types / variantes', '## Configuration', '## Tests', '## Pièges', '## Non trouvé',
-    '## Notes de l’équipe', ''].join('\n')),
+  insK.run(bdd, 1, ecrireK(bdd, 1, [L(`# L’accès à la base`, `# Database access`), L('## Périmètre', '## Scope'),
+    L('Ce que le sujet couvre : la connexion, les migrations et les transactions. Pas le schéma métier.', 'What the subject covers: the connection, the migrations and the transactions. Not the business schema.'),
+    L('## Dépôts concernés', '## Repositories involved'),
+    L('- **groupe/api-core** — connexion et transactions — chemins clés : `src/db.js`', '- **groupe/api-core** — connection and transactions — key paths: `src/db.js`'),
+    L('- **groupe/batch-jobs** — migrations — chemins clés : `db/migrations`', '- **groupe/batch-jobs** — migrations — key paths: `db/migrations`'),
+    L('## Points d’entrée', '## Entry points'), L('- `src/db.js` ouvre un pool unique.', '- `src/db.js` opens a single pool.'),
+    L('## Mécanismes', '## Mechanisms'), L('- Les migrations sont jouées au démarrage, jamais à la main.', '- Migrations are run at startup, never by hand.'),
+    L('## Types / variantes', '## Types / variants'), '## Configuration', '## Tests', L('## Pièges', '## Pitfalls'), L('## Non trouvé', '## Not found'),
+    L('## Notes de l’équipe', '## Team notes'), ''].join('\n')),
     JSON.stringify([
-      { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', role: 'connexion', sha: 'c3d4e5f60718293a4b5c6d7e8f90123456789012', paths: ['src/db.js'], unverified: [] },
+      { repo_id: repoIds['groupe/api-core'], project: 'groupe/api-core', role: L('connexion', 'connection'), sha: 'c3d4e5f60718293a4b5c6d7e8f90123456789012', paths: ['src/db.js'], unverified: [] },
       { repo_id: repoIds['groupe/batch-jobs'], project: 'groupe/batch-jobs', role: 'migrations', sha: 'd4e5f60718293a4b5c6d7e8f9012345678901234', paths: ['db/migrations'], unverified: [] },
     ]), null, null, '[]', 'active', at(12), at(12));
 
@@ -2178,17 +2247,17 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a
      produite : c'est ce que le brief du matin annonce, et l'état qu'aucun clic ne fabrique. */
   const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
-    VALUES (?,?,0,?,?)`).run('Documentaliste — sortie d’agent',
-    ['> Écrit par l’agent « Documentaliste ».', '', '# Carte des services', '',
-      '## groupe/api-core', '- **Rôle** : l’API métier.', '- **Expose** : HTTP + événements.',
-      '', '## groupe/webapp-front', '- **Rôle** : l’interface web.', '',
-      '## Qui appelle qui', '- groupe/webapp-front → groupe/api-core (HTTP)', '',
+    VALUES (?,?,0,?,?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'),
+    [L('> Écrit par l’agent « Documentaliste ».', '> Written by agent “Librarian”.'), '', L('# Carte des services', '# Service map'), '',
+      '## groupe/api-core', L('- **Rôle** : l’API métier.', '- **Role**: the business API.'), L('- **Expose** : HTTP + événements.', '- **Exposes**: HTTP + events.'),
+      '', '## groupe/webapp-front', L('- **Rôle** : l’interface web.', '- **Role**: the web interface.'), '',
+      L('## Qui appelle qui', '## Who calls whom'), '- groupe/webapp-front → groupe/api-core (HTTP)', '',
       /* Le diagramme que le prompt du documentaliste demande : c'est aussi la source du jeu
          « Qui appelle qui ? » du Live, qui lit ses flèches. */
       '```mermaid', 'flowchart LR',
       '  webapp[groupe/webapp-front] -->|REST| api[groupe/api-core]',
       '  api -->|REST| tarif[groupe/tarification]',
-      '  api -->|événement| notif[groupe/notif-service]',
+      L('  api -->|événement| notif[groupe/notif-service]', '  api -->|event| notif[groupe/notif-service]'),
       '  orders[groupe/orders-service] -->|REST| tarif',
       '  batch[groupe/batch-jobs] -->|job| orders',
       '  api --> pg[(PostgreSQL)]', '```'].join('\n'),
@@ -2201,7 +2270,7 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
      aborder au daily » et « Bug du tunnel de paiement » sont des brouillons de poste. C'est
      aussi ce qui donne au bouton « Historique » une page sur laquelle s'afficher. */
   db.prepare(`UPDATE note_page SET shared = 1
-    WHERE title IN ('Documentaliste — sortie d’agent', 'Notes migration TypeORM')`).run();
+    WHERE title IN (?, ?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'), L('Notes migration TypeORM', 'TypeORM migration notes'));
 
   /* CE QUI EST PARTAGÉ, ET CE QUI NE L'EST PAS — pour les sessions aussi. Une session est un
      processus : elle ne part que si on l'a cochée. La démo en montre DEUX partagées (une de
@@ -2225,13 +2294,13 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     for (const projet of ['groupe/api-core', 'groupe/webapp-front']) cibleAgent.run(id, repoIds[projet], at(quand));
     return id;
   };
-  poserRun(doc, 'Mets à jour la carte des services.', 'Carte des services mise à jour : trois dépôts, deux flux.', 1, 'schedule');
+  poserRun(doc, L('Mets à jour la carte des services.', 'Update the service map.'), L('Carte des services mise à jour : trois dépôts, deux flux.', 'Service map updated: three repositories, two flows.'), 1, 'schedule');
   poserRun(enq, 'TypeError: cannot read property « items » of undefined\n  at CartSession.restore (src/cart/session.js:118)',
-    ['# Où est ce code', '', '## Dépôt et fichier', '**groupe/api-core** — `src/cart/session.js:118`', '',
-      '## Hypothèse de cause', 'Le TTL du cookie est plus court que celui de la session.', '',
+    [L('# Où est ce code', '# Where this code lives'), '', L('## Dépôt et fichier', '## Repository and file'), '**groupe/api-core** — `src/cart/session.js:118`', '',
+      L('## Hypothèse de cause', '## Likely cause'), L('Le TTL du cookie est plus court que celui de la session.', 'The cookie’s TTL is shorter than the session’s.'), '',
       '<<<REPO', 'groupe/api-core | src/cart/session.js | 118', 'REPO>>>'].join('\n'), 2, 'manual');
-  poserRun({ id: notif, name: 'Notifications' }, 'Comment ajouter un nouveau type de notification ?',
-    'Il faut déclarer le type dans `src/notify.js` puis ajouter son gabarit.', 3, 'manual');
+  poserRun({ id: notif, name: 'Notifications' }, L('Comment ajouter un nouveau type de notification ?', 'How do I add a new notification type?'),
+    L('Il faut déclarer le type dans `src/notify.js` puis ajouter son gabarit.', 'Declare the type in `src/notify.js`, then add its template.'), 3, 'manual');
 }
 
 /* ---------- B14/B15 : ce que Git a laissé en plan, et ce qu'il a fait ----------
@@ -2301,10 +2370,10 @@ const counts = {
     item(m.project, 'mr_merged', m.iid, m.author, m.title, at(3 + i), { source_branch: m.source_branch, target_branch: m.target_branch, web_url: m.web_url, bot: false }, m.id);
   });
   const nouvelles = [
-    { project: 'groupe/api-core', title: 'Quotas par organisation', branch: 'feat/PROJ-860-quotas', author: 'sofia', j: 8, changed: ['src/middleware/quota.js', 'src/dao/orgs.js'], summary: 'ajoute des quotas par organisation' },
-    { project: 'groupe/api-core', title: 'Journal d’audit des exports', branch: 'feat/PROJ-871-audit', author: 'karim', j: 6, changed: ['src/audit.js'], summary: 'journalise chaque export' },
-    { project: 'groupe/webapp-front', title: 'Tableau des commandes : tri serveur', branch: 'feat/PROJ-866-orders-sort', author: 'lina', j: 5, changed: ['src/pages/Orders.jsx'], summary: 'trie les commandes côté serveur' },
-    { project: 'groupe/batch-jobs', title: 'Purge des exports de plus de 90 jours', branch: 'feat/PROJ-852-purge', author: 'noah', j: 2, changed: ['jobs/purgeExports.js'], summary: 'purge les vieux exports' },
+    { project: 'groupe/api-core', title: L('Quotas par organisation', 'Quotas per organisation'), branch: 'feat/PROJ-860-quotas', author: 'sofia', j: 8, changed: ['src/middleware/quota.js', 'src/dao/orgs.js'], summary: L('ajoute des quotas par organisation', 'adds quotas per organisation') },
+    { project: 'groupe/api-core', title: L('Journal d’audit des exports', 'Audit log of exports'), branch: 'feat/PROJ-871-audit', author: 'karim', j: 6, changed: ['src/audit.js'], summary: L('journalise chaque export', 'logs every export') },
+    { project: 'groupe/webapp-front', title: L('Tableau des commandes : tri serveur', 'Orders table: server-side sorting'), branch: 'feat/PROJ-866-orders-sort', author: 'lina', j: 5, changed: ['src/pages/Orders.jsx'], summary: L('trie les commandes côté serveur', 'sorts the orders on the server side') },
+    { project: 'groupe/batch-jobs', title: L('Purge des exports de plus de 90 jours', 'Purge of exports older than 90 days'), branch: 'feat/PROJ-852-purge', author: 'noah', j: 2, changed: ['jobs/purgeExports.js'], summary: L('purge les vieux exports', 'purges the old exports') },
   ];
   for (const n of nouvelles) {
     const mr = insertMr({ ...n, status: 'to_review' }, { date: at(n.j + 4), author: n.author });
@@ -2313,23 +2382,23 @@ const counts = {
   }
   // Deux arrivées (encore ouvertes, déjà dans la file « à traiter ») et une fermée sans merge.
   for (const m of mrsAtraiter.slice(0, 2)) item(m.project, 'mr_new', m.iid, m.author || 'lina', m.title, at(1.5), { source_branch: m.source_branch, target_branch: 'main', bot: false }, m.id);
-  item('groupe/webapp-front', 'mr_closed', 299, 'karim', 'Essai de bundler, abandonné', at(4), { source_branch: 'spike/bundler', target_branch: 'main', bot: false });
+  item('groupe/webapp-front', 'mr_closed', 299, 'karim', L('Essai de bundler, abandonné', 'Bundler trial, abandoned'), at(4), { source_branch: 'spike/bundler', target_branch: 'main', bot: false });
   // Trois pushs directs : un hotfix de deux commits, un revert, un bot.
   const push = (repo, author, when, commits, extra) => item(repo, 'push', commits[commits.length - 1].sha, author, commits.map((c) => c.title).join(' · '), when,
     { branche: 'main', base_sha: sha20(), head_sha: commits[commits.length - 1].sha, author_email: `${author}@demo`, commits, revert: false, merge_manuel: false, bot: false, non_verifie: false, ...extra });
   push('groupe/api-core', 'karim', at(7), [{ sha: sha20(), title: 'hotfix: timeout on /health', date: at(7.01), author: 'karim' }, { sha: sha20(), title: 'bump version 2.3.1', date: at(7), author: 'karim' }], { stat: { files: 2, additions: 84, deletions: 12 } });
-  push('groupe/api-core', 'lina', at(4), [{ sha: sha20(), title: 'Revert "feat: cache Redis sur le catalogue"', date: at(4), author: 'lina' }], { revert: true, stat: { files: 2, additions: 3, deletions: 61 } });
+  push('groupe/api-core', 'lina', at(4), [{ sha: sha20(), title: L('Revert "feat: cache Redis sur le catalogue"', 'Revert "feat: Redis cache on the catalogue"'), date: at(4), author: 'lina' }], { revert: true, stat: { files: 2, additions: 3, deletions: 61 } });
   push('groupe/webapp-front', 'renovate[bot]', at(9), [{ sha: sha20(), title: 'chore(deps): update dependency react to v19.1.2', date: at(9), author: 'renovate[bot]' }], { bot: true, stat: { files: 2, additions: 4, deletions: 4 } });
   // Deux tags, une branche supprimée.
   item('groupe/api-core', 'tag', 'v2.3.1', 'karim', 'Hotfix /health', at(7), { sha: sha20() });
-  item('groupe/api-core', 'tag', 'v2.4.0', 'sofia', 'Quotas et audit', at(2), { sha: sha20() });
-  item('groupe/api-core', 'branch_gone', 'feat/PROJ-860-quotas', 'sofia', 'Quotas par organisation', at(8), { iid: 0 });
+  item('groupe/api-core', 'tag', 'v2.4.0', 'sofia', L('Quotas et audit', 'Quotas and audit'), at(2), { sha: sha20() });
+  item('groupe/api-core', 'branch_gone', 'feat/PROJ-860-quotas', 'sofia', L('Quotas par organisation', 'Quotas per organisation'), at(8), { iid: 0 });
   // Un pipeline rouge sur main à la date du retour, deux tickets Jira qui ont bougé, et ce que
   // Mergerie a fait seul pendant ce temps (une passe d'agent planifié, une vérification rouge).
   item('groupe/api-core', 'pipeline', 'main', '', '#4812', at(1.2), { state: 'failed', url: 'https://gitlab.demo/groupe/api-core/-/pipelines/4812', sha: sha20(), branche: 'main' });
   const jiraItem = (key, title, author, when, extra) => insItem.run(pid, null, 'jira', key, author, title, when, JSON.stringify(extra), null);
-  jiraItem('PROJ-860', 'Quotas par organisation', 'sofia', at(7.5), { objet: 'status', status: 'Done', category: 'done', url: 'https://jira.demo/browse/PROJ-860', type: 'Story', project: 'PROJ', done: true, status_changed: true });
-  jiraItem('PROJ-902', 'Relance automatique des exports en échec', 'Amady', at(2.2), { objet: 'assigned', status: 'À faire', category: 'new', url: 'https://jira.demo/browse/PROJ-902', type: 'Story', project: 'PROJ', done: false });
+  jiraItem('PROJ-860', L('Quotas par organisation', 'Quotas per organisation'), 'sofia', at(7.5), { objet: 'status', status: 'Done', category: 'done', url: 'https://jira.demo/browse/PROJ-860', type: 'Story', project: 'PROJ', done: true, status_changed: true });
+  jiraItem('PROJ-902', L('Relance automatique des exports en échec', 'Automatic retry of failed exports'), 'Amady', at(2.2), { objet: 'assigned', status: 'À faire', category: 'new', url: 'https://jira.demo/browse/PROJ-902', type: 'Story', project: 'PROJ', done: false });
   const agentDemo = db.prepare('SELECT id, name FROM agent ORDER BY id LIMIT 1').get();
   const runDemo = agentDemo ? db.prepare('SELECT id, kind FROM task WHERE agent_id = ? ORDER BY id DESC LIMIT 1').get(agentDemo.id) : null;
   if (agentDemo && runDemo) insItem.run(pid, null, 'mergerie', `agent:${agentDemo.id}`, '', agentDemo.name, at(1), JSON.stringify({ objet: 'agent', agent_id: agentDemo.id, runs: 3, erreurs: 0, task_id: runDemo.id, task_kind: runDemo.kind || 'explore' }), null);
@@ -2401,7 +2470,7 @@ const counts = {
   const { configBrute } = require('../src/data/config');
   const e2eId = db.prepare(`INSERT INTO verifier
     (name, kind, command, timeout_s, run_base, comment_on_forge, parse_tap, created_at)
-    VALUES (?, 'commands', '', ?,?,?,1,?)`).run('e2e navigateur (démo)', 900, 0, 0, at(9)).lastInsertRowid;
+    VALUES (?, 'commands', '', ?,?,?,1,?)`).run(L('e2e navigateur (démo)', 'browser e2e (demo)'), 900, 0, 0, at(9)).lastInsertRowid;
   db.prepare("INSERT INTO verifier_repo (verifier_id, repo_id, mode, workdir, checkout_allowed) VALUES (?,?,'worktree',NULL,0)")
     .run(e2eId, repoIds['groupe/webapp-front']);
   ['npm ci', 'npm run test:e2e'].forEach((c, i) => {
@@ -2433,7 +2502,7 @@ const counts = {
     VALUES (@ticket_key, @epic_key, @repo_ids_json, @branches_json, @complement, @confluence_json, @detail, 1, 1, @ticket_snapshot, @status, @stale, 'd3m0aa', @comment_id, @posted_version, @created_at, @updated_at)`);
   const insVersion = db.prepare('INSERT INTO ticket_spec_version (spec_id, ticket_key, version, origin, md_path, instruction, created_at) VALUES (?,?,?,?,?,?,?)');
 
-  const panierV1 = `## Dépôts concernés
+  const panierV1 = L(`## Dépôts concernés
 - \`groupe/api-core\` : la session et le panier (\`src/cart/\`)
 - \`groupe/webapp-front\` : l'écran panier et le rafraîchissement après connexion
 
@@ -2455,10 +2524,32 @@ const counts = {
 - Le panier anonyme conservé 30 jours (ticket PROJ-1375)
 
 ## Questions ouvertes pour le PO
-- Un article devenu indisponible entre-temps : retiré silencieusement, ou signalé ?`;
-  const panierV2 = panierV1.replace('- Deux onglets ouverts : le dernier login gagne, c\'est acceptable', '- Deux onglets ouverts : le dernier login gagne, c\'est acceptable\n- Journaliser la fusion (quantités avant/après) pour le support N2');
+- Un article devenu indisponible entre-temps : retiré silencieusement, ou signalé ?`, `## Repositories involved
+- \`groupe/api-core\`: the session and the cart (\`src/cart/\`)
+- \`groupe/webapp-front\`: the cart screen and the refresh after login
 
-  const paiementV1 = `## Dépôts concernés
+## Existing code we build on
+- \`src/cart/store.js\`: the cart is written to the server session, never attached to the account
+- \`src/auth/login.js\`: logging back in regenerates the session identifier (anti-fixation rotation)
+- \`web/src/pages/Cart.vue\`: reads the cart again on mount, not after coming back from login
+
+## What has to be done
+1. Persist the cart per account (\`cart\` already exists in the database, nullable \`user_id\` column) at login time
+2. Merge the session cart and the account cart when logging back in — quantities add up, nothing is overwritten
+3. On the front end, reload the cart when coming back from \`/login\` (\`auth:changed\` event already emitted)
+
+## Points of attention
+- The session rotation is intended: do not remove it, migrate the cart beforehand
+- Two tabs open: the last login wins, that is acceptable
+
+## Out of scope
+- The anonymous cart kept for 30 days (ticket PROJ-1375)
+
+## Open questions for the PO
+- An item that became unavailable in the meantime: removed silently, or flagged?`);
+  const panierV2 = panierV1.replace(L('- Deux onglets ouverts : le dernier login gagne, c\'est acceptable', '- Two tabs open: the last login wins, that is acceptable'), L('- Deux onglets ouverts : le dernier login gagne, c\'est acceptable\n- Journaliser la fusion (quantités avant/après) pour le support N2', '- Two tabs open: the last login wins, that is acceptable\n- Log the merge (quantities before/after) for level-2 support'));
+
+  const paiementV1 = L(`## Dépôts concernés
 - \`groupe/api-core\` : le tunnel de paiement (\`src/payment/\`)
 - \`groupe/facturation\` : l'échéancier et les factures
 
@@ -2481,9 +2572,32 @@ const counts = {
 
 ## Questions ouvertes pour le PO
 - Le 3× est-il proposé aux clients professionnels ?
-- Montant minimum : 100 € comme en page Confluence, ou 150 € comme dans le ticket ?`;
+- Montant minimum : 100 € comme en page Confluence, ou 150 € comme dans le ticket ?`, `## Repositories involved
+- \`groupe/api-core\`: the checkout flow (\`src/payment/\`)
+- \`groupe/facturation\`: the payment schedule and the invoices
 
-  const logsV1 = `## Dépôts concernés
+## Existing code we build on
+- \`src/payment/psp.js\`: a single call to the PSP per order; the PSP's API can create a plan in N instalments
+- \`src/payment/rules.js\`: the thresholds per country, to be extended with an \`installments\`
+- \`facturation/src/schedule.js\`: the payment schedule exists for subscriptions — reusable as is
+
+## What has to be done
+1. Expose \`installments: 3\` on the order when the amount exceeds the country's threshold
+2. Create the plan at the PSP and record the three instalments in \`facturation\`
+3. Show the three dates and amounts in the summary (Confluence page “3× rules”)
+
+## Points of attention
+- No fees: the rounding goes on the last instalment, never on the first
+- A failed 2nd instalment: reminder at D+3 then the account is blocked — already planned for subscriptions
+
+## Out of scope
+- Payment in 4× and 10× (another threshold grid)
+
+## Open questions for the PO
+- Is 3× offered to business customers?
+- Minimum amount: €100 as on the Confluence page, or €150 as in the ticket?`);
+
+  const logsV1 = L(`## Dépôts concernés
 - \`groupe/api-core\`, \`groupe/batch-jobs\` : les deux producteurs de logs
 
 ## Existant sur lequel on s'appuie
@@ -2501,20 +2615,38 @@ const counts = {
 - Les logs du front
 
 ## Questions ouvertes pour le PO
-- —`;
+- —`, `## Repositories involved
+- \`groupe/api-core\`, \`groupe/batch-jobs\`: the two log producers
+
+## Existing code we build on
+- \`src/log/format.js\`: the current text format, a single output point
+- \`batch-jobs/lib/log.js\`: a copy of the former, to be converged
+
+## What has to be done
+1. A common JSON formatter (a shared package or the same file copied, to be decided)
+2. Switch through a \`LOG_FORMAT\` variable so we can roll back
+
+## Points of attention
+- The Kibana dashboards read the text format: migrate them before the switch
+
+## Out of scope
+- The front-end logs
+
+## Open questions for the PO
+- —`);
 
   const specs = [
-    { cle: 'PROJ-1421', epic: 'PROJ-1100', repos: ['groupe/api-core', 'groupe/webapp-front'], complement: 'Le panier est en session serveur, pas en cookie — c’est le point de départ.',
-      pages: [{ url: 'https://confluence.demo/wiki/spaces/DEV/pages/1001/Panier-et-sessions', title: 'Panier et sessions', chars: 2140, truncated: false, fetched_at: at(2), error: null }],
-      status: 'posted', comment_id: '31001', posted_version: 2, versions: [['ai', panierV1, null, at(2.1)], ['followup', panierV2, 'Ajoute ce que le support doit voir dans les logs.', at(2)]], created: at(2.2), updated: at(2) },
+    { cle: 'PROJ-1421', epic: 'PROJ-1100', repos: ['groupe/api-core', 'groupe/webapp-front'], complement: L('Le panier est en session serveur, pas en cookie — c’est le point de départ.', 'The cart lives in the server session, not in a cookie — that is the starting point.'),
+      pages: [{ url: 'https://confluence.demo/wiki/spaces/DEV/pages/1001/Panier-et-sessions', title: L('Panier et sessions', 'Cart and sessions'), chars: 2140, truncated: false, fetched_at: at(2), error: null }],
+      status: 'posted', comment_id: '31001', posted_version: 2, versions: [['ai', panierV1, null, at(2.1)], ['followup', panierV2, L('Ajoute ce que le support doit voir dans les logs.', 'Add what support needs to see in the logs.'), at(2)]], created: at(2.2), updated: at(2) },
     // Le code décrit vit sur la release en cours de recette, pas sur la branche par défaut : la branche lue est choisie par dépôt.
     { cle: 'PROJ-1408', epic: 'PROJ-1100', repos: ['groupe/api-core', 'groupe/facturation'], branches: { 'groupe/facturation': 'release/2.4' }, complement: '',
-      pages: [{ url: 'https://confluence.demo/wiki/spaces/PROD/pages/2048/Regles-3x', title: 'Règles 3×', chars: 3900, truncated: false, fetched_at: at(0.3), error: null },
-        { url: 'https://confluence.demo/wiki/spaces/FIN/pages/777/Grille-tarifaire', title: '', chars: 0, truncated: false, fetched_at: at(0.3), error: 'non lue : 403' }],
+      pages: [{ url: 'https://confluence.demo/wiki/spaces/PROD/pages/2048/Regles-3x', title: L('Règles 3×', '3× rules'), chars: 3900, truncated: false, fetched_at: at(0.3), error: null },
+        { url: 'https://confluence.demo/wiki/spaces/FIN/pages/777/Grille-tarifaire', title: '', chars: 0, truncated: false, fetched_at: at(0.3), error: L('non lue : 403', 'not read: 403') }],
       status: 'proposed', comment_id: null, posted_version: null, versions: [['ai', paiementV1, null, at(0.3)]], created: at(0.3), updated: at(0.3) },
     { cle: 'PROJ-1390', epic: 'PROJ-1050', repos: ['groupe/api-core', 'groupe/batch-jobs'], complement: '',
       pages: [], status: 'posted', stale: 1, comment_id: '30077', posted_version: 1, versions: [['ai', logsV1, null, at(9)]], created: at(9), updated: at(9),
-      photoPerimee: JSON.stringify({ summary: 'Migrer les logs vers le nouveau format JSON', description: 'Ancienne description, avant que le PO ne la réécrive.', updated: at(12) }) },
+      photoPerimee: JSON.stringify({ summary: L('Migrer les logs vers le nouveau format JSON', 'Migrate the logs to the new JSON format'), description: L('Ancienne description, avant que le PO ne la réécrive.', 'Old description, before the PO rewrote it.'), updated: at(12) }) },
   ];
   for (const sp of specs) {
     const repos = sp.repos.map((p2) => repoIds[p2]).filter(Boolean);
@@ -2542,7 +2674,7 @@ async function semerPlugins() {
      Installés dans le dossier de données de la démo puis activés ; sans la variable, la démo n'a pas d'onglet de plugin. */
   const tiers = (process.env.MERGERIE_DEMO_PLUGINS || '').split(':').filter((d) => d && fs.existsSync(path.join(d, 'plugin.json')));
   for (const dossier of tiers) {
-    try { const f = plugins.installerDepuisDossier(dossier); await plugins.activer(f.nom); } catch (e) { console.log(`[demo] plugin ${dossier} ignoré : ${e.message}`); }
+    try { const f = plugins.installerDepuisDossier(dossier); await plugins.activer(f.nom); } catch (e) { console.log(L(`[demo] plugin ${dossier} ignoré : ${e.message}`, `[demo] plugin ${dossier} skipped: ${e.message}`)); }
   }
   const semes = await plugins.semerDemo();
   await plugins.arreter();
@@ -2561,24 +2693,24 @@ async function semerPlugins() {
      fichiers) et y ajoute quatre commits et quatre fichiers — `contient !214` sur l'une, `contenue dans
      !260` sur l'autre, `12 commits communs · 4 commits propres`, `Diff propre : 4 fichiers`. */
   insertMr({
-    project: 'groupe/tarification', title: 'Socle des remises : paliers et règles', branch: 'feature/remise-socle', status: 'to_review',
+    project: 'groupe/tarification', title: L('Socle des remises : paliers et règles', 'Discount foundation: tiers and rules'), branch: 'feature/remise-socle', status: 'to_review',
     changed: ['tarification.js', 'src/remise/calcul.js', 'src/remise/regles.js', 'src/remise/index.js',
       'src/abonnement/annuel.js', 'src/abonnement/mensuel.js', 'src/abonnement/index.js', 'src/facture/lignes.js', 'src/facture/total.js',
       'src/api/tarifs.js', 'src/api/remises.js', 'src/cli/simuler.js'],
-    summary: 'pose les paliers et les règles de remise',
+    summary: L('pose les paliers et les règles de remise', 'lays down the discount tiers and rules'),
   }, { iid: 214, date: at(4) });
   insertMr({
-    project: 'groupe/tarification', title: 'Remise fidélité portée à 10 %', branch: 'feature/remise-fidelite', status: 'to_review',
+    project: 'groupe/tarification', title: L('Remise fidélité portée à 10 %', 'Loyalty discount raised to 10%'), branch: 'feature/remise-fidelite', status: 'to_review',
     changed: ['tarification.js', 'plafond.js', 'src/remise/calcul.js', 'src/remise/paliers.js', 'src/remise/regles.js', 'src/remise/index.js',
       'src/abonnement/annuel.js', 'src/abonnement/mensuel.js', 'src/abonnement/index.js', 'src/facture/lignes.js', 'src/facture/total.js',
       'src/api/tarifs.js', 'src/api/remises.js', 'src/cli/simuler.js', 'package.json', 'README.md'],
-    summary: 'porte la remise fidélité à 10 % et ajoute un plafond',
+    summary: L('porte la remise fidélité à 10 % et ajoute un plafond', 'raises the loyalty discount to 10% and adds a cap'),
   }, { iid: 260, date: at(2) });
   insertMr({
-    project: 'groupe/tarification', title: 'TVA : taux réduit sur les abonnements annuels', branch: 'feature/tva-reduite', status: 'to_review',
+    project: 'groupe/tarification', title: L('TVA : taux réduit sur les abonnements annuels', 'VAT: reduced rate on annual subscriptions'), branch: 'feature/tva-reduite', status: 'to_review',
     changed: ['tarification.js', 'tva.js', 'src/tva/taux.js', 'src/tva/regimes.js', 'src/facture/total.js', 'src/api/tarifs.js',
       'test/tva.test.js', 'test/tarification.test.js', 'docs/tva.md', 'package.json'],
-    summary: 'applique le taux réduit de TVA aux abonnements annuels',
+    summary: L('applique le taux réduit de TVA aux abonnements annuels', 'applies the reduced VAT rate to annual subscriptions'),
   }, { iid: 261, date: at(0.5) });
   // eslint-disable-next-line global-require
   const croisements = require('../src/review/croisements');
@@ -2644,25 +2776,25 @@ async function semerPlugins() {
       if (note != null) {
         const dir = ensureDir(path.join(REVIEWS_DIR, slugify('groupe/tarification'), String(iid)));
         const mdPath = path.join(dir, 'review-v1.md');
-        fs.writeFileSync(mdPath, reviewMd(mr, note, (changed || []).slice(0, 2).map((file, i) => ({ file, line: 12 * (i + 1), severity: 'minor', title: ['documenter le contrat', 'ajouter un test'][i] }))), 'utf8');
+        fs.writeFileSync(mdPath, reviewMd(mr, note, (changed || []).slice(0, 2).map((file, i) => ({ file, line: 12 * (i + 1), severity: 'minor', title: [L('documenter le contrat', 'document the contract'), L('ajouter un test', 'add a test')][i] }))), 'utf8');
         db.prepare('INSERT INTO review (mr_id, md_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?)').run(mr.id, mdPath, note / 10, at(jours + 1), at(jours + 1));
         /* Contrôle des constats de ces passes, pour que Statistiques → Qualité ait de quoi comparer deux
            agents : les deux constats du rapport confirmés, et une passe sur trois un constat du brouillon
            réfuté (un fichier inventé, ou un mineur que le code dément). */
-        const items = (changed || []).slice(0, 2).map((file, i) => ({ fingerprint: `${iid}-${i}`, file, line: 12 * (i + 1), severity: 'minor', title: ['documenter le contrat', 'ajouter un test'][i], verdict: 'confirmed', source: 'ia', raison: '', repris: false }));
-        if (iid % 3 === 0) items.push({ fingerprint: `${iid}-x`, file: 'src/remise/legacy.js', line: 4, severity: 'major', title: 'appel à un module supprimé', verdict: 'refuted', source: 'mecanique', raison: 'fichier absent du commit relu', repris: false });
-        if (iid % 3 === 1) items.push({ fingerprint: `${iid}-y`, file: (changed || [])[0], line: 3, severity: 'minor', title: 'arrondi non géré', verdict: iid % 2 ? 'uncertain' : 'refuted', source: 'ia', raison: 'Math.round appliqué ligne 3', repris: false });
+        const items = (changed || []).slice(0, 2).map((file, i) => ({ fingerprint: `${iid}-${i}`, file, line: 12 * (i + 1), severity: 'minor', title: [L('documenter le contrat', 'document the contract'), L('ajouter un test', 'add a test')][i], verdict: 'confirmed', source: 'ia', raison: '', repris: false }));
+        if (iid % 3 === 0) items.push({ fingerprint: `${iid}-x`, file: 'src/remise/legacy.js', line: 4, severity: 'major', title: L('appel à un module supprimé', 'call to a deleted module'), verdict: 'refuted', source: 'mecanique', raison: L('fichier absent du commit relu', 'file absent from the reviewed commit'), repris: false });
+        if (iid % 3 === 1) items.push({ fingerprint: `${iid}-y`, file: (changed || [])[0], line: 3, severity: 'minor', title: L('arrondi non géré', 'rounding not handled'), verdict: iid % 2 ? 'uncertain' : 'refuted', source: 'ia', raison: L('Math.round appliqué ligne 3', 'Math.round applied on line 3'), repris: false });
         db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, findings_check, findings_check_detail) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(mr.id, 1, mdPath, note / 10, mr.sha, 'review', at(jours + 1), 'verified', JSON.stringify({ agent: iid % 2 ? 'copilot' : 'claude', items }));
       }
       return mr;
     };
-    const a1 = mergee('Paliers de remise par volume annuel', { iid: 301, note: 8.4, jours: 50, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: 'introduit les paliers de remise' });
-    const b1 = mergee('Paliers : arrondi et borne haute du dernier palier', { iid: 302, note: 7.9, jours: 47, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: 'corrige l’arrondi des paliers' });
-    const a2 = mergee('Cache des tarifs par pays', { iid: 303, note: 7.6, jours: 49, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: 'met les tarifs en cache par pays' });
-    const b2 = mergee('Revert "Cache des tarifs par pays"', { iid: 304, note: null, jours: 48, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: 'annule le cache des tarifs' });
-    const a3 = mergee('TVA : arrondi au centime sur les lignes de facture', { iid: 305, note: 8.9, jours: 55, changed: ['src/facture/lignes.js', 'src/tva/taux.js'], summary: 'arrondit la TVA au centime' });
-    const b3 = mergee('Factures : regroupement des lignes par taux', { iid: 306, note: 8.1, jours: 51, changed: ['src/facture/lignes.js', 'src/facture/total.js'], summary: 'regroupe les lignes par taux de TVA' });
+    const a1 = mergee(L('Paliers de remise par volume annuel', 'Discount tiers by annual volume'), { iid: 301, note: 8.4, jours: 50, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: L('introduit les paliers de remise', 'introduces the discount tiers') });
+    const b1 = mergee(L('Paliers : arrondi et borne haute du dernier palier', 'Tiers: rounding and upper bound of the last tier'), { iid: 302, note: 7.9, jours: 47, changed: ['src/remise/paliers.js', 'src/remise/calcul.js', 'src/api/remises.js'], summary: L('corrige l’arrondi des paliers', 'fixes the rounding of the tiers') });
+    const a2 = mergee(L('Cache des tarifs par pays', 'Pricing cache per country'), { iid: 303, note: 7.6, jours: 49, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: L('met les tarifs en cache par pays', 'caches the pricing per country') });
+    const b2 = mergee(L('Revert "Cache des tarifs par pays"', 'Revert "Pricing cache per country"'), { iid: 304, note: null, jours: 48, changed: ['src/api/tarifs.js', 'src/cache/pays.js'], summary: L('annule le cache des tarifs', 'reverts the pricing cache') });
+    const a3 = mergee(L('TVA : arrondi au centime sur les lignes de facture', 'VAT: rounding to the cent on invoice lines'), { iid: 305, note: 8.9, jours: 55, changed: ['src/facture/lignes.js', 'src/tva/taux.js'], summary: L('arrondit la TVA au centime', 'rounds the VAT to the cent') });
+    const b3 = mergee(L('Factures : regroupement des lignes par taux', 'Invoices: grouping of lines by rate'), { iid: 306, note: 8.1, jours: 51, changed: ['src/facture/lignes.js', 'src/facture/total.js'], summary: L('regroupe les lignes par taux de TVA', 'groups the lines by VAT rate') });
     const lien = db.prepare(`INSERT INTO mr_fix_link (origin_mr_id, fix_mr_id, fix_commit_sha, kind, lines, files, days, large, detail, bug, computed_at, head_sha_b, status, status_by, status_at)
       VALUES (?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`);
     lien.run(a1.id, b1.id, 'rewrites', 23, 3, 3, JSON.stringify({ ranges: { 'src/remise/paliers.js': [[41, 52], [88, 88]], 'src/remise/calcul.js': [[17, 24]], 'src/api/remises.js': [[9, 10]] }, signals: [{ kind: 'reference', where: 'description' }] }),
@@ -2692,7 +2824,7 @@ async function semerPlugins() {
   registreDeps.poser('npm', 'left-pad', { status: 'unknown', reason: '404', now: at(0.01) });
   registreDeps.poser('npm', 'date-fns', { status: 'known', first_published: '2014-11-18T13:52:20.000Z', latest_published: at(40), now: at(0.01) });
   counts.registry_lookup = 2;
-  counts.reprise_claire = db.prepare("SELECT COUNT(*) c FROM task WHERE label = 'Paliers de remise par pays'").get().c;
+  counts.reprise_claire = db.prepare("SELECT COUNT(*) c FROM task WHERE label = ?").get(L('Paliers de remise par pays', 'Discount tiers per country')).c;
   /* LA PAGE ÉQUIPE : une DÉCISION EN ATTENTE — une merge request ouverte de Claire, notée au-dessus du seuil par
      une review d'Ali (l'auteur du fichier de review, comme la synchro le saurait). Posée ici, une fois toutes
      les merge requests et reviews semées, pour que la ligne tienne à l'affichage. */
@@ -2722,23 +2854,23 @@ function semerChantiers() {
   const ins = db.prepare(`INSERT INTO workspace (uid, name, goal, status, owner, criteria_json, links_json, created_at, updated_at)
     VALUES (?, ?, ?, 'actif', ?, ?, '[]', ?, ?)`);
   const pg = ulid();
-  ins.run(pg, 'Migration PostgreSQL 15', 'Toutes les bases en 15, l’ancien driver retiré.', 'Claire',
+  ins.run(pg, L('Migration PostgreSQL 15', 'PostgreSQL 15 migration'), L('Toutes les bases en 15, l’ancien driver retiré.', 'Every database on 15, the old driver removed.'), 'Claire',
     JSON.stringify({ epics: ['PROJ-800'], tickets: [], branches: ['feat/PROJ-833', 'feat/PROJ-655', 'feat/PROJ-500'], repos: [], groups: [] }), at(20), at(1));
   // Le premier est partagé avec l'équipe ; le second, monté hier, pas encore.
   db.prepare('UPDATE workspace SET shared = 1 WHERE uid = ?').run(pg);
   /* Son agent de domaine : la fenêtre de session ouverte avec le chantier PROPOSE sa connaissance. La session du
      schéma des commandes l'a jointe — elle reste ordinaire (push, vérificateur), avec la carte en plus. */
-  const agentBdd = db.prepare("SELECT uid FROM agent WHERE name = 'Accès base de données' AND knowledge_prompt IS NOT NULL").get();
+  const agentBdd = db.prepare("SELECT uid FROM agent WHERE name = ? AND knowledge_prompt IS NOT NULL").get(L('Accès base de données', 'Database access'));
   if (agentBdd) {
     db.prepare('UPDATE workspace SET agent_uid = ? WHERE uid = ?').run(agentBdd.uid, pg);
     db.prepare(`UPDATE task SET knowledge_agent_uid = ? WHERE id = (SELECT id FROM task WHERE kind = 'code' AND agent_id IS NULL
       AND branch = 'ai/orders-schema' ORDER BY id LIMIT 1)`).run(agentBdd.uid);
   }
   const v34 = ulid();
-  ins.run(v34, 'Version 3.4', 'Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'amady',
+  ins.run(v34, 'Version 3.4', L('Livrer la 3.4 : paiement revu, remises par paliers, alertes Slack.', 'Ship 3.4: reworked payment, tiered discounts, Slack alerts.'), 'amady',
     JSON.stringify({ epics: [], tickets: ['PROJ-845'], branches: ['feat/PROJ-720-checkout', 'feature/remise-paliers'], repos: [], groups: [] }), at(3), at(0.2));
   // Le plan « Paiement et panier », rattaché à la main par le champ « Chantier » de Jira → Plans.
-  const planPanier = db.prepare("SELECT uid FROM jira_plan WHERE label = 'Paiement et panier'").get();
+  const planPanier = db.prepare("SELECT uid FROM jira_plan WHERE label = ?").get(L('Paiement et panier', 'Payment and cart'));
   if (planPanier) {
     db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
       .run(JSON.stringify([{ kind: 'plan', ref: planPanier.uid, mode: 'include', added_by: 'amady', added_at: at(1) }]), v34);
@@ -2748,21 +2880,21 @@ function semerChantiers() {
      précision avant de répondre : on y voit la pioche, la question rattachée, et le formulaire de réponse. */
   const pageSeq = 'https://confluence.demo/wiki/spaces/PAY/pages/731001/Sequence+paiement';
   db.prepare('UPDATE workspace SET confluence_json = ? WHERE uid = ?').run(JSON.stringify([
-    { url: pageSeq, title: 'Diagramme de séquence — paiement', added_by: 'amady', added_at: at(2) },
-    { url: 'https://confluence.demo/wiki/spaces/PAY/pages/731044/Remises+par+paliers', title: 'Règles des remises par paliers', added_by: 'Claire', added_at: at(1.5) },
+    { url: pageSeq, title: L('Diagramme de séquence — paiement', 'Sequence diagram — payment'), added_by: 'amady', added_at: at(2) },
+    { url: 'https://confluence.demo/wiki/spaces/PAY/pages/731044/Remises+par+paliers', title: L('Règles des remises par paliers', 'Rules of tiered discounts'), added_by: 'Claire', added_at: at(1.5) },
   ]), v34);
   const mrTunnel = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
   {
-    const prompt = 'Le diagramme de séquence du paiement est-il entièrement couvert par ce qui a été implémenté ?';
+    const prompt = L('Le diagramme de séquence du paiement est-il entièrement couvert par ce qui a été implémenté ?', 'Is the payment sequence diagram fully covered by what has been implemented?');
     const sel = { workspace_uid: v34, mrs: mrTunnel ? [mrTunnel.id] : [], tickets: ['PROJ-845'], pages: [pageSeq] };
     const qs = [
-      { id: 'q1', question: 'L’étape « 3-D Secure » du diagramme est-elle à couvrir dans cette version ?', context: 'Le diagramme la montre, mais aucune MR du chantier n’y touche et le ticket n’en parle pas.', options: [{ value: 'oui', label: 'Oui, elle fait partie de la 3.4' }, { value: 'non', label: 'Non, elle viendra plus tard' }], answer: null },
-      { id: 'q2', question: 'Le remboursement partiel (dernière flèche) est-il géré par le PSP ou par notre service ?', context: 'Les deux lectures sont possibles d’après la page.', options: null, answer: null },
+      { id: 'q1', question: L('L’étape « 3-D Secure » du diagramme est-elle à couvrir dans cette version ?', 'Is the “3-D Secure” step of the diagram to be covered in this version?'), context: L('Le diagramme la montre, mais aucune MR du chantier n’y touche et le ticket n’en parle pas.', 'The diagram shows it, but no MR of the workspace touches it and the ticket does not mention it.'), options: [{ value: 'oui', label: L('Oui, elle fait partie de la 3.4', 'Yes, it is part of 3.4') }, { value: 'non', label: L('Non, elle viendra plus tard', 'No, it will come later') }], answer: null },
+      { id: 'q2', question: L('Le remboursement partiel (dernière flèche) est-il géré par le PSP ou par notre service ?', 'Is the partial refund (last arrow) handled by the PSP or by our service?'), context: L('Les deux lectures sont possibles d’après la page.', 'Both readings are possible from the page.'), options: null, answer: null },
     ];
     const qid = db.prepare(`INSERT INTO question (prompt, label, status, ask_questions, questions_json, chantier_selection_json, created_at, updated_at)
-      VALUES (?, 'Couverture du paiement', 'needs_input', 1, ?, ?, ?, ?)`).run(prompt, JSON.stringify(qs), JSON.stringify(sel), at(0.1), at(0.1)).lastInsertRowid;
+      VALUES (?, ?, 'needs_input', 1, ?, ?, ?, ?)`).run(prompt, L('Couverture du paiement', 'Payment coverage'), JSON.stringify(qs), JSON.stringify(sel), at(0.1), at(0.1)).lastInsertRowid;
     const dir = ensureDir(path.join(TASKS_DIR, 'ask', String(qid)));
-    fs.writeFileSync(path.join(dir, 'contexte-chantier.md'), 'ÉLÉMENTS DU CHANTIER « Version 3.4 » (contexte de démonstration, figé à la première passe).', 'utf8');
+    fs.writeFileSync(path.join(dir, 'contexte-chantier.md'), L('ÉLÉMENTS DU CHANTIER « Version 3.4 » (contexte de démonstration, figé à la première passe).', 'ITEMS OF THE WORKSPACE “Version 3.4” (demonstration context, frozen at the first pass).'), 'utf8');
     const quid = db.prepare('SELECT uid FROM question WHERE id = ?').get(qid).uid;
     const liens = JSON.parse(db.prepare('SELECT links_json FROM workspace WHERE uid = ?').get(v34).links_json || '[]');
     liens.push({ kind: 'question', ref: quid, mode: 'include', added_by: 'amady', added_at: at(0.1) });
@@ -2771,35 +2903,35 @@ function semerChantiers() {
   // La photo des tickets de l'epic, telle qu'un « Rafraîchir les tickets » l'aurait posée.
   const tk = db.prepare(`INSERT INTO workspace_ticket (workspace_uid, ticket_key, summary, status, status_category, assignee, epic_key, fetched_at)
     VALUES (?, ?, ?, ?, ?, ?, 'PROJ-800', ?)`);
-  [['PROJ-833', 'Index sur orders(created_at) en 15', 'En cours', 'indeterminate', 'Lina'],
-    ['PROJ-655', 'Cache catalogue compatible 15', 'Terminé', 'done', 'Karim'],
-    ['PROJ-500', 'Reprise d’export sur la nouvelle base', 'Terminé', 'done', 'Claire'],
-    ['PROJ-879', 'Retirer l’ancien driver pg', 'À faire', 'new', null],
-    ['PROJ-880', 'Documenter la procédure de bascule', 'À faire', 'new', null],
-    ['PROJ-890', 'Migrer les rapports BI (équipe Data)', 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
+  [['PROJ-833', L('Index sur orders(created_at) en 15', 'Index on orders(created_at) in 15'), 'En cours', 'indeterminate', 'Lina'],
+    ['PROJ-655', L('Cache catalogue compatible 15', 'Catalogue cache compatible with 15'), 'Terminé', 'done', 'Karim'],
+    ['PROJ-500', L('Reprise d’export sur la nouvelle base', 'Export recovery on the new database'), 'Terminé', 'done', 'Claire'],
+    ['PROJ-879', L('Retirer l’ancien driver pg', 'Remove the old pg driver'), 'À faire', 'new', null],
+    ['PROJ-880', L('Documenter la procédure de bascule', 'Document the switchover procedure'), 'À faire', 'new', null],
+    ['PROJ-890', L('Migrer les rapports BI (équipe Data)', 'Migrate the BI reports (Data team)'), 'À faire', 'new', null]].forEach(([k, sum, st, cat, who]) => tk.run(pg, k, sum, st, cat, who, at(0.5)));
   // PROJ-890 est dans l'epic mais pas dans l'objectif : Karim l'a SORTI du chantier (« Remettre » le ramène).
   db.prepare('UPDATE workspace SET links_json = ? WHERE uid = ?')
     .run(JSON.stringify([{ kind: 'ticket', ref: 'PROJ-890', mode: 'exclude', added_by: 'Karim', added_at: at(4) }]), pg);
   const dec = db.prepare(`INSERT INTO workspace_decision (uid, workspace_uid, title, body, status, replaced_by, source, source_ref, author,
     pinned, confirmed_at, scope_fingerprint, scope_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const remplacante = ulid();
-  dec.run(ulid(), pg, 'Le pool de connexions passe en direct', 'Plus simple pour commencer.', 'remplacee', remplacante, 'manuelle', null, 'Claire', 0, at(18), null, null, at(18), at(9));
-  dec.run(remplacante, pg, 'Le pool de connexions passe par pgbouncer, jamais en direct', 'Le direct a saturé la base de recette le 9.', 'active', null, 'manuelle', null, 'Claire', 1, at(9), null, null, at(9), at(9));
-  dec.run(ulid(), pg, 'Les migrations sont réversibles', 'Chaque migration a son `down`, testé en CI.', 'active', null, 'manuelle', null, 'Karim', 0, at(2), null, null, at(16), at(2));
-  dec.run(ulid(), pg, 'Pas de colonne JSONB nouvelle avant la bascule', 'On garde le schéma identique des deux côtés tant que la 12 tourne.', 'active', null, 'question', 'demo#q1', 'Lina', 0, at(12), null, null, at(12), at(12));
-  dec.run(ulid(), pg, 'Les index se créent CONCURRENTLY', 'Jamais de verrou de table en production.', 'active', null, 'manuelle', null, 'amady', 0, at(6), null, null, at(6), at(6));
+  dec.run(ulid(), pg, L('Le pool de connexions passe en direct', 'The connection pool goes direct'), L('Plus simple pour commencer.', 'Simpler to begin with.'), 'remplacee', remplacante, 'manuelle', null, 'Claire', 0, at(18), null, null, at(18), at(9));
+  dec.run(remplacante, pg, L('Le pool de connexions passe par pgbouncer, jamais en direct', 'The connection pool goes through pgbouncer, never direct'), L('Le direct a saturé la base de recette le 9.', 'Going direct saturated the acceptance database on the 9th.'), 'active', null, 'manuelle', null, 'Claire', 1, at(9), null, null, at(9), at(9));
+  dec.run(ulid(), pg, L('Les migrations sont réversibles', 'Migrations are reversible'), L('Chaque migration a son `down`, testé en CI.', 'Each migration has its `down`, tested in CI.'), 'active', null, 'manuelle', null, 'Karim', 0, at(2), null, null, at(16), at(2));
+  dec.run(ulid(), pg, L('Pas de colonne JSONB nouvelle avant la bascule', 'No new JSONB column before the switchover'), L('On garde le schéma identique des deux côtés tant que la 12 tourne.', 'We keep the schema identical on both sides as long as 12 is running.'), 'active', null, 'question', 'demo#q1', 'Lina', 0, at(12), null, null, at(12), at(12));
+  dec.run(ulid(), pg, L('Les index se créent CONCURRENTLY', 'Indexes are created CONCURRENTLY'), L('Jamais de verrou de table en production.', 'Never a table lock in production.'), 'active', null, 'manuelle', null, 'amady', 0, at(6), null, null, at(6), at(6));
   // Une proposition d'agent, en attente de relecture : elle ne part dans aucun prompt.
-  dec.run(ulid(), pg, 'Garder le driver actuel pour le batch jusqu’à la fin', 'Le batch tourne la nuit, on le bascule en dernier.', 'proposee', null, 'session', 'demo', null, 0, null, null, null, at(0.3), at(0.3));
-  dec.run(ulid(), v34, 'Le total se recalcule côté serveur, jamais depuis le panier', 'Le front affiche, le serveur décide.', 'active', null, 'manuelle', null, 'amady', 0, at(2), null, null, at(2), at(2));
+  dec.run(ulid(), pg, L('Garder le driver actuel pour le batch jusqu’à la fin', 'Keep the current driver for the batch until the end'), L('Le batch tourne la nuit, on le bascule en dernier.', 'The batch runs at night, we switch it last.'), 'proposee', null, 'session', 'demo', null, 0, null, null, null, at(0.3), at(0.3));
+  dec.run(ulid(), v34, L('Le total se recalcule côté serveur, jamais depuis le panier', 'The total is recomputed on the server side, never from the cart'), L('Le front affiche, le serveur décide.', 'The front end displays, the server decides.'), 'active', null, 'manuelle', null, 'amady', 0, at(2), null, null, at(2), at(2));
   // « Pas d'accord — retenir pourquoi » sur un constat du tunnel de paiement : la devise est déjà validée par le PSP.
-  const fpDevise = fp('src/checkout/total.js', 'valider la devise');
-  dec.run(ulid(), v34, 'Constat écarté : valider la devise', 'Le PSP refuse toute devise hors EUR : valider ici doublonne.', 'active', null, 'review',
+  const fpDevise = fp('src/checkout/total.js', L('valider la devise', 'validate the currency'));
+  dec.run(ulid(), v34, L('Constat écarté : valider la devise', 'Finding dismissed: validate the currency'), L('Le PSP refuse toute devise hors EUR : valider ici doublonne.', 'The PSP refuses any currency other than EUR: validating here is redundant.'), 'active', null, 'review',
     'gitlab/groupe/webapp-front!' + ((db.prepare("SELECT iid FROM mr WHERE source_branch = 'feat/PROJ-720-checkout'").get() || {}).iid || 0) + '#' + fpDevise,
     'amady', 0, at(1), fpDevise, 'src/checkout/total.js', at(1), at(1));
   const checkout = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
   if (checkout) {
     db.prepare(`UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = (SELECT MAX(version) FROM review_version WHERE mr_id = ?)`)
-      .run(JSON.stringify([{ fingerprint: fpDevise, file: 'src/checkout/total.js', title: 'valider la devise', decision: null, workspace: v34, workspace_name: 'Version 3.4' }]), checkout.id, checkout.id);
+      .run(JSON.stringify([{ fingerprint: fpDevise, file: 'src/checkout/total.js', title: L('valider la devise', 'validate the currency'), decision: null, workspace: v34, workspace_name: 'Version 3.4' }]), checkout.id, checkout.id);
   }
   counts.chantiers = 2;
 }
@@ -2811,11 +2943,11 @@ function semerChantiers() {
 function semerLive() {
   const hier = (h, m = 0) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const feed = db.prepare('INSERT INTO feed (type, mr_iid, project, author, title, at) VALUES (?,?,?,?,?,?)');
-  feed.run('mr_opened', 205, 'groupe/api-core', 'lina', 'Pagination des commandes', hier(9, 12));
-  feed.run('mr_merged', 186, 'groupe/batch-jobs', 'karim', 'Export CSV en flux', hier(11, 40));
-  feed.run('mr_merged', 188, 'groupe/api-core', 'sofia', 'Cache des tarifs', hier(14, 32));
-  feed.run('mr_opened', 207, 'groupe/webapp-front', 'noah', 'Tableau de bord client', hier(16, 5));
-  feed.run('mr_merged', 191, 'groupe/webapp-front', 'lina', 'Correctif du formulaire de connexion', hier(17, 48));
+  feed.run('mr_opened', 205, 'groupe/api-core', 'lina', L('Pagination des commandes', 'Orders pagination'), hier(9, 12));
+  feed.run('mr_merged', 186, 'groupe/batch-jobs', 'karim', L('Export CSV en flux', 'Streaming CSV export'), hier(11, 40));
+  feed.run('mr_merged', 188, 'groupe/api-core', 'sofia', L('Cache des tarifs', 'Pricing cache'), hier(14, 32));
+  feed.run('mr_opened', 207, 'groupe/webapp-front', 'noah', L('Tableau de bord client', 'Customer dashboard'), hier(16, 5));
+  feed.run('mr_merged', 191, 'groupe/webapp-front', 'lina', L('Correctif du formulaire de connexion', 'Login form fix'), hier(17, 48));
   /* L'open space des agents montre ce qui a répondu depuis hier : une exploration et une question libre RAJEUNIES
      (leur réponse existe déjà), pour qu'on y voie l'ampoule allumée. */
   const ilYaH = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
@@ -2859,7 +2991,7 @@ function semerLive() {
   const job = db.prepare("INSERT INTO job (kind, status, total, done_count, message, started_at, finished_at) VALUES ('review', 'done', 1, 1, ?, ?, ?)");
   [[2, 9, 150], [3, 14, 172], [4, 10, 138], [5, 16, 196], [6, 11, 160]].forEach(([j, h, s]) => {
     const debut = new Date(); debut.setDate(debut.getDate() - j); debut.setHours(h, 0, 0, 0);
-    job.run('Review terminée', debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
+    job.run(L('Review terminée', 'Review finished'), debut.toISOString(), new Date(debut.getTime() + s * 1000).toISOString());
   });
   counts.live = mergees.length + (attend ? 1 : 0);
   /* « Rejouer » (`rejeu.js`) : chaque session de codage qui a tourné porte son commit de départ, comme le note la
@@ -2888,8 +3020,8 @@ function semerLive() {
     db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, n_new, n_persistent, n_resolved, n_disappeared)
       SELECT mr_id, 2, md_path, note_value, reviewed_sha, kind, ?, 0, 0, 2, 0 FROM review_version WHERE mr_id = ? AND version = 1`).run(avantMerge, gagnee.id);
     const pose = db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)');
-    [['blocker', 'src/catalogue/cache.js', 31, 'clé de cache sans le pays : un client lit le catalogue d’un autre pays'],
-      ['major', 'src/catalogue/cache.js', 58, 'aucune expiration : un prix modifié reste servi depuis le cache']]
+    [['blocker', 'src/catalogue/cache.js', 31, L('clé de cache sans le pays : un client lit le catalogue d’un autre pays', 'cache key without the country: a customer reads another country’s catalogue')],
+      ['major', 'src/catalogue/cache.js', 58, L('aucune expiration : un prix modifié reste servi depuis le cache', 'no expiry: a changed price keeps being served from the cache')]]
       .forEach(([sev, fichier, ligne, titre], i) => {
         pose.run(gagnee.id, 1, `demo-gain-${i}`, fichier, ligne, sev, titre, 'new', avantMerge);
         pose.run(gagnee.id, 2, `demo-gain-${i}`, fichier, ligne, sev, titre, 'resolved', avantMerge);
@@ -2902,5 +3034,5 @@ function semerLive() {
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {
-  console.log('Base de démo semée dans data-demo/ :', JSON.stringify(counts));
+  console.log(L('Base de démo semée dans data-demo/ :', 'Demo database seeded in data-demo/:'), JSON.stringify(counts));
 });

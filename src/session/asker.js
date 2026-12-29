@@ -70,34 +70,28 @@ function construirePrompt(question, { suivi, precedente, reprise, piecesBloc = '
   /* La réponse précédente n'est réinjectée que HORS session : quand l'agent s'en souvient,
      la redonner lui ferait relire son propre texte au lieu de son raisonnement. */
   const prev = (precedente && !reprise)
-    ? `\n\nTu as déjà produit la réponse suivante :\n${nonFiable('réponse précédente', precedente)}\nPrends-la en compte et complète-la selon la nouvelle demande.`
+    ? `\n\n${t('ask.prompt.precedente')}\n${nonFiable(t('ask.prompt.nf.precedente'), precedente)}\n${t('ask.prompt.precedente-suite')}`
     : '';
   const entete = suivi
-    ? `QUESTION DE SUIVI : ${question}`
-    : `QUESTION : ${question}`;
+    ? `${t('ask.prompt.question-suivi')}${question}`
+    : `${t('explore.prompt.question')}${question}`;
   /* Le contexte d'un chantier (éléments piochés, décisions) part HORS session reprise seulement, comme la
      réponse précédente : un agent qui reprend sa session l'a déjà lu. */
   const ctx = contexte && !reprise ? `\n\n${contexte}` : '';
   /* L'IA PEUT DEMANDER une précision au lieu de répondre à l'aveugle. Le bloc peut arriver sur la sortie OU
      dans le fichier de réponse (on lui demande d'y écrire) : les deux sont lus. */
   const qs = nonceQuestions
-    ? `${questionsIA.questionsInstruction(nonceQuestions).replace("puis ARRÊTE-TOI avant d'implémenter la partie ambiguë", "puis ARRÊTE-TOI sans répondre")}\n\n${t('ask.questions.ou')}\n\n`
+    ? `${questionsIA.questionsInstruction(nonceQuestions, { sansRepondre: true })}\n\n${t('ask.questions.ou')}\n\n`
     : '';
   return `${entete}${prev}${ctx}${piecesBloc}\n\n${qs}`
     /* « aucun fichier à lire » ne vaut plus dès qu'une pièce est jointe : on ne peut pas
        demander d'ouvrir un document et interdire de lire un fichier dans la même phrase. */
     + (piecesBloc || ctx
-      ? `Tu réponds à une question posée hors de tout dépôt de code : il n'y a aucun projet à `
-        + `explorer et rien à modifier. Appuie-toi sur les éléments et pièces jointes ci-dessus et sur ce que `
-        + `tu sais, et dis-le franchement si tu ne sais pas.\n\n`
-      : `Tu réponds à une question posée hors de tout dépôt de code : il n'y a aucun projet à `
-        + `explorer, aucun fichier à lire, et rien à modifier. Réponds à partir de ce que tu sais, `
-        + `et dis-le franchement si tu ne sais pas.\n\n`)
+      ? `${t('ask.prompt.cadre-pieces')}\n\n`
+      : `${t('ask.prompt.cadre')}\n\n`)
     + (agentpolicy.sortieSurStdout('ask', copilot.COPILOT_BIN)
-      ? `Rédige ta réponse en Markdown (français) et rends-la comme ta réponse finale, complète — `
-        + `tu ne peux écrire aucun fichier.`
-      : `Rédige ta réponse en Markdown (français) et écris-la UNIQUEMENT dans le fichier `
-        + `\`${REPONSE_REL}\` du répertoire courant. Ne duplique pas ce contenu sur la sortie standard.`);
+      ? t('ask.prompt.sortie-stdout')
+      : t('ask.prompt.sortie-fichier', { rel: REPONSE_REL }));
 }
 
 /* Exécute une question (première passe ou suivi). `opts.instruction` = question de suivi :
@@ -168,7 +162,7 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
          agent qui suit ce prompt — c'est ce qui exerce tout le trajet question → réponse → reprise sans IA. */
       onLog(`$ ${copilot.COPILOT_BIN} -p "${prompt.replace(/\s+/g, ' ').slice(0, 4000)}" (DRY-RUN — l’agent pose des questions)`);
       fs.writeFileSync(outAbs, questionsIA.dryrunQuestions(nonceQuestions), 'utf8');
-      stdout = 'J’ai besoin de précisions avant de répondre.';
+      stdout = t('ask.dryrun.precisions');
     } else {
       stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask' }, onLog);
     }

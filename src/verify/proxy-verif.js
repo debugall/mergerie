@@ -11,6 +11,7 @@
 const http = require('node:http');
 const net = require('node:net');
 const crypto = require('node:crypto');
+const { t } = require('../core/i18n');
 
 const hoteAutorise = (hote, motifs) => (motifs || []).some((m) => {
   const h = String(hote || '').toLowerCase();
@@ -39,7 +40,7 @@ function demarrer({ hotes, onRefus = () => {} }) {
     try { cible = new URL(req.url || ''); } catch { res.writeHead(400); res.end(); return; }
     if (cible.protocol !== 'http:' || !hoteAutorise(cible.hostname, hotes)) {
       refuser(cible.hostname);
-      res.writeHead(403); res.end(`mergerie : hôte refusé par la politique (${cible.hostname})\n`); return;
+      res.writeHead(403); res.end(`${t('err.verify.proxy-refus', { hote: cible.hostname })}\n`); return;
     }
     const entetes = { ...req.headers };
     delete entetes['proxy-authorization'];

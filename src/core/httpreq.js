@@ -33,7 +33,7 @@ function makeAgentFactory(caEnv, insecureEnv) {
     let agent; // undefined = agent par défaut (vérification TLS normale)
     if (caPath) agent = new https.Agent({ ca: fs.readFileSync(caPath) });
     else if (insecure) {
-      console.warn(`⚠️  ${insecureEnv}=1 : vérification TLS désactivée pour ces requêtes uniquement.`);
+      console.warn(`⚠️  ${t('log.boot.tls-desactive', { env: insecureEnv })}`);
       agent = new https.Agent({ rejectUnauthorized: false });
     }
     agents.set(cle, agent);

@@ -131,7 +131,7 @@ function envoyerSyslog(lignes, dest) {
     const servername = m && net.isIP(m[1]) ? undefined : m && m[1];
     const options = m ? { host: m[1], port: Number(m[2] || 6514), servername, ca: autorites() } : { host: '127.0.0.1', port: 514 };
     const s = m ? tls_.connect(options) : net.connect(options);
-    const fin = setTimeout(() => { s.destroy(); reject(new Error('délai dépassé')); }, DELAI_ENVOI_MS);
+    const fin = setTimeout(() => { s.destroy(); reject(new Error(require('../core/i18n').t('err.audit.delai'))); }, DELAI_ENVOI_MS);
     s.once('error', (e) => { clearTimeout(fin); reject(e); });
     s.once(m ? 'secureConnect' : 'connect', () => {
       s.end(lignes.map((l) => trame(l.texte)).join(''), () => { clearTimeout(fin); resolve(); });
@@ -150,7 +150,7 @@ function envoyerHttps(lignes, dest) {
       res.resume();
       res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300 ? resolve() : reject(new Error(`HTTP ${res.statusCode}`))));
     });
-    req.on('timeout', () => req.destroy(new Error('délai dépassé')));
+    req.on('timeout', () => req.destroy(new Error(require('../core/i18n').t('err.audit.delai'))));
     req.on('error', reject);
     req.end(corps);
   });
