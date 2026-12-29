@@ -429,6 +429,10 @@ async function openReport(id, opts = {}) {
     closeSplitMenus();
     menu.hidden = !ouvrir;
     aMore.setAttribute('aria-expanded', String(ouvrir));
+    /* Le menu s'ouvre aligné à DROITE du bouton. Quand la barre passe à la ligne, « ⋯ » se retrouve au bord gauche du
+       panneau et le menu partait sous la liste des cartes, où l'on ne peut plus cliquer : on l'aligne alors à gauche. */
+    menu.classList.remove('split-menu-a-gauche');
+    if (ouvrir && menu.getBoundingClientRect().left < $('#reportDetail').getBoundingClientRect().left) menu.classList.add('split-menu-a-gauche');
   });
   /* Un item cliqué referme le menu : sans ça il reste ouvert par-dessus la modale de
      confirmation que l'item vient d'ouvrir. */

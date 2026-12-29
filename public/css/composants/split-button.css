@@ -29,3 +29,5 @@
 /* Onglet Explication vide → invite à générer à la demande. */
 .empty-explain { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 4px; }
 
+/* Un menu qui déborderait à gauche de son panneau s'ouvre vers la droite. */
+.split-menu.split-menu-a-gauche { right: auto; left: 0; }

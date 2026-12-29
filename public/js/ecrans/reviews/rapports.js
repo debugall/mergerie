@@ -118,7 +118,7 @@ function renderReports() {
           ${badgeTests(m)}
           ${badgeDeps(m)}
           ${(m.lots || []).slice(0, 2).map((l) => `<span class="tag" title="${esc(tr('mr.lot.title', { name: l.name }))}">${svgIco('inbox')} ${esc(l.name)}</span>`).join('')}
-          <span class="tag mr-etat ${mrStatus(m.status).cls}">${mrStatus(m.status).label}</span>
+          ${etatCarteHtml(m, currentSeg)}
           ${badgeDraft(m)}
           ${badgeGens(m)}
           ${badgeUpvotes(m)}
