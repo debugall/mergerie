@@ -49,3 +49,8 @@
 .rv-ci-nouveau label { display: grid; gap: 4px; }
 .rv-ci-nouveau textarea { font-family: var(--ff-mono); font-size: var(--fs-xs); }
 .rv-ci-nouveau-actions { display: flex; gap: 8px; }
+/* Le badge de la carte porte la couleur de son état, écrite ici : « CI ✓ » est VERT, « CI ✗ » rouge.
+   La ligne d'infos des cartes peint ses boutons en bleu d'accent : la seconde forme de chaque règle passe devant. */
+.tag.rv-ci-badge.rv-ci-success, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-success { color: var(--green-text); border-color: var(--green); }
+.tag.rv-ci-badge.rv-ci-failed, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-failed { color: var(--red-text); border-color: var(--red); }
+.tag.rv-ci-badge.rv-ci-running, .tag.rv-ci-badge.rv-ci-pending, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-running, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-pending { color: var(--amber-text); border-color: var(--amber); }

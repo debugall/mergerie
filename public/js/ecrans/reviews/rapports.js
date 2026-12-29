@@ -307,7 +307,7 @@ function badgeCIForge(m) {
   const couv = pct ? `<span class="tag" data-ci-coverage="${m.id}" title="${esc(tr('mr.ci-forge.coverage', { pct }))}">${esc(tr('mr.ci-forge.coverage-short', { pct }))}</span>` : '';
   /* Un clic ouvre le détail (ci-forge.js) : les jobs, le journal d'un job, Enquêter. Le lien vers la forge est
      dans la modale — le badge seul ne disait pas pourquoi c'était rouge. */
-  return `<button type="button" class="tag ${cls} rv-ci-badge" data-ci-forge="${m.id}" data-ci-ouvrir="${m.id}" title="${esc(`${titre} — ${tr('mr.ci-forge.open')}`)}">${tr('mr.ci-forge.label')} ${signe}</button>${couv}`;
+  return `<button type="button" class="tag ${cls} rv-ci-badge rv-ci-${esc(c.state)}" data-ci-state="${esc(c.state)}" data-ci-forge="${m.id}" data-ci-ouvrir="${m.id}" title="${esc(`${titre} — ${tr('mr.ci-forge.open')}`)}">${tr('mr.ci-forge.label')} ${signe}</button>${couv}`;
 }
 
 

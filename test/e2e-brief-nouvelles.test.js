@@ -130,6 +130,7 @@ describe('Brief · nouvelles de mes merge requests et « on t’attend »', { sk
     remarque(41, 'Claire', 'à revoir');
     app.state.approvals[`${P}!41`] = ['paul'];
     app.state.pipelines[`${P}!41`] = [{ id: 901, status: 'failed', web_url: 'https://gitlab.test/p/901' }];
+    app.state.pipelineJobs['901'] = [{ id: 9011, name: 'unit', stage: 'test', status: 'failed' }];
     vieillir();
     await decouvrir();
     const n = await nouvellesDe(41);
@@ -174,6 +175,8 @@ describe('Brief · nouvelles de mes merge requests et « on t’attend »', { sk
     assert.ok(!genres.includes('ci_rouge') && !genres.includes('ci_verte'), genres.join(','));
 
     app.state.pipelines[`${P}!41`] = [{ id: 903, status: 'failed', web_url: 'https://gitlab.test/p/903' }];
+
+    app.state.pipelineJobs['903'] = [{ id: 9031, name: 'unit', stage: 'test', status: 'failed' }];
     vieillir();
     await decouvrir();
     const rouge = (await nouvellesDe(41)).find((x) => x.genre === 'ci_rouge');

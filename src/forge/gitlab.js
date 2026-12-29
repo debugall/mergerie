@@ -506,6 +506,14 @@ async function pipelineStatus(cfg, project, iid) {
   const p = Array.isArray(items) && items[0];
   if (!p) return { state: 'none', url: null, label: '', coverage: null };
   const state = normaliserPipeline(p.status);
+  /* UN PIPELINE « EN ÉCHEC » SANS AUCUN JOB n'a rien fait tourner (pipeline tout juste créé, ou refusé avant ses
+     jobs) : l'afficher rouge accuse une CI qui n'a pas parlé, et le détail n'a alors rien à montrer. On ne dit rien.
+     Un appel de plus, pour un pipeline en échec seulement ; s'il échoue, on garde l'état lu. */
+  if (p.id && state === 'failed') {
+    let jobs = null;
+    try { jobs = await gitlabFetch(cfg, `/projects/${enc}/pipelines/${p.id}/jobs?per_page=1`); } catch { jobs = null; }
+    if (Array.isArray(jobs) && !jobs.length) return { state: 'none', url: p.web_url || null, label: '', raw: p.status || '', coverage: null };
+  }
   /* LA COUVERTURE GLOBALE QUE LE PIPELINE DÉCLARE. La liste des pipelines d'une merge request ne
      la porte pas, le pipeline seul oui : un appel de plus, pour un pipeline FINI seulement (en
      cours, elle n'existe pas encore), et jamais une erreur — la carte se passe du chiffre. C'est

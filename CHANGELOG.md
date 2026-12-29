@@ -44,6 +44,8 @@ belongs in the guide (`docs/guide.*.md`).
   seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
 
 ### Fixed
+- **No red CI badge for a pipeline that ran nothing.** A GitLab pipeline marked failed with no job no longer
+  shows “CI ✗” on the card, and “CI ✓” is green (it was drawn in the accent blue).
 - **Forge CI: opening a job's log no longer opens a Jenkins window.** With the Jenkins plugin installed, picking
   a job in a merge request's CI also popped “Jenkins: job … not found” on top of the log.
 - **Exported reviewer skill: no export date, no contradictory instruction.** The skill no longer carries

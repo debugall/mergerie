@@ -69,6 +69,21 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     await page.waitForSelector(`#reportList .card[data-id="${mrId}"] [data-ci-forge]`);
     const badge = page.locator(`#reportList .card[data-id="${mrId}"] [data-ci-forge]`);
     assert.match(await badge.textContent(), /CI\s*✓/);
+    // « CI ✓ » est VERT : la couleur du texte est celle d'un succès, pas celle du texte courant.
+    const [couleur, vert] = await badge.evaluate((b) => {
+      const s = document.createElement('span'); s.style.color = 'var(--green-text)'; document.body.append(s);
+      const v = getComputedStyle(s).color; s.remove();
+      return [getComputedStyle(b).color, v];
+    });
+    assert.equal(couleur, vert);
+    /* Un pipeline « en échec » qui n'a AUCUN job n'a rien fait tourner : la forge répond « rien », donc pas de badge
+       rouge sur la carte ; dès qu'il a un job, l'échec se lit. */
+    const avant = app.state.pipelines['grp/app!31'];
+    app.state.pipelines['grp/app!31'] = [{ id: 79, status: 'failed', web_url: 'https://gitlab.test/grp/app/-/pipelines/79' }];
+    assert.equal((await app.api('GET', `/api/mrs-ci?ids=${mrId}`)).body[mrId].state, 'none');
+    app.state.pipelineJobs['79'] = [{ id: 990, name: 'unit', stage: 'test', status: 'failed' }];
+    assert.equal((await app.api('GET', `/api/mrs-ci?ids=${mrId}`)).body[mrId].state, 'failed');
+    app.state.pipelines['grp/app!31'] = avant;
     assert.equal(await badge.evaluate((b) => b.tagName), 'BUTTON', 'le lien du pipeline est dans le détail');
     // …et la couverture que le pipeline déclare (lue sur le pipeline seul, la liste ne la porte pas).
     const couv = page.locator(`#reportList .card[data-id="${mrId}"] [data-ci-coverage]`);
