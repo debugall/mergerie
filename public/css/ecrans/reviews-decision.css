@@ -37,11 +37,22 @@ button.rd-item:disabled { cursor: default; opacity: 1; }
 .rd-aide-corps p { margin: 6px 0; }
 .rd-aide-corps ol { margin: 6px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .rd-flash { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-xs); }
-.tag.rd-pastille.ok { color: var(--green-text); border-color: var(--green); }
-.tag.rd-pastille.ko { color: var(--red-text); border-color: var(--red); }
+/* LE VERDICT N'EST PAS UN BADGE DE PLUS : « Bloquée » et « en conflit » étaient deux contours rouges au même triangle.
+   Le verdict est une pastille PLEINE, en gras, avec son propre signe (un cadenas, une coche) ; les faits qui
+   l'expliquent — conflit, vérification, CI — restent des badges au contour. */
+.tag.rd-pastille { font-weight: 700; border-color: transparent; }
+.tag.rd-pastille.ok { color: var(--green-text); background: color-mix(in srgb, var(--green) 20%, transparent); }
+.tag.rd-pastille.ko { color: var(--red-text); background: color-mix(in srgb, var(--red) 20%, transparent); }
 .tag.f-etat { font-size: var(--fs-2xs); flex: 0 0 auto; }
 .tag.f-etat.ok { color: var(--green-text); border-color: var(--green); }
 .tag.f-etat.warn { color: var(--amber-text); border-color: var(--amber); }
 .tag.f-etat.new { color: var(--accent); border-color: var(--accent); }
 .tag.f-etat.muted { color: var(--muted); }
 .finding[data-etat="refuted"] .f-title, .finding[data-etat="rejected"] .f-title { text-decoration: line-through; color: var(--muted); }
+/* Dans la ligne d'infos d'une carte, les puces n'ont ni marge intérieure ni fond, et le point séparateur est DANS
+   l'élément : la pastille pleine du verdict reprend sa marge des deux côtés, et son point reste hors du fond. */
+.ct-ligne.ct-infos .tag.rd-pastille { padding: 0 8px; font-weight: 700; }
+.ct-ligne.ct-infos .tag.rd-pastille.ok { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green-text); }
+.ct-ligne.ct-infos .tag.rd-pastille.ko { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red-text); }
+.ct-infos > .tag.rd-pastille::before { content: none !important; }
+.ct-infos > :not([data-vide]) ~ .tag.rd-pastille { margin-left: 8px; }

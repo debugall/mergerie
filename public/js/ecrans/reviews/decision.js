@@ -16,8 +16,8 @@
 // Clés écrites en toutes lettres pour rester greppables (`npm run i18n:check`).
 const DECISION_VERDICT = {
   ready: { cls: 'ok', ico: 'check', key: 'report.decision.verdict.ready', pourquoi: 'report.decision.why.ready' },
-  blocked: { cls: 'ko', ico: 'alert', key: 'report.decision.verdict.blocked', pourquoi: 'report.decision.why.blocked' },
-  undecided: { cls: 'warn', ico: 'info', key: 'report.decision.verdict.undecided', pourquoi: 'report.decision.why.undecided' },
+  blocked: { cls: 'ko', ico: 'lock', key: 'report.decision.verdict.blocked', pourquoi: 'report.decision.why.blocked' },
+  undecided: { cls: 'warn', ico: 'question', key: 'report.decision.verdict.undecided', pourquoi: 'report.decision.why.undecided' },
   unknown: { cls: 'muted', ico: 'clock', key: 'report.decision.verdict.unknown', pourquoi: 'report.decision.why.unknown' },
 };
 const DECISION_ETAT = {

@@ -54,3 +54,6 @@
 .tag.rv-ci-badge.rv-ci-success, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-success { color: var(--green-text); border-color: var(--green); }
 .tag.rv-ci-badge.rv-ci-failed, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-failed { color: var(--red-text); border-color: var(--red); }
 .tag.rv-ci-badge.rv-ci-running, .tag.rv-ci-badge.rv-ci-pending, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-running, .ct-ligne.ct-infos button.tag.rv-ci-badge.rv-ci-pending { color: var(--amber-text); border-color: var(--amber); }
+/* …mais dans la ligne d'infos d'une carte les puces n'ont pas de contour (le point séparateur est dans l'élément,
+   il se retrouverait encadré) : là, la couleur seule. */
+.ct-ligne.ct-infos button.tag.rv-ci-badge[data-ci-state] { border-color: transparent; }
