@@ -115,6 +115,24 @@ function verificationsParMr(shaParMr) {
   return par;
 }
 
+/* LE DÉTAIL DU CONTRÔLE EST UNE DONNÉE NON FIABLE : il vient d'un agent, et voyage par le dépôt d'équipe. On n'en
+   garde que la forme attendue — un objet, un verdict connu, des chaînes bornées, une ligne entière positive, une
+   gravité de la liste — avant de le compter ou de l'afficher. */
+const VERDICTS_CONTROLE = ['confirmed', 'refuted', 'uncertain'];
+const SEVERITES = ['blocker', 'major', 'minor', 'info'];
+const chaine = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+function itemsControle(json) {
+  const d = lireJson(json, null);
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return [];
+  return d.items.filter((i) => i && typeof i === 'object' && VERDICTS_CONTROLE.includes(i.verdict) && typeof i.fingerprint === 'string' && i.fingerprint)
+    .slice(0, 500).map((i) => ({
+      fingerprint: chaine(i.fingerprint, 200), file: chaine(i.file, 500) || null,
+      line: Number.isInteger(i.line) && i.line > 0 ? i.line : null,
+      severity: SEVERITES.includes(i.severity) ? i.severity : 'minor', title: chaine(i.title, 500),
+      verdict: i.verdict, raison: chaine(i.raison, 2000), hors_diff: i.hors_diff === true,
+    }));
+}
+
 /** Les constats suivis de la dernière passe qui en porte, avec leur état — ce que la liste du rapport montre.
  *  Les constats RÉFUTÉS par le contrôle sont sortis du rapport : ils reviennent ici depuis le détail du
  *  contrôle, pour être comptés et nommés. Les constats hors diff sont à part (`outside`) : une information. */
@@ -124,7 +142,7 @@ function constatsDe(mrId, version = null) {
     || (db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(id) || {}).v;
   if (!v) return { version: null, findings: [], outside: [], check: null };
   const rv = db.prepare('SELECT findings_check, findings_check_detail FROM review_version WHERE mr_id = ? AND version = ?').get(id, v) || {};
-  const items = (lireJson(rv.findings_check_detail, {}) || {}).items || [];
+  const items = itemsControle(rv.findings_check_detail);
   const controle = new Map(items.map((i) => [i.fingerprint, i]));
   const rejets = db.prepare('SELECT fingerprint, file FROM finding_rejection WHERE mr_id = ?').all(id);
   const rejete = (f) => rejets.some((x) => x.fingerprint === f.fingerprint && (!x.file || !f.file || x.file === f.file));
@@ -178,7 +196,10 @@ function faitsParMr({ mrIds = null, statuts = null, seuil = 8 } = {}) {
     const w = surveilles.get(String(cle || '').toUpperCase());
     const aReview = notes.has(m.id);
     const note = notes.get(m.id);
-    const c = aReview ? constatsDe(m.id) : { findings: [], outside: [], check: null };
+    /* Des constats illisibles ne rendent jamais une merge request « prête » : le contrôle est alors tenu pour non
+       abouti, ce qui laisse le verdict à « à décider » au mieux. Une MR ne fait pas tomber la liste des autres. */
+    let c = { findings: [], outside: [], check: null };
+    if (aReview) { try { c = constatsDe(m.id); } catch { c = { findings: [], outside: [], check: 'unverified' }; } }
     out.set(m.id, {
       closed: !!m.closed_seen, merged: !!m.merged_at, status: m.status,
       hasReview: aReview, note10: note == null ? null : Math.round(note * 100) / 10, seuil,

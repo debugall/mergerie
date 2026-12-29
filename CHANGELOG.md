@@ -38,6 +38,8 @@ belongs in the guide (`docs/guide.*.md`).
   seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
 
 ### Fixed
+- **Forge CI: opening a job's log no longer opens a Jenkins window.** With the Jenkins plugin installed, picking
+  a job in a merge request's CI also popped “Jenkins: job … not found” on top of the log.
 - **Exported reviewer skill: no export date, no contradictory instruction.** The skill no longer carries
   “Exported on …”, mentions the security pass and the optional explanation only when those settings are on, and
   deletes its working diff once, at the very end.

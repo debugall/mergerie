@@ -54,7 +54,7 @@ function ciJobHtml(j) {
   const corps = `<span class="rv-ci-etat rv-ci-${esc(j.state)}" title="${esc(tr(`mr.ci.state.${j.state}`))}" aria-hidden="true">${ciSigne(j.state)}</span>
       <span class="rv-ci-nom">${esc(j.name)}</span>${tolere}${duree}`;
   return `<li class="rv-ci-job${actif ? ' active' : ''}" data-ci-job-ligne="${esc(j.id)}">
-    ${j.logs ? `<button type="button" class="rv-ci-choisir" data-ci-job="${esc(j.id)}" aria-pressed="${actif}">${corps}</button>`
+    ${j.logs ? `<button type="button" class="rv-ci-choisir" data-ci-forge-job="${esc(j.id)}" aria-pressed="${actif}">${corps}</button>`
     : `<span class="rv-ci-choisir is-sans" title="${esc(tr(j.stage === 'status' ? 'mr.ci.no-log-status' : 'mr.ci.no-log'))}">${corps}</span>`}
     ${gestes}${lien}</li>`;
 }
@@ -195,7 +195,7 @@ async function ciJournal(jobId) {
   for (const li of $$('#ciCorps [data-ci-job-ligne]')) {
     const actif = li.dataset.ciJobLigne === jobId;
     li.classList.toggle('active', actif);
-    const b = $('[data-ci-job]', li); if (b) b.setAttribute('aria-pressed', String(actif));
+    const b = $('[data-ci-forge-job]', li); if (b) b.setAttribute('aria-pressed', String(actif));
   }
   const box = $('#ciJournal'); if (box) box.innerHTML = ciJournalHtml();
   let l;
@@ -240,8 +240,11 @@ document.addEventListener('click', (e) => {
 $('#ciCorps').addEventListener('click', (e) => {
   const g = e.target.closest('[data-ci-geste]');
   if (g) { ciGeste(g); return; }
-  const j = e.target.closest('[data-ci-job]');
-  if (j) { ciJournal(j.dataset.ciJob); return; }
+  /* `data-ci-forge-job`, PAS `data-ci-job` : ce nom-là appartient au plugin Jenkins, qui ouvre un job Jenkins au
+     clic sur tout élément qui le porte. Les deux écoutaient le même clic — le journal de la forge s'ouvrait, et
+     par-dessus une fenêtre « Jenkins : le job 901 est introuvable ». */
+  const j = e.target.closest('[data-ci-forge-job]');
+  if (j) { ciJournal(j.dataset.ciForgeJob); return; }
   if (e.target.closest('#ciEnqueter')) { ciEnqueter(); return; }
   if (e.target.closest('#ciNouveau')) { CI_MOD.nouveau = !CI_MOD.nouveau; ciRendre(); if (CI_MOD.nouveau) { const v = $('#ciVariables'); if (v) v.focus(); } return; }
   if (e.target.closest('#ciNouveauAnnuler')) { CI_MOD.nouveau = false; ciRendre(); }

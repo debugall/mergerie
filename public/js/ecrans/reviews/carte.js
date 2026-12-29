@@ -262,7 +262,7 @@ async function renderResolution(id, versions) {
         <span class="f-mark">·</span>
         <span class="f-sev sev-${sv.cls}">${esc(tr(sv.key))}</span>
         ${etatConstatHtml(f)}
-        ${f.file ? `<code>${esc(f.file)}${f.line ? ':' + f.line : ''}</code>` : ''}
+        ${f.file ? `<code>${esc(f.file)}${f.line ? ':' + esc(f.line) : ''}</code>` : ''}
         <span class="f-title">${esc(f.title || '')}</span>
       </div>`;
     }

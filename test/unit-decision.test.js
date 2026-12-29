@@ -162,6 +162,23 @@ describe('La décision sur une merge request', () => {
     assert.equal(d.etatConstat({ status: 'persistent' }), 'open');
   });
 
+  test('le détail du contrôle, venu d’un agent ou du dépôt d’équipe, est validé avant d’être compté ou affiché', () => {
+    const db = require('../src/db');
+    const repo = db.prepare("INSERT INTO repo (project, url, created_at) VALUES ('g/p', 'u', 'x')").run().lastInsertRowid;
+    const mr = db.prepare("INSERT INTO mr (repo_id, iid, title, status) VALUES (?, 1, 't', 'reviewed')").run(repo).lastInsertRowid;
+    const poser = (detail) => {
+      db.prepare('DELETE FROM review_version WHERE mr_id = ?').run(mr);
+      db.prepare("INSERT INTO review_version (mr_id, version, md_path, kind, created_at, findings_check, findings_check_detail) VALUES (?, 1, 'x', 'review', 'x', 'verified', ?)").run(mr, detail);
+    };
+    for (const illisible of ['{', '"texte"', '{"items":"pas une liste"}', '[1,2]', '{"items":[null,7,"x",{"verdict":"refuted"},{"fingerprint":"a","verdict":"inventé"}]}']) {
+      poser(illisible);
+      assert.deepEqual(d.constatsDe(mr).findings, [], illisible);
+    }
+    poser(JSON.stringify({ items: [{ fingerprint: 'a', verdict: 'refuted', line: '<img src=x onerror=alert(1)>', severity: 'critique', file: { x: 1 }, title: 7, raison: ['r'] }] }));
+    const [f] = d.constatsDe(mr).findings;
+    assert.deepEqual([f.etat, f.line, f.severity, f.file, f.title, f.raison], ['refuted', null, 'minor', null, '', '']);
+  });
+
   test('la règle ne groupe ni ne trie rien par personne', () => {
     const src = lireSource('review/decision').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(src, /author|auteur|GROUP BY\s+\w*\.?(author|user)/i);

@@ -130,9 +130,11 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
 
     await page.locator(`#reportList .card[data-id="${mrId}"] [data-ci-ouvrir]`).click();
     await page.waitForSelector('#ciModal:not([hidden])');
-    await page.locator('#ciCorps [data-ci-job="902"]').waitFor();
+    await page.locator('#ciCorps [data-ci-forge-job="902"]').waitFor();
+    // `data-ci-job` est le nom du plugin Jenkins, qui ouvre SON job au clic : la fenêtre de la CI de la forge ne le porte pas.
+    assert.equal(await page.locator('#ciCorps [data-ci-job]').count(), 0, 'aucun élément au nom réservé à Jenkins');
     assert.deepEqual(await page.locator('#ciCorps .rv-ci-etape-nom').allTextContents(), ['build', 'test', 'deploy'], 'les étapes dans l’ordre du pipeline');
-    assert.equal(await page.locator('#ciCorps [data-ci-job="903"]').count(), 0, 'un job manuel n’a pas de journal à ouvrir');
+    assert.equal(await page.locator('#ciCorps [data-ci-forge-job="903"]').count(), 0, 'un job manuel n’a pas de journal à ouvrir');
     assert.equal(await page.locator('#ciCorps [data-ci-job-ligne="903"]').count(), 1);
     assert.equal(await page.locator('#ciCorps a[href="https://gitlab.test/grp/app/-/pipelines/78"]').count(), 1, 'le lien du pipeline');
 
@@ -146,17 +148,17 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
     assert.equal(await page.locator('#ciCorps [data-ci-job-ligne="902"]').getAttribute('class'), 'rv-ci-job active');
 
     // Un autre job, réussi : son journal, sans Enquêter. Un journal refusé par la forge le dit.
-    await page.locator('#ciCorps [data-ci-job="901"]').click();
+    await page.locator('#ciCorps [data-ci-forge-job="901"]').click();
     await page.waitForFunction(() => (document.querySelector('#ciJournal .rv-ci-log') || {}).textContent === 'installé');
     assert.equal(await page.locator('#ciEnqueter').count(), 0, 'pas d’enquête sur un job vert');
     delete app.state.jobTraces['901'];
-    await page.locator('#ciCorps [data-ci-job="902"]').click();
+    await page.locator('#ciCorps [data-ci-forge-job="902"]').click();
     await page.locator('#ciEnqueter').waitFor();
-    await page.locator('#ciCorps [data-ci-job="901"]').click();
+    await page.locator('#ciCorps [data-ci-forge-job="901"]').click();
     await page.locator('#ciJournal .errbox').waitFor();
 
     // Enquêter : la modale de session, en exploration, l'enquêteur choisi, l'extrait et son origine en demande.
-    await page.locator('#ciCorps [data-ci-job="902"]').click();
+    await page.locator('#ciCorps [data-ci-forge-job="902"]').click();
     await page.locator('#ciEnqueter').click();
     await page.waitForSelector('#ciModal[hidden]', { state: 'attached' });
     await page.waitForFunction(() => /exit code 1/.test((document.querySelector('#taskPrompt') || {}).value || ''));
