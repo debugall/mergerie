@@ -187,7 +187,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.equal(dec.verdict, 'undecided');
     assert.deepEqual(codes(dec.todo), ['uncertain']);
     await ouvrir(25, 'undecided');
-    assert.match(await ligne('todo').textContent(), /1 constat grave incertain/);
+    assert.match(await ligne('todo').textContent(), /1 constat majeur incertain/);
     await page.waitForSelector('#findingsList .finding [data-f-etat="uncertain"]');
     assert.equal(await page.locator('#findingsList [data-f-etat="uncertain"]').textContent(), 'Incertain');
     assert.equal(await page.locator('#findingsList [data-f-etat="open"]').first().textContent(), 'Ouvert');

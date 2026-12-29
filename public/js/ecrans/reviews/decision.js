@@ -67,8 +67,9 @@ function phraseDecision(x) {
     case 'no-verification': return { texte: tr('report.decision.u.no-verification'), go: 'verify' };
     case 'verification-stale': return { texte: tr('report.decision.u.verification-stale'), go: 'verif' };
     case 'verify-error': return { texte: tr('report.decision.u.verify-error'), go: 'verif' };
-    case 'uncertain': return { texte: tr('report.decision.t.uncertain', rdNombre(x.n)), go: 'findings' };
-    case 'disappeared': return { texte: tr('report.decision.t.disappeared', rdNombre(x.n)), go: 'findings' };
+    // Les mots du rapport : « bloquant », « majeur » — chacun avec son nombre.
+    case 'uncertain': return { texte: [x.blocker ? tr('report.decision.t.uncertain-blocker', rdNombre(x.blocker)) : '', x.major ? tr('report.decision.t.uncertain-major', rdNombre(x.major)) : ''].filter(Boolean).join(' · '), go: 'findings' };
+    case 'disappeared': return { texte: [x.blocker ? tr('report.decision.t.disappeared-blocker', rdNombre(x.blocker)) : '', x.major ? tr('report.decision.t.disappeared-major', rdNombre(x.major)) : ''].filter(Boolean).join(' · '), go: 'findings' };
     case 'check-unverified': return { texte: tr('report.decision.t.check-unverified'), go: 'findings' };
     case 'converge-input': return { texte: tr('report.decision.t.converge-input'), go: 'converge' };
     // Comme le badge de vérification : deux mots, une croix rouge et une coche verte ; la phrase entière reste en infobulle.

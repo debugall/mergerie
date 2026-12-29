@@ -122,6 +122,9 @@ describe('La décision sur une merge request', () => {
   }
 
   test('les constats mineurs incertains ou disparus et les brouillons se lisent sans changer le verdict', () => {
+    // Le compte des constats à décider est rendu par gravité : l'écran dit « bloquant » et « majeur », pas « grave ».
+    const g = d.decider(prete({ findings: [constat('uncertain', 'major'), constat('uncertain', 'major'), constat('uncertain', 'blocker'), constat('disappeared', 'blocker')] }));
+    assert.deepEqual(g.todo, [{ code: 'uncertain', n: 3, blocker: 1, major: 2 }, { code: 'disappeared', n: 1, blocker: 1, major: 0 }]);
     const r = d.decider(prete({ findings: [constat('uncertain', 'minor'), constat('disappeared', 'info')], drafts: 2 }));
     assert.equal(r.verdict, 'ready');
     assert.deepEqual(codes(r.info), ['minor-uncertain', 'minor-disappeared', 'drafts']);

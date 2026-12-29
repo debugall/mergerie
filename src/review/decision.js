@@ -52,6 +52,7 @@ function decider(f) {
   if (f.closed) return { verdict: null, closed: f.merged ? 'merged' : 'closed', ...base };
   const { blockers, unknowns, todo, info } = base;
   const graves = (etat) => (f.findings || []).filter((c) => c.etat === etat && GRAVES.has(c.severity)).length;
+  const deGravite = (etat, sev) => (f.findings || []).filter((c) => c.etat === etat && c.severity === sev).length;
   const legers = (etat) => (f.findings || []).filter((c) => c.etat === etat && !GRAVES.has(c.severity)).length;
 
   // --- ce qui bloque : des faits
@@ -82,8 +83,10 @@ function decider(f) {
 
   // --- ce qui reste à décider : seuls les constats GRAVES changent le verdict
   if (f.hasReview) {
-    if (graves('uncertain')) todo.push({ code: 'uncertain', n: graves('uncertain') });
-    if (graves('disappeared')) todo.push({ code: 'disappeared', n: graves('disappeared') });
+    // Le compte est rendu PAR GRAVITÉ : l'écran parle de « bloquant » et de « majeur », comme le rapport — pas de « grave ».
+    const parGravite = (etat) => ({ n: graves(etat), blocker: deGravite(etat, 'blocker'), major: deGravite(etat, 'major') });
+    if (graves('uncertain')) todo.push({ code: 'uncertain', ...parGravite('uncertain') });
+    if (graves('disappeared')) todo.push({ code: 'disappeared', ...parGravite('disappeared') });
     if (f.findingsCheck === 'unverified') todo.push({ code: 'check-unverified' });
     if (legers('uncertain')) info.push({ code: 'minor-uncertain', n: legers('uncertain') });
     if (legers('disappeared')) info.push({ code: 'minor-disappeared', n: legers('disappeared') });
