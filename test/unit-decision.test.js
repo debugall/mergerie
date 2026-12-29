@@ -172,9 +172,16 @@ describe('La décision sur une merge request', () => {
     };
     for (const illisible of ['{', '"texte"', '{"items":"pas une liste"}', '[1,2]', '{"items":[null,7,"x",{"verdict":"refuted"},{"fingerprint":"a","verdict":"inventé"}]}']) {
       poser(illisible);
-      assert.deepEqual(d.constatsDe(mr).findings, [], illisible);
+      const c = d.constatsDe(mr);
+      assert.deepEqual(c.findings, [], illisible);
+      // …et un détail illisible ne vaut pas « contrôlé » : la merge request n'est jamais « prête » dessus.
+      assert.equal(c.check, 'unverified', illisible);
+      assert.equal(d.decider(prete({ findings: c.findings, findingsCheck: c.check })).verdict, 'undecided', illisible);
     }
+    poser(null);
+    assert.equal(d.constatsDe(mr).check, 'verified', 'une passe sans détail (antérieure) garde son état');
     poser(JSON.stringify({ items: [{ fingerprint: 'a', verdict: 'refuted', line: '<img src=x onerror=alert(1)>', severity: 'critique', file: { x: 1 }, title: 7, raison: ['r'] }] }));
+    assert.equal(d.constatsDe(mr).check, 'verified', 'un détail bien formé, aux champs assainis, reste lu');
     const [f] = d.constatsDe(mr).findings;
     assert.deepEqual([f.etat, f.line, f.severity, f.file, f.title, f.raison], ['refuted', null, 'minor', null, '', '']);
   });

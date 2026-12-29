@@ -79,6 +79,9 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     // !26 : un constat BLOQUANT ouvert.
     const f26 = d.prepare('SELECT id FROM finding WHERE mr_id = ? ORDER BY id LIMIT 1').get(id[26]);
     d.prepare("UPDATE finding SET severity = 'blocker' WHERE id = ?").run(f26.id);
+    // !28 : un constat au chemin LONG et au titre long, pour la mise en page de la ligne.
+    d.prepare('UPDATE finding SET file = ?, line = 2254, title = ? WHERE id = (SELECT MIN(id) FROM finding WHERE mr_id = ?)')
+      .run('src/repository/userVerificationInformationProofRepository.ts', 'Recherche id-checks fusionnée legacy+cloud : pagination faussée et dépendance dure à api-pvid-cloud', id[28]);
     // !27 : fusionnée. !28 : rien de plus — aucune vérification.
     d.prepare('UPDATE mr SET closed_seen = 1, merged_at = ? WHERE id = ?').run(now, id[27]);
 
@@ -197,6 +200,26 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.equal(await page.locator('#findingsList [data-f-etat="rejected"]').textContent(), 'Rejeté');
     await page.waitForSelector(`#reportList .card[data-id="${id[26]}"] [data-decision="ready"]`);
     assert.equal((await app.api('GET', '/api/brief')).body.ready_to_merge, 2);
+  });
+
+  /* Le titre était le seul élément de la ligne à pouvoir rétrécir : derrière un chemin long, il finissait en colonne
+     de trois lettres, une syllabe par ligne. */
+  test('un constat au chemin long garde un titre lisible : il passe sous le chemin au lieu de s’écraser', async () => {
+    await ouvrir(28, 'unknown');
+    await page.waitForSelector('#findingsList .finding .f-title');
+    for (const largeur of [1500, 1100]) {
+      await page.setViewportSize({ width: largeur, height: 950 });
+      const m = await page.evaluate(() => {
+        const l = [...document.querySelectorAll('#findingsList .finding')].find((f) => /userVerification/.test(f.textContent));
+        l.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        const t = l.querySelector('.f-title').getBoundingClientRect();
+        return { titre: t.width, hauteur: t.height, ligne: l.getBoundingClientRect().width, deborde: l.scrollWidth > l.clientWidth + 1 };
+      });
+      assert.ok(m.titre >= 250, `à ${largeur} px, le titre garde une largeur lisible (${Math.round(m.titre)} px sur ${Math.round(m.ligne)})`);
+      assert.ok(m.hauteur < 80, `à ${largeur} px, le titre tient en peu de lignes (${Math.round(m.hauteur)} px de haut)`);
+      assert.equal(m.deborde, false, `à ${largeur} px, la ligne ne déborde pas`);
+    }
+    await page.setViewportSize({ width: 1500, height: 950 });
   });
 
   test('le « i » explique comment la décision est calculée, seuil compris', async () => {

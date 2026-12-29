@@ -122,15 +122,18 @@ const VERDICTS_CONTROLE = ['confirmed', 'refuted', 'uncertain'];
 const SEVERITES = ['blocker', 'major', 'minor', 'info'];
 const chaine = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 function itemsControle(json) {
+  if (json == null || json === '') return { items: [], lisible: true };   // passe d'avant le détail, ou sans contrôle
   const d = lireJson(json, null);
-  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return [];
-  return d.items.filter((i) => i && typeof i === 'object' && VERDICTS_CONTROLE.includes(i.verdict) && typeof i.fingerprint === 'string' && i.fingerprint)
-    .slice(0, 500).map((i) => ({
-      fingerprint: chaine(i.fingerprint, 200), file: chaine(i.file, 500) || null,
-      line: Number.isInteger(i.line) && i.line > 0 ? i.line : null,
-      severity: SEVERITES.includes(i.severity) ? i.severity : 'minor', title: chaine(i.title, 500),
-      verdict: i.verdict, raison: chaine(i.raison, 2000), hors_diff: i.hors_diff === true,
-    }));
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return { items: [], lisible: false };
+  const bons = d.items.filter((i) => i && typeof i === 'object' && VERDICTS_CONTROLE.includes(i.verdict) && typeof i.fingerprint === 'string' && i.fingerprint);
+  const items = bons.slice(0, 500).map((i) => ({
+    fingerprint: chaine(i.fingerprint, 200), file: chaine(i.file, 500) || null,
+    line: Number.isInteger(i.line) && i.line > 0 ? i.line : null,
+    severity: SEVERITES.includes(i.severity) ? i.severity : 'minor', title: chaine(i.title, 500),
+    verdict: i.verdict, raison: chaine(i.raison, 2000), hors_diff: i.hors_diff === true,
+  }));
+  // Une entrée écartée ou tronquée : on ne sait plus ce que le contrôle avait dit de tous les constats.
+  return { items, lisible: bons.length === d.items.length && bons.length <= 500 };
 }
 
 /** Les constats suivis de la dernière passe qui en porte, avec leur état — ce que la liste du rapport montre.
@@ -142,7 +145,9 @@ function constatsDe(mrId, version = null) {
     || (db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(id) || {}).v;
   if (!v) return { version: null, findings: [], outside: [], check: null };
   const rv = db.prepare('SELECT findings_check, findings_check_detail FROM review_version WHERE mr_id = ? AND version = ?').get(id, v) || {};
-  const items = itemsControle(rv.findings_check_detail);
+  /* UN DÉTAIL PRÉSENT MAIS ILLISIBLE NE VAUT PAS « CONTRÔLÉ » : un verdict « incertain » ou « réfuté » a pu s'y
+     perdre. Le contrôle est alors tenu pour non abouti — la merge request est au mieux « à décider ». */
+  const { items, lisible } = itemsControle(rv.findings_check_detail);
   const controle = new Map(items.map((i) => [i.fingerprint, i]));
   const rejets = db.prepare('SELECT fingerprint, file FROM finding_rejection WHERE mr_id = ?').all(id);
   const rejete = (f) => rejets.some((x) => x.fingerprint === f.fingerprint && (!x.file || !f.file || x.file === f.file));
@@ -158,7 +163,7 @@ function constatsDe(mrId, version = null) {
   }
   const outside = items.filter((i) => i.hors_diff && i.verdict !== 'refuted')
     .map((i) => ({ fingerprint: i.fingerprint, file: i.file || null, line: i.line || null, severity: i.severity || 'minor', title: i.title || '' }));
-  return { version: v, findings, outside, check: rv.findings_check || null };
+  return { version: v, findings, outside, check: lisible ? (rv.findings_check || null) : 'unverified' };
 }
 
 /** Les faits d'une liste de merge requests (toutes, sans argument), prêts pour `decider`.

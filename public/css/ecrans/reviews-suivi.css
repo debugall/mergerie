@@ -27,7 +27,15 @@
 .f-sev { flex: 0 0 auto; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .03em; padding: 1px 6px; border-radius: var(--r-xs); border: 1px solid var(--line); color: var(--muted); }
 .sev-blocker { color: var(--red-text); border-color: var(--red); }
 .sev-major { color: var(--amber-text); border-color: var(--amber); }
-.f-title { min-width: 0; overflow-wrap: anywhere; }
+/* UN CHEMIN LONG NE DOIT PAS ÉCRASER LE TITRE. La ligne ne passait jamais à la suivante : le chemin et les boutons
+   gardaient leur largeur, et le titre, seul à pouvoir rétrécir, finissait en colonne de trois lettres, coupé syllabe
+   par syllabe. La ligne passe donc à la suivante : le titre réclame une largeur lisible, et descend sous le chemin
+   quand elle manque ; un chemin plus large que la ligne se coupe lui aussi. */
+.finding { flex-wrap: wrap; row-gap: 2px; }
+.finding .f-loc { min-width: 0; max-width: 100%; text-align: left; }
+.finding .f-loc code, .finding > code { overflow-wrap: anywhere; }
+.f-title { flex: 1 1 18em; min-width: 0; overflow-wrap: break-word; }
+.finding .f-actions { flex: 0 0 auto; margin-left: auto; }
 .res-rate { font-weight: 700; }
 .res-rate.good { color: var(--green-text); } .res-rate.mid { color: var(--amber-text); } .res-rate.bad { color: var(--red-text); }
 .stats-res-global { margin: 8px 0 0; }
