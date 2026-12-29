@@ -103,5 +103,5 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
 .verify-home-warn { color: var(--amber-text); }
 /* « base ✗ · branche ✓ » : les mots en couleur de texte, la croix rouge et la coche verte portent le résultat. */
 .tag.verify.vb-mixte { color: var(--text); }
-.tag.verify .vb-ko { color: var(--red-text); font-weight: 700; }
-.tag.verify .vb-ok { color: var(--green-text); font-weight: 700; }
+.vb-ko { color: var(--red-text); font-weight: 700; }
+.vb-ok { color: var(--green-text); font-weight: 700; }

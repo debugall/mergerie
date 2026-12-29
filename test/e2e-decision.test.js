@@ -174,7 +174,8 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.deepEqual([codes(dec.blockers), codes(dec.info)], [[], ['base-red-branch-green']]);
     await ouvrir(29, 'ready');
     assert.equal(await ligne('blockers').count(), 0);
-    assert.match(await ligne('todo').textContent(), /base rouge, branche verte.*la branche passe/);
+    assert.match(await ligne('todo').textContent(), /base ✗ · branche ✓/);
+    assert.match(await ligne('todo').locator('[data-decision-code="base-red-branch-green"]').getAttribute('title'), /base rouge, branche verte.*la branche passe/);
     // Le badge de vérification le dit aussi, dans l'en-tête comme sur la carte : « base rouge » seul ne suffit pas.
     assert.match(await page.locator('#reportDetail .meta .tag.verify').textContent(), /base ✗ · branche ✓/);
     assert.match(await page.locator(`#reportList .card[data-id="${id[29]}"] .tag.verify`).textContent(), /base ✗ · branche ✓/);

@@ -71,7 +71,11 @@ function phraseDecision(x) {
     case 'disappeared': return { texte: tr('report.decision.t.disappeared', rdNombre(x.n)), go: 'findings' };
     case 'check-unverified': return { texte: tr('report.decision.t.check-unverified'), go: 'findings' };
     case 'converge-input': return { texte: tr('report.decision.t.converge-input'), go: 'converge' };
-    case 'base-red-branch-green': return { texte: tr('report.decision.i.base-red-branch-green', { verifier: x.verifier }), go: 'verif' };
+    // Comme le badge de vérification : deux mots, une croix rouge et une coche verte ; la phrase entière reste en infobulle.
+    case 'base-red-branch-green': return {
+      texte: tr('report.decision.i.base-red-branch-green', { verifier: x.verifier }), go: 'verif',
+      html: `${esc(tr('verify.badge.base'))} <span class="vb-ko" aria-hidden="true">✗</span> · ${esc(tr('verify.badge.branch'))} <span class="vb-ok" aria-hidden="true">✓</span>`,
+    };
     case 'drafts': return { texte: tr('report.decision.i.drafts', rdNombre(x.n)), go: 'drafts' };
     case 'minor-uncertain': return { texte: tr('report.decision.i.minor-uncertain', rdNombre(x.n)), go: 'findings' };
     case 'minor-disappeared': return { texte: tr('report.decision.i.minor-disappeared', rdNombre(x.n)), go: 'findings' };
@@ -80,6 +84,7 @@ function phraseDecision(x) {
 }
 const itemDecision = (x, cls = '') => {
   const p = phraseDecision(x);
+  if (p.html) return `<button type="button" class="rd-item rd-lien" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}" title="${esc(p.texte)}">${p.html}</button>`;
   return p.go
     ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</button>`
     : `<span class="rd-item ${cls}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</span>`;
