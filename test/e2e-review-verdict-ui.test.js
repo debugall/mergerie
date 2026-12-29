@@ -102,6 +102,7 @@ describe('Menu Reviews — approuver, résoudre un fil, la CI de la forge', { sk
   });
 
   test('« Résoudre » sur un fil pose le badge « résolu » et devient « Rouvrir »', async () => {
+    await page.locator('#reportDetail .tabbar [data-view="comments"]').click();
     await page.waitForSelector('#mrComments .cmt-thread[data-disc="disc-general"] .cmt-resolve-btn');
     const btn = page.locator('#mrComments .cmt-thread[data-disc="disc-general"] .cmt-resolve-btn');
     await btn.click();

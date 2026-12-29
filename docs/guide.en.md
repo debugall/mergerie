@@ -657,8 +657,9 @@ overridden at launch**. A
 - **Ask a question about the review, without rewriting it.** `Ask the AI for a change`
   **regenerates** the report and makes it one version more: asking why a finding is blocking
   therefore cost you the report you were reading, and the score could move along the way. The
-  `Ask a question about this review` section is for asking without risking any of that: the
-  answer joins the **exchanges** under the report — question and answer together, most recent
+  **Ask a question** tab, next to “Review report” and “Explanation” (it carries the number of exchanges, as
+  the **Comments** tab carries the number of forge comments), is for asking without risking any of that: the
+  answer joins the **exchanges** of that tab — question and answer together, most recent
   first — and **neither the report, nor its score, nor its versions change**. This is not an
   instruction given to the AI: the code that answers writes nowhere else, so an agent rewriting
   the report of its own accord would have no effect. A question **resumes the review session**
@@ -741,8 +742,10 @@ overridden at launch**. A
   Each reason is a link to what already exists: the verification report, the findings list, *Rerun
   (delta)*. The *Beyond the diff* line sums up in one sentence the overlaps, stacked merge requests,
   dependencies, tests touched, linked projects and out-of-diff findings. The *To decide* line also lists,
-  without changing the verdict, uncertain or gone minor findings, draft remarks (local to your machine) and
-  why convergence stopped. The block's **i** recalls the rule. **The score is not changed**: it rates the code
+  without changing the verdict, uncertain or gone minor findings and draft remarks (local to your machine).
+  **A line with nothing to say is not shown**: a ready merge request with nothing beyond the diff comes down to
+  the verdict. Why convergence stopped is read in its banner, right under the buttons. The block's **i** recalls
+  the rule. **The score is not changed**: it rates the code
   produced, the verdict says whether you can merge now — a good score can sit beside “Blocked”. Mergerie holds
   nothing back: **Merge** stays available. A merged or closed merge request has no verdict. No AI takes part
   in this computation, and the **Ready to merge** filter, the **Ready** / **Blocked** pill on cards and the
@@ -750,8 +753,8 @@ overridden at launch**. A
 - **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
   settle it), **Gone** (no longer reported, code unchanged), **Fixed (code changed)** (git shows the targeted
   code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
-  check — shown struck through, at the end of the list). The chips above the list hide a state, like the
-  severity ones. To clear an uncertain or gone finding: reject it, or rerun the review.
+  check — shown struck through, at the end of the list). From **six findings** up, chips above the list hide a state, like the
+  severity ones (a shorter list reads without filters). To clear an uncertain or gone finding: reject it, or rerun the review.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every
   pass, enter *Fix* and keep Converge busy on code that had no reason to change. Every unresolved finding
   has **Reject**: a line opens under it for the **reason, required** (the button stays greyed while it is

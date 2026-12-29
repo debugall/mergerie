@@ -77,6 +77,12 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     d.prepare("UPDATE finding SET severity = 'major' WHERE id = ?").run(f25.id);
     d.prepare(`UPDATE review_version SET findings_check = 'verified', findings_check_detail = ? WHERE mr_id = ?`)
       .run(JSON.stringify({ agent: 'dry-run', items: [{ fingerprint: f25.fingerprint, severity: 'major', title: 'x', verdict: 'uncertain', source: 'ia', raison: 'pas tranché' }] }), id[25]);
+    // …et assez de constats (six) pour que la liste ait ses puces de filtre.
+    const modele = d.prepare('SELECT * FROM finding WHERE mr_id = ? ORDER BY id DESC LIMIT 1').get(id[25]);
+    for (let i = 0; i < 4; i += 1) {
+      d.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'info', ?, ?, ?)`).run(modele.mr_id, modele.version, `fp-plus-${i}`, 'src/plus.js', 10 + i, `Constat de plus ${i}`, modele.status, modele.created_at);
+    }
     // !26 : un constat BLOQUANT ouvert.
     const f26 = d.prepare('SELECT id FROM finding WHERE mr_id = ? ORDER BY id LIMIT 1').get(id[26]);
     d.prepare("UPDATE finding SET severity = 'blocker' WHERE id = ?").run(f26.id);
@@ -128,13 +134,20 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     await page.locator('#verifyModal').evaluate((m) => { m.hidden = true; });   // comme e2e-menu-notes-todos : on ne teste pas la fermeture ici
   });
 
-  test('note 9 et vérificateur vert frais : prête, et les quatre lignes sont là', async () => {
+  test('note 9 et vérificateur vert frais : prête — une ligne vide n’est pas écrite, et une courte liste n’a pas de filtres', async () => {
     assert.equal((await decisionDe(22)).verdict, 'ready');
     const bloc = await ouvrir(22, 'ready');
     assert.match(await bloc.locator('.rd-verdict').textContent(), /Prête/);
-    assert.match(await ligne('blockers').textContent(), /rien/);
+    // « Ce qui bloque : rien », « À décider : rien » : le verdict le dit déjà, les lignes ne sont pas là.
+    assert.equal(await ligne('blockers').count(), 0);
+    assert.equal(await ligne('todo').count(), 0);
     assert.equal(await ligne('impact').count(), 1);
-    assert.match(await ligne('todo').textContent(), /rien/);
+    assert.doesNotMatch(await bloc.textContent(), /\brien\s*$/m);
+    // Moins de six constats : aucune puce de filtre, les gestes restent.
+    await page.waitForSelector('#findingsList .finding');
+    assert.ok(await page.locator('#findingsList .finding').count() < 6);
+    assert.equal(await page.locator('#findingsChips [data-f-sev-chip], #findingsChips [data-f-etat-chip]').count(), 0);
+    assert.equal(await page.locator('#findingsChips [data-f-drafts="all"]').isVisible(), true);
   });
 
   test('vérification périmée : inconnue, et l’on dit ce qui manque', async () => {
@@ -154,7 +167,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.equal(dec.verdict, 'ready');
     assert.deepEqual([codes(dec.blockers), codes(dec.info)], [[], ['base-red-branch-green']]);
     await ouvrir(29, 'ready');
-    assert.match(await ligne('blockers').textContent(), /rien/);
+    assert.equal(await ligne('blockers').count(), 0);
     assert.match(await ligne('todo').textContent(), /base rouge, branche verte.*la branche passe/);
     assert.equal(await page.locator(`#reportList .card[data-id="${id[29]}"] [data-decision="ready"]`).count(), 1);
   });
@@ -168,7 +181,8 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     await page.waitForSelector('#findingsList .finding [data-f-etat="uncertain"]');
     assert.equal(await page.locator('#findingsList [data-f-etat="uncertain"]').textContent(), 'Incertain');
     assert.equal(await page.locator('#findingsList [data-f-etat="open"]').first().textContent(), 'Ouvert');
-    // Les puces d'état masquent sans rien décocher ailleurs.
+    // Les puces d'état (à partir de six constats) masquent sans rien décocher ailleurs.
+    assert.ok(await page.locator('#findingsList .finding').count() >= 6);
     await page.locator('#findingsChips [data-f-etat-chip="open"]').click();
     await page.waitForFunction(() => [...document.querySelectorAll('#findingsList .finding[data-etat="open"]')].every((f) => f.hidden));
     assert.equal(await page.locator('#findingsList .finding[data-etat="uncertain"]').isVisible(), true);

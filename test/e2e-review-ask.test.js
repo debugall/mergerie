@@ -156,8 +156,13 @@ describe('Questions sur une revue', () => {
     });
     after(async () => { if (navigateur) await navigateur.close(); });
 
-    test('les échanges sont affichés sous le rapport, question et réponse ensemble', async () => {
+    test('les échanges sont dans l’onglet « Poser une question », qui porte leur nombre — question et réponse ensemble', async () => {
+      // L'onglet dit COMBIEN avant qu'on y aille ; le panneau est caché tant qu'on lit le rapport.
+      await page.waitForFunction(() => (document.querySelector('#tabCountAsk') || {}).textContent === '1');
+      assert.equal(await page.locator('#vueAsk').isVisible(), false);
+      await page.locator('#reportDetail .tabbar [data-view="ask"]').click();
       await page.waitForSelector('#askHistory .ask-entry');
+      assert.equal(await page.locator('#vueRapport').isVisible(), false, 'un seul onglet à l’écran');
       assert.match(await page.locator('#askHistory .ask-q').first().textContent(), /les deux appelants/);
       assert.ok((await page.locator('#askHistory .ask-a').first().textContent()).trim().length > 10,
         'la réponse est là, pas seulement la question');
@@ -174,6 +179,9 @@ describe('Questions sur une revue', () => {
         () => [...document.querySelectorAll('#askHistory .ask-a')].every((e) => e.textContent.trim().length > 10),
         null, { timeout: 30000 },
       );
+      await page.waitForFunction(() => (document.querySelector('#tabCountAsk') || {}).textContent === '2');
+      await page.locator('#reportDetail .tabbar [data-view="review"]').click();
+      await page.locator('#mdView').waitFor({ state: 'visible' });
       assert.equal(await page.locator('#mdView').textContent(), avant, 'le rapport à l’écran n’a pas changé');
     });
 

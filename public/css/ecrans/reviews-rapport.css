@@ -126,3 +126,12 @@
 .res-ecartes ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .res-ecartes li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .res-ecarte-quoi { font-family: var(--ff-mono); font-size: var(--fs-xs); }
+/* Les onglets du rapport : le nombre porté par « Poser une question » et « Commentaires », et ce qui ne parle que
+   du rapport (sélecteur de version) effacé sur ces deux-là. La barre passe à la ligne sur un écran étroit. */
+#reportDetail .tabbar { flex-wrap: wrap; }
+#reportDetail .tabbar .tab-count { margin-left: 6px; padding: 0 6px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-contrast, #fff); font-size: var(--fs-2xs); font-weight: 600; }
+#reportDetail .md-version.hors-rapport { display: none; }
+/* Cinq onglets, le sélecteur de version et « Copier » sur UNE ligne tant que la place existe : c'est le sélecteur,
+   long de sa date et de son SHA, qui cède — pas « Copier » qui passe seul à la ligne. */
+#reportDetail .tabbar .md-version { flex: 0 1 15em; min-width: 6em; text-overflow: ellipsis; }
+#reportDetail .tabbar button { white-space: nowrap; }

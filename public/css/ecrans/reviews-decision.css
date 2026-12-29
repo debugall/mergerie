@@ -1,8 +1,14 @@
 /* Reviews — l'en-tête « Décision » d'une merge request, la pastille des cartes et l'état nommé d'un constat. */
-.report-decision { border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
-.report-decision.rd-ok { border-left-color: var(--green); }
-.report-decision.rd-ko { border-left-color: var(--red); }
-.report-decision.rd-warn { border-left-color: var(--amber); }
+/* LE PREMIER BLOC QU'ON REGARDE : un fond teinté de la couleur du verdict, un liseré épais, et le verdict écrit en
+   grand. La teinte est un mélange avec le fond du panneau, donc elle suit le thème clair comme le sombre. */
+.report-decision { --rd: var(--muted); border: 1px solid color-mix(in srgb, var(--rd) 45%, var(--line)); border-left: 5px solid var(--rd); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--rd) 8%, var(--panel)); padding: 12px 16px; margin: 14px 0 12px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.report-decision.rd-ok { --rd: var(--green); }
+.report-decision.rd-ko { --rd: var(--red); }
+.report-decision.rd-warn { --rd: var(--amber); }
+.report-decision .rd-verdict { font-size: var(--fs-lg); }
+.report-decision .rd-verdict .ico { width: 18px; height: 18px; }
+.report-decision .rd-pourquoi { font-size: var(--fs-md); }
 .rd-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; }
 .rd-titre { font-weight: 600; color: var(--muted); text-transform: uppercase; font-size: var(--fs-2xs); letter-spacing: .04em; }
 .rd-verdict { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }

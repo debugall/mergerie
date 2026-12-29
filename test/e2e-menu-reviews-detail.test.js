@@ -152,7 +152,16 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
 
   /* ----------------------------------------------------------- constats ---- */
 
-  test('les pastilles de gravité masquent puis rendent leurs constats', async () => {
+  test('les pastilles de gravité (à partir de six constats) masquent puis rendent leurs constats', async () => {
+    // Une courte liste n'a pas de filtres : on l'allonge le temps de ce test, puis on la rend telle quelle.
+    await page.waitForSelector('#findingsChips:not([hidden]) [data-f-drafts="all"]');
+    assert.equal(await page.locator('#findingsChips [data-f-sev-chip]').count(), 0, 'sous six constats, pas de puces');
+    const modele = app.db.prepare('SELECT * FROM finding WHERE mr_id = ? ORDER BY id DESC LIMIT 1').get(id[21]);
+    for (let i = 0; i < 4; i += 1) {
+      app.db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
+        VALUES (?, ?, ?, 'src/plus.js', ?, 'info', ?, ?, ?)`).run(modele.mr_id, modele.version, `fp-plus-${i}`, 10 + i, `Constat de plus ${i}`, modele.status, modele.created_at);
+    }
+    await ouvrir(21, () => !!document.querySelector('#findingsChips [data-f-sev-chip="blocker"]'));
     await page.waitForSelector('#findingsChips:not([hidden]) [data-f-sev-chip="blocker"]');
     const bloquant = page.locator('#findingsList .finding[data-sev="blocker"]');
     assert.equal(await bloquant.isVisible(), true);
@@ -161,6 +170,8 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     assert.equal(await page.locator('#findingsList .finding[data-sev="major"]').isVisible(), true, 'les autres restent');
     await page.locator('[data-f-sev-chip="blocker"]').click();
     await bloquant.waitFor({ state: 'visible' });
+    app.db.prepare("DELETE FROM finding WHERE mr_id = ? AND fingerprint LIKE 'fp-plus-%'").run(id[21]);
+    await ouvrir(21, () => document.querySelectorAll('#findingsList .finding').length > 0 && !document.querySelector('#findingsChips [data-f-sev-chip]'));
   });
 
   test('« pourquoi ce constat ? » prépare la question, sans l’envoyer', async () => {
@@ -169,7 +180,13 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     await page.waitForFunction(() => /Point de revue sur db\/migration\.sql/.test(document.querySelector('#askInput').value));
     const { body } = await app.api('GET', `/api/mrs/${id[21]}/passes`);
     assert.equal((body.passes || []).filter((p) => p.id).length, 0, 'aucune question n’est partie');
+    // Le champ vit dans l'onglet « Poser une question » : le clic y a mené, et aucun nombre ne s'affiche sans échange.
+    assert.equal(await page.locator('#reportDetail .tabbar [data-view="ask"].active').count(), 1);
+    assert.equal(await page.locator('#askInput').isVisible(), true);
+    assert.equal(await page.locator('#tabCountAsk').isVisible(), false);
     await page.locator('#askInput').fill('');
+    await page.locator('#reportDetail .tabbar [data-view="review"]').click();
+    await page.locator('#findingsList').waitFor({ state: 'visible' });
   });
 
   test('« corriger ceci » ouvre une session de codage sur CE constat', async () => {
@@ -413,11 +430,14 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     await waitForJobs(app.api);
     await auRepos();
     await ouvrir(21, () => !!document.querySelector('#askSeeAll'));
+    assert.equal(await page.locator('#tabCountAsk').textContent(), '1', 'l’onglet porte le nombre d’échanges');
+    await page.locator('#reportDetail .tabbar [data-view="ask"]').click();
     await page.locator('#askSeeAll').click();
     await page.waitForSelector('#taskMdView:not([hidden])');
     assert.match(await page.locator('#taskMdTitle').textContent(), /!21/);
     await page.locator('#taskMdClose').click();
     await page.waitForSelector('#taskMdView', { state: 'hidden' });
+    await page.locator('#reportDetail .tabbar [data-view="review"]').click();
   });
 
   /* ------------------------------------------------ actions principales ---- */
@@ -433,6 +453,12 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
 
   test('les commentaires de la forge se lisent, et « Commenter » en poste un', async () => {
     await page.waitForFunction(() => /Déjà relu par l’équipe produit/.test(document.querySelector('#mrComments').textContent));
+    // L'onglet « Commentaires » porte leur nombre, et son panneau remplace le rapport.
+    const avant = Number(await page.locator('#tabCountComments').textContent());
+    assert.ok(avant >= 1, 'le nombre de commentaires se lit sur l’onglet');
+    assert.equal(await page.locator('#commentInput').isVisible(), false);
+    await page.locator('#reportDetail .tabbar [data-view="comments"]').click();
+    assert.equal(await page.locator('#mdCopy').isVisible(), false, '« Copier » ne parle que du rapport');
     await page.locator('#commentInput').fill('Merci, je relis la migration demain.');
     await page.locator('#btnComment').click();
     await attendreServeur(async () => app.state.calls.some((c) => c.method === 'POST'
@@ -440,6 +466,8 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     'la forge a reçu le commentaire');
     await page.waitForFunction(() => document.querySelector('#commentInput').value === '');
     assert.ok((await detail(21)).comments.some((c) => /je relis la migration/.test(c.body)), 'et il est journalisé');
+    await page.locator('#reportDetail .tabbar [data-view="review"]').click();
+    await page.locator('#mdView').waitFor({ state: 'visible' });
   });
 
   test('« Merger » : « Annuler » ne touche pas la forge, la confirmation merge et le rapport le montre', async () => {

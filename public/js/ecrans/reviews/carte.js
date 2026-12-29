@@ -124,6 +124,15 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(explainError(err.message), true); }
 });
 
+/* Le nombre porté par un onglet du rapport (« Commentaires 3 ») : rien à zéro — un « 0 » sur chaque onglet serait
+   du bruit, et l'absence de nombre dit déjà qu'il n'y a rien à aller lire. */
+function compteOnglet(sel, n) {
+  const el = $(sel);
+  if (!el) return;
+  el.textContent = n ? String(n) : '';
+  el.hidden = !n;
+}
+const SEUIL_FILTRES_CONSTATS = 6;
 // Commentaires généraux (non-inline) de la MR, dans le détail du rapport.
 async function loadMrComments(id) {
   const el = $('#mrComments');
@@ -131,6 +140,7 @@ async function loadMrComments(id) {
   try {
     const dd = await api(`/mrs/${id}/discussions`);
     const general = (dd.discussions || []).filter((d) => d.notes[0] && !d.notes[0].position);
+    compteOnglet('#tabCountComments', general.length);
     if (!general.length) { el.innerHTML = `<p class="muted">${tr('cmt.none')}</p>`; return; }
     el.innerHTML = general.map((d) => `<div class="cmt-thread" data-disc="${esc(d.id)}">`
       + d.notes.map((n) => noteHtml(n, id)).join('') + replyBtnHtml(d.id, id, { resolved: !!(d.notes[0] && d.notes[0].resolved), general: String(d.id).startsWith('issue-') }) + '</div>').join('');
@@ -309,12 +319,15 @@ async function renderResolution(id, versions) {
   const resolus = data.findings.filter((f) => f.status === 'resolved').length;
   const chips = $('#findingsChips');
   if (chips) {
+    /* SOUS SIX CONSTATS, PAS DE FILTRES : cinq lignes se lisent d'un regard, et une rangée de puces au-dessus de deux
+       constats est plus longue à lire qu'eux. Les gestes (« en brouillons », « masquer les résolus ») restent. */
+    const filtrable = data.findings.length >= SEUIL_FILTRES_CONSTATS;
     chips.innerHTML = ['blocker', 'major', 'minor', 'info']
-      .filter((k) => parSev[k])
+      .filter((k) => filtrable && parSev[k])
       .map((k) => `<button type="button" class="chip${sevMasquees.has(k) ? '' : ' active'}" aria-pressed="${sevMasquees.has(k) ? 'false' : 'true'}" data-f-sev-chip="${k}"
         title="${esc(tr('report.finding.chip-title'))}">${esc(tr((SEV[k] || SEV.minor).key))} <span class="muted">${parSev[k]}</span></button>`).join('')
       /* …ET PAR ÉTAT, en toutes lettres : ce que l'en-tête « Décision » compte se retrouve ici d'un clic. */
-      + ORDRE_ETATS.filter((k) => parEtat[k]).map((k) => `<button type="button" class="chip${etatsMasques.has(k) ? '' : ' active'}" aria-pressed="${etatsMasques.has(k) ? 'false' : 'true'}" data-f-etat-chip="${k}"
+      + ORDRE_ETATS.filter((k) => filtrable && parEtat[k]).map((k) => `<button type="button" class="chip${etatsMasques.has(k) ? '' : ' active'}" aria-pressed="${etatsMasques.has(k) ? 'false' : 'true'}" data-f-etat-chip="${k}"
         title="${esc(tr('report.finding.etat-chip-title'))}">${esc(tr(DECISION_ETAT[k].key))} <span class="muted">${parEtat[k]}</span></button>`).join('')
       + (resolus ? `<label class="inline-check"><input type="checkbox" id="masquerResolus"${masquerResolus ? ' checked' : ''} />
         <span>${esc(tr('report.finding.hide-resolved', { n: resolus, count: resolus }))}</span></label>` : '')
@@ -464,6 +477,9 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const champ = $('#askInput');
   if (!champ) return;
+  // Le champ vit dans l'onglet « Poser une question » : on y va, sinon la question se remplirait hors de vue.
+  const onglet = $('#reportDetail .tabbar button[data-view="ask"]');
+  if (onglet && !onglet.classList.contains('active')) onglet.click();
   champ.value = tr('report.finding.ask-prompt', { title: b.dataset.fAsk, ou: ouConstat(b) });
   champ.scrollIntoView({ block: 'center', behavior: 'smooth' });
   champ.focus();

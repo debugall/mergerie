@@ -1,7 +1,7 @@
 'use strict';
 /* Reviews — L'EN-TÊTE « DÉCISION » D'UNE MERGE REQUEST.
  *
- * Quatre lignes, toujours dans le même ordre, entre le titre et les actions : peut-on fusionner, qu'est-ce qui
+ * Le verdict, puis jusqu'à trois lignes (une ligne sans contenu n'est pas écrite), entre le titre et les actions : peut-on fusionner, qu'est-ce qui
  * bloque, quel impact hors du diff, que reste-t-il à décider. Pour le savoir il fallait lire la note, cinq
  * badges et descendre jusqu'aux constats.
  *
@@ -85,18 +85,6 @@ const itemDecision = (x, cls = '') => {
     : `<span class="rd-item ${cls}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</span>`;
 };
 
-/* Pourquoi la convergence s'est arrêtée, en une phrase : le bandeau le dit plus bas, on le rappelle où l'on décide. */
-function raisonConvergence(run) {
-  if (!run || run.status === 'needs_input') return '';   // `needs_input` est déjà une décision à prendre
-  const p = { note: fmtNote10(run.best_note), passes: run.passes_done, threshold: run.threshold };
-  const cle = {
-    running: 'converge.status.running', converged: 'converge.status.converged', capped: 'converge.status.capped',
-    regressed: 'converge.status.regressed', no_change: 'converge.status.no_change', stopped: 'converge.status.stopped',
-    error: 'converge.status.error',
-  }[run.status];
-  return cle ? tr('report.decision.convergence', { why: tr(cle, p) }) : '';
-}
-
 /* L'IMPACT HORS DU DIFF : rien de calculé ici — les faits que les badges de l'en-tête portent déjà, en une phrase. */
 function impactDecision(d, dec) {
   const bouts = [];
@@ -117,7 +105,7 @@ function impactDecision(d, dec) {
   const cartes = (d.cards || []).length;
   if (cartes) bouts.push(`<span class="rd-item">${esc(tr('report.decision.impact.cards', rdNombre(cartes)))}</span>`);
   if (dec.outside) bouts.push(`<span class="rd-item">${esc(tr('report.decision.impact.outside', rdNombre(dec.outside)))}</span>`);
-  return bouts.length ? bouts.join('') : `<span class="rd-item muted">${esc(tr('report.decision.none'))}</span>`;
+  return bouts.join('');
 }
 
 /* LE « i » : comment le verdict est calculé. Un verdict qu'on ne sait pas expliquer ne vaut pas mieux qu'une
@@ -146,18 +134,20 @@ function aideDecision(dec) {
 function decisionHtml(d) {
   const dec = d && d.decision;
   if (!dec) return '';
-  const ligne = (cle, corps, nom) => `<div class="rd-ligne" data-decision-ligne="${nom}"><span class="rd-quoi">${esc(tr(cle))}</span><span class="rd-corps">${corps}</span></div>`;
-  const rien = `<span class="rd-item muted">${esc(tr('report.decision.none'))}</span>`;
-  const conv = raisonConvergence(dec.convergence);
-  const aDecider = [...dec.todo.map((x) => itemDecision(x)), ...dec.info.map((x) => itemDecision(x, 'muted')),
-    conv ? `<button type="button" class="rd-item rd-lien muted" data-decision-go="converge">${esc(conv)}</button>` : ''].filter(Boolean).join('');
+  /* UNE LIGNE VIDE N'EST PAS ÉCRITE. « Hors du diff : rien », « À décider : rien » : trois lignes pour dire qu'il n'y a
+     rien à lire, sur le premier bloc qu'on regarde. Le verdict et sa phrase suffisent ; une ligne présente a un contenu.
+     LA CONVERGENCE N'EST PAS REDITE ICI : son bandeau, juste dessous, la raconte — seule une convergence qui ATTEND
+     une réponse (`converge-input`) est une décision, et elle vient du serveur. */
+  const ligne = (cle, corps, nom) => (corps
+    ? `<div class="rd-ligne" data-decision-ligne="${nom}"><span class="rd-quoi">${esc(tr(cle))}</span><span class="rd-corps">${corps}</span></div>` : '');
+  const aDecider = [...dec.todo.map((x) => itemDecision(x)), ...dec.info.map((x) => itemDecision(x, 'muted'))].join('');
   if (!dec.verdict) {
     return `<section class="report-decision rd-clos" id="reportDecision" data-verdict="closed" aria-label="${esc(tr('report.decision.title'))}">
       <div class="rd-tete"><span class="rd-titre">${esc(tr('report.decision.title'))}</span>
         <span class="rd-verdict muted">${esc(tr(dec.closed === 'merged' ? 'report.decision.closed.merged' : 'report.decision.closed.closed'))}</span>
         <span class="rd-pourquoi muted">${esc(tr('report.decision.closed.why'))}</span>${aideDecision(dec)}</div>
       ${ligne('report.decision.l.impact', impactDecision(d, dec), 'impact')}
-      ${ligne('report.decision.l.todo', aDecider || rien, 'todo')}
+      ${ligne('report.decision.l.todo', aDecider, 'todo')}
     </section>`;
   }
   const v = DECISION_VERDICT[dec.verdict];
@@ -168,9 +158,9 @@ function decisionHtml(d) {
     <div class="rd-tete"><span class="rd-titre">${esc(tr('report.decision.title'))}</span>
       <span class="rd-verdict ${v.cls}">${svgIco(v.ico)} ${esc(tr(v.key))}</span>
       <span class="rd-pourquoi">${esc(tr(v.pourquoi))}</span>${aideDecision(dec)}</div>
-    ${ligne('report.decision.l.blockers', (bloque || (manque ? '' : rien)) + manque, 'blockers')}
+    ${ligne('report.decision.l.blockers', bloque + manque, 'blockers')}
     ${ligne('report.decision.l.impact', impactDecision(d, dec), 'impact')}
-    ${ligne('report.decision.l.todo', aDecider || rien, 'todo')}
+    ${ligne('report.decision.l.todo', aDecider, 'todo')}
   </section>`;
 }
 

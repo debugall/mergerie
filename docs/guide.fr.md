@@ -680,8 +680,9 @@ Mergerie la lit, il ne la remplace pas.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au
-  passage. La section `Poser une question sur cette revue` sert à demander sans rien risquer :
-  la réponse s'ajoute aux **échanges** sous le rapport — question et réponse ensemble, la plus
+  passage. L'onglet **Poser une question**, à côté de « Rapport de review » et « Explication » (il porte le nombre
+  d'échanges, comme l'onglet **Commentaires** celui des commentaires de la forge), sert à demander sans rien risquer :
+  la réponse s'ajoute aux **échanges** de cet onglet — question et réponse ensemble, la plus
   récente en tête — et **ni le rapport, ni sa note, ni ses versions ne changent**. Ce n'est pas
   une consigne donnée à l'IA : le code qui répond n'écrit nulle part ailleurs, donc un agent qui
   réécrirait le rapport de lui-même n'aurait aucun effet. La question **reprend la session de
@@ -767,8 +768,10 @@ Mergerie la lit, il ne la remplace pas.
   Chaque raison est un lien vers ce qui existe déjà : le rapport de vérification, la liste des constats,
   « Relancer (delta) ». La ligne *Hors du diff* reprend en une phrase les croisements, les merge requests
   empilées, les dépendances, les tests touchés, les projets liés et les constats hors diff. La ligne *À
-  décider* liste aussi, sans changer le verdict, les constats mineurs incertains ou disparus, les remarques
-  en brouillon (propres à ton poste) et la raison d'arrêt de la convergence. Le **i** du bloc rappelle la règle.
+  décider* liste aussi, sans changer le verdict, les constats mineurs incertains ou disparus, et les remarques
+  en brouillon (propres à ton poste). **Une ligne qui n'a rien à dire n'est pas affichée** : une merge request
+  prête sans rien hors du diff se réduit au verdict. La raison d'arrêt de la convergence se lit dans son bandeau,
+  juste sous les boutons. Le **i** du bloc rappelle la règle.
   **La note n'est pas modifiée** : elle évalue le code produit, le verdict dit si l'on peut fusionner
   maintenant — une bonne note peut voisiner avec « Bloquée ». Mergerie ne retient rien : **Merger** reste
   disponible. Une merge request fusionnée ou fermée n'a pas de verdict. Aucune IA n'intervient dans ce
@@ -777,8 +780,8 @@ Mergerie la lit, il ne la remplace pas.
 - **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
   (le contrôle n'a pas tranché), **Disparu** (plus signalé, code inchangé), **Corrigé (code modifié)** (git
   montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
-  **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). Les puces au-dessus de la liste
-  masquent un état, comme celles des gravités. Pour lever un constat incertain ou disparu : le rejeter, ou
+  **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). À partir de **six constats**, des puces au-dessus de la liste
+  masquent un état, comme celles des gravités (une liste plus courte se lit sans filtre). Pour lever un constat incertain ou disparu : le rejeter, ou
   relancer la review.
 - **Rejeter un constat.** Un faux positif que le contrôle des constats n'avait pas réfuté revenait à
   chaque passe, entrait dans « Corriger » et faisait tourner Converger sur du code qui n'avait pas à
