@@ -51,6 +51,14 @@ describe('La langue du jeu de démo', () => {
     assert.ok(rapports(bases.fr).some((r) => /## Note globale/.test(r)), 'le rapport garde son titre de note');
   });
 
+  test('chaque review semée garde son diff rattaché à sa version — sans quoi il est jeté au démarrage et « Ouvrir le code » part cloner', () => {
+    const { db } = bases.fr;
+    const sans = db.prepare(`SELECT mr.iid FROM review JOIN mr ON mr.id = review.mr_id
+      WHERE review.diff_path IS NOT NULL AND review.diff_path != '' AND review.diff_version_uid IS NULL`).all().map((r) => r.iid);
+    assert.deepEqual(sans, []);
+    assert.ok(db.prepare("SELECT COUNT(*) AS n FROM review WHERE diff_version_uid IS NOT NULL").get().n >= 10);
+  });
+
   test('MERGERIE_DEMO_LANG=en : la configuration, les agents livrés et les prompts suivent', () => {
     const { db } = bases.en;
     assert.equal(db.prepare('SELECT language FROM local_config WHERE id = 1').get().language, 'en');

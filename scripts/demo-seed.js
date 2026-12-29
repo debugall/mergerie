@@ -3097,6 +3097,12 @@ function semerLive() {
       { file: 'src/quota/compteur.js', line: 12, severity: 'minor', title: L('documenter l’unité du quota', 'document the unit of the quota') },
     ],
   });
+  /* Ces reviews sont posées APRÈS le rattachement général des diffs à leur version (`diff_version_uid`, plus haut) :
+     sans le refaire ici, la relecture des données partagées au démarrage jette leur diff, et « Ouvrir le code »
+     part alors cloner un dépôt qui n'existe pas — sept secondes d'attente avant d'afficher l'écran. */
+  db.prepare(`UPDATE review SET diff_version_uid = (
+    SELECT uid FROM review_version WHERE review_version.mr_id = review.mr_id ORDER BY uid DESC LIMIT 1
+  ) WHERE diff_path IS NOT NULL AND diff_path != '' AND diff_version_uid IS NULL`).run();
 }
 
 semerDiffsLocaux().then(semerPlugins).then(() => {
