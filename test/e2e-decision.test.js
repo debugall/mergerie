@@ -143,6 +143,11 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.equal(await ligne('todo').count(), 0);
     assert.equal(await ligne('impact').count(), 1);
     assert.doesNotMatch(await bloc.textContent(), /\brien\s*$/m);
+    // Trois zones nommées, dans l'ordre : Décision (le bloc et les boutons), Constats (avec leur décompte), Rapport (les onglets).
+    assert.deepEqual(await page.locator('#reportDetail .report-zone:visible').evaluateAll((z) => z.map((e) => e.id)), ['zoneDecision', 'zoneConstats', 'zoneRapport']);
+    assert.equal(await page.locator('#zoneDecision #reportDecision, #zoneDecision .detail-actions').count(), 2);
+    assert.equal(await page.locator('#zoneConstats #findingsList, #zoneRapport .tabbar, #zoneRapport #mdView').count(), 3);
+    await page.waitForFunction(() => /^\d+ constats? · /.test(document.querySelector('#zoneConstatsCompte').textContent));
     // Moins de six constats : aucune puce de filtre, les gestes restent.
     await page.waitForSelector('#findingsList .finding');
     assert.ok(await page.locator('#findingsList .finding').count() < 6);
@@ -159,7 +164,7 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
   test('base cassée et branche rouge aussi : bloquée, mais la phrase n’accuse pas la branche', async () => {
     assert.deepEqual(codes((await decisionDe(24)).blockers), ['broken-base']);
     await ouvrir(24, 'blocked');
-    assert.doesNotMatch(await page.locator('#reportDetail .meta .tag.verify').textContent(), /branche verte/);
+    assert.doesNotMatch(await page.locator('#reportDetail .meta .tag.verify').textContent(), /branche ✓/);
     assert.match(await ligne('blockers').textContent(), /la base est cassée et la branche est rouge aussi.*rien n'est imputable à la branche/);
   });
 
@@ -171,8 +176,8 @@ describe('En-tête « Décision » d’une merge request', { skip: dispo ? false
     assert.equal(await ligne('blockers').count(), 0);
     assert.match(await ligne('todo').textContent(), /base rouge, branche verte.*la branche passe/);
     // Le badge de vérification le dit aussi, dans l'en-tête comme sur la carte : « base rouge » seul ne suffit pas.
-    assert.match(await page.locator('#reportDetail .meta .tag.verify').textContent(), /base rouge · ✓ branche verte/);
-    assert.match(await page.locator(`#reportList .card[data-id="${id[29]}"] .tag.verify`).textContent(), /base rouge · ✓ branche verte/);
+    assert.match(await page.locator('#reportDetail .meta .tag.verify').textContent(), /base ✗ · branche ✓/);
+    assert.match(await page.locator(`#reportList .card[data-id="${id[29]}"] .tag.verify`).textContent(), /base ✗ · branche ✓/);
     assert.equal(await page.locator(`#reportList .card[data-id="${id[29]}"] [data-decision="ready"]`).count(), 1);
   });
 

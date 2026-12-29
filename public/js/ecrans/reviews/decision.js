@@ -130,6 +130,12 @@ function aideDecision(dec) {
   </details>`;
 }
 
+/** Le titre numéroté d'une zone du rapport ; sans `cleSous`, la place d'un décompte rempli quand les constats arrivent. */
+function zoneTitreHtml(n, id, cle, cleSous) {
+  const sous = cleSous ? `<span class="rz-sous muted">${esc(tr(cleSous))}</span>` : '<span class="rz-sous muted" id="zoneConstatsCompte"></span>';
+  return `<h3 class="rz-titre" id="${id}"><span class="rz-num" aria-hidden="true">${n}</span>${esc(tr(cle))}${sous}</h3>`;
+}
+
 /** Le bloc, pour le détail d'une merge request (`d` : la réponse de `GET /api/mrs/:id`). '' sans décision. */
 function decisionHtml(d) {
   const dec = d && d.decision;

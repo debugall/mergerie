@@ -749,7 +749,10 @@ Mergerie la lit, il ne la remplace pas.
 - **Signer ce qui est publié** (Réglages → Merge requests, **décoché par défaut**) : ajoute une ligne « Relu avec
   Mergerie » sous le rapport ou le lien publiés sur la forge. Décoché, rien n'est ajouté à ce que tu publies.
   Le **texte de la signature** se change juste dessous (Markdown, une ligne) ; vide, c'est celui de l'application.
-- **La décision, en tête du rapport.** Entre le titre et les boutons, le bloc **Décision** répond à quatre
+- **Trois zones.** Le rapport ouvert se lit en trois cadres numérotés : **Décision** (le verdict, les boutons, la
+  convergence), **Constats** (leur nombre et leur état dans le titre, puis la liste) et **Rapport** (les onglets et
+  le texte).
+- **La décision, en tête du rapport.** Dans la première zone, le bloc **Décision** répond à quatre
   questions, toujours dans le même ordre : *peut-on fusionner ?*, *qu'est-ce qui bloque ?*, *quel impact
   hors du diff ?*, *que reste-t-il à décider ?*. Le verdict prend une valeur parmi quatre, la première qui
   s'applique :
@@ -4129,7 +4132,7 @@ changement de `package-lock.json`.
 
 - *Pourquoi ma base est rouge ?* Le run **base** rejoue la même suite sur les branches cibles, **avant** tes
   changements. S'il échoue déjà, le verdict est `⚠ base rouge` et **rien n'est imputé à ta branche** —
-  c'est le but. Quand ta branche, elle, passe, le badge le dit : `⚠ base rouge · ✓ branche verte`. Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
+  c'est le but. Quand ta branche, elle, passe, le badge le dit : `base ✗ · branche ✓` (croix rouge, coche verte). Décocher « Lancer aussi la base » supprime ce second run : le verdict tombe quand même,
   mais il n'est plus **causal**, et le rapport le dit.
 - *La base est-elle rejouée à chaque fois ?* **Oui**, même quand aucun commit n'a bougé. Un cache par jeu
   de SHAs a existé et faisait gagner du temps ; il supposait que l'**environnement** n'avait pas bougé non

@@ -26,8 +26,9 @@ belongs in the guide (`docs/guide.*.md`).
   The list filters by state, and the findings the check refuted are shown again, struck through.
 
 ### Changed
-- **“Base already red” says when the branch is green.** The verification badge reads “base already red · branch
-  green” when the branch passes on a red base, instead of the same label as when both are red.
+- **“Base already red” says when the branch is green.** The verification badge reads “base ✗ · branch ✓” (red
+  cross, green tick) when the branch passes on a red base, instead of the same label as when both are red.
+- **The report reads in three named zones**: Decision, Findings (with their count) and Report.
 - **The report is shorter: questions and comments are tabs.** “Ask a question” and “Comments” sit next to
   “Review report” and “Explanation”, each with its count, instead of two blocks below the report. The Decision
   block stands out (tinted by its verdict) and drops its empty lines; filter chips appear from six findings up.

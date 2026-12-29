@@ -725,7 +725,10 @@ overridden at launch**. A
 - **Sign what is published** (Settings → Merge requests, **off by default**): adds a “Reviewed with Mergerie”
   line under the report or the link published on the forge. Unticked, nothing is added to what you publish.
   The **signature text** is changed right below (Markdown, one line); empty, it is the application's.
-- **The decision, at the top of the report.** Between the title and the buttons, the **Decision** block
+- **Three zones.** The open report reads in three numbered frames: **Decision** (the verdict, the buttons,
+  convergence), **Findings** (their number and state in the title, then the list) and **Report** (the tabs and the
+  text).
+- **The decision, at the top of the report.** In the first zone, the **Decision** block
   answers four questions, always in the same order: *can it be merged?*, *what blocks?*, *what does it touch
   beyond the diff?*, *what is left to decide?*. The verdict takes one of four values, the first that applies:
   - **Blocked** — a fact prevents the merge: conflict with the target branch; last verification red on the
@@ -3823,7 +3826,7 @@ in this order, never guessing:
 3. **Nothing.** Then it is the **command** that is blamed: the badge shows `✗ failed: npm test` instead of
    announcing a number of tests nobody knows. And since the delta's key becomes the command, a command
    already red on the base still gives `⚠ base red` — the regression stays honest. When the branch itself passes, the badge says so:
-   `⚠ base already red · ✓ branch green`.
+   `base ✗ · branch ✓` (red cross, green tick).
 
 In that last case, the report additionally shows **what is new compared to the base**: the lines present at
 the head and absent from the base run. It costs nothing — both outputs already exist — and it often points

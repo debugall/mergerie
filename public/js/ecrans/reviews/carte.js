@@ -317,6 +317,12 @@ async function renderResolution(id, versions) {
   const parEtat = {};
   for (const f of data.findings) if (f.etat) parEtat[f.etat] = (parEtat[f.etat] || 0) + 1;
   const resolus = data.findings.filter((f) => f.status === 'resolved').length;
+  // Le titre de la zone « Constats » porte le décompte : combien, et dans quel état, avant de lire la liste.
+  const compte = $('#zoneConstatsCompte');
+  if (compte) {
+    compte.textContent = [tr('report.zone.findings.count', { n: data.findings.length, count: data.findings.length }),
+      ...ORDRE_ETATS.filter((k) => parEtat[k]).map((k) => `${parEtat[k]} ${tr(DECISION_ETAT[k].key).toLowerCase()}`)].join(' · ');
+  }
   const chips = $('#findingsChips');
   if (chips) {
     /* SOUS SIX CONSTATS, PAS DE FILTRES : cinq lignes se lisent d'un regard, et une rangée de puces au-dessus de deux

@@ -139,6 +139,10 @@ async function openReport(id, opts = {}) {
       ${m.web_url ? `<a href="${esc(safeUrl(m.web_url))}" target="_blank" rel="noopener noreferrer">${forgeLabel(m.forge)} ↗</a>` : ''}
     </div>
 
+    ${/* TROIS ZONES NOMMÉES, DANS L'ORDRE OÙ L'ON LIT : décider, voir les constats, lire le rapport. Une douzaine de
+          blocs se suivaient au même niveau ; chacun est désormais rangé dans l'une des trois, et rien n'est retiré. */''}
+    <section class="report-zone" id="zoneDecision" aria-labelledby="zoneDecisionTitre">
+    ${zoneTitreHtml(1, 'zoneDecisionTitre', 'report.zone.decision', 'report.zone.decision.sub')}
     ${decisionHtml(d)}
 
     ${/* QUATRE ACTIONS VISIBLES (trois, puis « Marquer traitée »), le reste dans le menu « ⋯ ». Onze boutons sur trois rangées
@@ -245,6 +249,17 @@ async function openReport(id, opts = {}) {
 
     ${m.last_error ? errorBox(m.last_error, m.id) : ''}
     ${convergeBoxHtml(d.convergence, d.verification)}
+    </section>
+
+    ${/* Sans constat (pas de review, ou une seule passe sans rien relevé), la zone n'existe pas à l'écran : le CSS la
+          retire tant que `#resolutionBox` est caché. */''}
+    <section class="report-zone" id="zoneConstats" aria-labelledby="zoneConstatsTitre">
+    ${zoneTitreHtml(2, 'zoneConstatsTitre', 'report.zone.findings')}
+    <div id="resolutionBox" hidden></div>
+    </section>
+
+    <section class="report-zone" id="zoneRapport" aria-labelledby="zoneRapportTitre">
+    ${zoneTitreHtml(3, 'zoneRapportTitre', 'report.zone.report', 'report.zone.report.sub')}
 
     ${/* CINQ ONGLETS, UN SEUL À L'ÉCRAN. « Poser une question » et « Commentaires » étaient deux blocs empilés sous le
           rapport : il fallait traverser tout le texte pour savoir qu'ils existaient, et la page n'avait pas de fin.
@@ -262,7 +277,6 @@ async function openReport(id, opts = {}) {
     </div>
     <div id="vueRapport">
       <div id="mdVersionNote" class="version-note" hidden></div>
-      <div id="resolutionBox" hidden></div>
       <div id="mdView" class="md">${mdToHtml(rev && rev.md, IA)}</div>
 
       <div class="box">
@@ -290,6 +304,7 @@ async function openReport(id, opts = {}) {
       <button class="btn btn-primary" id="btnComment" title="${tr('report.btn.comment-title', { forge: forgeLabel(m.forge) })}"><svg class=\"ico\"><use href=\"#i-doc\"/></svg>${tr('report.btn.comment', { forge: forgeLabel(m.forge) })}</button>
       <p class="muted" style="margin-top:6px">${tr('report.comments.inline-hint')} <strong><svg class=\"ico\"><use href=\"#i-expand\"/></svg>${tr('report.btn.split')}</strong>.</p>
     </div>
+    </section>
   `;
 
   // charge et affiche les commentaires généraux (non-inline) de la MR
