@@ -93,8 +93,8 @@ Les trois stades d'une même merge request, réunis derrière un filtre segment�
 **« Traitée » est personnel** : la marquer ne la fait disparaître que de TA file. Avec un dépôt de données partagé,
 la review, sa note et une demande de relecture voyagent ; « traitée » reste sur ton poste, et chacun la remet
 « à traiter » quand il veut.
-**Une carte se lit en trois lignes.** L'**état** d'abord — la seule puce pleine (*à traiter*, *reviewée*,
-*traitée*), le verdict de vérification et les boutons qui agissent ; puis les **alertes**, en rouge seulement
+**Une carte se lit en trois lignes.** L'**état** d'abord — le verdict de vérification et les boutons qui agissent (l'étape
+*à traiter* / *reviewée* / *traitée* n'y est plus écrite : c'est l'onglet où l'on se trouve) ; puis les **alertes**, en rouge seulement
 (CI en échec, conflit, rapport périmé, risque), absentes quand tout va bien ; enfin le reste en **texte gris**
 — relecteurs, ticket, lot, pipeline, couverture —, où ce qui mène quelque part reste cliquable.
 **Par quoi commencer.** Une liste déroulante range la file — **ordre habituel** (le ticket en revue
@@ -778,7 +778,7 @@ Mergerie la lit, il ne la remplace pas.
   **La note n'est pas modifiée** : elle évalue le code produit, le verdict dit si l'on peut fusionner
   maintenant — une bonne note peut voisiner avec « Bloquée ». Mergerie ne retient rien : **Merger** reste
   disponible. Une merge request fusionnée ou fermée n'a pas de verdict. Aucune IA n'intervient dans ce
-  calcul, et le filtre **Prêtes à merger**, la pastille **Prête** / **Bloquée** des cartes et le nombre du
+  calcul, et le filtre **Prêtes à merger**, la pastille pleine **Prête** (coche) / **Bloquée** (cadenas) des cartes et le nombre du
   brief du matin le lisent tous.
 - **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
   (le contrôle n'a pas tranché), **Disparu** (plus signalé, code inchangé), **Corrigé (code modifié)** (git

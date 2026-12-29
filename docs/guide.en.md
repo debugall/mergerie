@@ -89,8 +89,8 @@ shared search (title, author, project, ticket, number: "!260").
 **"Done" is personal**: marking a merge request done only takes it out of YOUR queue. With a shared data
 repository, the review, its score and a re-review request travel; "done" stays on your workstation, and anyone
 puts it back "to review" whenever they like.
-**A card reads in three lines.** The **state** first — the only filled chip (*to review*, *reviewed*, *done*),
-the verification verdict and the buttons that act; then the **alerts**, in red only (failed CI, conflict,
+**A card reads in three lines.** The **state** first — the verification verdict and the buttons that act (the stage
+*to review* / *reviewed* / *done* is no longer written there: it is the tab you are on); then the **alerts**, in red only (failed CI, conflict,
 stale report, risk), absent when all is well; then the rest as **grey text** — reviewers, ticket, batch,
 pipeline, coverage —, where what leads somewhere stays clickable.
 **Where to start.** A dropdown arranges the queue — **usual order** (a ticket in review comes first),
@@ -751,7 +751,7 @@ overridden at launch**. A
   the rule. **The score is not changed**: it rates the code
   produced, the verdict says whether you can merge now — a good score can sit beside “Blocked”. Mergerie holds
   nothing back: **Merge** stays available. A merged or closed merge request has no verdict. No AI takes part
-  in this computation, and the **Ready to merge** filter, the **Ready** / **Blocked** pill on cards and the
+  in this computation, and the **Ready to merge** filter, the filled **Ready** (tick) / **Blocked** (lock) pill on cards and the
   morning brief's number all read it.
 - **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
   settle it), **Gone** (no longer reported, code unchanged), **Fixed (code changed)** (git shows the targeted

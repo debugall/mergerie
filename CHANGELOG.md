@@ -17,6 +17,8 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+## [4.6.1] - 2026-12-29
+
 ### Added
 - **A merge request opens on a decision.** A **Decision** block at the top of the report answers four questions
   in a fixed order: can it be merged (ready, blocked, to decide, unknown), what blocks and where the proof is,
@@ -33,9 +35,10 @@ belongs in the guide (`docs/guide.*.md`).
   “Review report” and “Explanation”, each with its count, instead of two blocks below the report. The Decision
   block stands out (tinted by its verdict) and drops its empty lines; filter chips appear from six findings up.
 - **“Ready to merge” is one rule, and a stricter one.** The morning brief, the list filter and the report read
-  the same computation. A merge request is no longer counted ready with an open blocker finding, a serious
-  finding left uncertain or gone, a review made on an older commit, or a review that was set aside: the number
-  can drop after the update. Cards show a **Ready** or **Blocked** pill.
+  the same computation. A merge request is no longer counted ready with an open blocker finding, a blocker or
+  major finding left uncertain or gone, a review made on an older commit, or a review that was set aside: the
+  number can drop after the update. A green branch on a red base does not block. Cards show a filled **Ready**
+  or **Blocked** pill, and no longer repeat the stage (*reviewed*…) that the tab already says.
 - **English is finished on the server side.** What Mergerie writes itself now follows the language everywhere:
   the instructions added around your prompt, job logs, the verification comment, the backup read-me, the
   access page, the start-up lines. The comment template takes `{commands}`, `{verifier}` and `{time}` (the
@@ -44,6 +47,9 @@ belongs in the guide (`docs/guide.*.md`).
   seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
 
 ### Fixed
+- **Search lists keep their filter.** In a list with a search field, a slower first load could overwrite the
+  filtered options and offer the wrong repository or branch.
+- **The report's “⋯” menu stays clickable** when its button wraps to the left edge on a narrow window.
 - **No red CI badge for a pipeline that ran nothing.** A GitLab pipeline marked failed with no job no longer
   shows “CI ✗” on the card, and “CI ✓” is green (it was drawn in the accent blue).
 - **Forge CI: opening a job's log no longer opens a Jenkins window.** With the Jenkins plugin installed, picking
@@ -633,7 +639,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Code viewer: a pending remark's buttons stay in view.** A draft remark of a full paragraph did not wrap under its line of code, so `Edit` and `Delete`, aligned to the right, went off the panel and had to be fetched with the horizontal scroll. The text now wraps, and `Edit` opens an editor as wide as the one for a new comment instead of a twenty-column textarea to enlarge every time. The amber mark of a pending remark, and the handle to reorder todos, had left with the Jenkins plugin when it was extracted: without that plugin a draft looked like a published comment, and with it the editor shrank to a few words wide. Both are back in the core.
 - **Git → Actions: a branch or tag name wraps in the list to delete.** The list is a narrow column and a long name was cut with an ellipsis, which does not tell two sibling branches apart. It now wraps over several lines, in full.
 
-[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.0...HEAD
+[Unreleased]: https://github.com/debugall/mergerie/compare/v4.6.1...HEAD
+[4.6.1]: https://github.com/debugall/mergerie/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/debugall/mergerie/compare/v4.5.1...v4.6.0
 [4.5.1]: https://github.com/debugall/mergerie/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/debugall/mergerie/compare/v4.4.0...v4.5.0
