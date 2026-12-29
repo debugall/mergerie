@@ -25,6 +25,11 @@ belongs in the guide (`docs/guide.*.md`).
 - **The demo exists in English.** `npx mergerie demo --lang en` (or `MERGERIE_DEMO_LANG=en npm run demo`)
   seeds merge requests, reports, sessions and notes in English; the simulated answers follow the screen.
 
+### Fixed
+- **Exported reviewer skill: no export date, no contradictory instruction.** The skill no longer carries
+  “Exported on …”, mentions the security pass and the optional explanation only when those settings are on, and
+  deletes its working diff once, at the very end.
+
 ## [4.6.0] - 2026-12-28
 
 ### Added
