@@ -5472,6 +5472,10 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
    périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
    (par la boîte d'impression).
 
+**Les pages du chantier** sont proposées en cases à cocher dans les entrées du plan (avec un filtre au-delà de six) :
+cochée, la page sera lue ; décochée, elle sort du plan. Un plan lit **cinq pages au plus** — « Ordonnancer » coche
+les cinq premières, et une sixième est refusée tant qu'une autre n'est pas décochée.
+
 #### Les points du plan : valider, lancer, traiter
 
 L'ordre se lit d'abord sur un **graphe** : une colonne par étape, de gauche à droite, et les points d'une même

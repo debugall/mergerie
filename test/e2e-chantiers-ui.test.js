@@ -606,6 +606,58 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.click('#chantierPiocheVider');
   });
 
+  test('le plan choisit ses pages parmi celles du chantier : cochée elle est lue, décochée elle sort, le filtre masque sans décocher', async () => {
+    await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
+    const w = (await app.api('POST', '/api/workspaces', { name: 'Pages du plan', goal: 'x', criteria: { tickets: ['PGP-1'] } })).body;
+    const url = (n) => `${app.gitlabUrl}/wiki/spaces/DEV/pages/${9000 + n}/Page-${n}`;
+    for (let n = 1; n <= 8; n += 1) {
+      const r = await app.api('POST', `/api/workspaces/${w.uid}/pages`, { url: url(n), title: `Règle ${n}` });
+      assert.equal(r.status, 200, r.text);
+    }
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${w.uid}"]`);
+    await page.waitForSelector(`#chantierPage[data-uid="${w.uid}"]`);
+    await page.locator('#chantierOrdonnancer').click();
+    await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanChantierPages');
+    const caseP = (n) => page.locator(`#jiraPlanChantierPages [data-plan-chpage="${url(n)}"]`);
+    // Huit pages au chantier, un plan en lit cinq : « Ordonnancer » coche les cinq premières, listées par leur titre.
+    assert.equal(await page.locator('#jiraPlanChantierPages [data-plan-chpage]').count(), 8);
+    assert.equal(await page.locator('#jiraPlanChantierPages [data-plan-chpage]:checked').count(), 5);
+    assert.match(await page.locator('#jiraPlanPagesListe').textContent(), /Règle 3/);
+    // Une sixième est refusée, et la case ne reste pas cochée : ce qui est coché est ce qui sera lu.
+    await caseP(7).click();
+    await page.locator('.toast', { hasText: /5 pages au plus/ }).first().waitFor();
+    assert.equal(await caseP(7).isChecked(), false);
+    assert.equal(await page.evaluate(() => PLAN.brouillon.pages.length), 5);
+    // Décochée, la page sort ; une autre prend sa place.
+    await caseP(3).click();
+    await page.waitForFunction((u) => !PLAN.brouillon.pages.includes(u), url(3));
+    assert.doesNotMatch(await page.locator('#jiraPlanPagesListe').textContent(), /Règle 3/);
+    await caseP(7).click();
+    await page.waitForFunction((u) => PLAN.brouillon.pages.includes(u), url(7));
+    assert.match(await page.locator('#jiraPlanPagesListe').textContent(), /Règle 7/);
+    // Le filtre masque sans décocher.
+    await page.fill('#jiraPlanChantierPages [data-plan-filtre-pages]', 'règle 8');
+    assert.equal(await page.locator('#jiraPlanChantierPages label:visible').count(), 1);
+    assert.equal(await page.evaluate(() => PLAN.brouillon.pages.length), 5, 'rien de décoché par le filtre');
+    await page.fill('#jiraPlanChantierPages [data-plan-filtre-pages]', '');
+    // Retirée de la liste par sa croix, sa case se décoche.
+    await page.locator('#jiraPlanPagesListe li', { hasText: 'Règle 1' }).first().locator('button').click();
+    await page.waitForFunction(() => PLAN.brouillon.pages.length === 4);
+    assert.equal(await caseP(1).isChecked(), false, 'la case suit la liste');
+    // Ce que le formulaire enregistre.
+    await page.locator('[data-plan-save]').click();
+    const lu = () => app.db.prepare("SELECT confluence_json FROM jira_plan WHERE label = 'Pages du plan'").get();
+    await attendreServeur(async () => Boolean(lu()), 'le plan enregistré');
+    const pages = JSON.parse(lu().confluence_json).map((x) => (typeof x === 'string' ? x : x.url));
+    assert.deepEqual(pages.slice().sort(), [url(2), url(4), url(5), url(7)].sort());
+    // Plan existant : les cases reflètent ses pages, celle qu'il n'a pas se coche.
+    await page.waitForFunction(() => PLAN.courant && PLAN.courant.id);
+    assert.equal(await caseP(1).isChecked(), false);
+    await caseP(1).click();
+    await page.waitForFunction(() => PLAN.brouillon.pages.length === 5);
+  });
+
   test('un plan se coche dans son onglet « Plan » : la barre le compte, la question l’emporte', async () => {
     await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
     const w = (await app.api('POST', '/api/workspaces', { name: 'Plan coché', goal: 'x', criteria: { tickets: ['PLQ-1'] } })).body;

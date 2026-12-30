@@ -15,6 +15,7 @@
 .jira-plan-ticket { display: flex; align-items: center; gap: 6px; }
 .jira-plan-ticket[hidden] { display: none; }
 .jira-plan-file { cursor: pointer; align-self: flex-start; }
+#jiraPlanChantierPages label[hidden] { display: none; }
 .jira-plan-prompt { width: 100%; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: var(--fs-xs); line-height: 1.5; }
 
 .jira-plan-result-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

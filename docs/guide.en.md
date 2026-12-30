@@ -5212,6 +5212,10 @@ ready, error), the prompt tab a dot when Jira changed since.
    scratch. **Versions** can be re-read (a past version cannot be published). **`Export`**: **Markdown**, **Word** or **PDF** (through the
    print dialog).
 
+**The workspace's pages** are offered as tick boxes in the plan's inputs (with a filter beyond six): ticked, the
+page will be read; unticked, it leaves the plan. A plan reads **five pages at most** — “Schedule” ticks the first
+five, and a sixth is refused until another one is unticked.
+
 #### The plan's points: validate, launch, mark done
 
 The order is first read on a **graph**: one column per step, left to right, and the points of one column can be

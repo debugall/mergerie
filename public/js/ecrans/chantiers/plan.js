@@ -77,6 +77,23 @@ function reposHtml(b) {
       <label class="inline-check"><input type="checkbox" data-plan-repo="${r.id}"${b.repos.includes(r.id) ? ' checked' : ''} /> <span>${esc(r.project)}</span></label>
       ${b.repos.includes(r.id) ? brancheComboHtml(b.branches[r.id] || '') : ''}</div>`).join('');
 }
+/* LES PAGES CONFLUENCE DU PLAN : la liste de ce qui sera lu, puis LES PAGES DU CHANTIER en cases à cocher — cochée,
+   la page rejoint le plan ; décochée, elle en sort. Une page du chantier se lit par son titre. Au-delà de quelques
+   pages, un filtre qui MASQUE sans rien décocher. */
+/* Le serveur ne lit que tant de pages par plan (`confluence.MAX_PAGES`) et coupait le reste EN SILENCE : l'écran le
+   dit et refuse la page de trop, plutôt que de laisser cocher ce qui ne serait pas lu. */
+const PLAN_MAX_PAGES = 5;
+function pagesPlanListeHtml(b) {
+  const titres = new Map(((PLAN.chantier && PLAN.chantier.pages) || []).map((x) => [x.url, x.title]));
+  return b.pages.map((u, i) => `<li><span class="jira-spec-url" title="${esc(u)}">${esc(titres.get(u) || u)}</span> <button type="button" class="btn btn-sm" data-plan-page-del="${i}" title="${esc(tr('ui.delete'))}">×</button></li>`).join('');
+}
+function pagesChantierHtml(b) {
+  const pages = (PLAN.chantier && PLAN.chantier.pages) || [];
+  if (!pages.length) return '';
+  return `<div class="jira-plan-chfiles" id="jiraPlanChantierPages"><span class="field-note">${esc(tr('jira.plan.chantier-pages', { max: PLAN_MAX_PAGES }))}</span>
+      ${pages.length > 6 ? `<input type="search" data-plan-filtre-pages placeholder="${esc(tr('jira.plan.chantier-pages-filtre'))}" aria-label="${esc(tr('jira.plan.chantier-pages-filtre'))}" />` : ''}
+      ${pages.map((x) => `<label class="inline-check" title="${esc(x.url)}"><input type="checkbox" data-plan-chpage="${esc(x.url)}"${b.pages.includes(x.url) ? ' checked' : ''} /> <span>${esc(x.title || x.url)}</span></label>`).join('')}</div>`;
+}
 function piecesHtml(b, v) {
   const enregistrees = (v && v.pieces) || [];
   const lignes = [
@@ -111,7 +128,8 @@ function entreesHtml(b, v) {
       </div>
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.confluence'))}</span>
-        <ul class="jira-spec-pages">${b.pages.map((u, i) => `<li><span class="jira-spec-url" title="${esc(u)}">${esc(u)}</span> <button type="button" class="btn btn-sm" data-plan-page-del="${i}" title="${esc(tr('ui.delete'))}">×</button></li>`).join('')}</ul>
+        <ul class="jira-spec-pages" id="jiraPlanPagesListe">${pagesPlanListeHtml(b)}</ul>
+        ${pagesChantierHtml(b)}
         <div class="jira-spec-add">
           <input type="url" id="jiraPlanPageUrl" aria-label="${esc(tr('jira.spec.add-page-ph'))}" placeholder="${esc(tr('jira.spec.add-page-ph'))}" />
           <button type="button" class="btn btn-sm" data-plan-page-add>${esc(tr('jira.spec.btn.add-page'))}</button>
@@ -245,7 +263,8 @@ function sonderPlan() {
    pour passer de l'un à l'autre. Aucun : « Ordonnancer ». */
 const plansDuChantier = (w) => ((w && w.contenu && w.contenu.plans) || []);
 function poserChantierDuPlan(w) {
-  PLAN.chantier = { uid: w.uid, name: w.name, files: (w.files || []).filter((f) => f.present) };
+  PLAN.chantier = { uid: w.uid, name: w.name, files: (w.files || []).filter((f) => f.present),
+    pages: (w.confluence || []).filter((x) => x.url).map((x) => ({ url: x.url, title: x.title || '' })) };
 }
 function planBarre(w) {
   const box = $('#chantierPlanBarre'); if (!box) return;
@@ -369,7 +388,8 @@ async function nouveauPlanDepuisChantier(w) {
   const nommes = ((w.criteria && w.criteria.tickets) || []).filter((k) => !photo.some((x) => x.key === k))
     .map((k) => ({ key: k, summary: '', status: '', statusCategory: '', coche: true }));
   b.tickets = [...photo, ...nommes];
-  b.pages = (w.confluence || []).map((x) => x.url).filter(Boolean);
+  // Les premières pages du chantier, jusqu'au plafond : les autres se cochent à la place, dans le formulaire.
+  b.pages = (w.confluence || []).map((x) => x.url).filter(Boolean).slice(0, PLAN_MAX_PAGES);
   // Les dépôts locaux du chantier, déjà choisis : on en retire ce qui ne doit pas être lu.
   b.locaux = (w.local_dirs || []).filter((d) => !d.absent).map((d) => ({ root_id: d.root_id, name: d.name }));
   b.repos = depots.filter((r) => refs.has(`${r.forge || 'gitlab'}/${r.project}`)).map((r) => r.id);
@@ -462,6 +482,11 @@ async function lancerPlan(btn) {
 const dansPlan = (el) => el.closest && (el.closest('#chantierPlan') || el.closest('#jiraPlanPostModal'));
 document.addEventListener('input', (e) => {
   if (!dansPlan(e.target) || !PLAN.brouillon) return;
+  if (e.target.matches('[data-plan-filtre-pages]')) {
+    const q = e.target.value.trim().toLowerCase();
+    for (const l of $$('#jiraPlanChantierPages label')) l.hidden = !!q && !`${l.textContent} ${l.title}`.toLowerCase().includes(q);
+    return;
+  }
   if (e.target.matches('[data-plan-filtre-tickets]')) {
     PLAN.brouillon.filtreTickets = e.target.value;
     const q = e.target.value.trim().toLowerCase();
@@ -485,6 +510,21 @@ document.addEventListener('change', async (e) => {
     return;
   }
   if (e.target.matches('[data-plan-ticket], #jiraPlanComments')) { lireFormPlan(); $('#jiraPlanBudget').textContent = budgetTexte(PLAN.brouillon); return; }
+  if (e.target.matches('[data-plan-chpage]')) {
+    // Sur place : la liste et le budget suivent, le reste du formulaire (et le filtre) n'est pas redessiné.
+    lireFormPlan();
+    const b = PLAN.brouillon;
+    const url = e.target.dataset.planChpage;
+    if (e.target.checked && !b.pages.includes(url) && b.pages.length >= PLAN_MAX_PAGES) {
+      e.target.checked = false;
+      toast(tr('jira.plan.pages-max', { max: PLAN_MAX_PAGES }), true);
+      return;
+    }
+    if (e.target.checked) { if (!b.pages.includes(url)) b.pages.push(url); } else b.pages = b.pages.filter((u) => u !== url);
+    $('#jiraPlanPagesListe').innerHTML = pagesPlanListeHtml(b);
+    $('#jiraPlanBudget').textContent = budgetTexte(b);
+    return;
+  }
   if (e.target.matches('[data-plan-chfile]')) {
     const uid = e.target.dataset.planChfile;
     lireFormPlan();
@@ -565,6 +605,7 @@ document.addEventListener('click', async (e) => {
       lireFormPlan();
       const url = ($('#jiraPlanPageUrl').value || '').trim();
       if (!/^https?:\/\//i.test(url)) return;
+      if (!PLAN.brouillon.pages.includes(url) && PLAN.brouillon.pages.length >= PLAN_MAX_PAGES) { toast(tr('jira.plan.pages-max', { max: PLAN_MAX_PAGES }), true); return; }
       if (!PLAN.brouillon.pages.includes(url)) PLAN.brouillon.pages.push(url);
       rendrePlan();
       return;
