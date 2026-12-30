@@ -94,45 +94,117 @@ function comparer(avant, apres) {
    dépôt principal, où vivent `config` et `hooks`. `config.worktree` est propre au worktree.
    Limite connue : un `core.hooksPath` ou un `include.path` DÉJÀ posés par l'utilisateur pointent hors de `.git` ; ce
    qu'ils désignent n'est pas relevé (un changement de ces réglages, lui, l'est : il est dans `config`). */
-function dossiersGitParFichiers(cwd) {
-  /* Comme git : on REMONTE jusqu'au premier `.git` (un projet peut être un sous-dossier d'un dépôt), et on SUIT un
-     lien symbolique. `point` est l'entrée trouvée ; `propre` reste null quand elle existe mais ne se résout pas. */
-  let dossier = path.resolve(cwd);
-  for (;;) {
+const sansFinDeLigne = (x) => String(x).replace(/[\r\n]+$/, '');
+const existe = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+/* Le test de git (`is_git_directory`) : un `HEAD` VALIDE (lien vers `refs/…`, `ref: refs/…` ou un identifiant), et
+   `objects` + `refs` accessibles dans le dossier COMMUN (celui que désigne `commondir`, sinon lui-même). */
+function communDe(d) {
+  try { return path.resolve(d, sansFinDeLigne(fs.readFileSync(path.join(d, 'commondir'), 'utf8'))); } catch (e) { if (e.code === 'ENOENT') return d; throw e; }
+}
+function teteValide(d) {
+  const p = path.join(d, 'HEAD');
+  try {
+    if (fs.lstatSync(p).isSymbolicLink() && fs.readlinkSync(p).startsWith('refs/')) return true;
+    const t = fs.readFileSync(p, 'utf8');
+    return /^ref:\s*refs\//.test(t) || /^(?:[0-9a-f]{64}|[0-9a-f]{40})/i.test(t);
+  } catch { return false; }
+}
+function estDossierGit(d) {
+  if (!teteValide(d)) return false;
+  try {
+    const c = communDe(d);
+    fs.accessSync(path.join(c, 'objects'), fs.constants.X_OK);
+    fs.accessSync(path.join(c, 'refs'), fs.constants.X_OK);
+    return true;
+  } catch { return false; }
+}
+/* EN PLUS de la découverte, et sans en dépendre : à CHAQUE niveau jusqu'à la racine, tout `.git` et tout dossier
+   portant un `HEAD` est relevé (nature, cible, contenu d'un fichier `.git`, validité, config, hooks). Si notre lecture
+   s'écarte un jour de celle de git, un leurre qui devient dépôt — ou l'inverse — change quand même ce relevé.
+   Le CONTENU de `HEAD` n'y entre pas : l'utilisateur change de branche en travaillant. */
+function releveDesNiveaux(depart, dejaReleve = null) {
+  const h = crypto.createHash('sha256');
+  const candidat = (d) => {
+    let c = d;
+    try { c = communDe(d); } catch { c = `illisible:${d}`; }
+    // Le dépôt retenu par la découverte a déjà ses champs (`config`, `hooks`) : ici on ne garde que sa présence.
+    if (c === dejaReleve) return [d, teteValide(d), estDossierGit(d), c].join('|');
+    return [d, teteValide(d), estDossierGit(d), c, empreinteFichier(path.join(c, 'config')), empreinteDossier(path.join(c, 'hooks')),
+      empreinteFichier(path.join(d, 'config.worktree')), empreinteFichier(path.join(d, 'commondir'))].join('|');
+  };
+  for (let dossier = depart; ;) {
     const point = path.join(dossier, '.git');
-    let st = null;
-    try { st = fs.statSync(point); } catch { st = fs.existsSync(point) || estLien(point) ? 'illisible' : null; }
-    if (st) {
-      let propre = null;
-      if (st !== 'illisible' && st.isDirectory()) propre = point;
-      else if (st !== 'illisible' && st.isFile()) {
-        try {
-          const m = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(point, 'utf8'));
-          if (m) propre = path.resolve(dossier, m[1].trim());
-        } catch { /* illisible : `propre` reste null */ }
-      }
-      let reel = null;
-      try { reel = fs.realpathSync(point); } catch { /* lien cassé */ }
-      if (!propre) return { point, reel, propre: null, commun: null };
-      let commun = propre;
-      try { commun = path.resolve(propre, fs.readFileSync(path.join(propre, 'commondir'), 'utf8').trim()); } catch { /* dépôt simple */ }
-      return { point, reel, propre, commun };
+    if (existe(point)) {
+      let nature = 'illisible'; let reel = ''; let brut = '';
+      try {
+        const st = fs.statSync(point);
+        reel = fs.realpathSync(point);
+        nature = st.isDirectory() ? 'dossier' : st.isFile() ? 'fichier' : 'autre';
+        if (st.isFile()) {
+          const contenu = fs.readFileSync(point);
+          brut = crypto.createHash('sha256').update(contenu).digest('hex');
+          const t = contenu.toString('utf8');
+          if (t.startsWith('gitdir: ')) h.update(`cible\0${candidat(path.resolve(dossier, sansFinDeLigne(t.slice(8))))}\0`);
+        } else if (st.isDirectory()) h.update(`dans\0${candidat(point)}\0`);
+      } catch { nature = 'illisible'; }
+      h.update(`point\0${point}\0${nature}\0${reel}\0${brut}\0`);
     }
+    if (existe(path.join(dossier, 'HEAD'))) h.update(`nu\0${candidat(dossier)}\0`);
     const parent = path.dirname(dossier);
-    if (parent === dossier) return null;
+    if (parent === dossier) return h.digest('hex');
     dossier = parent;
   }
 }
-function estLien(p) { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } }
+function dossiersGitParFichiers(cwd) {
+  /* LA DÉCOUVERTE DE GIT, refaite en lisant des fichiers : on part du chemin RÉEL du dossier, et à chaque niveau on
+     regarde `.git` (fichier `gitdir: …` ou dossier git valide), puis si le dossier EST lui-même un dossier git (dépôt
+     nu), puis on remonte. Tout ce qui s'écarte de ce que git accepterait est « irrésolu », jamais « rien à relever ».
+     `traces` : les `.git` rencontrés qui ne sont pas des dépôts — git les ignore, mais leur apparition se voit. */
+  let dossier;
+  try { dossier = fs.realpathSync(cwd); } catch { return { irresolu: `cwd:${cwd}` }; }
+  const depart = dossier;
+  const traces = [];
+  const commun = (propre) => {
+    try { return path.resolve(propre, sansFinDeLigne(fs.readFileSync(path.join(propre, 'commondir'), 'utf8'))); } catch { return propre; }
+  };
+  for (;;) {
+    const point = path.join(dossier, '.git');
+    if (existe(point)) {
+      let st;
+      try { st = fs.statSync(point); } catch { return { irresolu: point }; }   // lien cassé, entrée illisible
+      let reel;
+      try { reel = fs.realpathSync(point); } catch { return { irresolu: point }; }
+      if (st.isFile()) {
+        let brut;
+        try { brut = fs.readFileSync(point); } catch { return { irresolu: point }; }
+        const texte = brut.toString('utf8');
+        // Comme git : le fichier COMMENCE par « gitdir: », seule la fin de ligne est retirée.
+        if (!texte.startsWith('gitdir: ')) return { irresolu: point };
+        const cible = sansFinDeLigne(texte.slice('gitdir: '.length));
+        if (!cible || /[\r\n]/.test(cible)) return { irresolu: point };
+        const propre = path.resolve(dossier, cible);
+        if (!estDossierGit(propre)) return { irresolu: point };
+        return { depart, point, reel, propre, commun: commun(propre), brut: crypto.createHash('sha256').update(brut).digest('hex'), traces };
+      }
+      if (st.isDirectory() && estDossierGit(point)) return { depart, point, reel, propre: point, commun: commun(point), brut: '', traces };
+      traces.push(point);   // pas un dépôt pour git : on le note et on continue vers le parent
+    }
+    if (estDossierGit(dossier)) return { depart, point: dossier, reel: dossier, propre: dossier, commun: commun(dossier), brut: 'nu', traces };
+    const parent = path.dirname(dossier);
+    if (parent === dossier) return { depart, aucun: true, traces };
+    dossier = parent;
+  }
+}
 function empreindreDossierVivant(cwd) {
   const g = dossiersGitParFichiers(cwd);
-  if (!g) return { depot: 'aucun', config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
-  /* `depot` : OÙ est le dépôt (l'entrée `.git` et ce qu'elle désigne vraiment) — un `.git` apparu plus près, un
-     lien redirigé ou un `gitdir:` réécrit changent cette valeur même si les fichiers relevés se ressemblent.
-     Une entrée qui ne se résout pas n'a pas d'empreinte CONSTANTE : elle ne se compare égale à rien. */
-  if (!g.propre) return { depot: `irresolu:${g.point}:${Date.now()}:${Math.random()}`, config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
+  const rien = { config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
+  /* `depot` : OÙ est le dépôt — le chemin réel du projet, l'entrée trouvée, ce qu'elle désigne, le contenu brut d'un
+     fichier `.git`, les `.git` invalides croisés. Un dépôt apparu plus près (nu compris), un lien redirigé, un
+     `gitdir:` réécrit changent cette valeur. Un cas irrésolu n'a pas d'empreinte CONSTANTE : il ne se compare égal à rien. */
+  if (g.irresolu) return { depot: `irresolu:${g.irresolu}:${Date.now()}:${Math.random()}`, ...rien };
+  if (g.aucun) return { depot: `aucun|${g.depart}|${g.traces.join(',')}|${releveDesNiveaux(g.depart)}`, ...rien };
   return {
-    depot: `${g.point}|${g.reel}|${g.propre}|${g.commun}`,
+    depot: [g.depart, g.point, g.reel, g.propre, g.commun, g.brut, g.traces.join(','), releveDesNiveaux(g.depart, g.commun)].join('|'),
     config: empreinteFichier(path.join(g.commun, 'config')),
     hooks: empreinteDossier(path.join(g.commun, 'hooks')),
     configWorktree: empreinteFichier(path.join(g.propre, 'config.worktree')),

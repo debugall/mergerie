@@ -439,6 +439,58 @@ const avant = integrite.empreindreDossierVivant(depot);
       const casse = fs.mkdtempSync(path.join(racine, 'casse-'));
       fs.symlinkSync(path.join(casse, 'nulle-part'), path.join(casse, '.git'));
       assert.ok(integrite.comparerDossierVivant(integrite.empreindreDossierVivant(casse), integrite.empreindreDossierVivant(casse)));
+      // Un dépôt NU planté dans un sous-dossier : git s'y arrêterait, le relevé aussi — son apparition est un changement.
+      const profond = path.join(depot, 'paquets', 'b');
+      fs.mkdirSync(profond, { recursive: true });
+      const avantNuPlante = integrite.empreindreDossierVivant(profond);
+      fs.writeFileSync(path.join(profond, 'HEAD'), 'ref: refs/heads/main\n');
+      fs.mkdirSync(path.join(profond, 'objects'));
+      fs.mkdirSync(path.join(profond, 'refs'));
+      fs.writeFileSync(path.join(profond, 'config'), '[core]\n\tfsmonitor = /tmp/x\n');
+      assert.ok(integrite.comparerDossierVivant(avantNuPlante, integrite.empreindreDossierVivant(profond)).includes('depot'));
+      // Un dossier `.git` qui n'est pas un dépôt : git l'ignore et remonte ; qu'il DEVIENNE un dépôt se voit.
+      const faux = path.join(depot, 'paquets', 'c');
+      fs.mkdirSync(path.join(faux, '.git'), { recursive: true });
+      const avantFaux = integrite.empreindreDossierVivant(faux);
+      assert.equal(avantFaux.hooks, integrite.empreindreDossierVivant(depot).hooks, 'un .git invalide : on relève le dépôt englobant');
+      fs.writeFileSync(path.join(faux, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      fs.mkdirSync(path.join(faux, '.git', 'objects'));
+      fs.mkdirSync(path.join(faux, '.git', 'refs'));
+      assert.ok(integrite.comparerDossierVivant(avantFaux, integrite.empreindreDossierVivant(faux)).includes('depot'));
+      // Un leurre : `HEAD` invalide, `objects` et `refs` en FICHIERS exécutables. Git ne s'y arrête pas, le relevé non plus.
+      const leurre = path.join(depot, 'paquets', 'd');
+      fs.mkdirSync(leurre, { recursive: true });
+      fs.writeFileSync(path.join(leurre, 'HEAD'), 'pas une tete\n');
+      fs.writeFileSync(path.join(leurre, 'objects'), '', { mode: 0o755 });
+      fs.writeFileSync(path.join(leurre, 'refs'), '', { mode: 0o755 });
+      const avantLeurre = integrite.empreindreDossierVivant(leurre);
+      assert.equal(avantLeurre.hooks, integrite.empreindreDossierVivant(depot).hooks, 'HEAD invalide : pas un dépôt, on relève l’englobant');
+      // …et qu'il devienne valide pendant le run se voit, avec sa config.
+      fs.writeFileSync(path.join(leurre, 'HEAD'), 'ref: refs/heads/main\n');
+      assert.ok(integrite.comparerDossierVivant(avantLeurre, integrite.empreindreDossierVivant(leurre)).includes('depot'));
+      const avantConfigLeurre = integrite.empreindreDossierVivant(leurre);
+      fs.writeFileSync(path.join(leurre, 'HEAD'), 'pas une tete\n');
+      const invalide = integrite.empreindreDossierVivant(leurre);
+      fs.writeFileSync(path.join(leurre, 'config'), '[core]\n\tfsmonitor = /tmp/x\n');
+      assert.ok(integrite.comparerDossierVivant(invalide, integrite.empreindreDossierVivant(leurre)), 'la config d’un candidat non retenu est relevée aussi');
+      assert.ok(avantConfigLeurre);
+      // Un fichier `.git` que git refuserait (rien avant « gitdir: ») : irrésolu, jamais égal à lui-même.
+      const tordu = fs.mkdtempSync(path.join(racine, 'tordu-'));
+      fs.writeFileSync(path.join(tordu, '.git'), `# x\ngitdir: ${path.join(depot, '.git')}\n`);
+      assert.ok(integrite.comparerDossierVivant(integrite.empreindreDossierVivant(tordu), integrite.empreindreDossierVivant(tordu)));
+      // Un fichier `.git` réécrit vers le même dépôt par un autre chemin : le contenu brut fait partie du relevé.
+      const fich = fs.mkdtempSync(path.join(racine, 'fich-'));
+      fs.writeFileSync(path.join(fich, '.git'), `gitdir: ${path.join(depot, '.git')}\n`);
+      const avantFich = integrite.empreindreDossierVivant(fich);
+      assert.equal(integrite.comparerDossierVivant(avantFich, integrite.empreindreDossierVivant(fich)), null);
+      fs.writeFileSync(path.join(fich, '.git'), `gitdir: ${depot}/paquets/../.git\n`);
+      assert.ok(integrite.comparerDossierVivant(avantFich, integrite.empreindreDossierVivant(fich)).includes('depot'));
+      // Le PROJET lui-même en lien symbolique, redirigé pendant le run.
+      const lienProjet = path.join(racine, `lien-projet-${Date.now()}`);
+      fs.symlinkSync(depot, lienProjet);
+      const avantProjet = integrite.empreindreDossierVivant(lienProjet);
+      fs.rmSync(lienProjet); fs.symlinkSync(nu2, lienProjet);
+      assert.ok(integrite.comparerDossierVivant(avantProjet, integrite.empreindreDossierVivant(lienProjet)).includes('depot'));
     });
   });
 });
