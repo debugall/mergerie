@@ -119,3 +119,5 @@
 .chantier-plan-barre .spacer { flex: 1 1 auto; }
 .plan-noeud-jira { display: flex; min-width: 0; }
 .plan-noeud-jira .jira-plan-state { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Plein écran de l'onglet Plan : par-dessus l'application, sous les modales. */
+.chantier-plan.chantier-plan-plein { position: fixed; inset: 0; z-index: var(--z-plein); background: var(--bg); padding: 16px 20px; overflow: auto; min-height: 0; }

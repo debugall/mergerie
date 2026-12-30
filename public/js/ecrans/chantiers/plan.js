@@ -279,11 +279,35 @@ function planBarre(w) {
   const nouveau = PLAN.ouvert && !v ? '' : `<button type="button" class="btn btn-sm" data-plan-nouveau>${svgIco('plus')}${esc(tr('chantier.plan.nouveau'))}</button>`;
   // Sortir ce plan du chantier (il n'est pas supprimé) : le geste des autres lignes de la page.
   const exclure = v ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-plan-exclure="${v.id}" title="${esc(tr('chantier.ui.exclure'))}" aria-label="${esc(tr('chantier.ui.exclure'))}">${svgIco('eye-off')}</button>` : '';
-  box.innerHTML = `${choix}${joindre}<span class="spacer"></span>${plans.length ? nouveau : ''}${exclure}`;
+  const plein = v || PLAN.ouvert ? planPleinBouton() : '';
+  box.innerHTML = `${choix}${joindre}<span class="spacer"></span>${plans.length ? nouveau : ''}${exclure}${plein}`;
   if (choix) wireCombo(box, 'chantier-plan-choix', async () => plansDuChantier(chantierPage).map((x) => ({ value: String(x.id), label: nom(x), hint: x.status ? tr(`jira.plan.status.${x.status}`) : '' })));
 }
 /* Changer d'étape (préparer mène au prompt, lancer au résultat) ou ouvrir un plan neuf : les onglets du chantier en
    haut de l'écran, le plan juste dessous — sans défiler pour trouver ce qu'on vient de demander. */
+/* PLEIN ÉCRAN : tout l'onglet Plan (sa barre, les étapes, le graphe, le détail) par-dessus l'application, sous les
+   modales qui s'ouvrent toujours au-dessus. Pas l'API Fullscreen du navigateur : elle masquerait ces modales. */
+function planPleinBouton() {
+  const on = !!PLAN.plein;
+  const libelle = tr(on ? 'chantier.plan.plein-quitter' : 'chantier.plan.plein');
+  return `<button type="button" class="btn btn-icon btn-sm btn-ghost" id="chantierPlanPlein" aria-pressed="${on}" title="${esc(libelle)}" aria-label="${esc(libelle)}">${svgIco(on ? 'close' : 'expand')}</button>`;
+}
+function planPleinEcran(on) {
+  PLAN.plein = !!on;
+  const vue = $('#chantierPlan'); if (!vue) return;
+  vue.classList.toggle('chantier-plan-plein', PLAN.plein);
+  const b = $('#chantierPlanPlein');
+  if (b) b.outerHTML = planPleinBouton();
+  if (b && $('#chantierPlanPlein')) $('#chantierPlanPlein').focus();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#chantierPlanPlein')) planPleinEcran(!PLAN.plein);
+});
+// Échap en sort — sauf si une modale ou une liste ouverte par-dessus le consomme d'abord.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !PLAN.plein || e.defaultPrevented || $('.modal:not([hidden])')) return;
+  planPleinEcran(false);
+});
 function planEnHaut() {
   const rep = $('#chantierPage .chantier-onglets') || $('#chantierPlan');
   if (!rep) return;
@@ -305,6 +329,7 @@ function fermerVuePlan() {
 function planDansOnglet(w, actif) {
   const vue = $('#chantierPlan'); if (!vue) return;
   if (!actif) {
+    if (PLAN.plein) planPleinEcran(false);   // quitter l'onglet quitte le plein écran
     if (!vue.hidden) { vue.hidden = true; clearTimeout(PLAN.timer); if (adresseEstUnPlan()) oublierAdresse(); }
     return;
   }

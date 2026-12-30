@@ -5200,7 +5200,7 @@ of Jira tickets belongs to each workstation.
 
 ### Schedule: the workspace's Jira plan
 
-A **plan** is born in a workspace — **Schedule** on its page — and lives in its **Plan** tab, which shows it directly; its address (`#/chantiers/<workspace>/plans/<n>`) reopens it directly. It takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
+A **plan** is born in a workspace — **Schedule** on its page — and lives in its **Plan** tab, which shows it directly (its **Full screen** button stretches it to the whole window, Esc leaves); its address (`#/chantiers/<workspace>/plans/<n>`) reopens it directly. It takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
 the batch's **functional specification**, what each one is **missing** to be deliverable without going back and
 forth, and the **tickets to create** nobody wrote (a technical prerequisite, a migration, tests). A plan belongs to **the workstation**: neither its inputs
 nor its prompt go to the shared data repository.

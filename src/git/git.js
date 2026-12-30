@@ -524,18 +524,24 @@ function ensureRepo(cfg, repo, onLog = () => {}) {
    retouches, en arrière-plan, butait sur son verrou (« could not lock config file … File exists »), mettant le projet
    en erreur. Vu sur la CI, deux tests d'un coup. Lire l'adresse ne verrouille rien ; l'adresse ne change presque
    jamais (un jeton ou un protocole modifié dans Réglages). Quand il faut vraiment l'écrire, on patiente sur le verrou. */
-async function poserOrigine(dir, url, opts = {}) {
-  try {
-    const { stdout } = await run('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, okCodes: [1] });
-    if (String(stdout || '').trim() === url) return false;
-  } catch { /* illisible : on écrit */ }
+/* PATIENTER SUR LE VERROU DE `.git/config` : une commande qui l'écrit et bute sur celui d'un autre git est rejouée,
+   quelques fois, de plus en plus tard. À réserver aux commandes qu'on peut rejouer telles quelles. */
+async function surVerrouConfig(fn) {
   for (let essai = 0; ; essai += 1) {
-    try { await run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, ...opts }); return true; }   // eslint-disable-line no-await-in-loop
+    try { return await fn(); }   // eslint-disable-line no-await-in-loop
     catch (e) {
       if (essai >= 5 || !/could not lock config file/i.test(String(e && e.message))) throw e;
       await new Promise((r) => { setTimeout(r, 120 * (essai + 1)); });   // eslint-disable-line no-await-in-loop
     }
   }
+}
+async function poserOrigine(dir, url, opts = {}) {
+  try {
+    const { stdout } = await run('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, okCodes: [1] });
+    if (String(stdout || '').trim() === url) return false;
+  } catch { /* illisible : on écrit */ }
+  await surVerrouConfig(() => run('git', ['remote', 'set-url', 'origin', url], { cwd: dir, ...opts }));
+  return true;
 }
 
 async function ensureRepoSeul(cfg, repo, onLog) {
@@ -873,9 +879,12 @@ async function refExists(cwd, ref) {
   catch { return false; }
 }
 
-// (Re)crée la branche `branch` à partir de startPoint et s'y positionne.
+/* (Re)crée la branche `branch` à partir de startPoint et s'y positionne. Parti d'une branche distante, `checkout -B`
+   écrit le suivi dans `.git/config` : pendant qu'un autre git tient ce verrou (relecture des retouches en
+   arrière-plan), il échouait — « could not lock config file » — et le projet tombait en erreur, vu sur la CI.
+   `-B` se rejoue tel quel : on patiente. */
 async function createBranchFrom(cwd, branch, startPoint, onLog) {
-  await run('git', ['checkout', '-B', branch, startPoint], { cwd, onLog });
+  await surVerrouConfig(() => run('git', ['checkout', '-B', branch, startPoint], { cwd, onLog }));
 }
 
 // Se positionne sur une branche locale existante.
