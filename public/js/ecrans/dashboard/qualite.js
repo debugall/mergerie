@@ -41,7 +41,7 @@ function dashQualiteHtml(s) {
           trie autrement, se garde d'un mois sur l'autre. Il n'existait aucun export dans tout
           l'onglet — on recopiait à la main ou on faisait une capture d'écran. */''}
     <button type="button" id="statsExport" class="btn btn-sm btn-ghost" title="${esc(tr('stats.export.title'))}">${svgIco('download')}<span>${esc(tr('stats.export.btn'))}</span></button></h3>${dashCap('stats.help.proj')}
-    <div class="md-tablewrap"><table class="md-table"><thead><tr><th>${tr('stats.col.project')}</th><th>${tr('stats.col.reviewed')}</th><th>${tr('stats.col.pending')}</th><th>${tr('stats.col.avg')}</th><th>${tr('stats.col.worst')}</th><th title="${esc(tr('stats.col.resolution-hint'))}">${tr('stats.col.resolution')}</th><th title="${esc(tr('stats.col.trend-hint'))}">${tr('stats.col.trend')}</th><th>${tr('stats.col.last-commit')}</th></tr></thead>
+    <div class="md-tablewrap dash-defile"><table class="md-table"><thead><tr><th>${tr('stats.col.project')}</th><th>${tr('stats.col.reviewed')}</th><th>${tr('stats.col.pending')}</th><th>${tr('stats.col.avg')}</th><th>${tr('stats.col.worst')}</th><th title="${esc(tr('stats.col.resolution-hint'))}">${tr('stats.col.resolution')}</th><th title="${esc(tr('stats.col.trend-hint'))}">${tr('stats.col.trend')}</th><th>${tr('stats.col.last-commit')}</th></tr></thead>
     ${/* CHAQUE NOMBRE EST UNE PORTE. Un tableau qui décrit sans donner de chemin fait relire
           des chiffres qu'on ne peut pas suivre : « pire 5,5 » et « en attente 3 » ouvrent
           Reviews sur CE projet, au bon stade. Les statistiques déclenchent le travail. */''}
@@ -95,9 +95,9 @@ function dashQualiteHtml(s) {
     <h4>${esc(tr('stats.fix.table.title'))}</h4>
     <div class="md-tablewrap"><table class="md-table stats-fix-table">${enteteFix}<tbody>${fx.tranches.map((r) => ligneFix(r, esc(tr(`stats.fix.tranche.${r.tranche}`)))).join('')}</tbody></table></div>
     ${fx.repos.length ? `<details class="stats-fix-repos"><summary>${esc(tr('stats.fix.by-repo'))}</summary>
-      <div class="md-tablewrap"><table class="md-table">${enteteFix}<tbody>${fx.repos.map((r) => ligneFix(r, `<button type="button" class="stat-porte" data-stat-projet="${esc(r.project)}" data-stat-seg="reviewed" title="${esc(tr('stats.fix.go'))}">${esc(r.project)}</button>`)).join('')}</tbody></table></div></details>` : ''}
+      <div class="md-tablewrap dash-defile"><table class="md-table">${enteteFix}<tbody>${fx.repos.map((r) => ligneFix(r, `<button type="button" class="stat-porte" data-stat-projet="${esc(r.project)}" data-stat-seg="reviewed" title="${esc(tr('stats.fix.go'))}">${esc(r.project)}</button>`)).join('')}</tbody></table></div></details>` : ''}
     <h4>${esc(tr('stats.fix.list.title'))}</h4>
-    ${fx.links.length ? `<div class="md-tablewrap"><table class="md-table stats-fix-list"><tbody>${fx.links.map((p) => `<tr>
+    ${fx.links.length ? `<div class="md-tablewrap dash-defile"><table class="md-table stats-fix-list"><tbody>${fx.links.map((p) => `<tr>
         <td><button type="button" class="lien-reglage" data-stat-mr="${p.origin.id}" title="${esc(tr('stats.fix.go'))}">!${esc(String(p.origin.iid))}</button> ${esc(p.origin.title)}<div class="muted">${esc(p.origin.project)}${p.origin.note != null ? ` · ${esc(fmtNote10(p.origin.note * 10))}` : ''}</div></td>
         <td>${esc(refFix(p))}<div class="fix-kind">${esc(kindFix(p))}${p.bug_qualified ? ` · ${esc(tr('stats.fix.col.bug'))}` : ''}${p.large ? ` · ${esc(tr('mr.fix.large'))}` : ''}</div></td>
         <td class="stats-top-tok">${esc(joursF(p.days))}</td>
@@ -110,7 +110,7 @@ function dashQualiteHtml(s) {
      là qu'il y a quelque chose à faire. */
   const vpd = s.verifsParDepot || [];
   const vpdHtml = `<div class="dash-card" id="dashVerifs"><h3>${tr('stats.verifs.title')}</h3>${dashCap('stats.verifs.help')}
-    ${vpd.length ? `<div class="md-tablewrap"><table class="md-table"><tbody>${vpd.map((v) => `<tr>
+    ${vpd.length ? `<div class="md-tablewrap dash-defile"><table class="md-table"><tbody>${vpd.map((v) => `<tr>
         <td>${esc(v.project)}</td>
         <td class="stats-top-tok">${esc(String(v.taux))} %</td>
         <td class="muted">${esc(tr('stats.verifs.detail', { verts: v.verts, total: v.total }))}</td>
@@ -143,7 +143,8 @@ function dashQualiteHtml(s) {
 
   /* LES CONSTATS DÉMENTIS, MOTIF PAR MOTIF — le pendant des constats qui reviennent : ce que la review affirme
      à tort, et la règle qui lui évite de le redire. Un motif vu sur UNE seule merge request est le plus souvent
-     du bruit : il reste lisible, replié. Le bouton prépare une règle NÉGATIVE, la raison du démenti en brouillon. */
+     du bruit : il reste lisible, replié. Le bouton prépare une règle NÉGATIVE. La raison n'y entre que si un HUMAIN l'a écrite (un rejet) : celle du
+     contrôleur vient d'un agent qui a lu la MR — elle se lit à côté, elle ne devient pas une consigne de review toute seule. */
   const dem = s.dementis || [];
   const demLigne = (r) => `<tr data-dem-n="${r.count}">
       <td>${esc(r.title)}<div class="muted stats-rec-files">${r.projects.map((x) => `<code>${esc(x)}</code>`).join(' ')} ${r.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</div>
@@ -153,9 +154,9 @@ function dashQualiteHtml(s) {
     r.rejected ? esc(r.by ? tr('stats.refuted.src.rejected-by', { n: r.rejected, name: r.by }) : tr('stats.refuted.src.rejected', { n: r.rejected })) : '',
   ].filter(Boolean).join(' · ')}</div></td>
       <td><button type="button" class="lien-reglage" data-stat-mr="${r.mr.id}" title="${esc(tr('stats.fix.go'))}">!${esc(String(r.mr.iid))}</button></td>
-      <td><button type="button" class="btn btn-sm" data-rec-rule="${esc(r.title)}" data-rec-content="${esc(tr(r.reason ? 'stats.refuted.draft' : 'stats.refuted.draft-bare', { title: r.title, reason: r.reason }))}"${r.projects.length === 1 && r.files.length ? ` data-rec-files="${esc(r.files.join(','))}" data-rec-project="${esc(r.projects[0])}"` : ''}>${esc(tr('stats.recurring.rule'))}</button></td>
+      <td><button type="button" class="btn btn-sm" data-rec-rule="${esc(r.title)}" data-rec-content="${esc(tr(r.human && r.reason ? 'stats.refuted.draft' : 'stats.refuted.draft-bare', { title: r.title, reason: r.reason }))}"${r.projects.length === 1 && r.files.length ? ` data-rec-files="${esc(r.files.join(','))}" data-rec-project="${esc(r.projects[0])}"` : ''}>${esc(tr('stats.recurring.rule'))}</button></td>
     </tr>`;
-  const demTable = (lignes) => `<div class="md-tablewrap"><table class="md-table"><tbody>${lignes.map(demLigne).join('')}</tbody></table></div>`;
+  const demTable = (lignes) => `<div class="md-tablewrap dash-defile"><table class="md-table"><tbody>${lignes.map(demLigne).join('')}</tbody></table></div>`;
   const demFreq = dem.filter((r) => r.count >= 2); const demSeuls = dem.filter((r) => r.count < 2);
   const demHtml = `<div class="dash-card" id="dashDementis"><h3>${tr('stats.refuted.title')}</h3>${dashCap('stats.refuted.help')}
     ${demFreq.length ? demTable(demFreq) : `<p class="muted">${esc(tr(dem.length ? 'stats.refuted.none-twice' : 'stats.refuted.empty'))}</p>`}
@@ -246,7 +247,7 @@ function dashControleHtml(fc) {
     fc.unverified ? ligne('unverified', String(fc.unverified), tr('stats.check.passes', { n: fc.passes, count: fc.passes }), 'is-relire') : '',
   ].join('');
   const tableau = (cle, entetes, lignes) => (lignes.length ? `<div class="check-coupe"><h4>${esc(tr(`stats.check.${cle}.title`))}</h4><p class="muted dash-floor">${esc(tr(`stats.check.${cle}.court`))}</p>
-    <div class="md-tablewrap"><table class="md-table"><thead><tr>${entetes.map((e) => `<th>${esc(tr(e))}</th>`).join('')}</tr></thead><tbody>${lignes.join('')}</tbody></table></div></div>` : '');
+    <div class="md-tablewrap dash-defile"><table class="md-table"><thead><tr>${entetes.map((e) => `<th>${esc(tr(e))}</th>`).join('')}</tr></thead><tbody>${lignes.join('')}</tbody></table></div></div>` : '');
   const sev = tableau('sev', ['stats.check.col.severity', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate'],
     fc.bySeverity.map((r) => `<tr><td>${esc(tr(`sev.${r.severity}`))}</td><td>${r.total}</td><td>${r.refuted}</td><td>${pct(r.rate)}</td></tr>`));
   const agents = tableau('agent', ['stats.check.col.agent', 'stats.check.col.total', 'stats.check.col.refuted', 'stats.check.col.rate', 'stats.check.col.uncertain'],

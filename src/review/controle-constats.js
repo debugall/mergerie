@@ -286,21 +286,24 @@ function statistiques(lignes) {
    Les démentis MÉCANIQUES n'y sont pas : un fichier absent ou une ligne hors du fichier est une invention pure,
    aucune règle ne s'en tire — ils restent dans le taux. Regroupés par titre normalisé, comptés en merge
    requests DISTINCTES (trois passes d'une même MR ne font pas trois preuves) ; la raison montrée est la plus
-   récente, celle d'un humain d'abord. */
+   récente, celle d'un humain d'abord — `human` le dit : seule une raison ÉCRITE PAR UN HUMAIN peut être proposée comme
+   texte de règle (celle du contrôleur est le produit d'un agent qui a lu le code de la MR, donc orientable par lui). */
 const titreNormal = (x) => String(x || '').trim().toLowerCase().replace(/[.\s]+$/, '');
+/* Titres et raisons viennent d'un agent qui a lu la MR, ou d'un autre poste : une ligne, bornée, avant d'aller à l'écran. */
+const uneLigneBornee = (x, max) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, max);
 function dementis(lignes, rejets = [], max = 40) {
   const groupes = new Map();
   const poser = (source, titre, { mr, fichier, raison, auteur, quand }) => {
     const cle = titreNormal(titre);
     if (!cle || !mr || !mr.id) return;
-    const g = groupes.get(cle) || { title: String(titre).trim(), mrs: new Map(), files: new Set(), check: new Set(), rejected: new Set(), dernier: null };
+    const g = groupes.get(cle) || { title: uneLigneBornee(titre, 200), mrs: new Map(), files: new Set(), check: new Set(), rejected: new Set(), dernier: null };
     g.mrs.set(mr.id, mr);
     if (fichier) g.files.add(fichier);
     g[source === 'rejet' ? 'rejected' : 'check'].add(mr.id);
     const d = g.dernier;
     const humain = source === 'rejet';
     if (!d || (humain && !d.humain) || (humain === d.humain && String(quand) > String(d.quand))) {
-      g.dernier = { humain, quand, raison: String(raison || '').slice(0, 400), auteur: auteur || null, mr };
+      g.dernier = { humain, quand, raison: uneLigneBornee(raison, 400), auteur: auteur || null, mr };
     }
     groupes.set(cle, g);
   };
@@ -321,7 +324,7 @@ function dementis(lignes, rejets = [], max = 40) {
     projects: [...new Set([...g.mrs.values()].map((m) => m.project))].sort(),
     files: [...g.files].sort().slice(0, 6),
     check: g.check.size, rejected: g.rejected.size,
-    reason: g.dernier.raison, by: g.dernier.auteur, at: g.dernier.quand, mr: g.dernier.mr,
+    reason: g.dernier.raison, human: g.dernier.humain, by: g.dernier.auteur, at: g.dernier.quand, mr: g.dernier.mr,
   })).sort((a, b) => (b.count - a.count) || (b.rejected - a.rejected) || String(b.at).localeCompare(String(a.at))).slice(0, max);
 }
 

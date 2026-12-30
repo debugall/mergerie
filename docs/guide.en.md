@@ -3243,7 +3243,9 @@ human **rejected by hand** (with their name). Mechanical refutations (missing fi
 left out: pure inventions, no rule comes out of them; they stay in the rate. Each pattern counts its
 **distinct** merge requests, shows the latest reason (a human's first) and leads to the report. A pattern
 seen **only once** is folded under `Seen only once`. `Make it a rule` opens the form with a **negative** rule
-pre-filled — "Do not raise …" followed by the reason. Read it before saving: the check can be wrong too.
+pre-filled — "Do not raise …", followed by the reason **only when a human wrote it** (a rejection): the check's reason
+comes from an agent that read the merge request, so it is shown on the row but never becomes an instruction on
+its own. Read before saving: the check can be wrong too.
 
 **Findings that keep coming back.** The same finding raised on **at least three merge requests of the same
 repository**: that is the raw material of a review rule, and `Make it a rule` opens the form pre-filled —

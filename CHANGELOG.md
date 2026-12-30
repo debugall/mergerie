@@ -22,6 +22,10 @@ belongs in the guide (`docs/guide.*.md`).
   the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
   rule** pre-fills a review rule telling the review not to raise it again.
 
+### Changed
+- **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
+  stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
+
 ## [4.6.1] - 2026-12-29
 
 ### Added

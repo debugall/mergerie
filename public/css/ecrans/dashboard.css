@@ -140,9 +140,20 @@ button.pab:hover .pab-name { color: var(--accent); }
 .dash-equipe h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
 .dash-equipe-liste { margin: 0; padding-left: 18px; }
 .dash-equipe-liste li { margin: 3px 0; }
-.dash-equipe-liste ul { margin: 2px 0 4px; padding-left: 18px; color: var(--muted); font-size: var(--fs-sm); }
+.dash-equipe-liste ul { margin: 2px 0 4px; padding-left: 18px; color: var(--muted); font-size: var(--fs-sm); max-height: 150px; overflow-y: auto; }
 
 /* Constats démentis, par motif : la raison du démenti sous le titre, les motifs vus une fois repliés. */
 .dem-raison { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); font-size: var(--fs-sm, 12px); }
 .dem-seuls { margin-top: 10px; }
 .dem-seuls > summary { cursor: pointer; color: var(--muted); }
+
+/* Un tableau « par dépôt » ne commande pas la hauteur de la page : cinquante dépôts défilent DANS le tableau,
+   l'en-tête restant en vue. Bordures SÉPARÉES (une à droite et une en bas par cellule, le premier rang et la
+   première colonne fermant le cadre) : en `collapse`, le fond d'un en-tête collé ne couvre pas ses bordures ni
+   son remplissage, et les lignes qui défilent se voient au travers. */
+.dash-defile { max-height: 360px; overflow-y: auto; }
+.dash-defile .md-table { border-collapse: separate; border-spacing: 0; }
+.dash-defile .md-table th, .dash-defile .md-table td { border-width: 0 1px 1px 0; }
+.dash-defile .md-table > :first-child > tr:first-child > * { border-top-width: 1px; }
+.dash-defile .md-table tr > :first-child { border-left-width: 1px; }
+.dash-defile thead { position: sticky; top: 0; z-index: 1; }

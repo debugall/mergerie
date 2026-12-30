@@ -256,8 +256,11 @@ describe('contrôle des constats', () => {
     assert.deepEqual(g.projects, ['p1', 'p2']);
     assert.deepEqual(g.files, ['src/a.js', 'src/b.js', 'src/c.js']);
     // La raison d'un humain l'emporte sur celle du contrôle, même plus ancienne.
-    assert.deepEqual([g.reason, g.by, g.mr.iid], ['le schéma refuse null', 'Ana', 40]);
-    assert.deepEqual([d[1].reason, d[1].by, d[1].mr.iid], ['raison Seul', null, 20]);
+    assert.deepEqual([g.reason, g.human, g.by, g.mr.iid], ['le schéma refuse null', true, 'Ana', 40]);
+    assert.deepEqual([d[1].reason, d[1].human, d[1].by, d[1].mr.iid], ['raison Seul', false, null, 20]);
+    // Une raison ou un titre sur plusieurs lignes, démesurés : une ligne, bornée.
+    const [long] = controle.dementis([passe(9, 'p', '2026-01-01', [{ title: `T\n${'x'.repeat(500)}`, verdict: 'refuted', source: 'ia', raison: `a\n\nb ${'y'.repeat(900)}` }])]);
+    assert.ok(!/\n/.test(long.title + long.reason) && long.title.length === 200 && long.reason.length === 400);
     assert.deepEqual(controle.dementis([], []), []);
   });
 

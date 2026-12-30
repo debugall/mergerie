@@ -33,7 +33,7 @@ function dashFluxHtml(s) {
       ${dashTile(tr('stats.cycle.to-merge'), dureeH(cyc.to_merge_h))}
     </div>
     <p class="muted">${esc(tr('stats.cycle.count', { n: cyc.n, count: cyc.n }))}</p>
-    ${(cyc.projets || []).length > 1 ? `<div class="md-tablewrap"><table class="md-table"><thead><tr>
+    ${(cyc.projets || []).length > 1 ? `<div class="md-tablewrap dash-defile"><table class="md-table"><thead><tr>
         <th>${esc(tr('stats.col.project'))}</th><th>${esc(tr('stats.cycle.total'))}</th>
         <th>${esc(tr('stats.cycle.to-review'))}</th><th>${esc(tr('stats.cycle.to-merge'))}</th><th>${esc(tr('stats.cycle.n'))}</th></tr></thead>
       <tbody>${cyc.projets.map((p) => `<tr><td>${esc(p.project)}</td><td>${esc(dureeH(p.total_h))}</td>

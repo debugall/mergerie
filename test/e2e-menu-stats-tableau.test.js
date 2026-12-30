@@ -360,7 +360,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
 
   /* LES CONSTATS DÉMENTIS, PAR MOTIF : le mineur réfuté par l'IA sur alpha ET sur beta ne fait qu'un motif (deux
      merge requests) ; le bloquant réfuté MÉCANIQUEMENT n'y est pas ; un rejet fait à la main, vu une seule fois,
-     reste replié. Le bouton prépare une règle NÉGATIVE, la raison en brouillon. */
+     reste replié. Le bouton prépare une règle NÉGATIVE ; la raison n'y entre que venue d'un humain. */
   test('les constats démentis, par motif : contrôle et rejets, mécaniques exclus, et une règle négative pré-remplie', async () => {
     app.db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
       .run('rejet-stats-1', donnees.mr.a4, 'fp-rejet', 'src/voulu.js', 'Faux positif assumé', 'Voulu : contrat du prestataire', 'Ana', seed.ilYa(seed.H));
@@ -388,11 +388,43 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     await frequents.first().locator('[data-rec-rule]').click();
     await page.waitForFunction(() => { const f = document.querySelector('#ruleForm'); return f && f.content.value.startsWith('Ne pas signaler'); });
     assert.deepEqual(await page.evaluate(() => { const f = document.querySelector('#ruleForm'); return [f.label.value, f.content.value, f.path_match.value]; }),
-      ['minor refuted', 'Ne pas signaler « minor refuted » : r', '**']);
+      ['minor refuted', 'Ne pas signaler « minor refuted ».', '**'], 'la raison du contrôleur (un agent) ne devient pas une consigne');
+    // Un rejet fait à la main, lui, apporte sa raison : un humain l'a écrite.
+    await allerStats(page, 'qualite');
+    await page.locator('#dashDementis details.dem-seuls > summary').click();
+    await page.locator('#dashDementis details.dem-seuls [data-rec-rule]').first().click();
+    await page.waitForFunction(() => { const f = document.querySelector('#ruleForm'); return f && f.content.value.includes('Faux positif'); });
+    assert.equal(await page.evaluate(() => document.querySelector('#ruleForm').content.value), 'Ne pas signaler « Faux positif assumé » : Voulu : contrat du prestataire');
     await allerStats(page, 'qualite');
   });
 
+  /* CINQUANTE DÉPÔTS N'ALLONGENT PAS LA PAGE : les deux tableaux « par dépôt » (délai de cycle, par projet) ont une
+     hauteur bornée et défilent en eux-mêmes, l'en-tête restant en vue. */
+  test('les tableaux par dépôt défilent en eux-mêmes, en-tête collé', async () => {
+    for (const [sub, sel] of [['flux', '#dashboard .dash-defile'], ['qualite', '#dashProjets .dash-defile']]) {
+      await ouvrirSousOnglet(page, sub);
+      const boite = page.locator(sel);
+      assert.equal(await boite.count(), 1, sub);
+      const st = await boite.evaluate((d) => { const c = getComputedStyle(d); const th = getComputedStyle(d.querySelector('thead')); return [c.maxHeight, c.overflowY, th.position, th.top]; });
+      assert.deepEqual(st, ['360px', 'auto', 'sticky', '0px'], sub);
+      // Avec cinquante lignes, c'est le tableau qui défile, pas la page.
+      const [haut, defile] = await boite.evaluate((d) => {
+        const tb = d.querySelector('tbody'); const l = tb.querySelector('tr');
+        for (let i = 0; i < 50; i += 1) tb.appendChild(l.cloneNode(true));
+        return [d.clientHeight, d.scrollHeight > d.clientHeight];
+      });
+      assert.ok(haut <= 360 && defile, `${sub} : ${haut}px, défile=${defile}`);
+    }
+    await ouvrirSousOnglet(page, 'flux'); await ouvrirSousOnglet(page, 'qualite');   // rendu d'origine rétabli
+    // Partout où Qualité liste des dépôts : contrôle des constats, constats démentis, taux de vert.
+    for (const id of ['dashControle', 'dashDementis', 'dashVerifs']) {
+      const n = await page.locator(`#${id} .md-tablewrap`).count();
+      assert.ok(n > 0 && n === await page.locator(`#${id} .md-tablewrap.dash-defile`).count(), `${id} : ${n} tableau(x), tous bornés`);
+    }
+  });
+
   test('le Top 5 de la forge et la carte d’activité sont chargés à part', async () => {
+
     await ouvrirSousOnglet(page, 'apercu');
     await page.waitForSelector('#dashTop5 tbody tr');
     await page.waitForSelector('#dashActivity .pab');

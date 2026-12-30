@@ -3398,7 +3398,9 @@ absent, ligne hors du fichier) n'y figurent pas : ce sont des inventions pures, 
 ils restent dans le taux. Chaque motif compte ses merge requests **distinctes**, montre la raison la plus
 récente (celle d'un humain d'abord) et mène au rapport. Un motif vu **une seule fois** est replié sous
 `Vus une seule fois`. `En faire une règle` ouvre le formulaire avec une règle **négative** pré-remplie —
-« Ne pas signaler … » suivi de la raison. Relis-la avant d'enregistrer : le contrôle peut se tromper lui aussi.
+« Ne pas signaler … », suivi de la raison **seulement si un humain l'a écrite** (un rejet) : celle du contrôle
+vient d'un agent qui a lu la merge request, elle se lit sur la ligne mais ne devient pas une consigne toute
+seule. Relis avant d'enregistrer : le contrôle peut se tromper lui aussi.
 
 **Constats qui reviennent.** Le même constat relevé sur **au moins trois merge requests d'un même dépôt** :
 c'est la matière première d'une règle de review, et `En faire une règle` ouvre le formulaire pré-rempli —
