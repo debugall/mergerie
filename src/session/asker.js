@@ -31,6 +31,7 @@ const { getConfig } = require('../data/config');
 const chantierQuestion = require('../notes/chantiers-question');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const localrepos = require('../git/localrepos');
+const integrite = require('../git/integrite');
 const jiraplan = require('../integrations/jiraplan');
 
 const now = () => new Date().toISOString();
@@ -147,6 +148,9 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
     throw e;
   }
   const addDirs = locaux.map((d) => d.path);
+  // Relevé AVANT le run : la configuration git et les hooks de ces dossiers ne doivent pas avoir bougé après.
+  const empreintes = new Map();
+  for (const d of locaux) empreintes.set(d.path, await integrite.empreindre(d.path));
   const saveur = locaux.length ? 'explore' : 'ask';
   const locauxBloc = locaux.length
     ? `\n\n${t('ask.prompt.locaux')}\n${locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`).join('\n')}`
@@ -199,6 +203,23 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
   } catch (e) {
     setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
     throw e;
+  }
+
+  /* LECTURE SEULE, PROUVÉE APRÈS COUP sur les dépôts locaux lus : rien n'y est remis à zéro (ce sont les dossiers de
+     l'utilisateur), mais une configuration git ou un hook changé pendant le run met la passe en erreur, réponse écartée. */
+  if (agentpolicy.integriteExigee()) {
+    const touches = [];
+    for (const d of locaux) {
+      const c = integrite.comparerDossierVivant(empreintes.get(d.path), await integrite.empreindre(d.path));
+      if (c) touches.push(`${d.name} (${c.join(', ')})`);
+    }
+    if (touches.length) {
+      const detail = touches.join(' ; ');
+      onLog(t('log.explore.compromised', { detail }));
+      const e = new Error(t('err.explore-compromised', { detail }));
+      setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
+      throw e;
+    }
   }
 
   let contenu = '';

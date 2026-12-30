@@ -84,4 +84,13 @@ function comparer(avant, apres) {
   return changes.length ? changes : null;
 }
 
-module.exports = { empreindre, comparer };
+/* UN DOSSIER DE TRAVAIL DE L'UTILISATEUR ouvert en lecture à un agent (dépôt local lu par un plan) : il y travaille
+   peut-être pendant le run, donc `head` et `statut` ne prouvent rien. Ce que LUI ne change pas en codant — la
+   configuration du dépôt et ses hooks — est ce qu'un agent détourné y planterait : c'est cela qu'on compare. */
+function comparerDossierVivant(avant, apres) {
+  const c = comparer(avant, apres);
+  const graves = c ? c.filter((x) => x === 'config' || x === 'hooks') : [];
+  return graves.length ? graves : null;
+}
+
+module.exports = { empreindre, comparer, comparerDossierVivant };

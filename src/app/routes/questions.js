@@ -200,6 +200,8 @@ app.delete('/api/questions/:id', wrap((req, res) => {
   agentpass.removeTask('ask', id);                       // pas de FK : nettoyage explicite
   pieces.removeOwner('ask', id);
   db.prepare('DELETE FROM question WHERE id = ?').run(id);
+  // Un plan de tickets dont c'était la session : le lien part avec elle (un id de ligne peut être réattribué).
+  db.prepare('UPDATE jira_plan SET question_id = NULL WHERE question_id = ?').run(id);
   try { fs.rmSync(path.join(TASKS_DIR, 'ask', String(id)), { recursive: true, force: true }); } catch { /* rien */ }
   res.json({ ok: true });
 }));

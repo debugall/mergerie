@@ -1121,6 +1121,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
     catch (e) { onLog(t('log.explore.local-absent', { name: String((d && d.name) || '?'), message: e.message })); }
   }
   const addDirs = locaux.map((d) => d.path);
+  for (const d of locaux) empreintesAvant.set(d.path, await integrite.empreindre(d.path));
   const listing = [
     ...dirs.map((d) => `- \`${d.dir}/\` → projet **${d.project}**, branche \`${d.branch}\``),
     ...locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`),
@@ -1259,6 +1260,13 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       if (!agentpolicy.integriteExigee()) break;   // yolo sans politique : l'agent a le droit d'écrire, rien à reprocher
       const c = integrite.comparer(empreintesAvant.get(d.cwd), await integrite.empreindre(d.cwd));
       if (c) parDepot.push(`${d.project} (${c.join(', ')})`);
+    }
+    /* LES DÉPÔTS LOCAUX : jamais remis à zéro, mais leur configuration git et leurs hooks sont relevés comme ceux
+       d'un clone — un hook planté s'exécuterait au prochain commit de l'utilisateur. */
+    for (const d of locaux) {
+      if (!agentpolicy.integriteExigee()) break;
+      const c = integrite.comparerDossierVivant(empreintesAvant.get(d.path), await integrite.empreindre(d.path));
+      if (c) parDepot.push(`${d.name} (${c.join(', ')})`);
     }
     if (parDepot.length) compromis = parDepot;
   } finally {

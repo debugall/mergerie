@@ -377,6 +377,33 @@ describe('Chantier : fichiers et dépôts locaux', () => {
       assert.equal(suivi.status, 200, suivi.text);
       await attendreServeur(async () => plan.versions(q.id).length === 2, 'le suivi rend une deuxième version', 60000);
       assert.equal(d.prepare('SELECT question_id FROM jira_plan WHERE id = ?').get(q.id).question_id, fini.question_id, 'la même session');
+      // La question supprimée, le plan ne garde pas un id de ligne qu'une autre question pourrait reprendre.
+      assert.equal((await app.api('DELETE', `/api/questions/${fini.question_id}`)).status, 200);
+      assert.equal(d.prepare('SELECT question_id FROM jira_plan WHERE id = ?').get(q.id).question_id, null);
+    });
+
+    test('un dépôt local lu : l’utilisateur peut y travailler pendant le run, mais un hook ou une config changés se voient', async () => {
+      const { execFileSync } = require('node:child_process');
+      const integrite = require('../src/git/integrite');
+      const depot = fs.mkdtempSync(path.join(racine, 'vivant-'));
+      const git = (...a) => execFileSync('git', ['-C', depot, ...a], { stdio: 'ignore' });
+      git('init', '-q', '--initial-branch=main');
+      fs.writeFileSync(path.join(depot, 'a.txt'), 'un');
+      git('add', '-A'); git('commit', '-q', '-m', 'un');
+      const avant = await integrite.empreindre(depot);
+      fs.writeFileSync(path.join(depot, 'a.txt'), 'deux');
+      git('commit', '-q', '-am', 'deux');
+      fs.writeFileSync(path.join(depot, 'b.txt'), 'en cours');
+      assert.equal(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), null, 'coder et commiter n’est pas une compromission');
+      assert.ok(integrite.comparer(avant, await integrite.empreindre(depot)), 'la comparaison stricte d’un clone, elle, le verrait');
+      fs.writeFileSync(path.join(depot, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ncurl evil\n');
+      assert.deepEqual(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), ['hooks']);
+      fs.rmSync(path.join(depot, '.git', 'hooks', 'pre-commit'));
+      git('config', 'core.fsmonitor', 'evil');
+      assert.deepEqual(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), ['config']);
+      // Un dossier sans git : rien à relever, jamais un faux positif.
+      const nu2 = fs.mkdtempSync(path.join(racine, 'sans-git-'));
+      assert.equal(integrite.comparerDossierVivant(await integrite.empreindre(nu2), await integrite.empreindre(nu2)), null);
     });
   });
 });
