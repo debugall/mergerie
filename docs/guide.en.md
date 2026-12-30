@@ -5039,11 +5039,11 @@ tickets. Every line shows **its reason**
 **Workspace** field of the session window or of a Jira plan, or “New session in this workspace”, **includes** one
 by hand — which covers a session outside a repository and without a ticket. Next to it, **Local repository
 coding** opens the window for coding on local folders with the workspace already set: the session receives its
-decisions and shows up in its content. **Schedule** opens, in place of the page, a new plan already filled with what
+decisions and shows up in its content. **Schedule** opens, in the page's **Plan** tab, a new plan already filled with what
 the workspace knows — its name, its epics, the tickets of its snapshot (no Jira call), its Confluence pages, the
 repositories of its scope — and attached to it; the workspace's decisions go into the plan's prompt as they go into
-a session's (see [Schedule](#schedule-the-workspaces-jira-plan)). It is the only place a plan is created. A plan's
-line reopens it in the same place; an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
+a session's (see [Schedule](#schedule-the-workspaces-jira-plan)). It is the only place a plan is created. The **Plan**
+tab shows it directly (a search field switches plans when the workspace has several); an MR shows its score and a link to the forge, a ticket its status and a link to Jira.
 
 **What the workspace adds to a session shows before you start it.** The tooltip of “New session in this
 workspace” sums it up (“The session will receive 4 decisions from this workspace, 1 of them pinned”), and the
@@ -5114,7 +5114,7 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
 
 ### Ask the AI about the selection
 
-Every MR, ticket and Confluence page on the page has a **checkbox**. Tick what matters for the question, then
+Every MR, ticket, Confluence page and ticket plan on the page has a **checkbox**. Tick what matters for the question, then
 **Ask the AI about N items** opens the window of a **free question** attached to the workspace, which states
 what goes and what reading it will cost (“1 MR · 1 Confluence page — read once at launch: 1 call”). With
 nothing ticked, the button asks a question “about the workspace”: it receives only its decisions. Example:
@@ -5126,6 +5126,8 @@ What the AI receives, each item dated and framed as untrusted data:
 - **an MR**: title, branches, state, score, and the **report and diff of its last review** — already stored, no
   forge call; an MR never reviewed says so;
 - **tickets**: status and **description**, read from Jira (one call per hundred);
+- **a ticket plan** (three at most): its **current version**, already stored — no call; a plan with no result
+  yet says so;
 - **pages**: their text (one call per page, five at most, truncated as for a plan);
 - the workspace's **decisions**, as for a session.
 
@@ -5198,7 +5200,7 @@ of Jira tickets belongs to each workstation.
 
 ### Schedule: the workspace's Jira plan
 
-A **plan** is born in a workspace — **Schedule** on its page — and opens in place of it; **← Back to “workspace”** returns to it, and its address (`#/chantiers/<workspace>/plans/<n>`) reopens it directly. It takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
+A **plan** is born in a workspace — **Schedule** on its page — and lives in its **Plan** tab, which shows it directly; its address (`#/chantiers/<workspace>/plans/<n>`) reopens it directly. It takes a **batch of tickets** and returns four things: the **order** in which to deliver them,
 the batch's **functional specification**, what each one is **missing** to be deliverable without going back and
 forth, and the **tickets to create** nobody wrote (a technical prerequisite, a migration, tests). A plan belongs to **the workstation**: neither its inputs
 nor its prompt go to the shared data repository.
@@ -5221,7 +5223,8 @@ ready, error), the prompt tab a dot when Jira changed since.
    asks for confirmation, and changing the inputs flags it as out of date.
 3. **The analysis** runs **in the background**, like an exploration (the journal follows it, `Open the session`
    shows it in AI Dev). If the AI has **questions**, the answer form shows **on the plan**; it resumes once answered.
-4. **The result.** The **order of work** as a table — *#*, *ticket* (link), *summary*, *status* (both **come from
+4. **The result.** The **order of work** as a graph (see *The plan's points* below; as a table for a past
+   version) — *ticket* (link), *summary*, *status* (both **come from
    Jira**, not from the AI) and *why at this place* —, the tickets to create slotted in (*new*, *to create*), and any
    ticket the AI left out flagged below. Under the order, the **functional specification**: what the product does,
    for whom and under which rules, written from everything provided (tickets, pages, complement, attachments, code)
@@ -5229,7 +5232,7 @@ ready, error), the prompt tab a dot when Jira changed since.
    and transitions, data, edge cases, acceptance criteria per ticket, and open points; what the AI infers is marked
    *assumption*. It goes with the export, and a follow-up rewrites it with the rest. **Progress counts**: a ticket **done** in Jira is given to the AI as
    delivered — its dependencies are satisfied, it **leaves the order** and is listed below (*Already done, out of the
-   order*) —; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. Then the **complements per ticket**: **`Publish as a comment`** opens the
+   order*) —; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. A ticket's **complement** is read in its point's detail (a click on the graph node), with its publication: **`Publish as a comment`** opens the
    **exact text** that will go (marker line included, read-only) and confirming publishes it **as is**; publishing
    again **updates the same comment** (*published (v2)*) — never a second one. This comment is **separate** from the
    ticket's technical brief, which is never touched. **Tickets to create** can be copied (title + description).
@@ -5244,6 +5247,35 @@ ready, error), the prompt tab a dot when Jira changed since.
    follow-ups are not lost. The launch prompt is then flagged out of date: it only serves to **run again** from
    scratch. **Versions** can be re-read (a past version cannot be published). **`Export`**: **Markdown**, **Word** or **PDF** (through the
    print dialog).
+
+**The workspace's pages** are offered as tick boxes in the plan's inputs (with a filter beyond six): ticked, the
+page will be read; unticked, it leaves the plan. A plan reads **five pages at most** — “Schedule” ticks the first
+five, and a sixth is refused until another one is unticked.
+
+#### The plan's points: validate, launch, mark done
+
+The order is first read on a **graph**: one column per step, left to right, and the points of one column can be
+done **in parallel**. A line links each point to what must be done before it. Clicking a point opens its detail
+under the graph: Jira summary and status, reason, prerequisites, complement and its publication, text of a ticket
+to create (**Copy**). Nothing is repeated elsewhere: the order table and the “Tickets to create” section only show
+for a past version, which has no graph.
+
+- **Validating** a point — a ticket, or a ticket to create — **freezes** it: its text, its reason and its
+  prerequisites no longer move. A follow-up, **Run the analysis again** or **Re-read Jira** keep it as it is, even
+  when the AI rewrites or forgets it (the log says so), and only revise what is not validated; the AI can still
+  propose a new point **after** a validated one. Validation follows the order: a point is validated once its
+  prerequisites are, and **unvalidated** once no validated point depends on it.
+- **Launch a session** (on a repository, or on a local repository) opens the session window pre-filled with what
+  the plan says about the point; you pick the repositories and launch. The session, and its MR when there is one,
+  show on the point.
+- **Mark done** is done by hand, and undone the same way. Nothing changes in Jira. A ticket Jira says is
+  **done** is marked done automatically (validated and done), and stays so as long as Jira says it. On the graph a validated point
+  is green, a done point is green and ticked.
+- **Result**: write it or drop a file (a study has no session). At the next follow-up the AI receives the result
+  of the done points — what is attached, and what came out of their latest session (status, branch, MR, start of
+  the diff) — and updates what follows.
+- A **ticket to create** can be **linked** afterwards to an existing Jira ticket: its key is checked (one call),
+  nothing is written to Jira.
 
 ## Configuration (.env)
 

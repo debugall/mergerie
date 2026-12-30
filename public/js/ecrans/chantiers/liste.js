@@ -126,13 +126,13 @@ async function loadChantiers() {
 
 async function ouvrirChantier(uid, { sansNav = false } = {}) {
   if (!sansNav) navTab('chantiers');
-  if (CHANTIERS.ouvert !== uid || !$('#chantierPlan').hidden) fermerVuePlan();   // un autre chantier : son plan ouvert se referme
+  if (CHANTIERS.ouvert !== uid) fermerVuePlan();   // un autre chantier : l'onglet « Plan » montrera le sien
   CHANTIERS.ouvert = uid;
   renderChantiers();
   await chargerPageChantier(uid);
 }
 
-/* Une adresse `#/chantiers/<uid>/plans/<id>` : le chantier, puis son plan à la place de sa page. */
+/* Une adresse `#/chantiers/<uid>/plans/<id>` : le chantier, puis ce plan dans son onglet « Plan ». */
 async function ouvrirPlanDeChantier(uid, id) {
   await ouvrirChantier(uid);
   if (chantierPage && chantierPage.uid === uid) await ouvrirPlanDepuisChantier(id, chantierPage);

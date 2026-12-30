@@ -1,7 +1,9 @@
 /* ===== Onglet Chantiers : la liste, la page d'un chantier (avancement, blocages, contenu, décisions) ===== */
 .chantier-layout { display: flex; gap: 18px; align-items: flex-start; margin-top: 12px; }
 .chantier-liste { flex: 0 0 300px; width: 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.chantier-page { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* La page, et sous elle le plan de l'onglet « Plan » (un bloc à lui, que le rendu de la page ne détruit pas). */
+.chantier-colonne { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.chantier-page { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .chantier-carte { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; color: var(--text); display: flex; flex-direction: column; gap: 6px; transition: border-color var(--t-fast); }
 .chantier-carte:hover { border-color: var(--accent); }
 .chantier-carte.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }

@@ -13,6 +13,7 @@ const identite = require('../../core/identite');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const chantiers = require('../../notes/chantiers');
+const planPoints = require('../../session/plan-points');
 const decisionsChantier = require('../../notes/chantiers-decisions');
 const jobs = require('../../jobs');
 const chaineVerif = require('../../jobs/chaine-verif');
@@ -138,6 +139,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
   // L'onglet Assistant IA (Git → Dépôt local) : hors de Sessions et de tout ce qui les compte. Une seule valeur reconnue.
   if ((req.body || {}).origine === 'assistant') db.prepare("UPDATE local_task SET origine = 'assistant' WHERE id = ?").run(id);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'local_task', id);   // le champ « Chantier »
+  planPoints.lierSession((req.body || {}).plan_item, 'local_task', id);                   // « Lancer » sur un point d'un plan
   res.json(localTaskById(id));
 }));
 // Détail d'une session hors dépôt (édition) — pendant de GET /api/tasks/:id.

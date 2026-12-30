@@ -10,12 +10,14 @@ const jira = require('../../integrations/jira');
 const jiraplan = require('../../integrations/jiraplan');
 const confluence = require('../../integrations/confluence');
 const plan = require('../../session/plan');
+const planPoints = require('../../session/plan-points');
 const chantiers = require('../../notes/chantiers');
 const jobs = require('../../jobs');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const { wrap } = require('../http');
-const { savePiecesEtImages, piecesExposees } = require('../lib/pieces');
+const { savePiecesEtImages, piecesExposees, decodePiece } = require('../lib/pieces');
+const { servirFichierNonFiable } = require('../fichiers');
 const { exigerPilote } = require('../lib/partage');
 const db = require('../../db');
 
@@ -135,6 +137,55 @@ app.post('/api/jira/plans/:id/refresh', wrap(async (req, res) => {
   plan.poser(p.id, { status: 'running', last_error: null, pending_instruction: r.resume.slice(0, 2000), pending_origin: 'jira' });
   const job = s.genre === 'ask' ? jobs.startAskJob(s.id, { instruction: r.texte }) : jobs.startTaskJob(s.id, 'followup', { instruction: r.texte });
   res.json({ ...vueComplete(plan.planById(p.id)), changes: r.changements, job });
+}));
+
+/* LES POINTS DU PLAN, UN À UN : valider (le point est figé), traiter, dévalider — à la main. Pendant qu'une passe
+   tourne, rien ne change : elle a reçu la liste des points figés en partant. */
+const planLibreOu409 = (id) => {
+  const p = planOu404(id);
+  if (plan.occupee(p)) throw Object.assign(new Error(t('err.plan.busy')), { status: 409 });
+  return p;
+};
+app.post('/api/jira/plans/:id/items/:ref/state', wrap((req, res) => {
+  const p = planLibreOu409(req.params.id);
+  planPoints.changerEtat(p, req.params.ref, String((req.body || {}).state || ''));
+  res.json(vueComplete(plan.planById(p.id)));
+}));
+/* Le texte d'une session de codage pour ce point : la fenêtre de session s'ouvre pré-remplie, le développeur lance. */
+app.get('/api/jira/plans/:id/items/:ref/brief', wrap((req, res) => {
+  const p = planOu404(req.params.id);
+  res.json(planPoints.brief(p, req.params.ref, plan.vue(p).tickets));
+}));
+/* Relier un ticket À CRÉER à un ticket Jira qui existe (créé entre-temps, ou déjà là) : la clé est vérifiée dans
+   Jira — un appel. Rien n'est écrit dans Jira. `key` vide : le lien est retiré. */
+app.post('/api/jira/plans/:id/items/:ref/link', wrap(async (req, res) => {
+  const p = planOu404(req.params.id);
+  const cle = String((req.body || {}).key || '').trim().toUpperCase();
+  if (!cle) { planPoints.relier(p, req.params.ref, null); res.json(vueComplete(plan.planById(p.id))); return; }
+  if (!jira.cleValide(cle)) throw Object.assign(new Error(t('err.plan.item.link-key')), { status: 400 });
+  const lu = demoMode.isDemo()
+    ? demoJira.tickets([], true).issues.filter((i) => i.key === cle).map((i) => demoJira.issue(i.key))
+    : await jira.issuesByKeys(getConfig(), [cle]);
+  if (!lu.length) throw Object.assign(new Error(t('err.plan.item.link-unknown', { key: cle })), { status: 404 });
+  planPoints.relier(p, req.params.ref, lu[0]);
+  res.json(vueComplete(plan.planById(p.id)));
+}));
+/* Un résultat joint à la main (une étude, une réponse, un document) : le prochain suivi le donne à l'agent. */
+app.post('/api/jira/plans/:id/items/:ref/results', wrap((req, res) => {
+  const p = planOu404(req.params.id);
+  const b = req.body || {};
+  planPoints.ajouterResultat(p, req.params.ref, { body: b.body, fichier: b.file ? decodePiece(b.file) : null });
+  res.json(vueComplete(plan.planById(p.id)));
+}));
+app.delete('/api/jira/plans/:id/results/:rid', wrap((req, res) => {
+  const p = planOu404(req.params.id);
+  planPoints.retirerResultat(p, req.params.rid);
+  res.json(vueComplete(plan.planById(p.id)));
+}));
+app.get('/api/jira/plans/:id/results/:rid/file', wrap((req, res) => {
+  const r = planPoints.resultatParId(planOu404(req.params.id), req.params.rid);
+  if (!r || !r.file_path) throw Object.assign(new Error(t('err.plan.item.result-unknown')), { status: 404 });
+  return servirFichierNonFiable(res, { chemin: r.file_path, nom: r.file_name, mime: r.file_mime });
 }));
 
 app.get('/api/jira/plans/:id/versions/:n', wrap((req, res) => {

@@ -553,6 +553,23 @@ le front comme du texte passe par `test/helpers/front.js` (`lireFront()`, `lireF
   (`assurerChantierDuPlan` : nom du plan, suffixe `(2)` si pris, critères = epics sinon tickets, lien explicite ; rien
   si un chantier de n'importe quel statut le retient) — rejouable, et hors tranche de schéma parce qu'il lui faut
   `notes/chantiers`. Tests : `e2e-chantier-ordonnancer`, `e2e-chantiers-ui`, `e2e-menu-jira-plan`.
+- **L'onglet « Plan » et les points du plan.** Le plan ne remplace plus la page : `#chantierPlan` est un bloc frère de
+  `#chantierPage` (colonne `.chantier-colonne`), montré quand l'onglet `plan` est choisi (`planDansOnglet`, appelé par
+  `chantierMontrerOnglet`) — la page se redessine sans lui. Plusieurs plans : un combo dans `#chantierPlanBarre`, avec
+  la case de pioche et « sortir du chantier ». **Format** : une ligne d'ORDRE porte ses prérequis
+  (`KEY | après: A, B | raison` ; sans marqueur nulle part, l'ordre est une chaîne) ; `jiraplan.niveaux` en tire les
+  étapes (ce qui est en parallèle), `resoudrePrerequis` casse un cycle. **Points** (`session/plan-points.js`, tables
+  `jira_plan_item`, `jira_plan_item_session`, `jira_plan_item_result`, tranche `49-plan-points`) : état
+  `proposed → validated → done` à la main, dans les deux sens ; valider exige ses prérequis figés, dévalider qu'aucun
+  point figé n'en dépende ; refusé (409) pendant une passe. Valider FIGE (`jiraplan.contenuFige` → `frozen_json`) ;
+  `plan.ajouterVersion` passe TOUTE version par `points.appliquerGel` (`jiraplan.fusionnerAvecFiges` : texte et
+  prérequis repris, point retiré réinséré, cycle cédé par le point libre, journal `jira.plan.log.frozen-kept`), et
+  lancement, suivi et relecture reçoivent `points.avecFiges` (les points figés, le prochain `NOUVEAU-n` libre, le
+  résultat des traités : résultats joints et dernière session — état, branches, MR, diff tronqué). Routes :
+  `POST /api/jira/plans/:id/items/:ref/state|link|results`, `GET …/brief`, `DELETE|GET …/results/:rid[/file]`.
+  « Lancer » ouvre la fenêtre de session pré-remplie (`nouvelleSessionDansChantier(…, { point })`) ; `plan_item` dans
+  `POST /api/tasks` et `/api/local-tasks` lie la session au point. Front : `plan-graphe.js` (nœuds HTML en absolu sur
+  un SVG de traits), `plan-points.js`. Tests : `unit-jira-plan`, `e2e-plan-points` (faux agent : `faux.repondrePlan`).
 - **La page d'un chantier en onglets** (`chantiers/page.js`) : tout est rendu, chaque bloc dans un panneau
   `[data-chpanneau]` que `chantierMontrerOnglet` montre ou cache sans redessiner — l'onglet (`chantierOnglet`, gardé
   dans `localStorage` `aidevtools_chantier_onglet`) survit aux rendus, au changement de chantier et au rechargement.

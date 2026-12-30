@@ -5293,11 +5293,11 @@ de ses tickets. Chaque ligne affiche **sa raison**
 le champ **Chantier** de la fenêtre de session ou d'un plan Jira, ou « Nouvelle session dans ce chantier »,
 l'**inclut** à la main — c'est ce qui couvre une session hors dépôt sans ticket. À côté, **Codage sur dépôt
 local** ouvre la fenêtre du codage sur dossiers locaux avec le chantier déjà posé : la session reçoit ses
-décisions et apparaît dans son contenu. **Ordonnancer** ouvre, à la place de la page, un plan neuf déjà rempli de
+décisions et apparaît dans son contenu. **Ordonnancer** ouvre, dans l'onglet **Plan** de la page, un plan neuf déjà rempli de
 ce que le chantier sait — son nom, ses epics, les tickets de sa photo (sans appel Jira), ses pages Confluence, les
 dépôts de son périmètre — et rattaché à lui ; les décisions du chantier entrent dans le prompt du plan comme dans
 celui d'une session (voir [Ordonnancer](#ordonnancer--le-plan-jira-du-chantier)). C'est le seul endroit où un plan se
-crée. La ligne d'un plan le rouvre au même endroit ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
+crée. L'onglet **Plan** le montre directement (un champ de recherche passe d'un plan à l'autre quand le chantier en a plusieurs) ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
 vers Jira.
 
 **Ce que le chantier ajoute à une session se voit avant de la lancer.** L'infobulle de « Nouvelle session dans ce
@@ -5370,7 +5370,7 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
 
 ### Demander à l'IA sur la sélection
 
-Chaque MR, ticket et page Confluence de la page porte une **case**. On coche ce qui compte pour la question,
+Chaque MR, ticket, page Confluence et plan de tickets de la page porte une **case**. On coche ce qui compte pour la question,
 puis **Demander à l'IA sur N éléments** ouvre la fenêtre d'une **question libre** rattachée au chantier, qui
 annonce ce qui part et ce que coûtera sa lecture (« 1 MR · 1 page Confluence — lus une fois au lancement :
 1 appel »). Sans rien cocher, le bouton pose une question « sur le chantier » : elle ne reçoit que ses
@@ -5382,6 +5382,8 @@ Ce que l'IA reçoit, chaque élément daté et encadré comme une donnée non fi
 - **une MR** : titre, branches, état, note, et le **rapport et le diff de sa dernière review** — déjà en base,
   aucun appel à la forge ; une MR jamais reviewée le dit ;
 - **les tickets** : statut et **description**, lus dans Jira (un appel par tranche de cent) ;
+- **un plan de tickets** (trois au plus) : sa **version courante**, déjà en base — aucun appel ; un plan
+  sans résultat le dit ;
 - **les pages** : leur texte (un appel par page, cinq au plus, tronquées comme pour un plan) ;
 - **les décisions** du chantier, comme pour une session.
 
@@ -5457,7 +5459,7 @@ non acceptée reste sur ton poste ; la photo des tickets Jira est propre à chaq
 
 ### Ordonnancer : le plan Jira du chantier
 
-Un **plan** naît d'un chantier — **Ordonnancer** sur sa page — et s'ouvre à la place de celle-ci ; **← Retour à « chantier »** y ramène, et son adresse (`#/chantiers/<chantier>/plans/<n>`) le rouvre directement. Il prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
+Un **plan** naît d'un chantier — **Ordonnancer** sur sa page — et vit dans son onglet **Plan**, qui le montre directement ; son adresse (`#/chantiers/<chantier>/plans/<n>`) le rouvre directement. Il prend un **lot de tickets** et rend quatre choses : l'**ordre** dans lequel les réaliser, la
 **spécification fonctionnelle** du lot, ce qui **manque** à chacun pour être réalisable sans aller-retour, et les
 **tickets à créer** que personne n'a écrits (un préalable technique, une migration, des tests). Un plan est **propre au poste** : ni ses entrées ni son prompt ne
 partent dans le dépôt partagé.
@@ -5482,7 +5484,8 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
 3. **L'analyse** tourne en **arrière-plan**, comme une exploration (le journal la suit, `Voir la session` l'ouvre dans
    Dev IA). Si l'IA a des **questions**, le formulaire de réponse s'affiche **sur le plan** ; elle reprend dès qu'on a
    répondu.
-4. **Le résultat.** L'**ordre de réalisation** en tableau — *#*, *ticket* (lien), *libellé*, *état* (les deux
+4. **Le résultat.** L'**ordre de réalisation** en graphe (voir *Les points du plan*, plus bas ; en tableau pour une
+   version passée) — *ticket* (lien), *libellé*, *état* (les deux
    **viennent de Jira**, pas de l'IA) et *pourquoi à cette place* —, les tickets à créer glissés à leur place (*nouveau*,
    *à créer*), et les tickets que l'IA n'aurait pas placés signalés dessous. Sous l'ordre, la **spécification
    fonctionnelle** : ce que fait le produit, pour qui et selon quelles règles, rédigée à partir de tout ce qui a été
@@ -5492,7 +5495,7 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
    avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
    **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
    liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
-   complément ne porte que sur ce qui reste. Puis les **compléments par ticket** :
+   complément ne porte que sur ce qui reste. Le **complément d'un ticket** se lit dans le détail de son point (un clic sur le nœud du graphe), avec sa publication :
    **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
    valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
    Ce commentaire est **distinct** de la précision technique du ticket, qui n'est jamais touchée. Les **tickets à
@@ -5507,6 +5510,34 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
    Jira*) qui liste ce qui a changé — les suivis précédents ne sont pas perdus. Le prompt de lancement est alors dit
    périmé : il ne sert qu'à **relancer** de zéro. Les **versions** se relisent (une version passée ne se publie pas). **`Exporter`** : **Markdown**, **Word** ou **PDF**
    (par la boîte d'impression).
+
+**Les pages du chantier** sont proposées en cases à cocher dans les entrées du plan (avec un filtre au-delà de six) :
+cochée, la page sera lue ; décochée, elle sort du plan. Un plan lit **cinq pages au plus** — « Ordonnancer » coche
+les cinq premières, et une sixième est refusée tant qu'une autre n'est pas décochée.
+
+#### Les points du plan : valider, lancer, traiter
+
+L'ordre se lit d'abord sur un **graphe** : une colonne par étape, de gauche à droite, et les points d'une même
+colonne peuvent se faire **en parallèle**. Un trait relie chaque point à ce qui doit être fait avant lui. Cliquer un
+point ouvre son détail sous le graphe : libellé et état Jira, raison, prérequis, complément et sa publication, texte
+d'un ticket à créer (**Copier**). Rien n'est répété ailleurs : le tableau de l'ordre et la section « Tickets à créer »
+ne s'affichent plus que pour une version passée, qui n'a pas de graphe.
+
+- **Valider** un point — un ticket, ou un ticket à créer — le **fige** : son texte, sa raison et ses prérequis ne
+  bougent plus. Un suivi, **Relancer l'analyse** ou **Relire Jira** le gardent tel quel, même si l'IA le réécrit ou
+  l'oublie (le journal le dit), et ne revoient que ce qui n'est pas validé ; l'IA peut toujours proposer un nouveau
+  point **après** un point validé. On valide dans l'ordre : un point se valide quand ses prérequis le sont, et se
+  **dévalide** quand plus aucun point validé n'en dépend.
+- **Lancer une session** (sur dépôt, ou sur dépôt local) ouvre la fenêtre de session pré-remplie de ce que le plan
+  dit du point ; tu choisis les dépôts et tu lances. La session, et sa MR quand elle existe, s'affichent sur le point.
+- **Marquer traité** se fait à la main, et se défait. Rien n'est changé dans Jira. Un ticket que Jira dit
+  **terminé** est traité d'office (validé et traité), et le reste tant que Jira le dit. Sur le graphe, un point validé est
+  vert, un point traité est vert et coché.
+- **Résultat** : écris-le ou dépose un fichier (une étude n'a pas de session). Au prochain suivi, l'IA reçoit le
+  résultat des points traités — ce qui est joint, et ce qui est sorti de leur dernière session (état, branche, MR,
+  début du diff) — et met la suite à jour.
+- Un **ticket à créer** se **relie** après coup à un ticket Jira existant : sa clé est vérifiée (un appel), rien n'est
+  écrit dans Jira.
 
 ## Configuration (.env)
 

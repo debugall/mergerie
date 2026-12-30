@@ -7,7 +7,8 @@
 
    LE SCÉNARIO : `mode`, ou `genre=mode,genre=mode,*=mode`. Le genre de l'appel se lit dans le prompt, au
    bloc que Mergerie y demande : `questions` (session qui peut demander), `review` (FINDINGS), `controle`
-   (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `epreuve` (PROBE), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
+   (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `epreuve` (PROBE), `merge` (F1H1),
+   `plan` (ORDRE : la réponse est celle que le test a écrite par `faux.repondrePlan`), `code` sinon. `MERGERIE_FAUX_AGENT` dans
    l'environnement l'emporte sur le fichier (passé par `MERGERIE_AGENT_ENV`, la liste blanche de l'agent).
 
    LES MODES :
@@ -51,6 +52,7 @@ function genreDe() {
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
   if (nonceDe('PROBE')) return 'epreuve';
   if (/<<<F\d+H\d+ \S+/.test(prompt)) return 'merge';
+  if (nonceDe('ORDRE')) return 'plan';
   if (nonceDe('QUESTIONS')) return 'questions';
   return 'code';
 }
@@ -79,7 +81,7 @@ const cause = regles.cause || 'branche';
 
 if (DIR) {
   try {
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), env: Object.keys(process.env).sort() })}\n`);
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 
@@ -143,7 +145,15 @@ function blocMerge(n) {
   }).join('\n');
 }
 
+/* UN PLAN DE TICKETS : la réponse que le test a écrite (`plan-reponse`, `{nonce}` remplacé) — c'est le test qui dit ce
+   que l'agent ordonne, y compris quand il réécrit un point déjà validé. Sans fichier : pas de bloc. */
+function sortiePlan() {
+  const gabarit = lireDir('plan-reponse', '');
+  return gabarit ? gabarit.replace(/\{nonce\}/g, nonceDe('ORDRE')) : '# Plan (faux agent)\n\nRien à ordonner.';
+}
+
 function sortieBien() {
+  if (genre === 'plan') return sortiePlan();
   if (genre === 'code') { coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).'; }
   if (genre === 'merge') return blocMerge();
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }

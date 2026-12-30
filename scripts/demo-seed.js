@@ -3010,7 +3010,51 @@ function semerChantiers() {
     db.prepare(`UPDATE review_version SET workspace_dismissed_json = ? WHERE mr_id = ? AND version = (SELECT MAX(version) FROM review_version WHERE mr_id = ?)`)
       .run(JSON.stringify([{ fingerprint: fpDevise, file: 'src/checkout/total.js', title: L('valider la devise', 'validate the currency'), decision: null, workspace: v34, workspace_name: 'Version 3.4' }]), checkout.id, checkout.id);
   }
+  semerPlan();
   counts.chantiers = 2;
+}
+
+/* LE PLAN DU CHANTIER (onglet « Plan ») : un ordre déjà rendu, pour montrer ce qu'on en fait — un point TRAITÉ avec
+   son résultat, deux points VALIDÉS qui peuvent se faire en parallèle (dont un ticket à créer), et la suite encore
+   proposée, que le prochain suivi peut réécrire. Il rejoint le chantier par son epic, comme un plan réel. */
+function semerPlan() {
+  const { ulid } = require('../src/core/ulid');
+  const plan = require('../src/session/plan');
+  const jiraplan = require('../src/integrations/jiraplan');
+  const tickets = [
+    { key: 'PROJ-833', summary: L('Index sur orders(created_at) en 15', 'Index on orders(created_at) in 15'), status: L('En cours', 'In progress'), statusCategory: 'indeterminate' },
+    { key: 'PROJ-879', summary: L('Retirer l’ancien driver pg', 'Remove the old pg driver'), status: L('À faire', 'To do'), statusCategory: 'new' },
+    { key: 'PROJ-880', summary: L('Documenter la procédure de bascule', 'Document the switchover procedure'), status: L('À faire', 'To do'), statusCategory: 'new' },
+  ];
+  const id = db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, epic_keys_json, ticket_keys_json, complement, ask_questions, prompt, prompt_at, inputs_at,
+      tickets_json, nonce, status, created_at, updated_at) VALUES (?, ?, 'PROJ-800', '["PROJ-800"]', ?, '', 0, ?, ?, ?, ?, 'd3m0pl', 'done', ?, ?)`)
+    .run(ulid(), L('Bascule PostgreSQL 15', 'PostgreSQL 15 switchover'), JSON.stringify(tickets.map((x) => x.key)),
+      L('Ordonne les tickets de la migration PostgreSQL 15 et propose ceux qui manquent.', 'Order the PostgreSQL 15 migration tickets and propose the missing ones.'),
+      at(3), at(3), JSON.stringify(tickets), at(3), at(1)).lastInsertRowid;
+  const p = plan.planById(id);
+  const resultat = {
+    ordre: [
+      { key: 'PROJ-833', nouveau: false, apres: [], raison: L('L’index conditionne les temps de réponse de tout le reste.', 'The index drives the response times of everything else.') },
+      { key: 'PROJ-879', nouveau: false, apres: ['PROJ-833'], raison: L('Le driver se retire une fois l’index en place.', 'The driver goes once the index is in place.') },
+      { key: 'NOUVEAU-1', nouveau: true, apres: ['PROJ-833'], raison: L('Indépendant du driver : en parallèle.', 'Independent of the driver: in parallel.') },
+      { key: 'PROJ-880', nouveau: false, apres: ['PROJ-879', 'NOUVEAU-1'], raison: L('La procédure décrit ce que la répétition a montré.', 'The procedure describes what the rehearsal showed.') },
+      { key: 'NOUVEAU-2', nouveau: true, apres: ['PROJ-880'], raison: L('Dernier geste, une fois la bascule documentée.', 'Last step, once the switchover is documented.') },
+    ],
+    complements: { 'PROJ-879': L('Préciser le critère d’acceptation : aucun `require(\'pg-legacy\')` dans les trois dépôts, CI verte.', 'State the acceptance criterion: no `require(\'pg-legacy\')` in the three repositories, CI green.') },
+    nouveaux: [
+      { ref: 'NOUVEAU-1', titre: L('Répétition de bascule en préproduction', 'Switchover rehearsal in pre-production'), markdown: L('Jouer la bascule complète sur la préproduction, chronométrée.\n\n- sauvegarde, bascule, retour arrière\n- mesurer la durée d’indisponibilité', 'Play the full switchover on pre-production, timed.\n\n- backup, switchover, rollback\n- measure the downtime') },
+      { ref: 'NOUVEAU-2', titre: L('Retirer la double écriture', 'Remove the dual write'), markdown: L('Supprimer l’écriture vers l’ancienne base et son drapeau.', 'Delete the write to the old database and its flag.') },
+    ],
+    fonctionnel: '',
+    synthese: L('Chemin critique : PROJ-833 → PROJ-879 → PROJ-880. La répétition de bascule se mène en parallèle du retrait du driver.', 'Critical path: PROJ-833 → PROJ-879 → PROJ-880. The switchover rehearsal runs in parallel with the driver removal.'),
+  };
+  plan.ajouterVersion(p, resultat, 'ai');
+  const point = db.prepare(`INSERT INTO jira_plan_item (plan_id, ref, state, frozen_json, state_by, state_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  [['PROJ-833', 'done', 'Lina', 1], ['PROJ-879', 'validated', 'Claire', 2], ['NOUVEAU-1', 'validated', 'Claire', 2]]
+    .forEach(([ref, etat, qui, j]) => point.run(id, ref, etat, JSON.stringify(jiraplan.contenuFige(resultat, ref)), qui, at(j), at(3), at(j)));
+  db.prepare('INSERT INTO jira_plan_item_result (plan_id, ref, body, author, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(id, 'PROJ-833', L('Index créé en CONCURRENTLY sur les trois bases. Les requêtes de la page commandes passent de 1,8 s à 140 ms ; le retrait du driver peut suivre.', 'Index created CONCURRENTLY on the three databases. The orders page queries go from 1.8 s to 140 ms; the driver removal can follow.'), 'Lina', at(1));
+  counts.plans = 1;
 }
 
 /* LE MODE LIVE (onglet Live) : la veille lit la semaine — merges et ouvertures d'hier pour le replay,

@@ -46,12 +46,10 @@ function chantierTicketExtra(tk) {
 }
 
 /* `externe` : un lien hors de l'application (forge, Jira), ouvert dans un nouvel onglet. */
-/* `plan` : l'id d'un plan Jira, ouvert dans Jira → Plans (il n'a pas d'adresse à lui). */
-/* `pioche` : « mr|12 », « ticket|PROJ-1 », « page|<url> » — une case pour joindre la ligne à une question à l'IA. */
-function chantierLigne({ href = '', externe = false, plan = null, titre, raison, extra = '', kind, id, pioche = '', etat = '', nature = '' }) {
+/* `pioche` : « mr|12 », « ticket|PROJ-1 », « page|<url> », « plan|7 » — une case pour joindre la ligne à une question à l'IA. */
+function chantierLigne({ href = '', externe = false, titre, raison, extra = '', kind, id, pioche = '', etat = '', nature = '' }) {
   const cible = externe ? ' target="_blank" rel="noopener noreferrer"' : '';
-  const t = plan != null ? `<a href="#" data-chplan="${esc(String(plan))}">${esc(titre)}</a>`
-    : href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
+  const t = href ? `<a href="${esc(safeUrl(href))}"${cible}>${esc(titre)}</a>` : esc(titre);
   const exclure = kind ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-chexclure="${esc(kind)}:${esc(String(id))}" title="${esc(tr('chantier.ui.exclure'))}"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg></button>` : '';
   const caseP = pioche ? `<input type="checkbox" class="chantier-pioche" data-chpioche="${esc(pioche)}"${chantierPiocheCochee(pioche) ? ' checked' : ''} aria-label="${esc(tr('chantier.pioche.case'))}" />` : '';
   const filtre = ` data-cherche="${esc(String(titre || '').toLowerCase())}"${etat ? ` data-etat="${esc(etat)}"` : ''}`;
@@ -60,9 +58,9 @@ function chantierLigne({ href = '', externe = false, plan = null, titre, raison,
 
 /* LA PIOCHE : ce qu'on coche sur la page pour le joindre à une question à l'IA. Elle survit aux rechargements
    de la page (un rafraîchissement ne décoche rien) et se vide quand on change de chantier. */
-let chantierPioche = { uid: null, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set() };
+let chantierPioche = { uid: null, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set(), plan: new Set() };
 function chantierPiocheDe(uid) {
-  if (chantierPioche.uid !== uid) chantierPioche = { uid, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set() };
+  if (chantierPioche.uid !== uid) chantierPioche = { uid, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set(), plan: new Set() };
   return chantierPioche;
 }
 function chantierPiocheCochee(cle) {
@@ -70,7 +68,7 @@ function chantierPiocheCochee(cle) {
   const s = chantierPioche[cle.slice(0, i)];
   return !!(s && s.has(cle.slice(i + 1)));
 }
-const chantierPiocheTaille = () => chantierPioche.mr.size + chantierPioche.ticket.size + chantierPioche.page.size + chantierPioche.file.size;
+const chantierPiocheTaille = () => chantierPioche.mr.size + chantierPioche.ticket.size + chantierPioche.page.size + chantierPioche.file.size + chantierPioche.plan.size;
 // La barre « Demander à l'IA » : son libellé suit la sélection sans redessiner la page.
 function chantierPiocheBarreHtml() {
   const n = chantierPiocheTaille();
@@ -166,7 +164,7 @@ function chantierAppliquerFiltre(box, cle) {
 
 /* LES ONGLETS DE LA PAGE : l'aperçu (avancement, ce qui bloque), puis une liste par onglet, son nombre dans
    l'onglet. Le choix tient d'un chantier à l'autre et d'une visite à l'autre ; un onglet vide se cache. */
-const CHANTIER_ONGLETS = ['apercu', 'mrs', 'tickets', 'sessions', 'decisions', 'pages', 'fichiers', 'echanges', 'autres'];
+const CHANTIER_ONGLETS = ['apercu', 'mrs', 'tickets', 'plan', 'sessions', 'decisions', 'pages', 'fichiers', 'echanges', 'autres'];
 let chantierOnglet = (() => { try { return localStorage.getItem('aidevtools_chantier_onglet') || 'apercu'; } catch { return 'apercu'; } })();
 function chantierOngletsHtml(n, alerte) {
   const visibles = CHANTIER_ONGLETS.filter((k) => !['echanges', 'autres'].includes(k) || n[k]);
@@ -174,7 +172,6 @@ function chantierOngletsHtml(n, alerte) {
     ? (alerte ? ` <span class="chantier-onglet-n chantier-onglet-alerte">${alerte}</span>` : '')
     : ` <span class="chantier-onglet-n">${n[k] || 0}</span>`}</button>`).join('')}</div>`;
 }
-const CHANTIER_ONGLETS_PIOCHE = ['mrs', 'tickets', 'pages', 'fichiers'];
 function chantierMontrerOnglet(box) {
   if (!box.querySelector(`[data-chonglet="${chantierOnglet}"]`)) chantierOnglet = 'apercu';
   for (const b of box.querySelectorAll('[data-chonglet]')) {
@@ -183,9 +180,17 @@ function chantierMontrerOnglet(box) {
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   }
   for (const s of box.querySelectorAll('[data-chpanneau]')) s.hidden = s.dataset.chpanneau !== chantierOnglet;
-  // « Demander à l'IA » là où l'on pioche, ou dès qu'une sélection existe : elle se lit d'où qu'on soit.
-  const barre = box.querySelector('#chantierPiocheBarre');
-  if (barre) barre.hidden = !CHANTIER_ONGLETS_PIOCHE.includes(chantierOnglet) && !chantierPiocheTaille();
+  // « Demander à l'IA » est AU-DESSUS des onglets, toujours là : la cacher selon l'onglet ferait sauter la rangée d'onglets.
+  // L'onglet « Plan » n'a pas de panneau dans la page : le plan vit dans son propre bloc, juste dessous, qu'un nouveau
+  // rendu de la page ne détruit pas (on y tape un prompt, on y répond à des questions).
+  if (chantierPage) planDansOnglet(chantierPage, chantierOnglet === 'plan');
+}
+/* Ouvrir l'onglet « Plan » depuis le code (« Ordonnancer », une adresse) : comme un clic, mémorisé. */
+function chantierAllerOnglet(k) {
+  chantierOnglet = k;
+  try { localStorage.setItem('aidevtools_chantier_onglet', k); } catch { /* ignore */ }
+  const box = $('#chantierPage');
+  if (box) chantierMontrerOnglet(box);
 }
 
 /* L'agent de domaine du chantier, sous ses critères : son nom ouvre sa connaissance. */
@@ -319,14 +324,15 @@ function renderChantierPage() {
     pages: (p.confluence || []).length,
     fichiers: (p.files || []).length,
     echanges: ct.questions.length,
-    autres: ct.lots.length + ct.specs.length + ct.plans.length + ct.notes.length + ct.todos.length + exclus.length,
+    plan: ct.plans.length,
+    autres: ct.lots.length + ct.specs.length + ct.notes.length + ct.todos.length + exclus.length,
   };
   box.innerHTML = `
     ${chantierEnteteHtml(p)}
     ${av.fin_proposee ? `<div class="chantier-bloc chantier-fin"><h3>${esc(tr('chantier.ui.fin-titre'))}</h3><p>${esc(tr('chantier.ui.fin-texte'))}</p>
       <button type="button" class="btn btn-primary btn-sm" data-chstatut="termine">${esc(tr('chantier.ui.terminer'))}</button></div>` : ''}
-    ${chantierOngletsHtml(n, p.blocages.length)}
     ${chantierPiocheBarreHtml()}
+    ${chantierOngletsHtml(n, p.blocages.length)}
     <section class="chantier-panneau" data-chpanneau="apercu" role="tabpanel">
     ${chantierProchaineHtml(p)}
     <div class="chantier-bloc"><h3>${esc(tr('chantier.ui.avancement'))}</h3>
@@ -379,7 +385,6 @@ function renderChantierPage() {
     ${chantierSectionHtml(tr('chantier.ui.autres'), [
     ...ct.lots.map((l) => chantierLigne({ titre: l.name, raison: l.raison })),
     ...ct.specs.map((s) => chantierLigne({ titre: tr('chantier.ui.spec', { key: s.ticket_key }), raison: s.raison })),
-    ...ct.plans.map((pl) => chantierLigne({ plan: pl.id, titre: tr('chantier.ui.plan', { label: pl.label || pl.epic_key || '' }), raison: pl.raison, kind: 'plan', id: pl.id, extra: pl.status ? `<span class="chantier-raison">${esc(tr(`jira.plan.status.${pl.status}`))}</span>` : '' })),
     ...ct.notes.map((x) => chantierLigne({ href: `#/notes/${x.id}`, titre: x.title, raison: x.raison, kind: 'note', id: x.id })),
     ...ct.todos.map((x) => chantierLigne({ titre: x.title, raison: x.raison, kind: 'todo', id: x.id })),
   ], { cle: 'autres' })}
@@ -482,8 +487,6 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     await chargerPageChantier(p.uid);
     return;
   }
-  const pl = e.target.closest('[data-chplan]');
-  if (pl) { e.preventDefault(); await ouvrirPlanDepuisChantier(Number(pl.dataset.chplan)); return; }
   const st = e.target.closest('[data-chstatut]');
   if (st) { await busy(st, () => chantierStatut(st.dataset.chstatut)); return; }
   if (e.target.closest('#chantierModifier')) { ouvrirFormChantier(p); return; }
@@ -503,13 +506,13 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
   /* Les fichiers cochés suivent ce qu'on lance : pièces jointes de la session, de la question, du plan. */
   const joints = { fichiers: chantierFichiersCoches(p), locaux: p.local_dirs || [] };
   if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name, 'code', null, joints); return; }
-  if (e.target.closest('#chantierOrdonnancer')) { nouveauPlanDepuisChantier(p); return; }
+  if (e.target.closest('#chantierOrdonnancer')) { await nouveauPlanDepuisChantier(p); return; }
   if (e.target.closest('#chantierNouvelleLocale')) { nouvelleSessionDansChantier(p.uid, p.name, 'local', null, joints); return; }
   if (e.target.closest('#chantierPiocheVider')) { chantierPiocheDe(null); chantierPiocheDe(p.uid); renderChantierPage(); return; }
   if (e.target.closest('#chantierDemander')) {
     const s = chantierPiocheDe(p.uid);
-    const selection = { workspace_uid: p.uid, mrs: [...s.mr].map(Number), tickets: [...s.ticket], pages: [...s.page] };
-    nouvelleSessionDansChantier(p.uid, p.name, 'ask', s.mr.size + s.ticket.size + s.page.size ? selection : null, joints);
+    const selection = { workspace_uid: p.uid, mrs: [...s.mr].map(Number), tickets: [...s.ticket], pages: [...s.page], plans: [...s.plan].map(Number) };
+    nouvelleSessionDansChantier(p.uid, p.name, 'ask', s.mr.size + s.ticket.size + s.page.size + s.plan.size ? selection : null, joints);
     return;
   }
   const ts = e.target.closest('[data-chticket-sortir], [data-chticket-remettre]');
@@ -571,7 +574,8 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
   await chargerPageChantier(p.uid);
 });
 
-$('#chantierPage') && $('#chantierPage').addEventListener('change', (e) => {
+/* La case d'un plan est dans l'onglet « Plan », hors de la page : on écoute les deux. */
+for (const zone of [$('#chantierPage'), $('#chantierPlan')]) zone && zone.addEventListener('change', (e) => {
   const c = e.target.closest && e.target.closest('[data-chpioche]');
   if (!c || !chantierPage) return;
   const cle = c.dataset.chpioche;

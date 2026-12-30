@@ -22,6 +22,20 @@ belongs in the guide (`docs/guide.*.md`).
   the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
   rule** pre-fills a review rule telling the review not to raise it again.
 
+- **A ticket plan is validated point by point.** Each point of the order — a ticket, or a ticket to create — is
+  validated, launched as a session and marked done by hand. A validated point no longer moves: a follow-up, a
+  re-run or a Jira re-read keeps it as it is and only rewrites what comes after. A result (written, a file, or
+  what came out of the session) is given to the AI at the next follow-up. A ticket that is done in Jira is
+  marked done automatically.
+- **The plan shows what can run in parallel.** The order is drawn as a graph, one column per step; click a point
+  to see its detail. A ticket to create can be linked afterwards to an existing Jira ticket.
+- **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page.
+- **A plan picks its pages among the workspace's.** In the plan's inputs, the workspace's Confluence pages are
+  tick boxes; a plan reads five pages at most, and the screen now says so instead of dropping the rest.
+
+- **A ticket plan can be ticked for a question.** On a workspace page, tick a plan like an MR or a ticket:
+  **Ask the AI** then receives its current version, with no extra call.
+
 - **Workspaces hold files and local repositories.** Drop images, PDFs or documents into a workspace, open them
   from its page, tick them to attach them to a question, a session or a ticket plan (**Schedule**). Each file
   has its own **Share** box — it reaches the team only when ticked. Local repositories named in a workspace

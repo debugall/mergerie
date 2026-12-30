@@ -110,7 +110,9 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     // Préparer mène à l'onglet du prompt : le formulaire s'efface, le texte est en haut, sans défiler.
     assert.equal(await page.locator('[data-plan-step="prompt"]').getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('#jiraPlanForm').isVisible(), false);
-    assert.ok((await page.locator('#jiraPlanPrompt').boundingBox()).y < 400, 'le prompt est en haut de l’écran');
+    // Sous les onglets du chantier, ramenés en haut de l'écran.
+    await page.waitForFunction(() => document.querySelector('#jiraPlanPrompt').getBoundingClientRect().top < 400, null, { timeout: 5000 })
+      .catch(async () => assert.fail(`le prompt est en haut de l’écran : y=${(await page.locator('#jiraPlanPrompt').boundingBox()).y}`));
     const prompt = await page.locator('#jiraPlanPrompt').inputValue();
     assert.match(prompt, /PROJ-20 — Paiement en trois fois/);
     assert.match(prompt, /PROJ-22 — Export comptable/);
@@ -146,27 +148,39 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     }
     await page.locator('#jiraPlanResult [data-qsubmit]').click();
     await attendrePlan((v) => v.status === 'done' && v.version === 1, 'le plan est produit après les réponses');
-    await page.waitForSelector('#jiraPlanResult .jira-plan-order tbody tr', { timeout: 30000 });
+    await page.waitForSelector('#jiraPlanResult .plan-noeud', { timeout: 30000 });
   });
 
   test('l’ordre : numéro, libellé et état venus de Jira, le ticket à créer à sa place, rien d’oublié', async () => {
-    const lignes = page.locator('#jiraPlanResult .jira-plan-order tbody tr');
-    assert.equal(await lignes.count(), 4, 'trois tickets et un ticket à créer');
-    assert.match(await lignes.nth(0).innerText(), /^1\s+PROJ-22\s*↗?\s+Export comptable\s+À faire/);
-    assert.match(await lignes.nth(1).innerText(), /NOUVEAU-1[\s\S]*à créer/);
-    assert.match(await lignes.nth(3).innerText(), /PROJ-20[\s\S]*Paiement en trois fois[\s\S]*En cours/);
+    // L'ordre se lit sur le graphe, et le détail d'un point dit ce que disait sa ligne : ni tableau, ni section
+    // « Tickets à créer » en double sur la version courante.
+    const noeud = (ref) => page.locator(`#jiraPlanPoints .plan-noeud[data-point="${ref}"]`);
+    const detail = page.locator('#jiraPlanPointDetail');
+    assert.equal(await page.locator('#jiraPlanPoints .plan-noeud').count(), 4, 'trois tickets et un ticket à créer');
+    assert.equal(await page.locator('#jiraPlanResult .jira-plan-order, #jiraPlanResult .jira-plan-nouveau').count(), 0);
+    await noeud('PROJ-22').click();
+    assert.match(await detail.innerText(), /^1\.\s*PROJ-22\s*↗?\s*Export comptable\s+À faire/);
+    await noeud('PROJ-20').click();
+    assert.match(await detail.innerText(), /PROJ-20[\s\S]*Paiement en trois fois[\s\S]*En cours/);
+    assert.match(await noeud('NOUVEAU-1').innerText(), /NOUVEAU-1[\s\S]*à créer/);
+    await noeud('NOUVEAU-1').click();
+    await page.locator('#jiraPlanPointDetail[data-point-detail="NOUVEAU-1"]').waitFor();
     assert.equal(await page.locator('#jiraPlanResult .jira-spec-hint.is-warn').count(), 0, 'aucun ticket non placé');
-    assert.equal(await page.locator('#jiraPlanResult [data-plan-order="PROJ-23"]').count(), 0, 'le terminé n’est pas dans l’ordre');
+    assert.equal(await noeud('PROJ-23').count(), 0, 'le terminé n’est pas dans l’ordre');
     assert.match(await page.locator('#jiraPlanResult .jira-plan-done').textContent(), /Déjà terminés, hors de l’ordre : PROJ-23 \(Livré\)/);
     // La spécification fonctionnelle, rendue, sous l'ordre.
     assert.match(await page.locator('#jiraPlanResult .jira-plan-fonctionnel').innerText(), /Règles de gestion[\s\S]*RG-1/);
     // Le ticket à créer se copie.
-    await page.locator('#jiraPlanResult [data-plan-copy="NOUVEAU-1"]').click();
+    await page.locator('#jiraPlanPointDetail [data-plan-copy="NOUVEAU-1"]').click();
     await page.waitForFunction(() => (window.__copie || []).some((x) => /Préparer la migration du schéma/.test(x)));
   });
 
   test('publier : le texte exact, publié tel quel ; republier met à jour le même commentaire', async () => {
-    // Le complément dit l'état Jira du ticket, comme l'ordre de réalisation.
+    // Le complément d'un ticket se lit dans le détail de son point (un clic sur le nœud) : plus de section à part.
+    assert.equal(await page.locator('#jiraPlanResult [data-plan-compl]').count(), 0);
+    await page.locator('#jiraPlanPoints .plan-noeud[data-point="PROJ-20"]').click();
+    await page.locator('#jiraPlanPointDetail [data-plan-compl="PROJ-20"]').waitFor();
+    // Il dit l'état Jira du ticket, comme l'ordre de réalisation.
     assert.equal((await page.locator('#jiraPlanResult [data-plan-compl="PROJ-20"] .jira-plan-state').textContent()).trim(), 'En cours');
     // « Publier » ne publie rien : il ouvre la confirmation, avec le texte exact.
     const avant = appels(/\/rest\/api\/3\/issue\/PROJ-20\/comment$/, 'POST').length;
@@ -215,15 +229,17 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     await Promise.all([
       page.waitForResponse((r) => new RegExp(`/api/jira/plans/${planDb().id}$`).test(r.url()) && r.request().method() === 'GET'),
       (async () => {
-        // Retour au chantier, puis la ligne du plan sur sa page.
-        await page.locator('#chantierPlanRetour').click();
-        // Les plans du chantier sont dans l'onglet « Autres » de sa page.
-        await page.locator('#chantierPage [data-chonglet="autres"]').click();
-        await page.locator(`#chantierPage [data-chplan="${planDb().id}"]`).click();
+        // Un autre onglet du chantier, puis retour à l'onglet « Plan » : le plan y est relu du serveur.
+        await page.locator('#chantierPage [data-chonglet="apercu"]').click();
+        await page.locator('#chantierPlan').waitFor({ state: 'hidden' });
+        await page.reload();
+        await page.locator('nav button[data-tab="chantiers"]').click();
+        await page.locator('#chantierPage [data-chonglet="plan"]').click();
       })(),
     ]);
     await page.waitForFunction(() => {
-      const ordre = document.querySelector('#jiraPlanResult .jira-plan-order');
+      // L'ordre se lit d'abord sur le graphe des points, en haut du résultat ; le tableau suit.
+      const ordre = document.querySelector('#jiraPlanResult .plan-graphe');
       const r = ordre && ordre.getBoundingClientRect();
       return document.querySelector('[data-plan-step="result"]')?.getAttribute('aria-selected') === 'true' && r && r.height > 0 && r.top < 500;
     }, null, { timeout: 15000 });
@@ -271,10 +287,12 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     assert.match(suivi, /format FEC/, 'l’IA lit le ticket tel qu’il est maintenant');
     assert.match(suivi, /taux \*\*intermédiaire\*\*/, 'et la page telle qu’elle est maintenant');
     assert.match(suivi, /Déjà TERMINÉS : PROJ-21, PROJ-23\./);
-    // L'ordre suit : le ticket livré en sort, les changements sont dits, le prompt de lancement est périmé.
+    // L'ordre suit : le ticket livré EN COURS DE PLAN y reste, traité d'office (Jira le dit terminé) ; les changements
+    // sont dits, le prompt de lancement est périmé.
     await page.waitForSelector('#jiraPlanResult .jira-plan-changes');
-    assert.equal(await page.locator('#jiraPlanResult [data-plan-order="PROJ-21"]').count(), 0);
-    assert.match(await page.locator('#jiraPlanResult .jira-plan-done').textContent(), /PROJ-21 \(Livré\)/);
+    await page.locator('#jiraPlanPoints .plan-noeud[data-point="PROJ-21"].is-done').waitFor();
+    const livre = (await vue()).items.find((x) => x.ref === 'PROJ-21');
+    assert.deepEqual([livre.state, livre.jira_done, livre.state_by], ['done', true, 'Jira']);
     assert.match(await page.locator('#jiraPlanResult .jira-plan-changes').textContent(), /PROJ-22 : description ou commentaires modifiés/);
     assert.ok((await vue()).prompt_stale, 'le prompt de lancement ne reflète plus Jira');
   });
@@ -300,7 +318,7 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     await md.saveAs(cheminMd);
     const contenu = fs.readFileSync(cheminMd, 'utf8');
     assert.match(contenu, /^# Plan — Facturation T4/);
-    assert.match(contenu, /\| # \| Ticket \| Libellé \| État \| Pourquoi à cette place \|/);
+    assert.match(contenu, /\| # \| Ticket \| Libellé \| État \| Après \| Pourquoi à cette place \|/);
     assert.match(contenu, /Export comptable/);
     assert.match(contenu, /## Spécification fonctionnelle\n\n### Objectif et périmètre/, 'la spécification part avec l’export');
     const [docx] = await Promise.all([page.waitForEvent('download'), page.locator('[data-plan-export="docx"]').click()]);

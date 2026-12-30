@@ -2,6 +2,7 @@
 /* Une session de codage : la créer, la modifier, la partager, la ranger, la lancer, la faire converger, voir le diff de chaque cible.
    Extrait de server.js (réorganisation de src/ par couches) : les corps sont ceux du serveur, au mot près. */
 const chantiers = require('../../notes/chantiers');
+const planPoints = require('../../session/plan-points');
 const { app } = require('../app');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
@@ -52,6 +53,7 @@ app.post('/api/tasks', wrap((req, res) => {
   savePiecesEtImages('task', taskId, req.body || {});
   if (connaissance) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissance, taskId);
   chantiers.rattacherDepuisFormulaire((req.body || {}).workspace_uid, 'task', taskId);   // le champ « Chantier »
+  planPoints.lierSession((req.body || {}).plan_item, 'task', taskId);                   // « Lancer » sur un point d'un plan
   /* « EN DISCUTER AVEC L'ÉQUIPE » : la session naît partagée, son fil ouvert, et N'EST PAS LANCÉE — on s'accorde
      d'abord sur le prompt (`session/fil.js`). Sans collègue connu, la case est ignorée : il n'y a personne. */
   if ((req.body || {}).discussion && fil.collegues().length) {

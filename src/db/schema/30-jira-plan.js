@@ -39,6 +39,18 @@ db.exec(`CREATE TABLE IF NOT EXISTS jira_plan (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`);
+/* UNE TABLE CRÉÉE PAR UNE VERSION DE TRAVAIL, avant que toutes ces colonnes soient dans le `CREATE` ci-dessus, ne les
+   reçoit jamais (`IF NOT EXISTS` ne complète pas une table) : l'écran répondait « table jira_plan has no column named
+   inputs_at ». Chaque colonne ajoutable est donc aussi posée ici ; sur une base à jour, chacune échoue en silence. */
+for (const colonne of [
+  'epic_key TEXT', "ticket_keys_json TEXT NOT NULL DEFAULT '[]'", "confluence_json TEXT NOT NULL DEFAULT '[]'",
+  "repo_ids_json TEXT NOT NULL DEFAULT '[]'", "branches_json TEXT NOT NULL DEFAULT '{}'", "complement TEXT NOT NULL DEFAULT ''",
+  'include_comments INTEGER NOT NULL DEFAULT 0', 'ask_questions INTEGER NOT NULL DEFAULT 1', 'prompt TEXT',
+  'prompt_edited INTEGER NOT NULL DEFAULT 0', 'prompt_at TEXT', 'inputs_at TEXT', 'tickets_json TEXT', 'pages_json TEXT',
+  'missing_json TEXT', 'nonce TEXT', 'task_id INTEGER', "status TEXT NOT NULL DEFAULT 'draft'", 'last_error TEXT', 'pending_instruction TEXT',
+]) {
+  try { db.exec(`ALTER TABLE jira_plan ADD COLUMN ${colonne}`); } catch { /* déjà présente */ }
+}
 db.exec('CREATE INDEX IF NOT EXISTS idx_jira_plan_task ON jira_plan(task_id)');
 // L'origine de la version qu'une passe en cours rangera : `followup` (une demande), `jira` (une relecture de Jira).
 try { db.exec('ALTER TABLE jira_plan ADD COLUMN pending_origin TEXT'); } catch { /* déjà présente */ }
