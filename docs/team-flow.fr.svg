@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d">
+<title id="t">Mergerie : une flotte d&#39;usines qui partagent leurs méthodes</title>
+<desc id="d">Trois postes de développeurs, chacun avec son usine, échangent par un dépôt git de l&#39;équipe : un constat qui revient devient une règle appliquée par tous, une session se discute avant de démarrer, et une session en pause sur un poste se reprend sur un autre.</desc>
+<style>
+    .bg { fill:#0d1117; }
+    .box { fill:#161b22; stroke:#30363d; stroke-width:1.2; }
+    .glow { fill:none; stroke:#4f8cff; stroke-width:2; }
+    .h { fill:#e6edf3; font:600 16px -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; }
+    .sub { fill:#8b949e; font:13px -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; }
+    .cap { fill:#e6edf3; font:600 17px -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; }
+    .chip { fill:#0d1117; stroke:#30363d; }
+    .chipt { fill:#8b949e; font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .stat { font:600 13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; opacity:0; }
+    .stat.ok { fill:#3fb950; } .stat.amber { fill:#e3b341; }
+    .track { fill:#21262d; }
+    .fill { fill:#2da44e; transform-box:fill-box; transform-origin:left center; transform:scaleX(0); }
+    .wire { stroke:#3d4757; stroke-width:1.6; stroke-dasharray:4 6; animation:flow 1.4s linear infinite; }
+    @keyframes flow { to { stroke-dashoffset:-20; } }
+    .cyl { fill:#161b22; stroke:#30363d; stroke-width:1.2; }
+    .cyltop { fill:#1c2230; stroke:#4f8cff; stroke-width:1.4; }
+    .ring { fill:none; stroke:#4f8cff; stroke-width:3; opacity:0; transform-box:fill-box; transform-origin:center; }
+    .pk { opacity:0; }
+    .pkt { fill:#ffffff; font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .sep { stroke:#21262d; }
+    .dot { fill:#2da44e; }
+    .foot { fill:#c9d1d9; font:13.5px -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif; }
+    @media (prefers-reduced-motion: reduce) { .wire { animation:none; } }
+    
+@keyframes k1 { 0% { opacity:0 } 0.5% { opacity:0 } 1.7% { opacity:1 } 31% { opacity:1 } 32.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k2 { 0% { opacity:0 } 34% { opacity:0 } 35.2% { opacity:1 } 64% { opacity:1 } 65.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k3 { 0% { opacity:0 } 67% { opacity:0 } 68.2% { opacity:1 } 97% { opacity:1 } 98.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k4 { 0% { opacity:0 } 2% { opacity:0 } 3.2% { opacity:1 } 12% { opacity:1 } 13.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k5 { 0% { opacity:0 } 2% { opacity:0 } 3.2% { opacity:1 } 30% { opacity:1 } 31.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k6 { 0% { opacity:0;transform:translate(0px,0px) } 7% { opacity:0;transform:translate(0px,0px) } 7.8% { opacity:1 } 14.2% { opacity:1 } 15% { opacity:0;transform:translate(227px,116px) } 100% { opacity:0;transform:translate(227px,116px) } }
+@keyframes k7 { 0% { opacity:0;transform:scale(1) } 15% { opacity:0;transform:scale(1) } 15.6% { opacity:.9;transform:scale(1) } 19% { opacity:0;transform:scale(1.12) } 100% { opacity:0;transform:scale(1.12) } }
+@keyframes k8 { 0% { opacity:0;transform:translate(0px,0px) } 18% { opacity:0;transform:translate(0px,0px) } 18.8% { opacity:1 } 24.2% { opacity:1 } 25% { opacity:0;transform:translate(0px,-100px) } 100% { opacity:0;transform:translate(0px,-100px) } }
+@keyframes k9 { 0% { opacity:0;transform:translate(0px,0px) } 18% { opacity:0;transform:translate(0px,0px) } 18.8% { opacity:1 } 24.2% { opacity:1 } 25% { opacity:0;transform:translate(227px,-116px) } 100% { opacity:0;transform:translate(227px,-116px) } }
+@keyframes k10 { 0% { opacity:0 } 24.5% { opacity:0 } 25.7% { opacity:1 } 30% { opacity:1 } 31.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k11 { 0% { opacity:0 } 24.5% { opacity:0 } 25.7% { opacity:1 } 30% { opacity:1 } 31.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k12 { 0% { opacity:0 } 25% { opacity:0 } 26.2% { opacity:1 } 30% { opacity:1 } 31.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k13 { 0% { opacity:0 } 25% { opacity:0 } 26.2% { opacity:1 } 30% { opacity:1 } 31.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k14 { 0% { opacity:0 } 35% { opacity:0 } 36.2% { opacity:1 } 41% { opacity:1 } 42.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k15 { 0% { opacity:0 } 35% { opacity:0 } 36.2% { opacity:1 } 55% { opacity:1 } 56.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k16 { 0% { opacity:0;transform:translate(0px,0px) } 38% { opacity:0;transform:translate(0px,0px) } 38.8% { opacity:1 } 43.2% { opacity:1 } 44% { opacity:0;transform:translate(0px,100px) } 100% { opacity:0;transform:translate(0px,100px) } }
+@keyframes k17 { 0% { opacity:0;transform:scale(1) } 44% { opacity:0;transform:scale(1) } 44.6% { opacity:.9;transform:scale(1) } 48% { opacity:0;transform:scale(1.12) } 100% { opacity:0;transform:scale(1.12) } }
+@keyframes k18 { 0% { opacity:0;transform:translate(0px,0px) } 46% { opacity:0;transform:translate(0px,0px) } 46.8% { opacity:1 } 51.2% { opacity:1 } 52% { opacity:0;transform:translate(-227px,-116px) } 100% { opacity:0;transform:translate(-227px,-116px) } }
+@keyframes k19 { 0% { opacity:0;transform:translate(0px,0px) } 46% { opacity:0;transform:translate(0px,0px) } 46.8% { opacity:1 } 51.2% { opacity:1 } 52% { opacity:0;transform:translate(227px,-116px) } 100% { opacity:0;transform:translate(227px,-116px) } }
+@keyframes k20 { 0% { opacity:0 } 52.5% { opacity:0 } 53.7% { opacity:1 } 63% { opacity:1 } 64.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k21 { 0% { opacity:0 } 52.5% { opacity:0 } 53.7% { opacity:1 } 63% { opacity:1 } 64.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k22 { 0% { opacity:0 } 57% { opacity:0 } 58.2% { opacity:1 } 63% { opacity:1 } 64.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k23 { 0% { opacity:0 } 57% { opacity:0 } 58.2% { opacity:1 } 63% { opacity:1 } 64.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k24 { 0% { transform:scaleX(0) } 57% { transform:scaleX(0) } 63% { transform:scaleX(0.3) } 64% { transform:scaleX(0) } 100% { transform:scaleX(0) } }
+@keyframes k25 { 0% { transform:scaleX(0) } 66% { transform:scaleX(0) } 69% { transform:scaleX(0.6) } 80% { transform:scaleX(0.6) } 81.5% { transform:scaleX(0) } 100% { transform:scaleX(0) } }
+@keyframes k26 { 0% { opacity:0 } 68% { opacity:0 } 69.2% { opacity:1 } 79% { opacity:1 } 80.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k27 { 0% { opacity:0;transform:translate(0px,0px) } 72% { opacity:0;transform:translate(0px,0px) } 72.8% { opacity:1 } 77.2% { opacity:1 } 78% { opacity:0;transform:translate(-227px,116px) } 100% { opacity:0;transform:translate(-227px,116px) } }
+@keyframes k28 { 0% { opacity:0;transform:scale(1) } 78% { opacity:0;transform:scale(1) } 78.6% { opacity:.9;transform:scale(1) } 82% { opacity:0;transform:scale(1.12) } 100% { opacity:0;transform:scale(1.12) } }
+@keyframes k29 { 0% { opacity:0;transform:translate(0px,0px) } 81% { opacity:0;transform:translate(0px,0px) } 81.8% { opacity:1 } 86.2% { opacity:1 } 87% { opacity:0;transform:translate(-227px,-116px) } 100% { opacity:0;transform:translate(-227px,-116px) } }
+@keyframes k30 { 0% { transform:scaleX(0) } 86% { transform:scaleX(0) } 86.6% { transform:scaleX(0.6) } 95% { transform:scaleX(1) } 97% { transform:scaleX(1) } 98.5% { transform:scaleX(0) } 100% { transform:scaleX(0) } }
+@keyframes k31 { 0% { opacity:0 } 87% { opacity:0 } 88.2% { opacity:1 } 97% { opacity:1 } 98.2% { opacity:0 } 100% { opacity:0 } }
+@keyframes k32 { 0% { opacity:0 } 87% { opacity:0 } 88.2% { opacity:1 } 97% { opacity:1 } 98.2% { opacity:0 } 100% { opacity:0 } }
+</style>
+<rect width="960" height="600" rx="16" class="bg"/>
+<text x="480.0" y="48" text-anchor="middle" class="cap" style="animation:k1 20s ease-in-out infinite">1 · Un constat qui revient devient une règle — chaque usine l&#39;applique</text>
+<text x="480.0" y="48" text-anchor="middle" class="cap" style="animation:k2 20s ease-in-out infinite">2 · Une session se discute en équipe avant de démarrer</text>
+<text x="480.0" y="48" text-anchor="middle" class="cap" style="animation:k3 20s ease-in-out infinite">3 · Une session commencée sur un poste se reprend sur un autre</text>
+<line x1="165" y1="256" x2="392" y2="372" class="wire"/>
+<line x1="480" y1="256" x2="480" y2="356" class="wire"/>
+<line x1="795" y1="256" x2="568" y2="372" class="wire"/>
+<rect x="30" y="84" width="270" height="172" rx="14" class="box"/>
+<text x="165" y="116" text-anchor="middle" class="h">Ton poste</text>
+<text x="165" y="138" text-anchor="middle" class="sub">ton agent · tes jetons</text>
+<rect x="53.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="78.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
+<rect x="110.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="136.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
+<rect x="168.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="193.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>
+<rect x="225.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="251.25" y="173.5" text-anchor="middle" class="chipt">Vérif.</text>
+<rect x="345" y="84" width="270" height="172" rx="14" class="box"/>
+<text x="480" y="116" text-anchor="middle" class="h">Le poste d&#39;un collègue</text>
+<text x="480" y="138" text-anchor="middle" class="sub">son agent · ses jetons</text>
+<rect x="368.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="393.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
+<rect x="425.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="451.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
+<rect x="483.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="508.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>
+<rect x="540.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="566.25" y="173.5" text-anchor="middle" class="chipt">Vérif.</text>
+<rect x="660" y="84" width="270" height="172" rx="14" class="box"/>
+<text x="795" y="116" text-anchor="middle" class="h">Le poste d&#39;un autre collègue</text>
+<text x="795" y="138" text-anchor="middle" class="sub">son agent · ses jetons</text>
+<rect x="683.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="708.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
+<rect x="740.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="766.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
+<rect x="798.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="823.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>
+<rect x="855.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="881.25" y="173.5" text-anchor="middle" class="chipt">Vérif.</text>
+<path d="M330 364 v76 a150 22 0 0 0 300 0 v-76" class="cyl"/><ellipse cx="480" cy="364" rx="150" ry="22" class="cyltop"/>
+<text x="480" y="404" text-anchor="middle" class="h">Dépôt git de l&#39;équipe</text>
+<text x="480" y="426" text-anchor="middle" class="sub">règles · vérificateurs · savoir des agents</text>
+<text x="480" y="446" text-anchor="middle" class="sub">sessions · revues · notes</text>
+<rect x="30" y="84" width="270" height="172" rx="14" class="glow" style="animation:k4 20s ease-in-out infinite"/>
+<text x="165" y="236" text-anchor="middle" class="stat amber" style="animation:k5 20s ease-in-out infinite">constat ×3 → règle</text>
+<g transform="translate(165,256)"><g class="pk" style="animation:k6 20s ease-in-out infinite"><rect x="-31.0" y="-12" width="62" height="24" rx="12" fill="#4f8cff"/><text x="0" y="4.5" text-anchor="middle" class="pkt">règle</text></g></g>
+<ellipse cx="480" cy="364" rx="150" ry="22" class="ring" style="animation:k7 20s ease-out infinite"/>
+<g transform="translate(480,356)"><g class="pk" style="animation:k8 20s ease-in-out infinite"><rect x="-31.0" y="-12" width="62" height="24" rx="12" fill="#4f8cff"/><text x="0" y="4.5" text-anchor="middle" class="pkt">règle</text></g></g>
+<g transform="translate(568,372)"><g class="pk" style="animation:k9 20s ease-in-out infinite"><rect x="-31.0" y="-12" width="62" height="24" rx="12" fill="#4f8cff"/><text x="0" y="4.5" text-anchor="middle" class="pkt">règle</text></g></g>
+<rect x="345" y="84" width="270" height="172" rx="14" class="glow" style="animation:k10 20s ease-in-out infinite"/>
+<rect x="660" y="84" width="270" height="172" rx="14" class="glow" style="animation:k11 20s ease-in-out infinite"/>
+<text x="480" y="236" text-anchor="middle" class="stat ok" style="animation:k12 20s ease-in-out infinite">règle appliquée ✓</text>
+<text x="795" y="236" text-anchor="middle" class="stat ok" style="animation:k13 20s ease-in-out infinite">règle appliquée ✓</text>
+<rect x="345" y="84" width="270" height="172" rx="14" class="glow" style="animation:k14 20s ease-in-out infinite"/>
+<text x="480" y="236" text-anchor="middle" class="stat amber" style="animation:k15 20s ease-in-out infinite">session proposée · ABC-142</text>
+<g transform="translate(480,256)"><g class="pk" style="animation:k16 20s ease-in-out infinite"><rect x="-23.5" y="-12" width="47" height="24" rx="12" fill="#d29922"/><text x="0" y="4.5" text-anchor="middle" class="pkt">fil</text></g></g>
+<ellipse cx="480" cy="364" rx="150" ry="22" class="ring" style="animation:k17 20s ease-out infinite"/>
+<g transform="translate(392,372)"><g class="pk" style="animation:k18 20s ease-in-out infinite"><rect x="-23.5" y="-12" width="47" height="24" rx="12" fill="#d29922"/><text x="0" y="4.5" text-anchor="middle" class="pkt">fil</text></g></g>
+<g transform="translate(568,372)"><g class="pk" style="animation:k19 20s ease-in-out infinite"><rect x="-23.5" y="-12" width="47" height="24" rx="12" fill="#d29922"/><text x="0" y="4.5" text-anchor="middle" class="pkt">fil</text></g></g>
+<text x="165" y="236" text-anchor="middle" class="stat ok" style="animation:k20 20s ease-in-out infinite">C&#39;est bon pour moi ✓</text>
+<text x="795" y="236" text-anchor="middle" class="stat ok" style="animation:k21 20s ease-in-out infinite">C&#39;est bon pour moi ✓</text>
+<text x="480" y="236" text-anchor="middle" class="stat ok" style="animation:k22 20s ease-in-out infinite">2 accords → elle démarre</text>
+<rect x="345" y="84" width="270" height="172" rx="14" class="glow" style="animation:k23 20s ease-in-out infinite"/>
+<rect x="365" y="202" width="230" height="6" rx="3" class="track"/><rect x="365" y="202" width="230" height="6" rx="3" class="fill" style="animation:k24 20s ease-in-out infinite"/>
+<rect x="680" y="202" width="230" height="6" rx="3" class="track"/><rect x="680" y="202" width="230" height="6" rx="3" class="fill" style="animation:k25 20s ease-in-out infinite"/>
+<text x="795" y="236" text-anchor="middle" class="stat amber" style="animation:k26 20s ease-in-out infinite">en pause à la revue</text>
+<g transform="translate(795,256)"><g class="pk" style="animation:k27 20s ease-in-out infinite"><rect x="-38.0" y="-12" width="76" height="24" rx="12" fill="#2da44e"/><text x="0" y="4.5" text-anchor="middle" class="pkt">session</text></g></g>
+<ellipse cx="480" cy="364" rx="150" ry="22" class="ring" style="animation:k28 20s ease-out infinite"/>
+<g transform="translate(392,372)"><g class="pk" style="animation:k29 20s ease-in-out infinite"><rect x="-38.0" y="-12" width="76" height="24" rx="12" fill="#2da44e"/><text x="0" y="4.5" text-anchor="middle" class="pkt">session</text></g></g>
+<rect x="50" y="202" width="230" height="6" rx="3" class="track"/><rect x="50" y="202" width="230" height="6" rx="3" class="fill" style="animation:k30 20s ease-in-out infinite"/>
+<rect x="30" y="84" width="270" height="172" rx="14" class="glow" style="animation:k31 20s ease-in-out infinite"/>
+<text x="165" y="236" text-anchor="middle" class="stat ok" style="animation:k32 20s ease-in-out infinite">reprise ici → MR prête</text>
+<line x1="60" y1="494" x2="900" y2="494" class="sep"/>
+<circle cx="86.4" cy="538" r="4" class="dot"/><text x="180" y="543" text-anchor="middle" class="foot">Aucun serveur entre vous</text>
+<circle cx="359.2" cy="538" r="4" class="dot"/><text x="480" y="543" text-anchor="middle" class="foot">Chacun lance, approuve, fusionne</text>
+<circle cx="625.2" cy="538" r="4" class="dot"/><text x="780" y="543" text-anchor="middle" class="foot">Ce qu&#39;un poste apprend, toute l&#39;équipe l&#39;a</text>
+</svg>

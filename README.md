@@ -48,22 +48,7 @@ started by hand, on a schedule, on an event or from a ticket, with approvals and
 **Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
 what runs, what finished. **Start my day** opens one session per ticket assigned to you.
 
-```mermaid
-flowchart TB
-  subgraph M1["Your machine"]
-    F1["Factory<br/>your agent · your tokens"]
-  end
-  subgraph M2["A teammate's machine"]
-    F2["Factory<br/>their agent · their tokens"]
-  end
-  subgraph M3["Another teammate's machine"]
-    F3["Factory<br/>their agent · their tokens"]
-  end
-  G[("Team git repository<br/>rules · verifiers · repository groups<br/>agents' knowledge · sessions · notes")]
-  F1 <--> G
-  F2 <--> G
-  F3 <--> G
-```
+<p align="center"><img src="docs/team-flow.svg" alt="Three developers' machines, each with its own factory, share their methods through a team git repository: a recurring finding becomes a rule for everyone, a session is discussed before it starts, a session paused on one machine is resumed on another" width="100%" /></p>
 
 What stays on each machine: the agent and its subscription, the tokens, the paths, and the decisions —
 launching, approving a plan, merging. Code that arrives through the shared repository waits for your approval

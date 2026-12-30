@@ -52,22 +52,7 @@ un ticket, avec des approbations et des boucles bornées. La **Supervision** est
 t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
 **Lancer ma journée** ouvre une session par ticket qui t'est assigné.
 
-```mermaid
-flowchart TB
-  subgraph M1["Ton poste"]
-    F1["Usine<br/>ton agent · tes jetons"]
-  end
-  subgraph M2["Le poste d'un collègue"]
-    F2["Usine<br/>son agent · ses jetons"]
-  end
-  subgraph M3["Le poste d'un autre collègue"]
-    F3["Usine<br/>son agent · ses jetons"]
-  end
-  G[("Dépôt git de l'équipe<br/>règles · vérificateurs · groupes de dépôts<br/>connaissance des agents · sessions · notes")]
-  F1 <--> G
-  F2 <--> G
-  F3 <--> G
-```
+<p align="center"><img src="docs/team-flow.fr.svg" alt="Trois postes, chacun avec son usine, partagent leurs méthodes par un dépôt git de l'équipe : un constat qui revient devient une règle pour tous, une session se discute avant de démarrer, une session en pause sur un poste se reprend sur un autre" width="100%" /></p>
 
 Ce qui reste sur chaque poste : l'agent et son abonnement, les jetons, les chemins, et les décisions —
 lancer, approuver un plan, merger. Le code qui arrive par le dépôt partagé attend ton approbation avant de
