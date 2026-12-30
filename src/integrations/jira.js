@@ -961,16 +961,48 @@ function mdToAdf(md) {
   return { type: 'doc', version: 1, content: content.length ? content : [{ type: 'paragraph', content: [] }] };
 }
 
+/* UN GABARIT DE COMMENTAIRE → ADF. Seul le GABARIT est lu comme du Markdown ; les valeurs des variables y entrent
+   APRÈS, en texte littéral. Un titre de merge request — écrit par n'importe quel auteur — qui contiendrait
+   `[clique ici](https://ailleurs)` reste donc ces caractères-là, jamais un lien signé par l'équipe sur le ticket.
+   `{url}` est la seule variable qui FAIT un lien (seule, ou dans `[texte]({url})`) ; dans une adresse écrite par
+   le gabarit lui-même, seules `{iid}` et `{key}` sont remplacées (elles ont une forme fermée). Une variable
+   inconnue reste telle quelle. Rend les blocs du document. */
+const SENTINELLE_URL = 'https://url.mergerie.invalid/u';
+function gabaritVersAdf(gabarit, valeurs = {}) {
+  const url = /^https?:\/\/\S+$/i.test(String(valeurs.url || '')) ? String(valeurs.url) : '';
+  const remplacer = (s, cles) => s.replace(/\{(\w+)\}/g, (brut, cle) => (cles.includes(cle) && valeurs[cle] != null ? String(valeurs[cle]).replace(/\s+/g, ' ') : brut));
+  const libres = Object.keys(valeurs).filter((c) => c !== 'url');
+  const visiter = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.type === 'text') {
+      const lien = (n.marks || []).find((m) => m.type === 'link');
+      if (lien) {
+        const nue = n.text === lien.attrs.href;   // une adresse écrite seule : son texte reste son adresse
+        const href = remplacer(lien.attrs.href.split(SENTINELLE_URL).join(url), ['iid', 'key']);
+        if (/^https?:\/\/[^\s/]/i.test(href)) lien.attrs.href = href;
+        else n.marks = n.marks.filter((m) => m !== lien);
+        if (!n.marks.length) delete n.marks;
+        if (nue) { n.text = href || ' '; return; }
+      }
+      n.text = remplacer(n.text.split(SENTINELLE_URL).join(url), libres) || ' ';
+    }
+    (n.content || []).forEach(visiter);
+  };
+  const doc = mdToAdf(String(gabarit || '').replace(/\{url\}/g, SENTINELLE_URL));
+  visiter(doc);
+  return doc.content;
+}
+
 /* L'écriture d'un commentaire, création ou mise à jour : même en-tête, même lecture de la
    réponse. Le texte part en ADF — paragraphes seuls (`textToAdf`), ou Markdown (`mdToAdf`)
    quand l'appelant le demande. 401/403 et 404 sont distingués pour que l'écran dise la bonne
    chose : « refusé » n'appelle pas le même geste que « ce commentaire n'existe plus ». */
-async function ecrireCommentaire(cfg, key, corps, { markdown = false, commentId = null } = {}) {
+async function ecrireCommentaire(cfg, key, corps, { markdown = false, commentId = null, adf = null } = {}) {
   const suffixe = commentId ? `/${encodeURIComponent(String(commentId))}` : '';
   const res = await request(jiraBase(cfg) + `/rest/api/3/issue/${encodeURIComponent(key)}/comment${suffixe}`, {
     method: commentId ? 'PUT' : 'POST',
     headers: { Authorization: authHeader(cfg), Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body: markdown ? mdToAdf(corps) : textToAdf(corps) }),
+    body: JSON.stringify({ body: adf || (markdown ? mdToAdf(corps) : textToAdf(corps)) }),   // `adf` : un document déjà construit (gabarit)
   });
   if (res.status === 401 || res.status === 403) {
     const e = new Error(t('err.jira.comment-denied', { status: res.status })); e.code = 'JIRA_DENIED'; e.status = res.status; throw e;
@@ -993,14 +1025,14 @@ async function addComment(cfg, key, text, opts = {}) {
   if (!isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
   const corps = String(text || '').trim();
   if (!corps) throw new Error(t('err.jira.empty-comment'));
-  return ecrireCommentaire(cfg, key, corps, { markdown: !!opts.markdown });
+  return ecrireCommentaire(cfg, key, corps, { markdown: !!opts.markdown, adf: opts.adf || null });
 }
 // Met à jour un commentaire EXISTANT (le sien) : même contrat que la création.
 async function updateComment(cfg, key, commentId, text, opts = {}) {
   if (!isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
   const corps = String(text || '').trim();
   if (!corps) throw new Error(t('err.jira.empty-comment'));
-  return ecrireCommentaire(cfg, key, corps, { markdown: !!opts.markdown, commentId });
+  return ecrireCommentaire(cfg, key, corps, { markdown: !!opts.markdown, commentId, adf: opts.adf || null });
 }
 
 /* Les commentaires d'un ticket, les plus RÉCENTS d'abord, avec leur id et l'auteur : ce qu'il faut
@@ -1130,4 +1162,4 @@ async function downloadAttachment(cfg, id) {
   return { filename: meta.filename || `piece-${id}`, mimeType: meta.mimeType || bin.contentType, buffer: bin.buffer };
 }
 
-module.exports = { issuesByKeys, isConfigured, request, commentaireTech, commentairesSession, marqueurTech, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, demandeTicket, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };
+module.exports = { gabaritVersAdf, issuesByKeys, isConfigured, request, commentaireTech, commentairesSession, marqueurTech, detectTeamField, teamDe, CHAMP_SPRINT, jiraGet, jiraPost, searchAll, PLAFOND_PAGES, jqlDe, valeursJql, changedDuring, dateJql, epicChildren, updateComment, listComments, mdToAdf, statusOfKeys, projectStatuses, allFields, detectSprintField, sprintsDe, countMineInProgress, cleValide, fetchIssue, issueToContext, demandeTicket, adfToMarkdown, ticketKey, listAssignees, searchByAssignees, myself, issueDetail, issueUrl, downloadAttachment, transitions, transitionIssue, addComment };

@@ -430,16 +430,27 @@ function texteJiraMerge(cfg, v) {
 function texteJiraOuverte(cfg, v) {
   return texteGabarit(String((cfg && cfg.jira_notify_template) || '').trim(), 'jira.notify.body', v);
 }
+/* Les blocs ADF d'une entrée : le gabarit (ou le message livré, variables laissées en place) lu comme du Markdown,
+   les valeurs posées ensuite en texte littéral — voir `jira.gabaritVersAdf`. */
+function blocsJira(cfg, mergee, v) {
+  const perso = String((cfg && cfg[mergee ? 'jira_merge_template' : 'jira_notify_template']) || '').trim();
+  const gabarit = perso || t(mergee ? 'jira.merged.body' : 'jira.notify.body', { iid: '{iid}', project: '{project}', url: '{url}' });
+  return jira.gabaritVersAdf(gabarit, { url: v.url, iid: v.iid, project: v.project, title: v.title || '', branch: v.branch || '', target: v.target || '', key: v.key || '' });
+}
 /* Le corps du commentaire d'un ticket : TOUTES ses merge requests publiées, dans l'ordre de leur
    fusion (ou de leur publication pour une MR encore ouverte). */
 function corpsJiraMerge(cfg, cle) {
   const lignes = db.prepare(`SELECT mr.*, repo.project AS project FROM mr JOIN repo ON repo.id = mr.repo_id
     WHERE mr.jira_merge_key = ? AND mr.jira_merge_notified_at IS NOT NULL
     ORDER BY COALESCE(mr.merged_at, mr.jira_merge_notified_at), mr.id`).all(cle);
-  return lignes.map((m) => (m.merged_at ? texteJiraMerge : texteJiraOuverte)(cfg, {
+  const entrees = lignes.map((m) => [Boolean(m.merged_at), {
     iid: m.iid, project: m.project, url: m.web_url || '', title: m.title || '',
     branch: m.source_branch || '', target: m.target_branch || '', key: cle,
-  })).join('\n\n');
+  }]);
+  return {
+    texte: entrees.map(([mergee, v]) => (mergee ? texteJiraMerge : texteJiraOuverte)(cfg, v)).join('\n\n'),
+    adf: { type: 'doc', version: 1, content: entrees.flatMap(([mergee, v]) => blocsJira(cfg, mergee, v)) },
+  };
 }
 /* PUBLIER LE LIEN D'UNE MERGE REQUEST SUR SON TICKET. `explicite` : un clic — on republie même si
    l'entrée est déjà à jour, et on dit pourquoi on ne peut pas (pas de clé, pas de Jira) au lieu de se
@@ -462,16 +473,16 @@ function publierLienMr(mrId, { cfg = getConfig(), now = new Date().toISOString()
     .run({ now, cle, etat: etatLien, id: mrId });
   if (!pris.changes) return Promise.resolve(null); // déjà publiée dans cet état (ou en cours) par un autre chemin
   const envoyer = async () => {
-    const texte = corpsJiraMerge(cfg, cle);
+    const { texte, adf } = corpsJiraMerge(cfg, cle);
     const connu = db.prepare('SELECT comment_id FROM jira_merge_comment WHERE cle = ?').get(cle);
     let poste = null;
     /* Le commentaire existant est RÉÉCRIT avec la liste complète. Disparu, ou plus le nôtre (403) : un
        nouveau commentaire reprend la liste, et c'est lui qu'on suivra désormais. */
     if (connu) {
-      try { poste = await jira.updateComment(cfg, cle, connu.comment_id, texte, { markdown: true }); } catch { poste = null; }
+      try { poste = await jira.updateComment(cfg, cle, connu.comment_id, texte, { adf }); } catch { poste = null; }
     }
-    /* En Markdown : `[texte]({url})` du gabarit, ou l'adresse seule, arrive en lien cliquable. */
-    if (!poste) poste = await jira.addComment(cfg, cle, texte, { markdown: true });
+    /* `adf` : `[texte]({url})` du gabarit, ou l'adresse seule, arrive en lien cliquable — et rien d'autre. */
+    if (!poste) poste = await jira.addComment(cfg, cle, texte, { adf });
     if (poste && poste.id) {
       db.prepare(`INSERT INTO jira_merge_comment (cle, comment_id, updated_at) VALUES (?, ?, ?)
         ON CONFLICT(cle) DO UPDATE SET comment_id = excluded.comment_id, updated_at = excluded.updated_at`).run(cle, String(poste.id), now);

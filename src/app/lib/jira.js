@@ -311,7 +311,10 @@ async function prevenirJira(cible) {
   const texte = texteJira(cfg, { iid, project: cible.project, url: cible.mr_url || '', title: cible.mr_title || '', branch: cible.branch || '', target: cible.mr_target || cible.base_branch || '', key: cle });
   if (demoMode.isDemo()) return { demo: true, key: cle, commented: true, transitioned: true };
   if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));
-  await jira.addComment(cfg, cle, texte, { markdown: true });   // le lien du gabarit arrive cliquable
+  /* Le gabarit est lu comme du Markdown (son lien arrive cliquable), les valeurs y entrent en texte littéral. */
+  const gabarit = String(cfg.jira_notify_template || '').trim() || t('jira.notify.body', { iid: '{iid}', project: '{project}', url: '{url}' });
+  const blocs = jira.gabaritVersAdf(gabarit, { url: cible.mr_url || '', iid, project: cible.project, title: cible.mr_title || '', branch: cible.branch || '', target: cible.mr_target || cible.base_branch || '', key: cle });
+  await jira.addComment(cfg, cle, texte, { adf: { type: 'doc', version: 1, content: blocs } });
   let transitioned = false;
   try {
     const dispo = await jira.transitions(cfg, cle);

@@ -73,6 +73,26 @@ describe('La péremption', () => {
   });
 });
 
+describe('Gabarit de commentaire → ADF', () => {
+  const v = { url: 'https://gl.test/g/-/merge_requests/7', iid: 7, project: 'g/p', title: 'Fix [clique](https://evil.test) **gras** https://evil.test/y', branch: 'f', target: 'main', key: 'PROJ-1' };
+  const plat = (g, val = v) => jira.gabaritVersAdf(g, val).flatMap((b) => b.content).map((n) => [n.type === 'text' ? n.text : n.type, ((n.marks || [])[0] || { attrs: {} }).attrs.href || null]);
+
+  test('seul le gabarit est du Markdown : un titre qui contient un lien ou du gras reste du texte', () => {
+    assert.deepEqual(plat('[MR !{iid} · {title}]({url})'), [[`MR !7 · ${v.title}`, v.url]]);
+    assert.deepEqual(plat('[{key}] {title} : {url}.'), [[`[PROJ-1] ${v.title} : `, null], [v.url, v.url], ['.', null]]);
+    assert.deepEqual(plat('Mergée : !{iid} sur {project}\n{url}'), [['Mergée : !7 sur g/p', null], ['hardBreak', null], [v.url, v.url]]);
+  });
+
+  test('dans une adresse du gabarit, seules {iid} et {key} sont remplacées ; une variable inconnue reste', () => {
+    assert.deepEqual(plat('https://jira.test/browse/{key} https://z.test/{title} {inconnue}'),
+      [['https://jira.test/browse/PROJ-1', 'https://jira.test/browse/PROJ-1'], [' ', null], ['https://z.test/{title}', 'https://z.test/{title}'], [' {inconnue}', null]]);
+  });
+
+  test('une adresse de merge request qui n’est pas http(s) ne fait pas de lien', () => {
+    assert.ok(plat('[x]({url}) {url}', { ...v, url: 'javascript:alert(1)' }).every(([, href]) => href === null));
+  });
+});
+
 describe('Markdown → ADF', () => {
   test('titres, listes, gras, code et liens deviennent des nœuds ; le reste des paragraphes', () => {
     const doc = jira.mdToAdf('## Dépôts\n- `grp/app` : le **service**\n- autre\n\n1. un\n2. deux\n\nVoir [la page](https://x.test/p).\nLigne deux');
