@@ -43,8 +43,8 @@ const CATALOGUE = [
     contenu: 'todos partagées', retention: 'tant que la todo existe' },
   { cle: 'pipelines', tables: ['pipeline'], requiert: [], sensibilite: 'autorisee',
     contenu: 'définitions de pipelines partagées', retention: 'tant que le pipeline existe' },
-  { cle: 'chantiers', tables: ['workspace', 'workspace_decision'], requiert: [], sensibilite: 'autorisee',
-    contenu: 'chantiers partagés et leurs décisions', retention: 'tant que le chantier existe' },
+  { cle: 'chantiers', tables: ['workspace', 'workspace_decision', 'workspace_file'], requiert: [], sensibilite: 'autorisee',
+    contenu: 'chantiers partagés, leurs décisions et leurs fichiers cochés « partager »', retention: 'tant que le chantier existe' },
 ];
 /* Le nom d'avant le catalogue, cité par l'exemple du guide d'administration : il reste valide. */
 const ALIAS = { review: 'reviews', verifiers: 'verificateurs', settings: 'reglages', rules: 'regles', groups: 'groupes' };

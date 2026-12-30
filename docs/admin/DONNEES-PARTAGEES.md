@@ -17,7 +17,7 @@ Ce que le dépôt de données partagé peut porter, par catégorie : ce que la p
 | `notes` | pages de notes cochées « partager » | autorisée | — | tant que la page existe | `note_page` |
 | `todos` | todos partagées | autorisée | — | tant que la todo existe | `todo` |
 | `pipelines` | définitions de pipelines partagées | autorisée | — | tant que le pipeline existe | `pipeline` |
-| `chantiers` | chantiers partagés et leurs décisions | autorisée | — | tant que le chantier existe | `workspace`, `workspace_decision` |
+| `chantiers` | chantiers partagés, leurs décisions et leurs fichiers cochés « partager » | autorisée | — | tant que le chantier existe | `workspace`, `workspace_decision`, `workspace_file` |
 
 - **Sensible** : jamais entraînée par une autre catégorie ; il faut la nommer.
 - **Échéance possible** : `retention.categories` sait retirer ces éléments de la base d’un poste (rétention locale).

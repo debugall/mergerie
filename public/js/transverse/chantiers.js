@@ -38,3 +38,15 @@ document.addEventListener('click', (e) => {
   e.stopPropagation();
   ouvrirChantier(b.dataset.chantierOuvrir);
 }, true);
+
+/* UN FICHIER DE CHANTIER, tel qu'une session ou un plan le joint : `{ name, data }` (data URL), ou null s'il n'est
+   plus lisible sur ce poste. Ici, dans `transverse/` : la fenêtre de session et le plan le joignent tous deux. */
+async function chantierFichierEnPiece(uid, f) {
+  try {
+    const rep = await fetch(`/api/workspaces/${encodeURIComponent(uid)}/files/${encodeURIComponent(f.uid)}`);
+    if (!rep.ok) return null;
+    const blob = await rep.blob();
+    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+    return { name: f.name, data };
+  } catch { return null; }
+}

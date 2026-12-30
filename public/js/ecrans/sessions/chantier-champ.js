@@ -78,10 +78,33 @@ function preselectionnerChantierDe(t) {
 /* « Nouvelle session dans ce chantier », depuis sa page : la modale habituelle, le champ posé — en codage
    sur dépôt, ou sur dépôt local avec `kind = 'local'` (« Codage sur dépôt local »). Avec une
    `selection`, c'est « Demander à l'IA sur la sélection » : une question libre qui emporte ces éléments. */
-async function nouvelleSessionDansChantier(uid, name, kind = 'code', selection = null) {
+async function nouvelleSessionDansChantier(uid, name, kind = 'code', selection = null, joints = {}) {
   navTab('task');
   chantierPreselection = { uid, name, selection };
   await openTaskModal(kind);
+  /* LES FICHIERS COCHÉS DANS LE CHANTIER arrivent en pièces jointes, visibles et retirables comme celles qu'on
+     dépose à la main ; un fichier illisible est dit, la session s'ouvre sans lui. */
+  const fichiers = joints.fichiers || [];
+  if (fichiers.length) {
+    let manques = 0;
+    for (const f of fichiers) {
+      const piece = await chantierFichierEnPiece(uid, f);
+      if (piece) taskNewImages.push(piece); else manques += 1;
+    }
+    renderTaskPreviews();
+    if (manques) toast(tr('chantier.fichiers.illisibles', { n: manques, count: manques }), true);
+  }
+  /* LES DÉPÔTS LOCAUX DU CHANTIER, déjà choisis. La fenêtre ne connaît qu'UN répertoire à la fois : celui du
+     premier dépôt, avec ses voisins du même répertoire — les autres se choisissent à la main. */
+  const locaux = (joints.locaux || []).filter((d) => !d.absent && localRoots.some((r) => r.id === d.root_id));
+  if (kind === 'local' && locaux.length) {
+    localRootId = String(locaux[0].root_id);
+    localPicks = locaux.filter((d) => String(d.root_id) === localRootId).map((d) => d.name);
+    renderLocalRootPicker();
+    renderLocalDirRows();
+    jetonsLocauxPoses = new Map();
+    synchroniserJetonsDepots();
+  }
   /* La liste derrière la modale suit la saveur ouverte : la session enregistrée apparaît sous son
      sous-onglet (Codage, ou Codage sur dépôt local), pas sous celui qu'on avait laissé. */
   if (kind !== 'ask') {

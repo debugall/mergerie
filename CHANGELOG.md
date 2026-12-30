@@ -22,6 +22,11 @@ belongs in the guide (`docs/guide.*.md`).
   the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
   rule** pre-fills a review rule telling the review not to raise it again.
 
+- **Workspaces hold files and local repositories.** Drop images, PDFs or documents into a workspace, open them
+  from its page, tick them to attach them to a question, a session or a ticket plan (**Schedule**). Each file
+  has its own **Share** box — it reaches the team only when ticked. Local repositories named in a workspace
+  come already chosen in "Coding on a local repository".
+
 ### Changed
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.

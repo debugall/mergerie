@@ -9,6 +9,9 @@ const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
 const chantiers = require('../../notes/chantiers');
 const decisions = require('../../notes/chantiers-decisions');
+const fichiers = require('../../notes/chantiers-fichiers');
+const { decodePiece } = require('../lib/pieces');
+const { servirFichierNonFiable } = require('../fichiers');
 const { wrap, lienTicket } = require('../http');
 
 // Une review sous 6/10 : le seuil des blocages d'un chantier.
@@ -55,6 +58,7 @@ app.get('/api/workspaces/:uid', wrap((req, res) => {
     ...p, tickets: p.tickets.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })),
     tickets_sortis: p.tickets_sortis.map((tk) => ({ ...tk, url: lien(tk.ticket_key) })), decisions: decisions.lister(p.uid),
     apercu_session: { n: ap.n, epinglees: ap.epinglees, omises: ap.omises },   // l'infobulle de « Nouvelle session »
+    files: fichiers.lister(p.uid), local_dirs: fichiers.listerLocaux(p.uid),
   });
 }));
 
@@ -71,6 +75,39 @@ app.post('/api/workspaces/:uid/pages', wrap((req, res) => {
 app.delete('/api/workspaces/:uid/pages', wrap((req, res) => {
   res.json(chantiers.retirerPage(req.params.uid, (req.body || {}).url || req.query.url));
 }));
+
+/* LES FICHIERS DU CHANTIER : déposés (`{ pieces: [{ name, data }], shared }`, mêmes bornes que les pièces d'une
+   session — types fermés, 10 Mo), ouverts, partagés un par un, retirés. Un fichier refusé n'en laisse aucun. */
+app.post('/api/workspaces/:uid/files', wrap((req, res) => {
+  const b = req.body || {};
+  chantiers.exiger(req.params.uid);
+  const decodes = (Array.isArray(b.pieces) ? b.pieces : []).map(decodePiece);
+  if (!decodes.length) throw new Error(t('err.chantier.fichier-requis'));
+  if (fichiers.lister(req.params.uid).length + decodes.length > fichiers.MAX_FICHIERS) throw new Error(t('err.chantier.fichiers-max', { n: fichiers.MAX_FICHIERS }));
+  for (const d of decodes) fichiers.ajouter(req.params.uid, d, { shared: !!b.shared });
+  res.json(fichiers.lister(req.params.uid));
+}));
+app.get('/api/workspaces/:uid/files/:fuid', (req, res) => {
+  const f = fichiers.aServir(req.params.uid, req.params.fuid);
+  if (!f) return res.status(404).end();
+  return servirFichierNonFiable(res, { chemin: f.path, nom: f.name, mime: f.mime });
+});
+app.put('/api/workspaces/:uid/files/:fuid', wrap((req, res) => {
+  chantiers.exiger(req.params.uid);
+  fichiers.partager(req.params.fuid, !!(req.body || {}).shared);
+  require('../../data/store').ecouler();
+  res.json(fichiers.lister(req.params.uid));
+}));
+app.delete('/api/workspaces/:uid/files/:fuid', wrap((req, res) => {
+  chantiers.exiger(req.params.uid);
+  fichiers.retirer(req.params.fuid);
+  require('../../data/store').ecouler();   // partagé, il quitte aussi le dépôt de l'équipe — tout de suite, pas au prochain geste
+  res.json(fichiers.lister(req.params.uid));
+}));
+
+/* LES DÉPÔTS LOCAUX DU CHANTIER (`{ root_id, name }`) : proposés à la création d'une session sur dépôt local. */
+app.post('/api/workspaces/:uid/local-dirs', wrap((req, res) => res.json(fichiers.ajouterLocal(req.params.uid, req.body || {}))));
+app.delete('/api/workspaces/:uid/local-dirs', wrap((req, res) => res.json(fichiers.retirerLocal(req.params.uid, req.body || {}))));
 
 /* « Ce qui bloque » : accepter un blocage (il ne compte plus), ou le rétablir. */
 app.post('/api/workspaces/:uid/blocages/accept', wrap((req, res) => {

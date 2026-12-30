@@ -60,9 +60,9 @@ function chantierLigne({ href = '', externe = false, plan = null, titre, raison,
 
 /* LA PIOCHE : ce qu'on coche sur la page pour le joindre à une question à l'IA. Elle survit aux rechargements
    de la page (un rafraîchissement ne décoche rien) et se vide quand on change de chantier. */
-let chantierPioche = { uid: null, mr: new Set(), ticket: new Set(), page: new Set() };
+let chantierPioche = { uid: null, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set() };
 function chantierPiocheDe(uid) {
-  if (chantierPioche.uid !== uid) chantierPioche = { uid, mr: new Set(), ticket: new Set(), page: new Set() };
+  if (chantierPioche.uid !== uid) chantierPioche = { uid, mr: new Set(), ticket: new Set(), page: new Set(), file: new Set() };
   return chantierPioche;
 }
 function chantierPiocheCochee(cle) {
@@ -70,7 +70,7 @@ function chantierPiocheCochee(cle) {
   const s = chantierPioche[cle.slice(0, i)];
   return !!(s && s.has(cle.slice(i + 1)));
 }
-const chantierPiocheTaille = () => chantierPioche.mr.size + chantierPioche.ticket.size + chantierPioche.page.size;
+const chantierPiocheTaille = () => chantierPioche.mr.size + chantierPioche.ticket.size + chantierPioche.page.size + chantierPioche.file.size;
 // La barre « Demander à l'IA » : son libellé suit la sélection sans redessiner la page.
 function chantierPiocheBarreHtml() {
   const n = chantierPiocheTaille();
@@ -166,7 +166,7 @@ function chantierAppliquerFiltre(box, cle) {
 
 /* LES ONGLETS DE LA PAGE : l'aperçu (avancement, ce qui bloque), puis une liste par onglet, son nombre dans
    l'onglet. Le choix tient d'un chantier à l'autre et d'une visite à l'autre ; un onglet vide se cache. */
-const CHANTIER_ONGLETS = ['apercu', 'mrs', 'tickets', 'sessions', 'decisions', 'pages', 'echanges', 'autres'];
+const CHANTIER_ONGLETS = ['apercu', 'mrs', 'tickets', 'sessions', 'decisions', 'pages', 'fichiers', 'echanges', 'autres'];
 let chantierOnglet = (() => { try { return localStorage.getItem('aidevtools_chantier_onglet') || 'apercu'; } catch { return 'apercu'; } })();
 function chantierOngletsHtml(n, alerte) {
   const visibles = CHANTIER_ONGLETS.filter((k) => !['echanges', 'autres'].includes(k) || n[k]);
@@ -174,7 +174,7 @@ function chantierOngletsHtml(n, alerte) {
     ? (alerte ? ` <span class="chantier-onglet-n chantier-onglet-alerte">${alerte}</span>` : '')
     : ` <span class="chantier-onglet-n">${n[k] || 0}</span>`}</button>`).join('')}</div>`;
 }
-const CHANTIER_ONGLETS_PIOCHE = ['mrs', 'tickets', 'pages'];
+const CHANTIER_ONGLETS_PIOCHE = ['mrs', 'tickets', 'pages', 'fichiers'];
 function chantierMontrerOnglet(box) {
   if (!box.querySelector(`[data-chonglet="${chantierOnglet}"]`)) chantierOnglet = 'apercu';
   for (const b of box.querySelectorAll('[data-chonglet]')) {
@@ -317,6 +317,7 @@ function renderChantierPage() {
     sessions: ct.sessions.length + ct.local_sessions.length + ct.verifications.length,
     decisions: (p.decisions || []).filter((d) => d.status === 'active' || d.status === 'proposee').length,
     pages: (p.confluence || []).length,
+    fichiers: (p.files || []).length,
     echanges: ct.questions.length,
     autres: ct.lots.length + ct.specs.length + ct.plans.length + ct.notes.length + ct.todos.length + exclus.length,
   };
@@ -354,6 +355,7 @@ function renderChantierPage() {
     ...ct.local_sessions.map((s) => chantierLigne({ href: `#/sessions/local/${s.id}`, titre: s.label || s.prompt, raison: s.raison, kind: 'local_task', id: s.id })),
   ], { cle: 'sessions', vide: ct.verifications.length ? '' : tr('chantier.ui.aucune-session') })}
     ${chantierSectionHtml(tr('chantier.ui.verifications'), ct.verifications.map((v) => chantierLigne({ titre: `${v.verifier_name || '#' + v.id} · ${v.verdict || v.status}`, raison: v.raison })), { cle: 'verifications' })}
+    ${chantierLocauxHtml(p)}
     </section>
     <section class="chantier-panneau" data-chpanneau="tickets" role="tabpanel">
     ${chantierTicketsHtml(p) || `<div class="chantier-bloc"><h3>${esc(tr('chantier.ui.tickets'))}</h3><div class="chantier-vide">${esc(tr('chantier.ui.aucun-ticket'))}</div></div>`}
@@ -363,6 +365,9 @@ function renderChantierPage() {
     </section>
     <section class="chantier-panneau" data-chpanneau="pages" role="tabpanel">
     ${chantierPagesHtml(p)}
+    </section>
+    <section class="chantier-panneau" data-chpanneau="fichiers" role="tabpanel">
+    ${chantierFichiersHtml(p)}
     </section>
     <section class="chantier-panneau" data-chpanneau="echanges" role="tabpanel">
     ${chantierSectionHtml(tr('chantier.ui.echanges'), ct.questions.map((q) => chantierLigne({
@@ -382,6 +387,7 @@ function renderChantierPage() {
     </section>`;
   box.dataset.uid = p.uid;
   chantierMontrerOnglet(box);
+  chantierBrancherLocaux(box);
   for (const cle of Object.keys(chantierFiltres)) chantierAppliquerFiltre(box, cle);
   if (saisie) chantierRemettreSaisie(box, saisie);
 }
@@ -399,9 +405,12 @@ const chantierEtatMr = (m) => (m.merged_at ? 'mergee' : (m.closed_at || m.closed
 
 /* Deux chargements peuvent se croiser (l'onglet ouvre le premier chantier, on clique aussitôt sur un autre) :
    seule la réponse du chantier OUVERT s'affiche, quel que soit l'ordre d'arrivée. */
+let chantierRacinesLues = false;
 async function chargerPageChantier(uid) {
   let p = null;
   try { p = await api(`/workspaces/${uid}`); } catch (e) { if (uid === CHANTIERS.ouvert) toast(e.message, true); }
+  // Les répertoires locaux de ce poste, pour le bloc « Dépôts locaux » : lus une fois, au premier chantier ouvert.
+  if (!chantierRacinesLues) { chantierRacinesLues = true; await loadLocalRoots(); }
   if (uid !== CHANTIERS.ouvert) return;
   chantierPage = p;
   renderChantierPage();
@@ -491,14 +500,16 @@ $('#chantierPage') && $('#chantierPage').addEventListener('click', async (e) => 
     });
     return;
   }
-  if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name); return; }
+  /* Les fichiers cochés suivent ce qu'on lance : pièces jointes de la session, de la question, du plan. */
+  const joints = { fichiers: chantierFichiersCoches(p), locaux: p.local_dirs || [] };
+  if (e.target.closest('#chantierNouvelleSession')) { nouvelleSessionDansChantier(p.uid, p.name, 'code', null, joints); return; }
   if (e.target.closest('#chantierOrdonnancer')) { nouveauPlanDepuisChantier(p); return; }
-  if (e.target.closest('#chantierNouvelleLocale')) { nouvelleSessionDansChantier(p.uid, p.name, 'local'); return; }
+  if (e.target.closest('#chantierNouvelleLocale')) { nouvelleSessionDansChantier(p.uid, p.name, 'local', null, joints); return; }
   if (e.target.closest('#chantierPiocheVider')) { chantierPiocheDe(null); chantierPiocheDe(p.uid); renderChantierPage(); return; }
   if (e.target.closest('#chantierDemander')) {
     const s = chantierPiocheDe(p.uid);
     const selection = { workspace_uid: p.uid, mrs: [...s.mr].map(Number), tickets: [...s.ticket], pages: [...s.page] };
-    nouvelleSessionDansChantier(p.uid, p.name, 'ask', chantierPiocheTaille() ? selection : null);
+    nouvelleSessionDansChantier(p.uid, p.name, 'ask', s.mr.size + s.ticket.size + s.page.size ? selection : null, joints);
     return;
   }
   const ts = e.target.closest('[data-chticket-sortir], [data-chticket-remettre]');

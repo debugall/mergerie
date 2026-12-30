@@ -19,6 +19,7 @@ const jira = require('../integrations/jira');
 const confluence = require('../integrations/confluence');
 const { getConfig } = require('../data/config');
 const equipe = require('./chantiers-equipe');
+const fichiers = require('./chantiers-fichiers');
 
 const STATUTS = ['actif', 'termine', 'archive'];
 const GENRES_LIEN = ['task', 'local_task', 'question', 'note', 'todo', 'mr', 'plan'];
@@ -144,6 +145,7 @@ function partager(uid, shared) {
     return db.prepare('SELECT rowid AS r FROM workspace WHERE uid = ?').get(w.uid).r;
   });
   db.prepare("INSERT INTO store_sale (tbl, rid) SELECT 'workspace_decision', rowid FROM workspace_decision WHERE workspace_uid = ?").run(w.uid);
+  fichiers.suivrePartage(w.uid);   // ses fichiers cochés « Partager » aussi
   store.ecouler();
   return parUid(w.uid);
 }
@@ -156,6 +158,7 @@ function supprimer(uid) {
     db.prepare('DELETE FROM workspace_ticket WHERE workspace_uid = ?').run(w.uid);
     db.prepare('DELETE FROM workspace WHERE uid = ?').run(w.uid);
   })();
+  fichiers.oublierChantier(w.uid);   // ses fichiers (lignes et binaires) et ses dépôts locaux
   return true;
 }
 

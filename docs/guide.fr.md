@@ -5311,6 +5311,18 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
   leur adresse (sur le Jira ou le Confluence configurés : les identifiants ne partent nulle part ailleurs),
   avec un libellé facultatif, vingt au plus. **Rien n'est lu à l'ajout** : une page coûte un appel seulement
   quand une question la joint. Elles suivent le chantier quand il est partagé.
+- **Fichiers** : une maquette, un PDF de spécification, un export — déposés par le bouton ou glissés dans
+  l'onglet (images, PDF, textes, documents bureautiques ; 10 Mo par fichier, cinquante au plus). Un clic sur
+  le nom l'ouvre. Chaque fichier a sa case **Partager** : cochée, il part dans le dépôt de l'équipe **si le
+  chantier est partagé lui aussi** ; décochée ou retiré, il en sort — les collègues ne l'ont plus. Sans la
+  case, un fichier ne quitte jamais ce poste. La case de gauche le **joint à l'IA** : « Demander à l'IA »,
+  « Nouvelle session » et « Codage sur dépôt local » ouvrent leur fenêtre avec les fichiers cochés en pièces
+  jointes, visibles et retirables. Dans **Ordonnancer**, les fichiers du chantier sont proposés en cases sous
+  « Pièces jointes » : coché, le fichier fait partie du contexte du plan.
+- **Dépôts locaux** (onglet Sessions) : les dossiers de ce poste sur lesquels le chantier fait coder, choisis
+  dans un répertoire local (Réglages → Dépôts). « Codage sur dépôt local » les propose **déjà choisis** — ceux
+  du premier répertoire quand il y en a plusieurs, la fenêtre n'en connaissant qu'un à la fois. Rien n'est
+  rattaché tout seul, et la liste reste sur ce poste : elle n'est jamais partagée.
 
 ### Demander à l'IA sur la sélection
 

@@ -5058,6 +5058,18 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
   (on the configured Jira or Confluence: credentials go nowhere else), with an optional label, twenty at most.
   **Nothing is read when adding**: a page costs one call only when a question attaches it. They follow the
   workspace when it is shared.
+- **Files**: a mock-up, a specification PDF, an export — added with the button or dropped onto the tab
+  (images, PDFs, text, office documents; 10 MB per file, fifty at most). Clicking the name opens it. Each file
+  has its own **Share** box: ticked, it goes to the team repository **if the workspace is shared too**;
+  unticked or removed, it leaves it — teammates no longer have it. Without the box a file never leaves this
+  machine. The box on the left **attaches it to the AI**: "Ask the AI", "New session" and "Coding on a local
+  repository" open their window with the ticked files as attachments, visible and removable. In **Schedule**,
+  the workspace files are offered as checkboxes under "Attachments": ticked, the file is part of the plan's
+  context.
+- **Local repositories** (Sessions tab): the folders of this machine the workspace codes on, picked in a local
+  directory (Settings → Repositories). "Coding on a local repository" offers them **already chosen** — those of
+  the first directory when there are several, the window handling one at a time. Nothing is attached on its
+  own, and the list stays on this machine: it is never shared.
 
 ### Ask the AI about the selection
 

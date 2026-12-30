@@ -2891,6 +2891,27 @@ function semerChantiers() {
     { url: pageSeq, title: L('Diagramme de séquence — paiement', 'Sequence diagram — payment'), added_by: 'amady', added_at: at(2) },
     { url: 'https://confluence.demo/wiki/spaces/PAY/pages/731044/Remises+par+paliers', title: L('Règles des remises par paliers', 'Rules of tiered discounts'), added_by: 'Claire', added_at: at(1.5) },
   ]), v34);
+  /* Ses fichiers (onglet « Fichiers ») : une maquette et une note de cadrage, déposées à la main ; et ses dépôts
+     locaux, que « Codage sur dépôt local » propose déjà choisis. Rien n'est partagé : le chantier ne l'est pas. */
+  {
+    const dossier = ensureDir(path.join(DATA_DIR, 'chantiers', v34));
+    const insF = db.prepare(`INSERT INTO workspace_file (uid, workspace_uid, path, name, mime, size, shared, added_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`);
+    const poser = (nom, ext, mime, buf, qui, quand) => {
+      const fuid = ulid();
+      const chemin = path.join(dossier, `${fuid}.${ext}`);
+      fs.writeFileSync(chemin, buf);
+      insF.run(fuid, v34, chemin, nom, mime, buf.length, qui, quand, quand);
+    };
+    poser(L('maquette-tunnel-paiement.png', 'payment-funnel-mockup.png'), 'png', 'image/png',
+      Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), 'Claire', at(2.5));
+    poser(L('cadrage-remises.md', 'discounts-scoping.md'), 'md', 'text/markdown', Buffer.from(L(
+      '# Cadrage — remises par paliers\n\n- Trois paliers : 5 %, 10 %, 15 %.\n- Le palier se calcule sur le total hors frais de port.\n- Jamais cumulable avec un code promotionnel.\n',
+      '# Scoping — tiered discounts\n\n- Three tiers: 5%, 10%, 15%.\n- The tier is computed on the total before shipping.\n- Never combined with a promotional code.\n')), 'amady', at(1.2));
+    const insL = db.prepare('INSERT INTO workspace_local_dir (workspace_uid, root_id, name, added_at) VALUES (?, 901, ?, ?)');
+    insL.run(v34, 'boutique-api', at(2));
+    insL.run(v34, 'boutique-web', at(2));
+  }
   const mrTunnel = db.prepare("SELECT id FROM mr WHERE source_branch = 'feat/PROJ-720-checkout' LIMIT 1").get();
   {
     const prompt = L('Le diagramme de séquence du paiement est-il entièrement couvert par ce qui a été implémenté ?', 'Is the payment sequence diagram fully covered by what has been implemented?');

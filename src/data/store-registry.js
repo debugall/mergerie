@@ -2112,6 +2112,39 @@ const REGISTRE = [
     },
   },
   {
+    table: 'workspace_file', famille: 'P', cle: 'uid', chemin: 'workspace-files/{workspace}/{uid}.json', fusion: 'last-writer',
+    /* UN FICHIER DE CHANTIER A SA PROPRE CASE, et elle ne suffit pas : il ne part que si son chantier est partagé
+       lui aussi — un document sans le chantier qui l'explique n'aurait pas de page où s'afficher. `path` est le
+       binaire SUR CE POSTE ; `shared` ne sort pas : un fichier présent EST partagé. */
+    locales: ['path', 'shared'],
+    partageable: (r, ctx) => Boolean(r.shared) && ctx.chantierPartage(r.workspace_uid),
+    fichiers: ['workspace-files/{workspace}/{uid}.{ext}'],
+    note: 'un document déposé dans un chantier et coché « partager » : le binaire part tel quel, à côté de sa fiche',
+    commitMessage: (r) => `fichier de chantier ${String(r.name || '').slice(0, 40)}`,
+    toFile: (r) => ({
+      uid: r.uid, workspace: r.workspace_uid, name: r.name, mime: r.mime || null, size: r.size || 0,
+      file: `${r.uid}${extensionDe(r.path)}`, added_by: r.added_by || null, created_at: r.created_at, updated_at: r.updated_at,
+    }),
+    fromFile: (doc, ctx) => {
+      if (!doc || !doc.uid || !doc.workspace || !doc.name) return null;
+      // Les deux identifiants deviennent des noms de dossier et de fichier sur ce poste : rien d'autre qu'un identifiant.
+      if (![doc.uid, doc.workspace].every((x) => /^[0-9A-Za-z_-]{1,64}$/.test(String(x)))) return null;
+      const local = ctx.copierDepuisDepot(
+        doc.file ? `workspace-files/${doc.workspace}/${doc.file}` : null,
+        `chantiers/${doc.workspace}`,
+        `${doc.uid}${extensionDe(doc.file)}`,
+      );
+      return local ? {
+        uid: String(doc.uid), workspace_uid: String(doc.workspace), path: local, name: String(doc.name).slice(0, 200),
+        mime: typeof doc.mime === 'string' ? doc.mime.slice(0, 120) : null, size: Number(doc.size) || 0,
+        added_by: typeof doc.added_by === 'string' ? doc.added_by.slice(0, 120) : null,
+        created_at: doc.created_at, updated_at: doc.updated_at || doc.created_at,
+        shared: 1,   // dans le dépôt, donc partagé — comme son chantier
+      } : null;
+    },
+    binaires: (r) => [{ chemin: `workspace-files/${r.workspace_uid}/${r.uid}${extensionDe(r.path)}`, source: r.path }],
+  },
+  {
     table: 'session_message', famille: 'P', cle: 'uid', chemin: 'sessions/{session}/fil/{uid}.json', fusion: 'last-writer',
     /* L'AUTEUR D'UN MESSAGE EST CELUI QUI A COMMITÉ SON FICHIER — celui que son CONTENU désigne. Un document posé
        ailleurs (`fil/X.json` disant `uid: Y`, ou la session d'à côté) donnerait une ligne dont le fichier attendu
@@ -2139,6 +2172,7 @@ const REGISTRE = [
       };
     },
   },
+  { table: 'workspace_local_dir', famille: 'L', note: 'les dépôts locaux qu’un chantier propose à la création d’une session : des dossiers de CE poste' },
   { table: 'workspace_ticket', famille: 'L', note: 'la photo des tickets d’epic d’un chantier, lue par CE poste — Jira se relit sur demande, jamais à l’affichage' },
   { table: 'pipeline_version', famille: 'L', note: 'les 20 derniers enregistrements d’un pipeline SUR CE POSTE ; un dessin reçu du dépôt y entre à la première lecture de l’historique (`donnees.versions`)' },
   { table: 'pipeline_run', famille: 'L', note: 'les lancements d’un pipeline : c’est CE poste qui les fait avancer' },

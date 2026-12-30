@@ -80,7 +80,12 @@ function piecesHtml(b, v) {
     ...enregistrees.map((p) => `<li><a href="/api/pieces/plan/${p.id}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a> <button type="button" class="btn btn-sm" data-plan-piece-del="${p.id}" title="${esc(tr('ui.delete'))}">×</button></li>`),
     ...b.fichiers.map((f, i) => `<li>${esc(f.name)} <span class="muted">${esc(tr('jira.plan.piece-pending'))}</span> <button type="button" class="btn btn-sm" data-plan-file-del="${i}" title="${esc(tr('ui.delete'))}">×</button></li>`),
   ];
-  return `<ul class="jira-spec-pages">${lignes.join('')}</ul>
+  /* LES FICHIERS DU CHANTIER, en cases à cocher : coché, le fichier est lu tout de suite et rejoint les pièces
+     en attente (`chantier` retient lequel) ; décoché, il en sort. */
+  const duChantier = (PLAN.chantier && PLAN.chantier.files) || [];
+  const cases = duChantier.length ? `<div class="jira-plan-chfiles" id="jiraPlanChantierFichiers"><span class="field-note">${esc(tr('jira.plan.chantier-fichiers'))}</span>
+      ${duChantier.map((f) => `<label class="inline-check"><input type="checkbox" data-plan-chfile="${esc(f.uid)}"${b.fichiers.some((x) => x.chantier === f.uid) ? ' checked' : ''} /> <span>${esc(f.name)}</span></label>`).join('')}</div>` : '';
+  return `<ul class="jira-spec-pages">${lignes.join('')}</ul>${cases}
     <label class="btn btn-sm jira-plan-file"><svg class="ico ico-sm"><use href="#i-clip"/></svg>${esc(tr('jira.plan.btn.attach'))}<input type="file" multiple hidden data-plan-files accept="${esc(PJ_ACCEPT_PLAN)}" /></label>`;
 }
 const PJ_ACCEPT_PLAN = 'image/*,.pdf,.txt,.md,.csv,.tsv,.json,.yml,.yaml,.xml,.html,.log,.docx,.xlsx,.pptx,.odt,.ods,.odp,.rtf';
@@ -231,7 +236,7 @@ function sonderPlan() {
 
 /* LA VUE DU PLAN prend la place de la page du chantier ; la quitter rend la page, à jour. */
 function montrerVuePlan(w) {
-  PLAN.chantier = { uid: w.uid, name: w.name };
+  PLAN.chantier = { uid: w.uid, name: w.name, files: (w.files || []).filter((f) => f.present) };
   $('#chantierPlanRetourLbl').textContent = tr('chantier.plan.retour', { name: w.name });
   $('#chantierPage').hidden = true;
   $('#chantierPlan').hidden = false;
@@ -400,6 +405,20 @@ document.addEventListener('change', async (e) => {
     return;
   }
   if (e.target.matches('[data-plan-ticket], #jiraPlanComments')) { lireFormPlan(); $('#jiraPlanBudget').textContent = budgetTexte(PLAN.brouillon); return; }
+  if (e.target.matches('[data-plan-chfile]')) {
+    const uid = e.target.dataset.planChfile;
+    lireFormPlan();
+    const b = PLAN.brouillon;
+    if (!e.target.checked) b.fichiers = b.fichiers.filter((x) => x.chantier !== uid);
+    else {
+      const f = PLAN.chantier.files.find((x) => x.uid === uid);
+      const piece = f && await chantierFichierEnPiece(PLAN.chantier.uid, f);
+      if (piece) b.fichiers.push({ ...piece, chantier: uid });
+      else toast(tr('chantier.fichiers.illisibles', { n: 1, count: 1 }), true);
+    }
+    rendrePlan();
+    return;
+  }
   if (e.target.matches('[data-plan-files]')) {
     const fichiers = [...e.target.files];
     for (const f of fichiers) {
