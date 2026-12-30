@@ -44,6 +44,8 @@ function creerFauxAgent(dir) {
       try { return fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
     },
     oublier() { try { fs.unlinkSync(journal); } catch { /* rien à oublier */ } },
+    /** Ce que l'agent rendra à la prochaine demande de plan de tickets ; `{nonce}` y est remplacé par celui du run. */
+    repondrePlan(texte) { fs.writeFileSync(path.join(dir, 'plan-reponse'), String(texte), 'utf8'); },
     /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
     seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
       fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');

@@ -1,7 +1,7 @@
 'use strict';
 /* DEMANDER À L'IA SUR DES ÉLÉMENTS D'UN CHANTIER.
  *
- * On pioche dans la page d'un chantier des MR, des tickets et des pages Confluence, et on pose une question
+ * On pioche dans la page d'un chantier des MR, des tickets, des pages Confluence et des plans, et on pose une question
  * libre dessus (« ce diagramme de séquence est-il couvert par ce qui a été implémenté ? »). Ce module fait
  * deux choses, et rien d'autre :
  *
@@ -24,6 +24,8 @@ const jira = require('../integrations/jira');
 
 const MAX_MR = 10;
 const MAX_TICKETS = 50;
+const MAX_PLANS = 3;
+const MAX_PLAN = 30000;
 const MAX_DIFF = 30000;
 const MAX_RAPPORT = 12000;
 
@@ -42,7 +44,7 @@ function erreur(cle, params) {
 }
 
 /**
- * La sélection, réduite à ce qui appartient au chantier : `{ workspace_uid, mrs, tickets, pages }`, ou `null`
+ * La sélection, réduite à ce qui appartient au chantier : `{ workspace_uid, mrs, tickets, pages, plans }`, ou `null`
  * si rien n'est pioché (une question « sur le chantier » sans élément : seules ses décisions la suivent).
  */
 function normaliser(sel) {
@@ -56,11 +58,13 @@ function normaliser(sel) {
   const mrs = uniq(sel.mrs).map(Number).filter((id) => res.mr.has(id));
   const tickets = uniq(sel.tickets).map((k) => String(k || '').toUpperCase()).filter((k) => cles.has(k));
   const pages = uniq(sel.pages).map(String).filter((u) => urls.has(u));
+  const plans = uniq(sel.plans).map(Number).filter((id) => res.plan.has(id));
   if (mrs.length > MAX_MR) throw erreur('err.chantier.question-trop', { quoi: 'MR', n: MAX_MR });
   if (tickets.length > MAX_TICKETS) throw erreur('err.chantier.question-trop', { quoi: 'tickets', n: MAX_TICKETS });
   if (pages.length > confluence.MAX_PAGES) throw erreur('err.chantier.question-trop', { quoi: 'pages', n: confluence.MAX_PAGES });
-  if (!mrs.length && !tickets.length && !pages.length) return null;
-  return { workspace_uid: w.uid, mrs, tickets, pages };
+  if (plans.length > MAX_PLANS) throw erreur('err.chantier.question-trop', { quoi: 'plans', n: MAX_PLANS });
+  if (!mrs.length && !tickets.length && !pages.length && !plans.length) return null;
+  return { workspace_uid: w.uid, mrs, tickets, pages, plans };
 }
 
 /** Ce que coûtera la lecture, dit AVANT : Jira par tranche de cent tickets, Confluence par page. Les MR : rien. */
@@ -68,6 +72,18 @@ const cout = (sel) => ({
   jira: sel && sel.tickets.length ? Math.ceil(sel.tickets.length / 100) : 0,
   pages: sel ? sel.pages.length : 0,
 });
+
+/* Un plan d'ordonnancement, dans sa version COURANTE telle qu'elle est en base : aucun appel. C'est la sortie d'un
+   agent — une donnée non fiable comme le reste. Lu en SQL : ce module ne dépend pas de `session/plan.js`. */
+function blocPlan(id) {
+  const p = db.prepare('SELECT id, label, epic_key, status FROM jira_plan WHERE id = ?').get(id);
+  if (!p) return '';
+  const v = db.prepare('SELECT version, md_path, created_at FROM jira_plan_version WHERE plan_id = ? ORDER BY version DESC LIMIT 1').get(p.id);
+  const nom = p.label || p.epic_key || `#${p.id}`;
+  const md = v ? lireFichier(v.md_path) : '';
+  if (!md) return t('chantier.question.plan-sans-resultat', { label: nom });
+  return nonFiable(t('chantier.question.label-plan', { label: nom, version: v.version, date: jour(v.created_at) }), couper(md, MAX_PLAN));
+}
 
 function blocMr(id) {
   const m = db.prepare(`SELECT mr.*, repo.project, repo.forge, rv.md_path rv_md, rv.diff_path rv_diff, rv.note_value, rv.updated_at rv_at
@@ -137,6 +153,10 @@ async function assembler(sel, { cfg, lireTickets = null, lirePages = null, onLog
     // Un diagramme n'arrive que par son texte source : une image ou un draw.io ne se lit pas. L'IA doit le savoir.
     morceaux.push(t('chantier.question.diagrammes'));
   }
+  if ((sel.plans || []).length) {
+    morceaux.push(`## ${t('chantier.question.titre-plans')}`);
+    for (const id of sel.plans) morceaux.push(blocPlan(id));
+  }
   morceaux.push(t('chantier.question.consigne'));
   return morceaux.join('\n\n');
 }
@@ -144,4 +164,4 @@ async function assembler(sel, { cfg, lireTickets = null, lirePages = null, onLog
 /** La sélection d'une question, telle qu'enregistrée (ou `null`). */
 const selectionDe = (q) => (q && q.chantier_selection_json ? lireJson(q.chantier_selection_json, null) : null);
 
-module.exports = { normaliser, cout, assembler, selectionDe, MAX_MR, MAX_TICKETS };
+module.exports = { normaliser, cout, assembler, selectionDe, MAX_MR, MAX_TICKETS, MAX_PLANS };

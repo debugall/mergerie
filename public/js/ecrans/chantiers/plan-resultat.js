@@ -14,6 +14,8 @@ let planPostEnCours = null;  // { id, key, version } : l'aperçu ouvert dans la 
 const etatJira = (x) => (x && x.status
   ? `<span class="jira-plan-state is-${esc(x.statusCategory || 'new')}">${esc(x.status)}</span>` : '');
 
+/* L'ORDRE EN TABLEAU : pour une version PASSÉE seulement. La version courante se lit sur le graphe des points, et le
+   détail d'un point dit tout ce que disait sa ligne — on n'affiche pas deux fois la même chose. */
 function ordreHtml(r, tickets) {
   const parCle = new Map((tickets || []).map((x) => [x.key, x]));
   const nouveau = (ref) => (r.nouveaux || []).find((n) => n.ref === ref);
@@ -28,17 +30,21 @@ function ordreHtml(r, tickets) {
         <td class="jira-plan-key">${cle}</td>
         <td>${esc(tk ? tk.summary : (nv ? nv.titre : ''))}</td>
         <td>${o.nouveau ? `<span class="jira-plan-state is-new">${esc(tr('jira.plan.new-status'))}</span>` : etatJira(tk)}</td>
+        <td class="jira-plan-after">${esc((o.apres || []).join(', ') || '—')}</td>
         <td class="jira-plan-why">${esc(o.raison)}</td>
       </tr>`;
   }).join('');
+  return `<h5>${esc(tr('jira.plan.doc.order'))}</h5>
+    <div class="md-tablewrap"><table class="md-table jira-plan-order"><thead><tr>
+      <th>#</th><th>${esc(tr('jira.plan.col.ticket'))}</th><th>${esc(tr('jira.plan.col.summary'))}</th><th>${esc(tr('jira.plan.col.status'))}</th><th>${esc(tr('jira.plan.col.after'))}</th><th>${esc(tr('jira.plan.col.why'))}</th>
+    </tr></thead><tbody>${lignes}</tbody></table></div>${horsOrdreHtml(r, tickets)}`;
+}
+/* Ce que l'ordre ne place pas : les tickets déjà terminés à la préparation, et ceux que l'IA a oubliés. */
+function horsOrdreHtml(r, tickets) {
   const places = new Set((r.ordre || []).map((o) => o.key));
   const oublies = (tickets || []).filter((x) => !places.has(x.key) && x.statusCategory !== 'done');
   const finis = (tickets || []).filter((x) => !places.has(x.key) && x.statusCategory === 'done');
-  return `<h5>${esc(tr('jira.plan.doc.order'))}</h5>
-    <div class="md-tablewrap"><table class="md-table jira-plan-order"><thead><tr>
-      <th>#</th><th>${esc(tr('jira.plan.col.ticket'))}</th><th>${esc(tr('jira.plan.col.summary'))}</th><th>${esc(tr('jira.plan.col.status'))}</th><th>${esc(tr('jira.plan.col.why'))}</th>
-    </tr></thead><tbody>${lignes}</tbody></table></div>
-    ${finis.length ? `<p class="jira-spec-hint jira-plan-done">${esc(tr('jira.plan.doc.done', { keys: finis.map((x) => `${x.key} (${x.status})`).join(', ') }))}</p>` : ''}
+  return `${finis.length ? `<p class="jira-spec-hint jira-plan-done">${esc(tr('jira.plan.doc.done', { keys: finis.map((x) => `${x.key} (${x.status})`).join(', ') }))}</p>` : ''}
     ${oublies.length ? `<p class="jira-spec-hint is-warn">${esc(tr('jira.plan.doc.unplaced', { keys: oublies.map((x) => x.key).join(', ') }))}</p>` : ''}`;
 }
 
@@ -58,28 +64,31 @@ function changementsHtml(v, n) {
       <ul>${info.instruction.split('\n').map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
 }
 
+/* LE COMPLÉMENT D'UN TICKET, et sa publication en commentaire Jira. Sur la version courante il se lit dans le détail
+   du point (un clic sur le nœud du graphe) : la section « Compléments par ticket » ne reste que pour une version
+   passée, qui n'a pas de graphe, et pour un complément dont le ticket n'est pas dans l'ordre. */
+function planComplementHtml(v, k, markdown, ancienne) {
+  const post = (v.posts || {})[k];
+  let badge = `<span class="jira-chip">${esc(tr('jira.plan.post.none'))}</span>`;
+  if (post && post.changed) badge = `<span class="jira-chip jira-spec-unposted">${esc(tr('jira.plan.post.changed', { n: post.posted_version }))}</span>`;
+  else if (post) badge = `<span class="jira-chip jira-plan-posted">${esc(tr('jira.plan.post.done', { n: post.posted_version }))}</span>`;
+  const tk = (v.tickets || []).find((x) => x.key === k);
+  return `<div class="jira-card jira-plan-compl" data-plan-compl="${esc(k)}">
+      <div class="jira-plan-compl-head">
+        <strong>${esc(k)}</strong> <span>${esc(tk ? tk.summary : '')}</span>${etatJira(tk)}
+        <span class="spacer"></span>
+        ${ancienne ? '' : `${badge}
+        <button type="button" class="btn btn-sm${post ? '' : ' btn-primary'}" data-plan-post="${esc(k)}"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${esc(tr(post ? 'jira.plan.btn.post-update' : 'jira.plan.btn.post'))}</button>`}
+      </div>
+      <div class="md-body">${mdToHtml(markdown)}</div>
+    </div>`;
+}
 function complementsHtml(v, r, ancienne) {
-  const cles = Object.keys(r.complements || {});
-  if (!cles.length) return `<h5>${esc(tr('jira.plan.doc.complements'))}</h5><p class="muted">${esc(tr('jira.plan.no-complements'))}</p>`;
-  const parCle = new Map((v.tickets || []).map((x) => [x.key, x]));
-  const ordre = (r.ordre || []).map((o) => o.key).filter((k) => cles.includes(k));
-  const reste = cles.filter((k) => !ordre.includes(k));
-  return `<h5>${esc(tr('jira.plan.doc.complements'))}</h5>` + [...ordre, ...reste].map((k) => {
-    const post = (v.posts || {})[k];
-    let badge = `<span class="jira-chip">${esc(tr('jira.plan.post.none'))}</span>`;
-    if (post && post.changed) badge = `<span class="jira-chip jira-spec-unposted">${esc(tr('jira.plan.post.changed', { n: post.posted_version }))}</span>`;
-    else if (post) badge = `<span class="jira-chip jira-plan-posted">${esc(tr('jira.plan.post.done', { n: post.posted_version }))}</span>`;
-    const tk = parCle.get(k);
-    return `<div class="jira-card jira-plan-compl" data-plan-compl="${esc(k)}">
-        <div class="jira-plan-compl-head">
-          <strong>${esc(k)}</strong> <span>${esc(tk ? tk.summary : '')}</span>${etatJira(tk)}
-          <span class="spacer"></span>
-          ${ancienne ? '' : `${badge}
-          <button type="button" class="btn btn-sm${post ? '' : ' btn-primary'}" data-plan-post="${esc(k)}"><svg class="ico ico-sm"><use href="#i-upload"/></svg>${esc(tr(post ? 'jira.plan.btn.post-update' : 'jira.plan.btn.post'))}</button>`}
-        </div>
-        <div class="md-body">${mdToHtml(r.complements[k])}</div>
-      </div>`;
-  }).join('');
+  const places = new Set((r.ordre || []).map((o) => o.key));
+  const tous = Object.keys(r.complements || {});
+  const cles = ancienne ? [...(r.ordre || []).map((o) => o.key).filter((k) => tous.includes(k)), ...tous.filter((k) => !places.has(k))] : tous.filter((k) => !places.has(k));
+  if (!cles.length) return '';
+  return `<h5>${esc(tr('jira.plan.doc.complements'))}</h5>` + cles.map((k) => planComplementHtml(v, k, r.complements[k], ancienne)).join('');
 }
 
 function nouveauxHtml(r) {
@@ -139,16 +148,17 @@ function rendreResultatPlan() {
       ${etat}
       ${changementsHtml(v, vue.version)}
       ${ancienne ? `<p class="jira-spec-hint is-warn">${esc(tr('jira.plan.old-version', { n: vue.version }))}</p>` : ''}
-      ${ordreHtml(r, v.tickets)}
+      ${ancienne ? ordreHtml(r, v.tickets) : `<h5>${esc(tr('jira.plan.doc.order'))}</h5><div id="jiraPlanPoints" class="plan-points"></div>${horsOrdreHtml(r, v.tickets)}`}
       ${r.fonctionnel ? `<h5>${esc(tr('jira.plan.doc.functional'))}</h5><div class="jira-card md-body jira-plan-fonctionnel">${mdToHtml(r.fonctionnel)}</div>` : ''}
       ${complementsHtml(v, r, ancienne)}
-      ${nouveauxHtml(r)}
+      ${ancienne ? nouveauxHtml(r) : ''}
       ${r.synthese ? `<h5>${esc(tr('jira.plan.doc.summary'))}</h5><div class="jira-card md-body">${mdToHtml(r.synthese)}</div>` : ''}
       ${ancienne ? '' : `<div class="jira-spec-suivi">
         <textarea id="jiraPlanFollowup" rows="2" placeholder="${esc(tr('jira.plan.followup-ph'))}"${enCours ? ' disabled' : ''}></textarea>
         <button type="button" class="btn btn-sm" data-plan-followup${enCours ? ' disabled' : ''}><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr('jira.spec.btn.followup'))}</button>
       </div>`}
     </section>`;
+  if (!ancienne) rendrePointsPlan();
 }
 
 /* ---------- Publier un complément ---------- */

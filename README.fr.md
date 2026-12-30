@@ -180,7 +180,8 @@ code générés. Mergerie est ce cadre.
   a déjà une sur ce ticket ; une session se **discute en équipe** avant d'être lancée — un fil sur sa carte, « C'est bon pour moi » de chacun —
   un avis se **demande à quelqu'un, nommément**, dans son « À faire », ou **à l'IA**, dont la réponse entre dans le fil.
 - **Un objectif commun reste lisible.** Un *chantier* relie les tickets, merge requests, sessions et
-  décisions d'un même sujet, et dit ce qui bloque. On y dépose ses fichiers (maquette, PDF — partagés un par
+  décisions d'un même sujet, et dit ce qui bloque. Son plan de tickets donne l'ordre en graphe — ce qui peut se
+  faire en parallèle — et se valide point par point : un point validé ne bouge plus. On y dépose ses fichiers (maquette, PDF — partagés un par
   un) et on y nomme ses dépôts locaux.
 - **Chacun garde la main.** Chaque développeur lance, approuve et merge lui-même, avec son propre agent
   et son propre abonnement.

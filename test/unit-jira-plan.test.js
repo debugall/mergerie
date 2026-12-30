@@ -69,7 +69,7 @@ describe('Plan de tickets : le document et le commentaire', () => {
     { key: 'PROJ-3', summary: 'Oublié', status: 'À faire' },
   ];
   const resultat = {
-    ordre: [{ key: 'PROJ-2', raison: 'd’abord', nouveau: false }, { key: 'NOUVEAU-1', raison: 'préalable', nouveau: true }, { key: 'PROJ-1', raison: 'ensuite', nouveau: false }],
+    ordre: [{ key: 'PROJ-2', raison: 'd’abord', nouveau: false, apres: [] }, { key: 'NOUVEAU-1', raison: 'préalable', nouveau: true, apres: ['PROJ-2'] }, { key: 'PROJ-1', raison: 'ensuite', nouveau: false, apres: ['PROJ-2', 'NOUVEAU-1'] }],
     complements: { 'PROJ-1': 'Préciser la durée.' },
     nouveaux: [{ ref: 'NOUVEAU-1', titre: 'Contrat d’API', markdown: 'Décrire.' }],
     synthese: 'Chemin critique.',
@@ -78,9 +78,9 @@ describe('Plan de tickets : le document et le commentaire', () => {
   test('le tableau porte le libellé et l’état de Jira, les oubliés sont dits', () => {
     const md = jiraplan.markdownDe({ label: 'T4', resultat, tickets, date: '2026-11-21' });
     assert.match(md, /^# Plan — T4/);
-    assert.match(md, /\| 1 \| PROJ-2 \| Paiement \\\| 3× \| À faire \| d’abord \|/, 'un « | » du libellé ne casse pas la ligne');
-    assert.match(md, /\| 2 \| NOUVEAU-1 \| Contrat d’API \| à créer \| préalable \|/);
-    assert.match(md, /\| 3 \| \[PROJ-1\]\(https:\/\/jira\/PROJ-1\) \| Panier \| En cours \| ensuite \|/);
+    assert.match(md, /\| 1 \| PROJ-2 \| Paiement \\\| 3× \| À faire \| — \| d’abord \|/, 'un « | » du libellé ne casse pas la ligne');
+    assert.match(md, /\| 2 \| NOUVEAU-1 \| Contrat d’API \| à créer \| PROJ-2 \| préalable \|/);
+    assert.match(md, /\| 3 \| \[PROJ-1\]\(https:\/\/jira\/PROJ-1\) \| Panier \| En cours \| PROJ-2, NOUVEAU-1 \| ensuite \|/);
     assert.match(md, /Non placés par l’IA : PROJ-3/);
     assert.match(md, /### PROJ-1 — Panier\n\nPréciser la durée\./);
   });
@@ -156,5 +156,104 @@ describe('Plan de tickets : le document et le commentaire', () => {
     assert.deepEqual(jiraplan.normaliserCles('proj-1, PROJ-2;proj-1\nfoo PROJ-3'), ['PROJ-1', 'PROJ-2', 'PROJ-3']);
     assert.deepEqual(jiraplan.budget({ nTickets: 150, nPages: 2, includeComments: false }), { jira: 2, confluence: 2 });
     assert.deepEqual(jiraplan.budget({ nTickets: 3, nPages: 0, includeComments: true }), { jira: 4, confluence: 0 });
+  });
+});
+
+describe('Plan de tickets : prérequis, niveaux et points figés', () => {
+  const N = 'n0nce1';
+  const CLES = ['PROJ-1', 'PROJ-2', 'PROJ-3', 'PROJ-4'];
+  const lire = (lignes) => jiraplan.extraire(`<<<ORDRE ${N}\n${lignes.join('\n')}\nORDRE ${N}>>>`, N, CLES);
+  const apresDe = (r) => Object.fromEntries(r.ordre.map((o) => [o.key, o.apres]));
+
+  test('« après: » donne les prérequis ; « - » n’en donne aucun ; la raison reste', () => {
+    const r = lire(['1. PROJ-1 | après: - | socle', '2. PROJ-2 | après: PROJ-1 | suite', '3. PROJ-3 | after: PROJ-1 | en parallèle', '4. PROJ-4 | après: PROJ-2, PROJ-3 | fin']);
+    assert.deepEqual(apresDe(r), { 'PROJ-1': [], 'PROJ-2': ['PROJ-1'], 'PROJ-3': ['PROJ-1'], 'PROJ-4': ['PROJ-2', 'PROJ-3'] });
+    assert.equal(r.ordre[2].raison, 'en parallèle');
+    assert.deepEqual(jiraplan.niveaux(r.ordre), [['PROJ-1'], ['PROJ-2', 'PROJ-3'], ['PROJ-4']], 'deux points au même niveau : en parallèle');
+  });
+
+  test('une liste sans prérequis (plan d’avant) est une chaîne', () => {
+    const r = lire(['1. PROJ-1 | a', '2. PROJ-2 | b', '3. PROJ-3 | c']);
+    assert.deepEqual(apresDe(r), { 'PROJ-1': [], 'PROJ-2': ['PROJ-1'], 'PROJ-3': ['PROJ-2'] });
+  });
+
+  test('prérequis inconnu ou sur soi-même retiré ; un cycle se dénoue par l’ordre écrit', () => {
+    const r = lire(['1. PROJ-1 | après: PROJ-9, PROJ-1 | a', '2. PROJ-2 | après: PROJ-3 | b', '3. PROJ-3 | après: PROJ-2 | c']);
+    assert.deepEqual(apresDe(r), { 'PROJ-1': [], 'PROJ-2': [], 'PROJ-3': ['PROJ-2'] });
+    assert.ok(jiraplan.niveaux(r.ordre));
+    assert.equal(jiraplan.niveaux([{ key: 'A', apres: ['B'] }, { key: 'B', apres: ['A'] }]), null);
+  });
+
+  const base = () => ({
+    ordre: [
+      { key: 'PROJ-1', raison: 'socle', nouveau: false, apres: [] },
+      { key: 'NOUVEAU-1', raison: 'contrat', nouveau: true, apres: ['PROJ-1'] },
+      { key: 'PROJ-2', raison: 'suite', nouveau: false, apres: ['NOUVEAU-1'] },
+    ],
+    complements: { 'PROJ-1': 'Préciser la durée.' },
+    nouveaux: [{ ref: 'NOUVEAU-1', titre: 'Contrat', markdown: 'Décrire.' }],
+    synthese: '', fonctionnel: '',
+  });
+  const figer = (r, ref, state = 'validated') => ({ ref, state, frozen: jiraplan.contenuFige(r, ref) });
+
+  test('un point figé retrouve son texte, son complément et ses prérequis ; ce que l’agent avait changé est dit', () => {
+    const avant = base();
+    const figes = [figer(avant, 'PROJ-1'), figer(avant, 'NOUVEAU-1')];
+    const rendu = base();
+    rendu.ordre[0] = { key: 'PROJ-1', raison: 'réécrit', nouveau: false, apres: ['PROJ-2'] };          // prérequis ajouté
+    rendu.ordre[2].apres = [];
+    rendu.complements['PROJ-1'] = 'Autre chose.';                                                       // contenu changé
+    rendu.nouveaux[0] = { ref: 'NOUVEAU-1', titre: 'Autre titre', markdown: 'Autre texte.' };
+    rendu.ordre.push({ key: 'NOUVEAU-2', raison: 'né du résultat', nouveau: true, apres: ['NOUVEAU-1'] });
+    rendu.nouveaux.push({ ref: 'NOUVEAU-2', titre: 'Migration', markdown: 'Migrer.' });
+    const { resultat, ignores } = jiraplan.fusionnerAvecFiges(rendu, figes);
+    const o = Object.fromEntries(resultat.ordre.map((x) => [x.key, x]));
+    assert.deepEqual(o['PROJ-1'].apres, []);
+    assert.equal(o['PROJ-1'].raison, 'socle');
+    assert.equal(resultat.complements['PROJ-1'], 'Préciser la durée.');
+    assert.deepEqual(resultat.nouveaux.find((n) => n.ref === 'NOUVEAU-1'), { ref: 'NOUVEAU-1', titre: 'Contrat', markdown: 'Décrire.' });
+    assert.deepEqual(o['NOUVEAU-2'].apres, ['NOUVEAU-1'], 'un nouveau point APRÈS un figé passe');
+    assert.deepEqual(ignores.map((x) => `${x.ref}:${x.quoi}`).sort(), ['NOUVEAU-1:contenu', 'PROJ-1:contenu', 'PROJ-1:prerequis']);
+    const rang = (k) => resultat.ordre.findIndex((x) => x.key === k);
+    assert.ok(rang('PROJ-1') < rang('NOUVEAU-1') && rang('NOUVEAU-1') < rang('NOUVEAU-2'), 'l’ordre écrit suit les niveaux');
+  });
+
+  test('un point figé retiré par l’agent revient ; un complément ajouté à un figé qui n’en avait pas est retiré', () => {
+    const avant = base();
+    const figes = [figer(avant, 'PROJ-1'), figer(avant, 'NOUVEAU-1', 'done')];
+    const rendu = { ordre: [{ key: 'PROJ-2', raison: 'seul', nouveau: false, apres: [] }], complements: { 'NOUVEAU-1': 'x' }, nouveaux: [], synthese: '', fonctionnel: '' };
+    const { resultat, ignores } = jiraplan.fusionnerAvecFiges(rendu, figes);
+    assert.ok(resultat.ordre.some((x) => x.key === 'NOUVEAU-1') && resultat.ordre.some((x) => x.key === 'PROJ-1'));
+    assert.equal(resultat.nouveaux[0].titre, 'Contrat');
+    assert.equal(resultat.complements['NOUVEAU-1'], undefined);
+    assert.ok(ignores.some((x) => x.ref === 'PROJ-1' && x.quoi === 'retire'));
+    assert.ok(jiraplan.niveaux(resultat.ordre), 'toujours sans cycle');
+  });
+
+  test('un cycle né de la fusion : le point figé garde ses prérequis, l’autre cède', () => {
+    const avant = base();
+    const figes = [figer(avant, 'PROJ-2')];                       // PROJ-2 après NOUVEAU-1
+    const rendu = base();
+    rendu.ordre[1].apres = ['PROJ-2'];                            // l'agent met NOUVEAU-1 après PROJ-2
+    rendu.ordre[2].apres = [];
+    const { resultat } = jiraplan.fusionnerAvecFiges(rendu, figes);
+    const o = Object.fromEntries(resultat.ordre.map((x) => [x.key, x.apres]));
+    assert.deepEqual(o['PROJ-2'], ['NOUVEAU-1']);
+    assert.deepEqual(o['NOUVEAU-1'], []);
+  });
+
+  test('le bloc donné à l’agent : état, prérequis, résultat d’un traité, numéro du prochain ticket à créer', () => {
+    const avant = base();
+    const bloc = jiraplan.blocFiges([figer(avant, 'PROJ-1', 'done'), figer(avant, 'NOUVEAU-1')], new Map([['PROJ-1', 'RESULTAT-MARQUEUR']]));
+    assert.match(bloc, /NOUVEAU-2/, 'le prochain numéro libre');
+    assert.match(bloc, /PROJ-1 · traité/);
+    assert.match(bloc, /NOUVEAU-1 — Contrat · validé · après : PROJ-1/);
+    assert.match(bloc, /RESULTAT-MARQUEUR/);
+    assert.equal(jiraplan.blocFiges([]), '');
+  });
+
+  test('le dry-run rend des prérequis lisibles, avec deux points en parallèle', () => {
+    const r = jiraplan.extraire(jiraplan.sortieDryRun(N, ['PROJ-1', 'PROJ-2', 'PROJ-3']), N, CLES);
+    assert.deepEqual(jiraplan.niveaux(r.ordre), [['PROJ-3'], ['NOUVEAU-1', 'PROJ-2'], ['PROJ-1']]);
   });
 });

@@ -218,9 +218,11 @@ function extraire(texte, nonce, clesConnues) {
     const key = m[1];
     if (vues.has(key) || !(connues.has(key) || NOUVEAU.test(key))) continue;
     vues.add(key);
-    ordre.push({ key, raison: String(m[2] || '').trim(), nouveau: NOUVEAU.test(key) });
+    const { apres, raison } = lirePrerequis(String(m[2] || '').trim());
+    ordre.push({ key, raison, nouveau: NOUVEAU.test(key), apres });
   }
   if (!ordre.some((x) => !x.nouveau)) return null;
+  resoudrePrerequis(ordre);
   const complements = {};
   for (const b of blocs('COMPLEMENT')) {
     const key = b.arg.toUpperCase();
@@ -238,6 +240,144 @@ function extraire(texte, nonce, clesConnues) {
   const [fonctionnel] = blocs('FONCTIONNEL');
   // Un ticket à créer cité dans l'ordre sans son bloc reste dans l'ordre : on le nomme par sa référence.
   return { ordre, complements, nouveaux, synthese: synthese ? synthese.corps : '', fonctionnel: fonctionnel ? fonctionnel.corps : '' };
+}
+
+/* ---------- Les prérequis : qui attend qui ---------- */
+/* Une ligne d'ordre peut dire de quoi elle dépend : `PROJ-12 | après: PROJ-7, NOUVEAU-1 | pourquoi`. `après: -`
+   (ou `aucun`) : rien, le point peut démarrer tout de suite. Rend `apres: null` quand la ligne ne dit rien. */
+// Le mot-clé du format (comme ORDRE ou NOUVEAU) : écrit par l'agent, jamais montré tel quel.
+const MOT_APRES = 'apr\u00e8s';
+const MARQUE_APRES = /^(?:apr[e\u00e8]s|after)\s*:\s*([^|]*)(?:\|\s*(.*))?$/i;
+function lirePrerequis(reste) {
+  const m = MARQUE_APRES.exec(reste);
+  if (!m) return { apres: null, raison: reste };
+  const cles = m[1].split(/[\s,;]+/).map((k) => k.trim().toUpperCase()).filter((k) => CLE.test(k) || NOUVEAU.test(k));
+  return { apres: [...new Set(cles)], raison: String(m[2] || '').trim() };
+}
+/* Pose `apres` sur chaque point, en tableau. AUCUNE ligne ne parle de prérequis (un plan d'avant, ou un agent qui a
+   rendu une simple liste) : c'est une chaîne, chacun attend le précédent. Sinon une ligne muette n'attend rien. Un
+   prérequis inconnu de l'ordre (ticket terminé, faute de frappe) ou sur soi-même est retiré ; s'il reste un CYCLE, on
+   ne garde que les prérequis placés AVANT dans la liste — l'ordre écrit fait foi. */
+function resoudrePrerequis(ordre) {
+  const cles = new Set(ordre.map((o) => o.key));
+  const chaine = ordre.every((o) => o.apres == null);
+  ordre.forEach((o, i) => {
+    if (chaine) o.apres = i ? [ordre[i - 1].key] : [];
+    else o.apres = (o.apres || []).filter((k) => k !== o.key && cles.has(k));
+  });
+  if (niveaux(ordre) === null) {
+    const rang = new Map(ordre.map((o, i) => [o.key, i]));
+    for (const o of ordre) o.apres = o.apres.filter((k) => rang.get(k) < rang.get(o.key));
+  }
+  return ordre;
+}
+/** Les points rangés par NIVEAU : ceux d'un même niveau peuvent se faire en parallèle. `null` s'il y a un cycle. */
+const niveaux = (ordre) => niveauxPartiels(ordre, true);
+/** Les niveaux qu'on peut ranger ; avec `strict`, `null` dès qu'un cycle empêche de tout ranger. */
+function niveauxPartiels(ordre, strict = false) {
+  const reste = new Map((ordre || []).map((o) => [o.key, new Set((o.apres || []))]));
+  const cles = new Set(reste.keys());
+  for (const deps of reste.values()) for (const k of [...deps]) if (!cles.has(k)) deps.delete(k);
+  const out = [];
+  while (reste.size) {
+    const prets = [...reste.keys()].filter((k) => reste.get(k).size === 0);
+    if (!prets.length) return strict ? null : out;
+    out.push(prets);
+    for (const k of prets) reste.delete(k);
+    for (const deps of reste.values()) for (const k of prets) deps.delete(k);
+  }
+  return out;
+}
+
+/* ---------- Les points figés ---------- */
+/* CE QUE LE DÉVELOPPEUR A VALIDÉ NE BOUGE PLUS. `figes` : `[{ ref, state, frozen: { raison, apres, nouveau, titre,
+   markdown, complement } }]`. Quoi que l'agent ait rendu, chaque point figé retrouve sa raison, ses prérequis, son
+   texte (ticket à créer) et son complément ; retiré de l'ordre, il y revient. Rend le résultat corrigé et `ignores`,
+   la liste de ce que l'agent avait changé (`contenu`, `prerequis`, `retire`) — pour le journal, pas pour bloquer. */
+function fusionnerAvecFiges(resultat, figes) {
+  const r = {
+    ...resultat,
+    ordre: (resultat.ordre || []).map((o) => ({ ...o, apres: [...(o.apres || [])] })),
+    complements: { ...(resultat.complements || {}) },
+    nouveaux: (resultat.nouveaux || []).map((n) => ({ ...n })),
+  };
+  const ignores = [];
+  const memes = (a, b) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  for (const f of figes || []) {
+    const fz = f.frozen || {};
+    const apres = [...(fz.apres || [])];
+    let o = r.ordre.find((x) => x.key === f.ref);
+    if (!o) {
+      o = { key: f.ref, raison: fz.raison || '', nouveau: !!fz.nouveau, apres };
+      r.ordre.push(o);
+      ignores.push({ ref: f.ref, quoi: 'retire' });
+    } else {
+      if (!memes(o.apres, apres)) ignores.push({ ref: f.ref, quoi: 'prerequis' });
+      o.apres = apres;
+      o.raison = fz.raison || '';
+      o.nouveau = !!fz.nouveau;
+    }
+    let contenu = false;
+    if (fz.nouveau) {
+      const n = r.nouveaux.find((x) => x.ref === f.ref);
+      if (!n) r.nouveaux.push({ ref: f.ref, titre: fz.titre || f.ref, markdown: fz.markdown || '' });
+      else {
+        if (n.titre !== (fz.titre || f.ref) || n.markdown !== (fz.markdown || '')) contenu = true;
+        n.titre = fz.titre || f.ref; n.markdown = fz.markdown || '';
+      }
+    }
+    const avant = r.complements[f.ref] || '';
+    if (avant !== (fz.complement || '')) contenu = true;
+    if (fz.complement) r.complements[f.ref] = fz.complement; else delete r.complements[f.ref];
+    if (contenu && !ignores.some((x) => x.ref === f.ref && x.quoi === 'retire')) ignores.push({ ref: f.ref, quoi: 'contenu' });
+  }
+  // Un prérequis qui ne désigne plus rien, un cycle né de la fusion : mêmes règles qu'à la lecture, sans refaire la chaîne.
+  const cles = new Set(r.ordre.map((o) => o.key));
+  for (const o of r.ordre) o.apres = o.apres.filter((k) => k !== o.key && cles.has(k));
+  const figees = new Set((figes || []).map((f) => f.ref));
+  /* Un cycle né de la fusion : les points figés gardent leurs prérequis, ce sont les autres qui cèdent — le premier
+     point libre pris dans le cycle perd ceux de ses prérequis qui y sont aussi, et on recommence. */
+  for (let garde = r.ordre.length + 1; garde > 0 && niveaux(r.ordre) === null; garde -= 1) {
+    const places = new Set((niveauxPartiels(r.ordre)).flat());
+    const pris = r.ordre.filter((o) => !places.has(o.key));
+    const cede = pris.find((o) => !figees.has(o.key)) || pris[0];
+    const dans = new Set(pris.map((o) => o.key));
+    cede.apres = cede.apres.filter((k) => !dans.has(k));
+  }
+  // L'ordre écrit suit les niveaux : la liste, le document et le graphe disent la même chose.
+  const nv = niveaux(r.ordre);
+  if (nv) {
+    const niveauDe = new Map();
+    nv.forEach((ks, i) => ks.forEach((k) => niveauDe.set(k, i)));
+    r.ordre = r.ordre.map((o, i) => ({ o, i })).sort((a, b) => (niveauDe.get(a.o.key) - niveauDe.get(b.o.key)) || (a.i - b.i)).map((x) => x.o);
+  }
+  return { resultat: r, ignores };
+}
+/** Ce qu'on fige d'un point, lu dans le résultat courant. `null` si le point n'y est pas. */
+function contenuFige(resultat, ref) {
+  const o = (resultat.ordre || []).find((x) => x.key === ref);
+  if (!o) return null;
+  const n = o.nouveau ? (resultat.nouveaux || []).find((x) => x.ref === ref) : null;
+  return {
+    raison: o.raison || '', apres: [...(o.apres || [])], nouveau: !!o.nouveau,
+    titre: n ? n.titre : '', markdown: n ? n.markdown : '', complement: (resultat.complements || {})[ref] || '',
+  };
+}
+/* CE QUE L'AGENT REÇOIT DES POINTS FIGÉS, à chaque lancement, suivi ou relecture : leur place, leur état, et pour un
+   point traité ce qui en est sorti (`resultats` : `Map<ref, texte>`). Une donnée, jamais une consigne. */
+function blocFiges(figes, resultats = new Map()) {
+  if (!(figes || []).length) return '';
+  const lignes = figes.map((f) => {
+    const fz = f.frozen || {};
+    const tete = `- ${f.ref}${fz.titre ? ` — ${fz.titre}` : ''} · ${t(`jira.plan.item.state.${f.state}`)} · ${t('jira.plan.prompt.frozen-after', { keys: (fz.apres || []).join(', ') || '—' })}${f.jira_key ? ` · Jira ${f.jira_key}` : ''}`;
+    const res = resultats.get(f.ref);
+    return res ? `${tete}\n${t('jira.plan.prompt.frozen-result')}\n${res}` : tete;
+  });
+  const numeros = figes.map((f) => (NOUVEAU.test(f.ref) ? Number(f.ref.split('-')[1]) : 0));
+  return [
+    t('jira.plan.prompt.frozen-intro', { next: Math.max(0, ...numeros) + 1 }),
+    nonFiable(t('jira.plan.prompt.label-frozen'), lignes.join('\n\n')),
+  ].join('\n\n');
 }
 
 /* ---------- Le document ---------- */
@@ -266,13 +406,13 @@ function markdownDe({ label, resultat, tickets, date }) {
   const lignes = [`# ${t('jira.plan.doc.title', { label })}`, ''];
   if (date) lignes.push(`_${t('jira.plan.doc.meta', { date, n: (tickets || []).length, count: (tickets || []).length })}_`, '');
   lignes.push(`## ${t('jira.plan.doc.order')}`, '');
-  lignes.push(`| # | ${t('jira.plan.col.ticket')} | ${t('jira.plan.col.summary')} | ${t('jira.plan.col.status')} | ${t('jira.plan.col.why')} |`, '|---|---|---|---|---|');
+  lignes.push(`| # | ${t('jira.plan.col.ticket')} | ${t('jira.plan.col.summary')} | ${t('jira.plan.col.status')} | ${t('jira.plan.col.after')} | ${t('jira.plan.col.why')} |`, '|---|---|---|---|---|---|');
   resultat.ordre.forEach((o, i) => {
     const tk = parCle.get(o.key);
     const nv = o.nouveau ? nouveauDe(o.key) : null;
     const libelle = tk ? tk.summary : (nv ? nv.titre : '');
     const etat = tk ? tk.status : t('jira.plan.new-status');
-    lignes.push(`| ${i + 1} | ${o.nouveau ? o.key : (tk && tk.url ? `[${o.key}](${tk.url})` : o.key)} | ${cellule(libelle)} | ${cellule(etat)} | ${cellule(o.raison)} |`);
+    lignes.push(`| ${i + 1} | ${o.nouveau ? o.key : (tk && tk.url ? `[${o.key}](${tk.url})` : o.key)} | ${cellule(libelle)} | ${cellule(etat)} | ${cellule((o.apres || []).join(', ') || '—')} | ${cellule(o.raison)} |`);
   });
   const places = new Set(resultat.ordre.map((o) => o.key));
   const oublies = (tickets || []).filter((x) => !places.has(x.key) && avancement(x) !== 'done');
@@ -323,8 +463,10 @@ function commentaireRepere(comments, uid, monAccountId) {
     ticket à créer, une synthèse. */
 function sortieDryRun(nonce, cles) {
   const liste = (cles || []).slice().reverse();
-  const ordre = liste.map((k, i) => `${i + 1}. ${k} | ${t('jira.plan.dryrun.why', { key: k })}`);
-  ordre.splice(1, 0, `${liste.length > 0 ? 2 : 1}. NOUVEAU-1 | ${t('jira.plan.dryrun.why-new')}`);
+  // Le premier ne dépend de rien ; le ticket à créer et le deuxième l'attendent tous deux (en parallèle) ; la suite en chaîne.
+  const apres = (i) => (i === 0 ? '-' : i === 1 ? liste[0] : liste[i - 1]);
+  const ordre = liste.map((k, i) => `${i + 1}. ${k} | ${MOT_APRES}: ${apres(i)} | ${t('jira.plan.dryrun.why', { key: k })}`);
+  ordre.splice(1, 0, `${liste.length > 0 ? 2 : 1}. NOUVEAU-1 | ${MOT_APRES}: ${liste[0] || '-'} | ${t('jira.plan.dryrun.why-new')}`);
   const renum = ordre.map((l, i) => l.replace(/^\d+\./, `${i + 1}.`));
   const premier = cles && cles[0];
   return [
@@ -338,6 +480,6 @@ function sortieDryRun(nonce, cles) {
 }
 
 module.exports = {
-  MAX_TICKETS, CLE, avancement, clesAOrdonner, normaliserCles, budget, assembler, photoTicket, photoPage, changementsJira, changementsConfluence, texteChangements, composerPrompt, composerSuivi, composerRelecture, extraire, markdownDe,
+  MAX_TICKETS, CLE, avancement, clesAOrdonner, normaliserCles, budget, assembler, photoTicket, photoPage, changementsJira, changementsConfluence, texteChangements, composerPrompt, composerSuivi, composerRelecture, extraire, niveaux, fusionnerAvecFiges, contenuFige, blocFiges, markdownDe,
   ligneRepere, corpsCommentaire, commentaireRepere, etiquette, sortieDryRun, nonceRun,
 };

@@ -21,7 +21,8 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
      l'autre, l'attente porte donc sur le panneau visible, pas sur le clic. */
   const onglet = async (k) => {
     await page.click(`#chantierPage [data-chonglet="${k}"]`);
-    await page.waitForSelector(`#chantierPage [data-chpanneau="${k}"]:not([hidden])`);
+    // L'onglet « Plan » n'a pas de panneau dans la page : le plan vit dans son bloc, dessous.
+    await page.waitForSelector(k === 'plan' ? '#chantierPlan:not([hidden])' : `#chantierPage [data-chpanneau="${k}"]:not([hidden])`);
   };
 
   before(async () => {
@@ -317,8 +318,9 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     // Le chantier n'a qu'un préfixe de branche : « Ordonnancer » est là quand même, le plan prend son nom.
     await page.locator('#chantierOrdonnancer').click();
     await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
-    assert.equal(await page.locator('#chantierPage').isVisible(), false, 'le plan prend la place de la page');
-    assert.match(await page.locator('#chantierPlanRetour').textContent(), /Paiement SEPA/);
+    // Le plan vit dans l'onglet « Plan » de la page : les onglets restent, l'onglet est choisi.
+    assert.equal(await page.locator('#chantierPage [data-chonglet="plan"]').getAttribute('aria-selected'), 'true');
+    assert.ok(await page.locator('#chantierPage').isVisible());
     assert.equal(await page.locator('#jiraPlanLabel').inputValue(), 'Paiement SEPA');
     await page.locator('#jiraPlanLabel').fill('');
     // Deux epics dans le même champ : les enfants de chacune arrivent.
@@ -352,12 +354,13 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.deepEqual(r && r.raison, { critere: 'epic', valeur: 'PLN-200' });
     await app.api('DELETE', `/api/workspaces/${parEpic.uid}`);
 
-    // Retour au chantier : la ligne du plan y est, et le rouvre à la place de la page, avec son adresse.
-    await page.locator('#chantierPlanRetour').click();
-    await page.waitForSelector('#chantierPage', { state: 'visible' });
-    await onglet('autres');
-    const ligne = page.locator('#chantierPage .chantier-ligne', { hasText: 'PLN-100, PLN-200' });
-    await ligne.locator('[data-chplan]').click();
+    // Un autre onglet cache le plan ; l'onglet « Plan » le rouvre directement, avec son adresse et son compte.
+    await onglet('apercu');
+    await page.locator('#chantierPlan').waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).hash, '', 'hors de l’onglet, l’adresse du plan est oubliée');
+    assert.equal(await page.locator('#chantierPage [data-chpanneau="autres"] .chantier-ligne', { hasText: 'PLN-100, PLN-200' }).count(), 0, 'plus de ligne de plan dans « Autres »');
+    await onglet('plan');
+    assert.match(await page.locator('#chantierPage [data-chonglet="plan"]').textContent(), /1/);
     await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanForm');
     await page.waitForFunction(() => document.querySelector('#jiraPlanLabel').value === 'PLN-100, PLN-200');
     assert.equal(await page.locator('#jiraPlanEpic').inputValue(), 'PLN-100, PLN-200');
@@ -368,10 +371,10 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForFunction(() => document.querySelector('#jiraPlanLabel').value === 'PLN-100, PLN-200');
     assert.equal(await page.locator('#tab-jira [data-jsub="plan"]').count(), 0);
 
-    // Exclure : le plan sort du chantier.
-    await page.locator('#chantierPlanRetour').click();
-    await page.locator('#chantierPage .chantier-ligne', { hasText: 'PLN-100, PLN-200' }).locator('[data-chexclure]').click();
+    // Exclure : le plan sort du chantier, l'onglet propose d'en ordonnancer un.
+    await page.locator('#chantierPlanBarre [data-plan-exclure]').click();
     await attendreServeur(async () => !(await pageWs()).contenu.plans.some((x) => x.id === planUi.id), 'le plan exclu');
+    await page.locator('#chantierPlan .chantier-plan-vide [data-plan-nouveau]').waitFor();
   });
 
   test('pages Confluence et « Demander à l’IA » : la sélection part dans une question rattachée, l’IA demande, on répond', async () => {
@@ -414,7 +417,7 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     const lireQ = () => app.db.prepare("SELECT * FROM question WHERE prompt = 'La séquence est-elle couverte par la MR ?'").get();
     await attendreServeur(async () => { const q = lireQ(); return q && q.status === 'needs_input'; }, 'la question attend une précision');
     const q = lireQ();
-    assert.deepEqual(JSON.parse(q.chantier_selection_json), { workspace_uid: ws.uid, mrs: [mrId], tickets: [], pages: [`${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`] });
+    assert.deepEqual(JSON.parse(q.chantier_selection_json), { workspace_uid: ws.uid, mrs: [mrId], tickets: [], pages: [`${app.gitlabUrl}/wiki/spaces/DEV/pages/4242/Sequence`], plans: [] });
     assert.ok((await app.api('GET', `/api/workspaces/${ws.uid}`)).body.contenu.questions.some((x) => x.id === q.id), 'rattachée au chantier');
 
     // La carte de la question montre le formulaire de réponse ; on répond.
@@ -601,6 +604,28 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForFunction(() => document.querySelectorAll('#chantierPage [data-chliste="mrs"] > .chantier-ligne:not([hidden])').length === 1);
     assert.equal(await page.inputValue('#chantierPage [data-chfiltre="mrs"]'), 'lot 4');
     await page.click('#chantierPiocheVider');
+  });
+
+  test('un plan se coche dans son onglet « Plan » : la barre le compte, la question l’emporte', async () => {
+    await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
+    const w = (await app.api('POST', '/api/workspaces', { name: 'Plan coché', goal: 'x', criteria: { tickets: ['PLQ-1'] } })).body;
+    const planId = app.db.prepare(`INSERT INTO jira_plan (uid, label, ticket_keys_json, status, created_at, updated_at)
+      VALUES ('plan-coche', 'Ordre PLQ', '["PLQ-1"]', 'done', datetime('now'), datetime('now'))`).run().lastInsertRowid;
+    await page.locator('nav button[data-tab="chantiers"]').click();
+    await page.click(`#chantierListe [data-chantier="${w.uid}"]`);
+    await page.waitForSelector(`#chantierPage[data-uid="${w.uid}"]`);
+    await onglet('plan');
+    assert.ok(await page.locator('#chantierPiocheBarre').isVisible(), 'la barre est là où l’on coche');
+    await page.locator(`#chantierPlanBarre [data-chpioche="plan|${planId}"]`).click();
+    await page.locator('#chantierDemander', { hasText: '1' }).waitFor();
+    await page.click('#chantierDemander');
+    await page.locator('#taskChantierSelection:not([hidden])').waitFor();
+    assert.match(await page.locator('#taskChantierSelection').textContent(), /1 plan/);
+    await page.fill('#taskForm [name="prompt"]', 'Le plan coché est-il encore bon ?');
+    await page.click('#taskSubmit');
+    const lireQ = () => app.db.prepare("SELECT * FROM question WHERE prompt = 'Le plan coché est-il encore bon ?'").get();
+    await attendreServeur(async () => Boolean(lireQ()), 'la question enregistrée');
+    assert.deepEqual(JSON.parse(lireQ().chantier_selection_json), { workspace_uid: w.uid, mrs: [], tickets: [], pages: [], plans: [Number(planId)] });
   });
 
   test('aucune erreur de page', () => {

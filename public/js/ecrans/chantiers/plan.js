@@ -1,9 +1,9 @@
 'use strict';
 /* LE PLAN JIRA D'UN CHANTIER : ses ENTRÉES et son PROMPT.
  *
- * Un plan naît d'un chantier (« Ordonnancer ») et s'ouvre dans sa page, à la place du contenu ; « ← chantier » y
- * ramène, et l'adresse `#/chantiers/<uid>/plans/<id>` y mène directement. Il n'y a plus de liste de plans à part :
- * ceux d'un chantier sont des lignes de sa page.
+ * Un plan naît d'un chantier (« Ordonnancer ») et vit dans l'onglet « Plan » de sa page ; l'adresse
+ * `#/chantiers/<uid>/plans/<id>` y mène directement. Un chantier peut en avoir plusieurs : l'onglet en montre un,
+ * un champ de recherche fait passer à un autre.
  *
  * Un plan prend un lot de tickets (une epic, une liste), des pages Confluence, des dépôts lus chacun
  * sur sa branche, un complément et des pièces jointes. « Préparer le prompt » enregistre les entrées,
@@ -27,6 +27,8 @@ const PLAN = {
   ouvert: false,      // le panneau principal montre-t-il un plan (neuf ou existant) ?
   etape: 'inputs',    // l'onglet visible : inputs | prompt | result
   chantier: null,     // { uid, name } : le chantier dont la page porte le plan
+  choisi: {},         // uid du chantier → id du plan montré en dernier dans son onglet « Plan »
+  ouverture: null,    // id du plan en cours de chargement (deux rendus rapprochés n'en lancent pas deux)
   repos: [],          // les dépôts proposés (`reposOptions`, partagé avec la précision technique de Jira)
 };
 
@@ -237,41 +239,111 @@ function sonderPlan() {
   }, 3000);
 }
 
-/* LA VUE DU PLAN prend la place de la page du chantier ; la quitter rend la page, à jour. */
-function montrerVuePlan(w) {
+/* L'ONGLET « PLAN » DE LA PAGE D'UN CHANTIER. Le plan n'est pas un panneau de la page : il vit dans son propre bloc
+   (`#chantierPlan`), montré sous les onglets quand « Plan » est choisi. La page se redessine à chaque changement
+   (une synchronisation, un geste) ; le plan, lui, garde ce qu'on y tape. Plusieurs plans : un champ de recherche
+   pour passer de l'un à l'autre. Aucun : « Ordonnancer ». */
+const plansDuChantier = (w) => ((w && w.contenu && w.contenu.plans) || []);
+function poserChantierDuPlan(w) {
   PLAN.chantier = { uid: w.uid, name: w.name, files: (w.files || []).filter((f) => f.present) };
-  $('#chantierPlanRetourLbl').textContent = tr('chantier.plan.retour', { name: w.name });
-  $('#chantierPage').hidden = true;
-  $('#chantierPlan').hidden = false;
 }
-/* La page du chantier était peut-être défilée jusqu'à la ligne du plan : le plan s'ouvre par son haut. APRÈS le dessin,
-   sinon l'ancrage de défilement du navigateur ramène où l'on était dès que le contenu change de hauteur. */
+function planBarre(w) {
+  const box = $('#chantierPlanBarre'); if (!box) return;
+  const plans = plansDuChantier(w);
+  const v = PLAN.courant;
+  const nom = (x) => x.label || x.epic_key || `#${x.id}`;
+  const choix = plans.length > 1
+    ? comboHtml('chantier-plan-choix', { value: v ? String(v.id) : '', label: v ? nom(v) : '', ph: tr('chantier.plan.choisir') }) : '';
+  // La case qui joint ce plan à une question à l'IA (« Demander à l'IA », au-dessus).
+  const joindre = v ? `<label class="inline-check chantier-plan-joindre" title="${esc(tr('chantier.plan.joindre-titre'))}">
+      <input type="checkbox" class="chantier-pioche" data-chpioche="plan|${v.id}"${chantierPiocheCochee(`plan|${v.id}`) ? ' checked' : ''} /> <span>${esc(tr('chantier.plan.joindre'))}</span></label>` : '';
+  const nouveau = PLAN.ouvert && !v ? '' : `<button type="button" class="btn btn-sm" data-plan-nouveau>${svgIco('plus')}${esc(tr('chantier.plan.nouveau'))}</button>`;
+  // Sortir ce plan du chantier (il n'est pas supprimé) : le geste des autres lignes de la page.
+  const exclure = v ? `<button type="button" class="btn btn-icon btn-sm btn-ghost" data-plan-exclure="${v.id}" title="${esc(tr('chantier.ui.exclure'))}" aria-label="${esc(tr('chantier.ui.exclure'))}">${svgIco('eye-off')}</button>` : '';
+  box.innerHTML = `${choix}${joindre}<span class="spacer"></span>${plans.length ? nouveau : ''}${exclure}`;
+  if (choix) wireCombo(box, 'chantier-plan-choix', async () => plansDuChantier(chantierPage).map((x) => ({ value: String(x.id), label: nom(x), hint: x.status ? tr(`jira.plan.status.${x.status}`) : '' })));
+}
+/* Changer d'étape (préparer mène au prompt, lancer au résultat) ou ouvrir un plan neuf : les onglets du chantier en
+   haut de l'écran, le plan juste dessous — sans défiler pour trouver ce qu'on vient de demander. */
 function planEnHaut() {
-  window.scrollTo({ top: 0 });
+  const rep = $('#chantierPage .chantier-onglets') || $('#chantierPlan');
+  if (!rep) return;
+  const haut = rep.getBoundingClientRect().top;
+  if (haut > 90 || haut < 0) window.scrollTo({ top: Math.max(0, window.scrollY + haut - 70) });
 }
 function adresseDuPlan() {
   if (PLAN.chantier && PLAN.courant) poserAdresse(`#/chantiers/${PLAN.chantier.uid}/plans/${PLAN.courant.id}`);
 }
+const adresseEstUnPlan = () => /^#\/chantiers\/[^/]+\/plans\//.test(window.location.hash);
+/* Oublier le plan montré (supprimé, ou un autre chantier s'ouvre) : l'onglet, s'il est choisi, en rouvrira un. */
 function fermerVuePlan() {
   clearTimeout(PLAN.timer);
+  PLAN.courant = null; PLAN.brouillon = null; PLAN.ouvert = false; PLAN.ouverture = null;
+  const main = $('#jiraPlanMain'); if (main) main.innerHTML = '';
+  if (adresseEstUnPlan()) oublierAdresse();
+}
+/* Appelé à chaque rendu de la page du chantier (`chantierMontrerOnglet`) : l'onglet « Plan » est-il choisi ? */
+function planDansOnglet(w, actif) {
+  const vue = $('#chantierPlan'); if (!vue) return;
+  if (!actif) {
+    if (!vue.hidden) { vue.hidden = true; clearTimeout(PLAN.timer); if (adresseEstUnPlan()) oublierAdresse(); }
+    return;
+  }
+  vue.hidden = false;
+  const plans = plansDuChantier(w);
+  const ici = PLAN.chantier && PLAN.chantier.uid === w.uid;
+  // Le plan montré est toujours celui de ce chantier (ou un plan neuf pas encore enregistré) : on n'y touche pas.
+  if (ici && PLAN.ouvert && (!PLAN.courant || plans.some((x) => x.id === PLAN.courant.id) || PLAN.ouverture)) {
+    poserChantierDuPlan(w);
+    planBarre(w); sonderPlan(); adresseDuPlan();
+    planRelirePoints();
+    return;
+  }
+  if (ici && PLAN.ouverture) return;   // une ouverture est en vol : elle dessinera
+  const voulu = plans.find((x) => x.id === PLAN.choisi[w.uid]) || plans[0];
+  if (voulu) { ouvrirPlanDepuisChantier(voulu.id, w); return; }
+  clearTimeout(PLAN.timer);
+  poserChantierDuPlan(w);
   PLAN.courant = null; PLAN.brouillon = null; PLAN.ouvert = false;
-  const vue = $('#chantierPlan'); if (vue) vue.hidden = true;
-  const pageCh = $('#chantierPage'); if (pageCh) pageCh.hidden = false;
-  if (/^#\/chantiers\/[^/]+\/plans\//.test(window.location.hash)) oublierAdresse();
+  planBarre(w);
+  $('#jiraPlanMain').innerHTML = `<div class="chantier-bloc chantier-plan-vide">
+      <p class="muted">${esc(tr('chantier.plan.aucun'))}</p>
+      <button type="button" class="btn btn-primary btn-sm" data-plan-nouveau>${svgIco('grid')}${esc(tr('chantier.ui.ordonnancer'))}</button>
+    </div>`;
 }
 
-/* La ligne d'un plan sur la page du chantier, ou son adresse. */
+/* On revient sur un plan déjà montré (d'un autre onglet, d'une session qu'on vient de lancer depuis un point) : ses
+   points sont relus — la session créée, sa MR, un état changé ailleurs — sans toucher à ce qu'on tape autour. */
+let planRelectureSeq = 0;
+async function planRelirePoints() {
+  const v = PLAN.courant;
+  if (!v || !v.version || v.status === 'running' || v.status === 'needs_input') return;
+  const seq = ++planRelectureSeq;
+  try {
+    const d = await api(`/jira/plans/${v.id}`);
+    if (seq !== planRelectureSeq || !PLAN.courant || PLAN.courant.id !== d.id || d.version !== PLAN.courant.version) return;
+    PLAN.courant.items = d.items; PLAN.courant.levels = d.levels; PLAN.courant.item_counts = d.item_counts;
+    if (JSON.stringify(d.items) !== planPointsVus) rendrePointsPlan();
+  } catch { /* la prochaine visite relira */ }
+}
+
+/* Un plan du chantier, par l'onglet, le champ de choix ou son adresse. */
 async function ouvrirPlanDepuisChantier(id, w = chantierPage) {
   if (!w) return;
-  PLAN.repos = await reposOptions();
+  poserChantierDuPlan(w);
+  PLAN.ouverture = id;
   try {
+    PLAN.repos = await reposOptions();
     const v = await api(`/jira/plans/${id}`);
-    montrerVuePlan(w);
+    if (PLAN.ouverture !== id || !chantierPage || chantierPage.uid !== w.uid) return;   // un autre plan, un autre chantier depuis
     PLAN.courant = v; PLAN.brouillon = brouillonDe(v); PLAN.ouvert = true; PLAN.etape = etapeDe(v);
+    PLAN.choisi[w.uid] = v.id;
+    PLAN.ouverture = null;
+    planSelection = null;
     rendrePlan();
     planEnHaut();
-    adresseDuPlan();
-  } catch (e) { toast(explainError(e.message), true); }
+    if (chantierOnglet !== 'plan') chantierAllerOnglet('plan'); else { $('#chantierPlan').hidden = false; planBarre(chantierPage); adresseDuPlan(); }
+  } catch (e) { if (PLAN.ouverture === id) PLAN.ouverture = null; toast(explainError(e.message), true); }
 }
 
 /* « ORDONNANCER » : un plan neuf, prérempli de ce que le chantier sait déjà — ses epics, ses tickets, ses pages
@@ -281,8 +353,10 @@ async function nouveauPlanDepuisChantier(w) {
   PLAN.repos = await reposOptions();
   let depots = [];
   try { depots = await api('/repos'); } catch { depots = []; }
-  montrerVuePlan(w);
-  PLAN.courant = null; PLAN.brouillon = brouillonVide(); PLAN.ouvert = true; PLAN.etape = 'inputs';
+  poserChantierDuPlan(w);
+  clearTimeout(PLAN.timer);
+  PLAN.courant = null; PLAN.brouillon = brouillonVide(); PLAN.ouvert = true; PLAN.etape = 'inputs'; PLAN.ouverture = null;
+  if (adresseEstUnPlan()) oublierAdresse();
   const refs = new Set((w.criteria && w.criteria.repos) || []);
   const b = PLAN.brouillon;
   b.label = w.name || '';
@@ -300,6 +374,7 @@ async function nouveauPlanDepuisChantier(w) {
   b.locaux = (w.local_dirs || []).filter((d) => !d.absent).map((d) => ({ root_id: d.root_id, name: d.name }));
   b.repos = depots.filter((r) => refs.has(`${r.forge || 'gitlab'}/${r.project}`)).map((r) => r.id);
   rendrePlan();
+  if (chantierOnglet !== 'plan') chantierAllerOnglet('plan'); else { $('#chantierPlan').hidden = false; planBarre(w); }
   planEnHaut();
   const champ = $('#jiraPlanLabel'); if (champ) champ.focus({ preventScroll: true });
 }
@@ -359,7 +434,7 @@ async function preparerPlan(btn) {
       PLAN.courant = d; PLAN.brouillon = { ...brouillonDe(d), filtreTickets: b.filtreTickets, filtreRepos: b.filtreRepos };
       toast(tr('jira.plan.prepared'));
       PLAN.etape = 'prompt';
-      rendrePlan(); apresChangementPlan();
+      rendrePlan(); apresChangementPlan(); planEnHaut();
     });
   } catch (e) { toast(explainError(e.message), true); }
 }
@@ -378,7 +453,7 @@ async function lancerPlan(btn) {
       if (d.job) refreshStatus();
       toast(tr(d.job ? 'jira.plan.launched' : 'jira.plan.done-demo'));
       PLAN.etape = 'result';
-      rendrePrompt(); rendreResultatPlan(); sonderPlan(); apresChangementPlan();
+      rendrePrompt(); rendreResultatPlan(); sonderPlan(); apresChangementPlan(); planEnHaut();
     });
   } catch (e) { toast(explainError(e.message), true); }
 }
@@ -433,6 +508,10 @@ document.addEventListener('change', async (e) => {
     lireFormPlan(); rendrePlan();
   }
 });
+// Plusieurs plans dans le chantier : le champ de recherche de la barre en ouvre un autre.
+$('#chantierPlan') && $('#chantierPlan').addEventListener('change', (e) => {
+  if (e.target.classList && e.target.classList.contains('chantier-plan-choix') && e.target.value) ouvrirPlanDepuisChantier(Number(e.target.value));
+});
 document.addEventListener('submit', (e) => {
   if (e.target.id !== 'jiraPlanForm') return;
   e.preventDefault();
@@ -444,8 +523,14 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   try {
-    if (b.id === 'chantierPlanRetour') { fermerVuePlan(); apresChangementPlan(); return; }
-    if (d.planStep) { lireFormPlan(); montrerEtape(d.planStep); return; }
+    if (d.planExclure) {
+      await api(`/workspaces/${PLAN.chantier.uid}/links`, { method: 'POST', body: { kind: 'plan', id: Number(d.planExclure), mode: 'exclude' } });
+      fermerVuePlan();
+      apresChangementPlan();
+      return;
+    }
+    if (d.planNouveau !== undefined) { if (chantierPage) await nouveauPlanDepuisChantier(chantierPage); return; }
+    if (d.planStep) { lireFormPlan(); montrerEtape(d.planStep); planEnHaut(); return; }
     if (d.planEpicLoad !== undefined) {
       lireFormPlan();
       // Chaque epic tapée : un appel Jira par epic, ses enfants ajoutés sans doublon.

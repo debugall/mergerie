@@ -405,6 +405,7 @@ $('#taskForm').addEventListener('submit', async (e) => {
         cli_id: f.cli_id ? f.cli_id.value : '',   // le binaire : câblé ici aussi, même raison
         skills: skillsChoisis(),                  // les skills cochés : idem, la liste s'affiche aussi hors dépôt
         workspace_uid: chantierChoisi(),          // le chantier : idem
+        plan_item: pointDePlanChoisi(),           // lancée depuis un point d'un plan : idem
         knowledge_agent_uid: connaissanceChoisie(),   // la connaissance jointe : idem
         ...corpsGitLocal(f),                      // branche, message, push, MR, convergence : idem
         replays: replaysLocaux(dirs),             // un rejeu : le commit d'où chaque dossier repart
@@ -519,6 +520,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     targets,
     // Le chantier : un rattachement manuel, à la création comme à l'édition.
     workspace_uid: chantierChoisi(),
+    // Lancée depuis un point d'un plan (« Lancer ») : la session s'affichera sur ce point. À la création seulement.
+    plan_item: pointDePlanChoisi(),
     // La connaissance d'un agent de domaine, jointe à une session ordinaire ; ignorée pour un run d'agent.
     knowledge_agent_uid: connaissanceChoisie(),
     // Projets liés en lecture seule : codage seulement — une exploration n'en a pas l'usage.

@@ -22,6 +22,7 @@ const confluence = require('../integrations/confluence');
 const tasks = require('../agent/tasks');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const localrepos = require('../git/localrepos');
+const points = require('./plan-points');
 
 const now = () => new Date().toISOString();
 const jsonOu = (s, def) => { try { const v = JSON.parse(s); return v == null ? def : v; } catch { return def; } };
@@ -189,7 +190,8 @@ function creerSession(p) {
   const branches = jsonOu(p.branches_json, {});
   const targets = tasks.normalizeTargets(repoIds.map((repo_id) => ({ repo_id, branch: branches[repo_id] || '' })), 'explore');
   const taskId = tasks.creerTask({
-    kind: 'explore', prompt: p.prompt, targets, askQuestions: !!p.ask_questions,
+    // Les points déjà validés ou traités suivent une RELANCE : l'agent les reçoit et ne produit que la suite.
+    kind: 'explore', prompt: points.avecFiges(p, p.prompt), targets, askQuestions: !!p.ask_questions,
     label: t('jira.plan.task-label', { label: p.label }).slice(0, 120),
   });
   copierPieces(p.id, taskId);
@@ -205,7 +207,7 @@ function creerQuestion(p) {
   if (!locaux.length) throw erreur('err.plan.no-repo');
   const d = now();
   const id = Number(db.prepare(`INSERT INTO question (prompt, label, shared, ask_questions, local_dirs_json, status, created_at, updated_at)
-    VALUES (?, ?, 0, ?, ?, 'new', ?, ?)`).run(p.prompt, t('jira.plan.task-label', { label: p.label }).slice(0, 120), p.ask_questions ? 1 : 0,
+    VALUES (?, ?, 0, ?, ?, 'new', ?, ?)`).run(points.avecFiges(p, p.prompt), t('jira.plan.task-label', { label: p.label }).slice(0, 120), p.ask_questions ? 1 : 0,
     JSON.stringify(locaux), d, d).lastInsertRowid);
   copierPieces(p.id, id, 'ask');
   poser(p.id, { question_id: id, task_id: null, status: 'running', last_error: null, pending_instruction: null });
@@ -219,7 +221,7 @@ function instructionSuivi(p, instruction) {
   if (!String(instruction || '').trim()) throw erreur('err.spec.instruction-required');
   if (!sessionDe(p)) throw erreur('err.spec.no-session');
   if (occupee(p)) throw erreur('err.plan.busy');
-  return jiraplan.composerSuivi({ markdown: lireMd(v.md_path), instruction, nonce: p.nonce });
+  return points.avecFiges(p, jiraplan.composerSuivi({ markdown: lireMd(v.md_path), instruction, nonce: p.nonce }));
 }
 
 /* RELIRE JIRA ET CONFLUENCE, sans tout recommencer : les tickets du plan relus (une recherche par
@@ -255,7 +257,7 @@ async function relireJira(p, { cfg = getConfig(), lire = null } = {}) {
     changements,
     plan: planById(p.id),
     resume: jiraplan.texteChangements(changements),
-    texte: jiraplan.composerRelecture({ markdown: lireMd(v.md_path), changements, tickets: ctx.tickets, pages: ctx.pages || [], nonce: p.nonce }),
+    texte: points.avecFiges(p, jiraplan.composerRelecture({ markdown: lireMd(v.md_path), changements, tickets: ctx.tickets, pages: ctx.pages || [], nonce: p.nonce })),
   };
 }
 
@@ -264,7 +266,9 @@ const clesDuPlan = (p) => [...new Set([...jsonOu(p.ticket_keys_json, []), ...jso
 const clesAOrdonner = (p) => jiraplan.clesAOrdonner(jsonOu(p.tickets_json, []), clesDuPlan(p));
 
 /* Range une version : le document Markdown sur disque, le résultat structuré en base. */
-function ajouterVersion(p, resultat, origin, instruction = null) {
+function ajouterVersion(p, brut, origin, instruction = null, onLog = () => {}) {
+  // CE QUI EST VALIDÉ NE BOUGE PLUS : chaque point figé retrouve son texte et ses prérequis, quelle que soit l'origine de la version.
+  const resultat = points.appliquerGel(p, brut, onLog);
   const derniere = versionCourante(p.id);
   const version = derniere ? derniere.version + 1 : 1;
   const md = jiraplan.markdownDe({ label: p.label, resultat, tickets: jsonOu(p.tickets_json, []), date: now().slice(0, 10) });
@@ -291,7 +295,7 @@ function apresRun(task, onLog = () => {}, p = planDeTache(task.id)) {
     return planById(p.id);
   }
   const avait = versionCourante(p.id);
-  ajouterVersion(p, resultat, avait ? (p.pending_origin || 'followup') : 'ai', avait ? p.pending_instruction : null);
+  ajouterVersion(p, resultat, avait ? (p.pending_origin || 'followup') : 'ai', avait ? p.pending_instruction : null, onLog);
   poser(p.id, { status: 'done', last_error: null, pending_instruction: null, pending_origin: null });
   onLog(t('jira.plan.log.done', { label: p.label }));
   return planById(p.id);
@@ -326,6 +330,8 @@ function supprimer(id) {
   if (!p) throw erreur('err.plan.not-found', {}, { status: 404 });
   for (const v of versions(p.id)) { try { fs.rmSync(v.md_path, { force: true }); } catch { /* déjà parti */ } }
   require('../agent/pieces').removeOwner('plan', p.id);
+  points.oublier(p);
+  for (const table of ['jira_plan_item', 'jira_plan_item_session', 'jira_plan_item_result']) db.prepare(`DELETE FROM ${table} WHERE plan_id = ?`).run(p.id);
   db.prepare('DELETE FROM jira_plan_post WHERE plan_id = ?').run(p.id);
   db.prepare('DELETE FROM jira_plan_version WHERE plan_id = ?').run(p.id);
   db.prepare('DELETE FROM jira_plan WHERE id = ?').run(p.id);
@@ -404,6 +410,7 @@ function vue(p, { complet = true } = {}) {
     markdown: courante ? lireMd(courante.md_path) : '',
     versions: vs.map((v) => ({ version: v.version, origin: v.origin, instruction: v.instruction, created_at: v.created_at })),
     posts: publies,
+    ...(() => { const v = points.vue(p, resultat, jsonOu(p.tickets_json, [])); return { items: v.items, levels: v.levels, item_counts: v.counts }; })(),
   };
 }
 
@@ -418,5 +425,5 @@ const lister = () => db.prepare('SELECT * FROM jira_plan ORDER BY updated_at DES
 
 module.exports = {
   planById, planDeTache, planDeQuestion, sessionDe, apresRunQuestion, versions, versionCourante, poser, creer, modifier, preparer, modifierPrompt, creerSession, instructionSuivi, relireJira,
-  epicsDe, ajouterVersion, apresRun, marquerErreur, texteAPublier, postDe, noterPost, supprimer, vue, vueVersion, lister, lireMd, clesAOrdonner,
+  epicsDe, occupee, ajouterVersion, apresRun, marquerErreur, texteAPublier, postDe, noterPost, supprimer, vue, vueVersion, lister, lireMd, clesAOrdonner,
 };

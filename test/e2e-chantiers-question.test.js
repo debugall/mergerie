@@ -79,7 +79,7 @@ describe('Chantier : demander à l’IA sur la sélection', () => {
     });
     assert.equal(r.status, 200, r.text);
     const q = r.body;
-    assert.deepEqual(q.chantier_selection, { workspace_uid: ws.uid, mrs: [mrIn], tickets: ['PROJ-7'], pages: [pageUrl(4242)] },
+    assert.deepEqual(q.chantier_selection, { workspace_uid: ws.uid, mrs: [mrIn], tickets: ['PROJ-7'], pages: [pageUrl(4242)], plans: [] },
       'une MR, un ticket ou une page hors du chantier ne passe pas');
     assert.equal(q.ask_questions, 1);
 
@@ -146,6 +146,42 @@ describe('Chantier : demander à l’IA sur la sélection', () => {
     // Le champ « Chantier » rattache aussi une question sans sélection.
     const page = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
     assert.ok(page.contenu.questions.some((x) => x.id === q.id));
+  });
+
+  test('un plan du chantier se coche aussi : sa version courante part dans le contexte, sans appel', async () => {
+    const d = app.db;
+    const plan = (label, cles) => d.prepare(`INSERT INTO jira_plan (uid, label, ticket_keys_json, status, created_at, updated_at)
+      VALUES (?, ?, ?, 'done', datetime('now'), datetime('now'))`).run(`plan-${label}`, label, JSON.stringify(cles)).lastInsertRowid;
+    const dedans = plan('Ordre commande', ['PROJ-7']);
+    const dehors = plan('Ailleurs', ['AUTRE-1']);
+    const vide = plan('Sans résultat', ['PROJ-7']);
+    const dir = fs.mkdtempSync(path.join(app.dataDir, 'plan-'));
+    const version = (id, n, texte) => {
+      const f = path.join(dir, `p${id}-v${n}.md`);
+      fs.writeFileSync(f, texte);
+      d.prepare("INSERT INTO jira_plan_version (plan_id, version, origin, md_path, result_json, created_at) VALUES (?, ?, 'run', ?, '{}', '2026-12-02T09:00:00Z')").run(id, n, f);
+    };
+    version(dedans, 1, 'PLAN-ANCIEN');
+    version(dedans, 2, 'PLAN-MARQUEUR : PROJ-7 en premier.');
+    version(dehors, 1, 'PLAN-DEHORS');
+    const page = (await app.api('GET', `/api/workspaces/${ws.uid}`)).body;
+    assert.ok(page.contenu.plans.some((x) => x.id === dedans), 'le plan qui porte un ticket du chantier en fait partie');
+
+    const r = await app.api('POST', '/api/questions', { prompt: 'Le plan est-il encore bon ?', chantier_selection: { workspace_uid: ws.uid, plans: [dedans, dehors, vide] } });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.body.chantier_selection, { workspace_uid: ws.uid, mrs: [], tickets: [], pages: [], plans: [dedans, vide] }, 'un plan hors du chantier ne passe pas');
+    const jiraAvant = appels(/\/rest\/api\/3\/search/).length;
+    await app.api('POST', `/api/questions/${r.body.id}/run`);
+    await waitForJobs(app.api);
+    assert.equal(appels(/\/rest\/api\/3\/search/).length, jiraAvant, 'un plan est déjà en base : aucun appel');
+    const ctx = fs.readFileSync(path.join(app.dataDir, 'tasks', 'ask', String(r.body.id), 'contexte-chantier.md'), 'utf8');
+    assert.ok(ctx.includes('PLAN-MARQUEUR'), 'la version courante');
+    assert.ok(!ctx.includes('PLAN-ANCIEN') && !ctx.includes('PLAN-DEHORS'));
+    assert.match(ctx, /Sans résultat/, 'un plan sans version est dit, pas ignoré');
+    assert.match(ctx, /version 2/);
+
+    const trop = await app.api('POST', '/api/questions', { prompt: 'x', chantier_selection: { workspace_uid: ws.uid, plans: [dedans, vide, plan('P3', ['PROJ-7']), plan('P4', ['PROJ-7'])] } });
+    assert.equal(trop.status, 400, 'trois plans au plus');
   });
 
   test('sans « l’IA peut poser des questions », elle répond directement', async () => {

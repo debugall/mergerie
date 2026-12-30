@@ -54,7 +54,65 @@
 .jira-plan-step-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber-text); display: inline-block; }
 [data-plan-panel][hidden] { display: none; }
 
-/* Le plan dans la page d'un chantier : le retour au chantier au-dessus, le plan dessous. */
-.chantier-plan { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; }
+/* Le plan dans l'onglet « Plan » d'un chantier : la barre (choix du plan, case « joindre », nouveau plan), le plan dessous. */
+/* Une hauteur d'écran au moins : changer d'étape ramène les onglets en haut, même quand l'étape est courte. */
+.chantier-plan { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; min-height: calc(100vh - 150px); }
 .chantier-plan[hidden] { display: none; }
-.chantier-plan-retour { align-self: flex-start; }
+.chantier-plan-barre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.chantier-plan-barre:empty { display: none; }
+.chantier-plan-barre .combo { flex: 0 1 340px; min-width: 200px; }
+.chantier-plan-vide { align-items: flex-start; }
+
+/* ===== Les points du plan : le graphe par étapes, le détail du point choisi ===== */
+.plan-points { display: flex; flex-direction: column; gap: 10px; }
+.plan-points:empty { display: none; }
+.plan-points-tete { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-points-tete input[type="search"] { width: 220px; font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 10px; }
+.plan-points-compte { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.plan-point-etat { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-full); font-size: var(--fs-2xs); font-weight: 600;
+  white-space: nowrap; border: 1px dashed var(--line); color: var(--muted); background: transparent; }
+.plan-point-etat.is-validated { border: 1px solid var(--ok); color: var(--ok-text); }
+.plan-point-etat.is-done { border: 1px solid var(--ok); color: var(--ok-text); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.plan-point-etat .ico { width: 12px; height: 12px; }
+.plan-point-voir { all: unset; cursor: pointer; border-radius: var(--r-full); }
+.plan-point-voir:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.jira-plan-order tr.is-sel td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.jira-plan-order td.jira-plan-after { white-space: nowrap; color: var(--muted); }
+
+.plan-graphe-cadre { overflow: auto; max-height: 520px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.plan-graphe { position: relative; }
+.plan-traits { position: absolute; inset: 0; pointer-events: none; }
+.plan-trait { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.plan-trait.is-sel { stroke: var(--accent); stroke-width: 2; }
+.plan-etape { position: absolute; top: 0; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-noeud { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 10px; text-align: left;
+  font: inherit; color: var(--text); background: var(--panel); border: 1px dashed var(--line); border-radius: var(--r-md); cursor: pointer; }
+.plan-noeud:hover { border-color: var(--accent); }
+.plan-noeud:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plan-noeud.is-validated { border: 2px solid var(--ok); }
+.plan-noeud.is-done { border: 2px solid var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
+.plan-noeud.is-sel { box-shadow: 0 0 0 2px var(--accent); }
+.plan-noeud.is-hors-filtre { opacity: .3; }
+.plan-noeud-tete { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.plan-noeud-ref { font-weight: 600; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.plan-noeud-etat { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); }
+.plan-noeud.is-validated .plan-noeud-etat, .plan-noeud.is-done .plan-noeud-etat { color: var(--ok-text); }
+.plan-noeud.is-new.is-proposed .plan-noeud-etat { color: var(--amber-text); }
+.plan-noeud-etat .ico { width: 12px; height: 12px; }
+.plan-noeud-titre { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.plan-point-detail { display: flex; flex-direction: column; gap: 8px; }
+.plan-point-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-point-titre { min-width: 0; }
+.plan-point-ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-point-ligne input[type="text"] { flex: 0 1 280px; font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 5px 10px; }
+.plan-point-ligne a { display: inline-flex; align-items: center; gap: 4px; }
+.plan-point-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-point-aide { margin: 0; font-size: var(--fs-xs); }
+.plan-point-bloc { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.plan-point-bloc h6 { margin: 0; font-size: var(--fs-xs); }
+.plan-point-resultat { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.plan-point-resultat-tete { display: flex; align-items: center; gap: 8px; font-size: var(--fs-2xs); }
+.plan-point-resultat-texte { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-sm); }
+.plan-point-resultat-form { display: flex; flex-direction: column; gap: 6px; }
+.chantier-plan-barre .spacer { flex: 1 1 auto; }

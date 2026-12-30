@@ -8,6 +8,10 @@ let chantierPreselection = null;   // { uid, name, selection? } posé par l'appe
 /* Les éléments piochés sur la page d'un chantier pour une question libre ({ workspace_uid, mrs, tickets,
    pages }) : la modale les annonce, l'envoi de la question les emporte. Vidés à chaque ouverture. */
 let chantierSelectionActive = null;
+/* Le point d'un plan d'où la session est lancée ({ plan_id, ref }) : la création l'emporte (`plan_item`), la session
+   s'affiche ensuite sur le point. Vidé à chaque ouverture, jamais envoyé à l'édition. */
+let chantierPointActif = null;
+const pointDePlanChoisi = () => (!editingTaskId && chantierPointActif ? chantierPointActif : undefined);
 let chantiersActifsCache = null;
 
 async function chantiersActifs() {
@@ -23,6 +27,7 @@ async function majChampChantier() {
   const pre = chantierPreselection;
   chantierPreselection = null;
   chantierSelectionActive = pre && pre.selection && taskKind === 'ask' && !editingTaskId ? pre.selection : null;
+  chantierPointActif = pre && pre.point && !editingTaskId ? { plan_id: pre.point.plan_id, ref: pre.point.ref } : null;
   majSelectionChantier();
   const liste = await chantiersActifs();
   row.hidden = !liste.length;
@@ -80,8 +85,14 @@ function preselectionnerChantierDe(t) {
    `selection`, c'est « Demander à l'IA sur la sélection » : une question libre qui emporte ces éléments. */
 async function nouvelleSessionDansChantier(uid, name, kind = 'code', selection = null, joints = {}) {
   navTab('task');
-  chantierPreselection = { uid, name, selection };
+  chantierPreselection = { uid, name, selection, point: joints.point || null };
   await openTaskModal(kind);
+  /* « LANCER » SUR UN POINT D'UN PLAN : le texte que le plan en dit, à relire et à retoucher avant d'enregistrer. */
+  if (joints.point) {
+    const f = $('#taskForm');
+    if (f && f.prompt) { f.prompt.value = joints.point.prompt || ''; f.prompt.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (f && f.label) f.label.value = joints.point.label || '';
+  }
   /* LES FICHIERS COCHÉS DANS LE CHANTIER arrivent en pièces jointes, visibles et retirables comme celles qu'on
      dépose à la main ; un fichier illisible est dit, la session s'ouvre sans lui. */
   const fichiers = joints.fichiers || [];
@@ -120,11 +131,17 @@ function majSelectionChantier() {
   const el = $('#taskChantierSelection');
   if (!el) return;
   const s = chantierSelectionActive;
+  if (!s && chantierPointActif) {
+    el.innerHTML = `${svgIco('grid')}<span>${esc(tr('ask.plan-point', { ref: chantierPointActif.ref }))}</span>`;
+    el.hidden = false;
+    return;
+  }
   if (!s) { el.hidden = true; el.textContent = ''; return; }
   const bouts = [
     s.mrs.length ? tr('ask.selection.mrs', { n: s.mrs.length, count: s.mrs.length }) : '',
     s.tickets.length ? tr('ask.selection.tickets', { n: s.tickets.length, count: s.tickets.length }) : '',
     s.pages.length ? tr('ask.selection.pages', { n: s.pages.length, count: s.pages.length }) : '',
+    (s.plans || []).length ? tr('ask.selection.plans', { n: s.plans.length, count: s.plans.length }) : '',
   ].filter(Boolean).join(' · ');
   const appels = (s.tickets.length ? Math.ceil(s.tickets.length / 100) : 0) + s.pages.length;
   el.innerHTML = `${svgIco('clip')}<span><strong>${esc(tr('ask.selection.titre'))}</strong> ${esc(bouts)}</span>

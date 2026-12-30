@@ -164,7 +164,8 @@ and code are really worth. Mergerie is the frame.
   one on that ticket; a session is **discussed with the team** before it starts — a thread on its card, “Fine by me” from each — and
   an opinion can be **asked to someone by name**, landing in their “To do”, or **to the AI**, whose answer joins the thread.
 - **A common goal stays readable.** A *workspace* links the tickets, merge requests, sessions and
-  decisions of one subject, and says what is blocking. It holds its files (mock-up, PDF — shared one by
+  decisions of one subject, and says what is blocking. Its ticket plan gives the order as a graph — what can
+  run in parallel — and is validated point by point: a validated point no longer moves. It holds its files (mock-up, PDF — shared one by
   one) and names its local repositories.
 - **Everyone keeps the wheel.** Each developer launches, approves and merges themselves, with their own
   agent and their own subscription.

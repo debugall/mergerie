@@ -63,6 +63,7 @@ function questionSelectionHtml(q) {
     s.mrs.length ? tr('ask.selection.mrs', { n: s.mrs.length, count: s.mrs.length }) : '',
     s.tickets.length ? tr('ask.selection.tickets', { n: s.tickets.length, count: s.tickets.length }) : '',
     s.pages.length ? tr('ask.selection.pages', { n: s.pages.length, count: s.pages.length }) : '',
+    (s.plans || []).length ? tr('ask.selection.plans', { n: s.plans.length, count: s.plans.length }) : '',
   ].filter(Boolean);
   return `<div class="meta ask-selection">${esc(tr('ask.selection.titre'))} ${esc(bouts.join(' · '))}</div>`;
 }
