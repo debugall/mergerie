@@ -95,25 +95,44 @@ function comparer(avant, apres) {
    Limite connue : un `core.hooksPath` ou un `include.path` DÉJÀ posés par l'utilisateur pointent hors de `.git` ; ce
    qu'ils désignent n'est pas relevé (un changement de ces réglages, lui, l'est : il est dans `config`). */
 function dossiersGitParFichiers(cwd) {
-  const point = path.join(cwd, '.git');
-  let propre = null;
-  try {
-    const st = fs.lstatSync(point);
-    if (st.isDirectory()) propre = point;
-    else if (st.isFile()) {
-      const m = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(point, 'utf8'));
-      if (m) propre = path.resolve(cwd, m[1].trim());
+  /* Comme git : on REMONTE jusqu'au premier `.git` (un projet peut être un sous-dossier d'un dépôt), et on SUIT un
+     lien symbolique. `point` est l'entrée trouvée ; `propre` reste null quand elle existe mais ne se résout pas. */
+  let dossier = path.resolve(cwd);
+  for (;;) {
+    const point = path.join(dossier, '.git');
+    let st = null;
+    try { st = fs.statSync(point); } catch { st = fs.existsSync(point) || estLien(point) ? 'illisible' : null; }
+    if (st) {
+      let propre = null;
+      if (st !== 'illisible' && st.isDirectory()) propre = point;
+      else if (st !== 'illisible' && st.isFile()) {
+        try {
+          const m = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(point, 'utf8'));
+          if (m) propre = path.resolve(dossier, m[1].trim());
+        } catch { /* illisible : `propre` reste null */ }
+      }
+      let reel = null;
+      try { reel = fs.realpathSync(point); } catch { /* lien cassé */ }
+      if (!propre) return { point, reel, propre: null, commun: null };
+      let commun = propre;
+      try { commun = path.resolve(propre, fs.readFileSync(path.join(propre, 'commondir'), 'utf8').trim()); } catch { /* dépôt simple */ }
+      return { point, reel, propre, commun };
     }
-  } catch { return null; }
-  if (!propre) return null;
-  let commun = propre;
-  try { commun = path.resolve(propre, fs.readFileSync(path.join(propre, 'commondir'), 'utf8').trim()); } catch { /* dépôt simple */ }
-  return { propre, commun };
+    const parent = path.dirname(dossier);
+    if (parent === dossier) return null;
+    dossier = parent;
+  }
 }
+function estLien(p) { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } }
 function empreindreDossierVivant(cwd) {
   const g = dossiersGitParFichiers(cwd);
-  if (!g) return { config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
+  if (!g) return { depot: 'aucun', config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
+  /* `depot` : OÙ est le dépôt (l'entrée `.git` et ce qu'elle désigne vraiment) — un `.git` apparu plus près, un
+     lien redirigé ou un `gitdir:` réécrit changent cette valeur même si les fichiers relevés se ressemblent.
+     Une entrée qui ne se résout pas n'a pas d'empreinte CONSTANTE : elle ne se compare égale à rien. */
+  if (!g.propre) return { depot: `irresolu:${g.point}:${Date.now()}:${Math.random()}`, config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
   return {
+    depot: `${g.point}|${g.reel}|${g.propre}|${g.commun}`,
     config: empreinteFichier(path.join(g.commun, 'config')),
     hooks: empreinteDossier(path.join(g.commun, 'hooks')),
     configWorktree: empreinteFichier(path.join(g.propre, 'config.worktree')),
@@ -122,7 +141,7 @@ function empreindreDossierVivant(cwd) {
 /** `null` si rien n'a bougé, sinon les champs changés. Un `.git` apparu pendant le run compte. */
 function comparerDossierVivant(avant, apres) {
   if (!avant) return null;   // jamais relevé : ce dossier n'a pas été ouvert à l'agent
-  const changes = ['config', 'hooks', 'configWorktree'].filter((c) => !apres || avant[c] !== apres[c]);
+  const changes = ['depot', 'config', 'hooks', 'configWorktree'].filter((c) => !apres || avant[c] !== apres[c]);
   return changes.length ? changes : null;
 }
 

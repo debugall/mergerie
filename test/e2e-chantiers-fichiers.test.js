@@ -420,6 +420,25 @@ const avant = integrite.empreindreDossierVivant(depot);
       assert.equal(integrite.comparerDossierVivant(avantNu, integrite.empreindreDossierVivant(nu2)), null);
       execFileSync('git', ['-C', nu2, 'init', '-q'], { stdio: 'ignore' });
       assert.ok(integrite.comparerDossierVivant(avantNu, integrite.empreindreDossierVivant(nu2)), 'un dépôt apparu est un changement');
+      // Un projet SOUS-DOSSIER d'un dépôt : c'est le dépôt englobant qu'on relève, comme git le trouverait.
+      const sous = path.join(depot, 'paquets', 'a');
+      fs.mkdirSync(sous, { recursive: true });
+      const avantSous = integrite.empreindreDossierVivant(sous);
+      assert.equal(avantSous.config, apres().config);
+      fs.writeFileSync(path.join(depot, '.git', 'hooks', 'pre-push'), '#!/bin/sh\n');
+      assert.deepEqual(integrite.comparerDossierVivant(avantSous, integrite.empreindreDossierVivant(sous)), ['hooks']);
+      // `.git` en LIEN symbolique : suivi, et un lien redirigé se voit.
+      const viaLien = fs.mkdtempSync(path.join(racine, 'via-lien-'));
+      fs.symlinkSync(path.join(depot, '.git'), path.join(viaLien, '.git'));
+      const avantLien = integrite.empreindreDossierVivant(viaLien);
+      assert.equal(avantLien.hooks, apres().hooks, 'le lien est suivi');
+      fs.rmSync(path.join(viaLien, '.git'));
+      fs.symlinkSync(path.join(nu2, '.git'), path.join(viaLien, '.git'));
+      assert.ok(integrite.comparerDossierVivant(avantLien, integrite.empreindreDossierVivant(viaLien)).includes('depot'));
+      // Une entrée `.git` qui ne se résout pas (lien cassé) ne se compare égale à rien : jamais un « rien n'a bougé ».
+      const casse = fs.mkdtempSync(path.join(racine, 'casse-'));
+      fs.symlinkSync(path.join(casse, 'nulle-part'), path.join(casse, '.git'));
+      assert.ok(integrite.comparerDossierVivant(integrite.empreindreDossierVivant(casse), integrite.empreindreDossierVivant(casse)));
     });
   });
 });
