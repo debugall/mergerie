@@ -28,7 +28,9 @@ belongs in the guide (`docs/guide.*.md`).
   what came out of the session) is given to the AI at the next follow-up. A ticket that is done in Jira is
   marked done automatically.
 - **The plan shows what can run in parallel.** The order is drawn as a graph, one column per step; click a point
-  to see its detail. A ticket to create can be linked afterwards to an existing Jira ticket.
+  to see its detail. Each node shows the ticket's Jira status, and tickets already done keep their real place in the order;
+  rework on one of them comes out as a ticket to create placed after it.
+  A ticket to create can be linked afterwards to an existing Jira ticket.
 - **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page.
 - **A plan picks its pages among the workspace's.** In the plan's inputs, the workspace's Confluence pages are
   tick boxes; a plan reads five pages at most, and the screen now says so instead of dropping the rest.

@@ -320,7 +320,7 @@ function vue(p, resultat, tickets = []) {
     return {
       ref: o.key, new: !!o.nouveau, state, level: niveauDe.get(o.key) || 0, after: o.apres || [], why: o.raison || '',
       title: tk ? tk.summary || '' : (nouveau ? nouveau.titre : ''),
-      status: tk ? tk.status || '' : '', url: tk ? tk.url || '' : '',
+      status: tk ? tk.status || '' : '', status_category: tk ? tk.statusCategory || '' : '', url: tk ? tk.url || '' : '',
       markdown: nouveau ? nouveau.markdown || '' : '', complement: (resultat.complements || {})[o.key] || '',
       jira_done: !o.nouveau && finis.has(o.key),
       state_by: l ? l.state_by : null, state_at: l ? l.state_at : null,
@@ -329,7 +329,20 @@ function vue(p, resultat, tickets = []) {
       results: (resultats.get(o.key) || []).map((r) => ({ id: r.id, body: r.body, file_name: r.file_name || null, author: r.author, created_at: r.created_at })),
     };
   });
-  return { items, levels: nv, counts };
+  /* LE GRAPHE EST COMPLET : les tickets du plan déjà TERMINÉS à la préparation ne sont pas dans l'ordre (l'IA n'a pas à
+     les placer), mais ils font partie du lot. Ils viennent en tête, dans une colonne à eux, traités d'office et sans
+     prérequis connu — on les voit, on n'y fait rien. */
+  const places = new Set(resultat.ordre.map((o) => o.key));
+  const avant = (tickets || []).filter((x) => x && x.statusCategory === 'done' && !places.has(x.key));
+  for (const tk of avant) {
+    counts.done += 1;
+    items.push({
+      ref: tk.key, new: false, outside: true, state: 'done', level: -1, after: [], why: '', title: tk.summary || '',
+      status: tk.status || '', status_category: 'done', url: tk.url || '', markdown: '', complement: '', jira_done: true,
+      state_by: 'Jira', state_at: null, jira: null, sessions: [], results: [],
+    });
+  }
+  return { items, levels: nv, counts, before: avant.map((x) => x.key) };
 }
 
 module.exports = {

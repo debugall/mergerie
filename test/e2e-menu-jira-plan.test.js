@@ -156,18 +156,39 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     // « Tickets à créer » en double sur la version courante.
     const noeud = (ref) => page.locator(`#jiraPlanPoints .plan-noeud[data-point="${ref}"]`);
     const detail = page.locator('#jiraPlanPointDetail');
-    assert.equal(await page.locator('#jiraPlanPoints .plan-noeud').count(), 4, 'trois tickets et un ticket à créer');
+    assert.equal(await page.locator('#jiraPlanPoints .plan-noeud').count(), 5, 'trois tickets, un ticket à créer, et le ticket déjà terminé');
+    // Chaque nœud dit l'état Jira de son ticket.
+    assert.equal((await noeud('PROJ-22').locator('.plan-noeud-jira').innerText()).trim(), 'À faire');
+    assert.equal((await noeud('PROJ-20').locator('.plan-noeud-jira').innerText()).trim(), 'En cours');
     assert.equal(await page.locator('#jiraPlanResult .jira-plan-order, #jiraPlanResult .jira-plan-nouveau').count(), 0);
     await noeud('PROJ-22').click();
-    assert.match(await detail.innerText(), /^1\.\s*PROJ-22\s*↗?\s*Export comptable\s+À faire/);
+    assert.match(await detail.innerText(), /^3\.\s*PROJ-22\s*↗?\s*Export comptable\s+À faire/);
     await noeud('PROJ-20').click();
     assert.match(await detail.innerText(), /PROJ-20[\s\S]*Paiement en trois fois[\s\S]*En cours/);
     assert.match(await noeud('NOUVEAU-1').innerText(), /NOUVEAU-1[\s\S]*à créer/);
     await noeud('NOUVEAU-1').click();
     await page.locator('#jiraPlanPointDetail[data-point-detail="NOUVEAU-1"]').waitFor();
     assert.equal(await page.locator('#jiraPlanResult .jira-spec-hint.is-warn').count(), 0, 'aucun ticket non placé');
-    assert.equal(await noeud('PROJ-23').count(), 0, 'le terminé n’est pas dans l’ordre');
-    assert.match(await page.locator('#jiraPlanResult .jira-plan-done').textContent(), /Déjà terminés, hors de l’ordre : PROJ-23 \(Livré\)/);
+    // Le graphe est complet : le ticket déjà terminé est PLACÉ dans l'ordre, à sa vraie position, traité d'office
+    // (Jira le dit terminé) ; ce qui dépend de lui lui est relié.
+    assert.match(await page.locator('#jiraPlanPoints .plan-etape').first().innerText(), /Étape 1/);
+    assert.match(await noeud('PROJ-23').getAttribute('class'), /is-done/);
+    const fini = (await vue()).items.find((x) => x.ref === 'PROJ-23');
+    assert.deepEqual([fini.state, fini.jira_done, fini.state_by, fini.level, !!fini.outside], ['done', true, 'Jira', 0, false]);
+    assert.deepEqual((await vue()).items.find((x) => x.ref === 'PROJ-22').after, ['PROJ-23']);
+    assert.equal((await noeud('PROJ-23').locator('.plan-noeud-jira').innerText()).trim(), 'Livré');
+    assert.equal(await page.locator('#jiraPlanResult .jira-plan-done').count(), 0, 'plus de ligne « hors de l’ordre » en double');
+    // Un terminé que l'ordre ne place pas (plan d'avant, oubli de l'IA) : sa colonne en tête, sans geste possible.
+    const hors = await page.evaluate(() => {
+      const v = { items: [{ ref: 'A-1', state: 'proposed', level: 0, after: [], title: 'a', status: 'À faire' },
+        { ref: 'B-2', state: 'done', outside: true, level: -1, after: [], title: 'b', status: 'Livré', status_category: 'done', jira_done: true, sessions: [], results: [] }],
+      levels: [['A-1']], done_before: ['B-2'] };
+      return { graphe: planGrapheHtml(v, null), detail: planPointDetailHtml(v, v.items[1]) };
+    });
+    assert.match(hors.graphe, /Déjà terminés[\s\S]*Étape 1/);
+    assert.match(hors.graphe, /data-point="B-2"/);
+    assert.doesNotMatch(hors.detail, /data-point-state|data-point-lancer|data-point-res-form/);
+    assert.match(hors.detail, /Terminé avant le plan/);
     // La spécification fonctionnelle, rendue, sous l'ordre.
     assert.match(await page.locator('#jiraPlanResult .jira-plan-fonctionnel').innerText(), /Règles de gestion[\s\S]*RG-1/);
     // Le ticket à créer se copie.

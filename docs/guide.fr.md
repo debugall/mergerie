@@ -5454,8 +5454,9 @@ questions, prêt, erreur), celui du prompt une pastille quand Jira a changé dep
    règles de gestion numérotées (*RG-1*…) rattachées à leurs tickets, états et transitions, données, cas limites,
    critères d'acceptation par ticket, et points ouverts ; ce que l'IA déduit y est marqué *hypothèse*. Elle part
    avec l'export, et un suivi la réécrit avec le reste. L'**avancement compte** : un ticket
-   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il **sort de l'ordre** et se
-   liste dessous (*Déjà terminés, hors de l'ordre*) — ; un ticket **en cours** passe en tête sauf blocage, et son
+   **terminé** dans Jira est dit à l'IA comme acquis — ses dépendances sont satisfaites, il n'a pas de complément —
+   mais il **reste dans l'ordre**, à la place qu'il aurait eue, traité d'office ; s'il demande une retouche, l'IA ne
+   le rouvre pas : elle propose un ticket à créer placé après lui ; un ticket **en cours** passe en tête sauf blocage, et son
    complément ne porte que sur ce qui reste. Le **complément d'un ticket** se lit dans le détail de son point (un clic sur le nœud du graphe), avec sa publication :
    **`Publier en commentaire`** ouvre le **texte exact** qui partira (ligne repère comprise, en lecture seule) et
    valider le publie **tel quel** ; republier **met à jour le même commentaire** (*publié (v2)*) — jamais un second.
@@ -5479,7 +5480,10 @@ les cinq premières, et une sixième est refusée tant qu'une autre n'est pas d�
 #### Les points du plan : valider, lancer, traiter
 
 L'ordre se lit d'abord sur un **graphe** : une colonne par étape, de gauche à droite, et les points d'une même
-colonne peuvent se faire **en parallèle**. Un trait relie chaque point à ce qui doit être fait avant lui. Cliquer un
+colonne peuvent se faire **en parallèle**. Un trait relie chaque point à ce qui doit être fait avant lui. Chaque
+nœud porte l'**état Jira** du ticket, et les tickets **déjà terminés** y sont aussi, à leur vraie position et reliés
+à ce qui dépend d'eux : le graphe montre tout le lot. (Un plan produit avant cette version ne les a pas placés : ils
+y apparaissent dans une colonne *Déjà terminés* en tête, jusqu'à la prochaine passe de l'IA.) Cliquer un
 point ouvre son détail sous le graphe : libellé et état Jira, raison, prérequis, complément et sa publication, texte
 d'un ticket à créer (**Copier**). Rien n'est répété ailleurs : le tableau de l'ordre et la section « Tickets à créer »
 ne s'affichent plus que pour une version passée, qui n'a pas de graphe.
