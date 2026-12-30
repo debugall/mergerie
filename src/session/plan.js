@@ -410,7 +410,7 @@ function vue(p, { complet = true } = {}) {
     markdown: courante ? lireMd(courante.md_path) : '',
     versions: vs.map((v) => ({ version: v.version, origin: v.origin, instruction: v.instruction, created_at: v.created_at })),
     posts: publies,
-    ...(() => { const v = points.vue(p, resultat, jsonOu(p.tickets_json, [])); return { items: v.items, levels: v.levels, item_counts: v.counts }; })(),
+    ...(() => { const v = points.vue(p, resultat, jsonOu(p.tickets_json, [])); return { items: v.items, levels: v.levels, done_before: v.before || [], item_counts: v.counts }; })(),
   };
 }
 

@@ -5231,8 +5231,9 @@ ready, error), the prompt tab a dot when Jira changed since.
    — goal and scope, actors, step-by-step journeys, numbered business rules (*RG-1*…) tied to their tickets, states
    and transitions, data, edge cases, acceptance criteria per ticket, and open points; what the AI infers is marked
    *assumption*. It goes with the export, and a follow-up rewrites it with the rest. **Progress counts**: a ticket **done** in Jira is given to the AI as
-   delivered — its dependencies are satisfied, it **leaves the order** and is listed below (*Already done, out of the
-   order*) —; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. A ticket's **complement** is read in its point's detail (a click on the graph node), with its publication: **`Publish as a comment`** opens the
+   delivered — its dependencies are satisfied, it gets no complement — but it **stays in the order**, at the place it
+   would have had, marked done; if it needs rework the AI does not reopen it: it proposes a ticket to create placed
+   after it; a ticket **in progress** comes first unless blocked, and its complement covers only what remains. A ticket's **complement** is read in its point's detail (a click on the graph node), with its publication: **`Publish as a comment`** opens the
    **exact text** that will go (marker line included, read-only) and confirming publishes it **as is**; publishing
    again **updates the same comment** (*published (v2)*) — never a second one. This comment is **separate** from the
    ticket's technical brief, which is never touched. **Tickets to create** can be copied (title + description).
@@ -5255,7 +5256,10 @@ five, and a sixth is refused until another one is unticked.
 #### The plan's points: validate, launch, mark done
 
 The order is first read on a **graph**: one column per step, left to right, and the points of one column can be
-done **in parallel**. A line links each point to what must be done before it. Clicking a point opens its detail
+done **in parallel**. A line links each point to what must be done before it. Each node carries the ticket's
+**Jira status**, and the tickets **already done** are in it too, at their real position and linked to what depends
+on them: the graph shows the whole batch. (A plan produced before this version did not place them: they show in a
+leading *Already done* column until the AI's next pass.) Clicking a point opens its detail
 under the graph: Jira summary and status, reason, prerequisites, complement and its publication, text of a ticket
 to create (**Copy**). Nothing is repeated elsewhere: the order table and the “Tickets to create” section only show
 for a past version, which has no graph.

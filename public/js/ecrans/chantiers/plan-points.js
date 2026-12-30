@@ -74,22 +74,23 @@ function planPointDetailHtml(v, x, enCours) {
       ? bouton('done', 'jira.plan.point.traiter', { primaire: true })
         + bouton('proposed', 'jira.plan.point.devalider', { bloque: dependants.length ? tr('jira.plan.point.devalider-bloque', { keys: dependants.join(', ') }) : '' })
       : bouton('validated', 'jira.plan.point.rouvrir');
-  const fige = x.state !== 'proposed';
+  // Un ticket déjà terminé hors de l'ordre : on le voit, on n'y fait rien (ni session, ni résultat).
+  const fige = x.state !== 'proposed' && !x.outside;
   const lancer = fige ? `<button type="button" class="btn btn-sm" data-point-lancer="${esc(`${x.ref}|code`)}" title="${esc(tr('jira.plan.point.lancer-titre'))}">${svgIco('play')}${esc(tr('jira.plan.point.lancer'))}</button>
       <button type="button" class="btn btn-sm" data-point-lancer="${esc(`${x.ref}|local`)}" title="${esc(tr('jira.plan.point.lancer-titre'))}">${svgIco('folder')}${esc(tr('jira.plan.point.lancer-local'))}</button>` : '';
   const cle = x.new ? `<span class="jira-chip jira-plan-new">${esc(tr('jira.plan.new-badge'))}</span> ${esc(x.ref)}`
     : `<button type="button" class="lien-reglage" data-spec-open="${esc(x.ref)}">${esc(x.ref)}</button>${x.url ? ` <a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer" title="${esc(tr('jira.plan.open-jira'))}" aria-label="${esc(tr('jira.plan.open-jira'))}">↗</a>` : ''}`;
-  const rang = (v.items || []).findIndex((y) => y.ref === x.ref) + 1;
+  const rang = x.outside ? 0 : (v.items || []).findIndex((y) => y.ref === x.ref) + 1;
   const copier = x.new ? `<button type="button" class="btn btn-sm" data-plan-copy="${esc(x.ref)}">${svgIco('copy')}${esc(tr('jira.plan.btn.copy'))}</button>` : '';
   const apres = (x.after || []).length
     ? `<div class="plan-point-ligne"><span class="muted">${esc(tr('jira.plan.point.apres'))}</span>${x.after.map((k) => `<button type="button" class="lien-reglage" data-point="${esc(k)}">${esc(k)}</button>`).join(' ')}</div>`
     : `<div class="plan-point-ligne muted">${esc(tr('jira.plan.point.sans-prerequis'))}</div>`;
   return `<div class="jira-card plan-point-detail" id="jiraPlanPointDetail" data-point-detail="${esc(x.ref)}">
-      <div class="plan-point-tete"><span class="muted">${rang}.</span><strong>${cle}</strong><span class="plan-point-titre">${esc(x.title || '')}</span>
-        ${x.status ? `<span class="jira-plan-state">${esc(x.status)}</span>` : ''}<span class="spacer"></span>${copier}${planPointEtat(x)}</div>
+      <div class="plan-point-tete">${rang ? `<span class="muted">${rang}.</span>` : ''}<strong>${cle}</strong><span class="plan-point-titre">${esc(x.title || '')}</span>
+        ${x.status ? `<span class="jira-plan-state is-${esc(x.status_category || 'new')}">${esc(x.status)}</span>` : ''}<span class="spacer"></span>${copier}${planPointEtat(x)}</div>
       ${fige && x.state_by ? `<div class="muted plan-point-aide">${esc(tr('jira.plan.point.fige-par', { by: x.state_by, at: fmtDate(x.state_at) }))}</div>` : ''}
       ${x.why ? `<div class="plan-point-ligne"><span class="muted">${esc(tr('jira.plan.col.why'))}</span><span>${esc(x.why)}</span></div>` : ''}
-      ${apres}
+      ${x.outside ? `<div class="plan-point-ligne muted">${esc(tr('jira.plan.point.hors-ordre'))}</div>` : apres}
       ${x.markdown ? `<div class="md-body">${mdToHtml(x.markdown)}</div>` : ''}
       ${x.complement ? `<div class="plan-point-bloc"><h6>${esc(tr('jira.plan.point.complement'))}</h6>${planComplementHtml(v, x.ref, x.complement, false)}</div>` : ''}
       ${planPointLienHtml(x)}

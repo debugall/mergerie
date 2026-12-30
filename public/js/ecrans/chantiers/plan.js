@@ -341,7 +341,7 @@ async function planRelirePoints() {
   try {
     const d = await api(`/jira/plans/${v.id}`);
     if (seq !== planRelectureSeq || !PLAN.courant || PLAN.courant.id !== d.id || d.version !== PLAN.courant.version) return;
-    PLAN.courant.items = d.items; PLAN.courant.levels = d.levels; PLAN.courant.item_counts = d.item_counts;
+    PLAN.courant.items = d.items; PLAN.courant.levels = d.levels; PLAN.courant.item_counts = d.item_counts; PLAN.courant.done_before = d.done_before;
     if (JSON.stringify(d.items) !== planPointsVus) rendrePointsPlan();
   } catch { /* la prochaine visite relira */ }
 }

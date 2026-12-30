@@ -3025,6 +3025,9 @@ function semerPlan() {
     { key: 'PROJ-833', summary: L('Index sur orders(created_at) en 15', 'Index on orders(created_at) in 15'), status: L('En cours', 'In progress'), statusCategory: 'indeterminate' },
     { key: 'PROJ-879', summary: L('Retirer l’ancien driver pg', 'Remove the old pg driver'), status: L('À faire', 'To do'), statusCategory: 'new' },
     { key: 'PROJ-880', summary: L('Documenter la procédure de bascule', 'Document the switchover procedure'), status: L('À faire', 'To do'), statusCategory: 'new' },
+    // Déjà terminés à la préparation : placés dans l'ordre à leur vraie position, traités d'office.
+    { key: 'PROJ-655', summary: L('Cache catalogue compatible 15', 'Catalogue cache compatible with 15'), status: L('Terminé', 'Done'), statusCategory: 'done' },
+    { key: 'PROJ-500', summary: L('Reprise d’export sur la nouvelle base', 'Export recovery on the new database'), status: L('Terminé', 'Done'), statusCategory: 'done' },
   ];
   const id = db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, epic_keys_json, ticket_keys_json, complement, ask_questions, prompt, prompt_at, inputs_at,
       tickets_json, nonce, status, created_at, updated_at) VALUES (?, ?, 'PROJ-800', '["PROJ-800"]', ?, '', 0, ?, ?, ?, ?, 'd3m0pl', 'done', ?, ?)`)
@@ -3034,8 +3037,10 @@ function semerPlan() {
   const p = plan.planById(id);
   const resultat = {
     ordre: [
-      { key: 'PROJ-833', nouveau: false, apres: [], raison: L('L’index conditionne les temps de réponse de tout le reste.', 'The index drives the response times of everything else.') },
-      { key: 'PROJ-879', nouveau: false, apres: ['PROJ-833'], raison: L('Le driver se retire une fois l’index en place.', 'The driver goes once the index is in place.') },
+      { key: 'PROJ-655', nouveau: false, apres: [], raison: L('Déjà livré : le cache devait accepter les deux versions avant tout le reste.', 'Already delivered: the cache had to accept both versions before anything else.') },
+      { key: 'PROJ-500', nouveau: false, apres: [], raison: L('Déjà livré : la reprise d’export ne dépendait de rien.', 'Already delivered: the export recovery depended on nothing.') },
+      { key: 'PROJ-833', nouveau: false, apres: ['PROJ-655'], raison: L('L’index conditionne les temps de réponse de tout le reste.', 'The index drives the response times of everything else.') },
+      { key: 'PROJ-879', nouveau: false, apres: ['PROJ-833', 'PROJ-500'], raison: L('Le driver se retire une fois l’index en place.', 'The driver goes once the index is in place.') },
       { key: 'NOUVEAU-1', nouveau: true, apres: ['PROJ-833'], raison: L('Indépendant du driver : en parallèle.', 'Independent of the driver: in parallel.') },
       { key: 'PROJ-880', nouveau: false, apres: ['PROJ-879', 'NOUVEAU-1'], raison: L('La procédure décrit ce que la répétition a montré.', 'The procedure describes what the rehearsal showed.') },
       { key: 'NOUVEAU-2', nouveau: true, apres: ['PROJ-880'], raison: L('Dernier geste, une fois la bascule documentée.', 'Last step, once the switchover is documented.') },

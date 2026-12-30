@@ -25,16 +25,18 @@ const CLE = /^[A-Z][A-Z0-9]+-\d+$/;
 const NOUVEAU = /^NOUVEAU-\d+$/;
 
 /* L'AVANCEMENT, selon la catégorie de statut Jira (pas son nom, libre d'un workflow à l'autre) : un
-   ticket terminé est acquis — hors de l'ordre, ses dépendances satisfaites ; un ticket en cours est
+   ticket terminé est acquis — placé dans l'ordre là où il aurait été, sans complément, ses dépendances satisfaites ; un ticket en cours est
    entamé — il garde sa place en tête sauf blocage, et ce qui lui manque porte sur ce qui reste. */
 const avancement = (tk) => {
   const c = tk && tk.statusCategory;
   return c === 'done' ? 'done' : c === 'indeterminate' ? 'started' : 'todo';
 };
-/** Les clés que l'IA doit ordonner : celles du plan, moins les tickets déjà terminés. */
+/** Les clés que l'ordre peut citer : TOUTES celles du plan. Un ticket déjà terminé y a sa place — celle qu'il aurait
+ *  eue — pour que le graphe montre tout le lot ; il est traité d'office (`plan-points.alignerSurJira`). Les terminés
+ *  viennent en dernier dans cette liste : le dry-run, qui la retourne, les place ainsi en tête de l'ordre. */
 const clesAOrdonner = (tickets, cles) => {
   const finis = new Set((tickets || []).filter((x) => avancement(x) === 'done').map((x) => x.key));
-  return (cles || []).filter((k) => !finis.has(k));
+  return [...(cles || []).filter((k) => !finis.has(k)), ...(cles || []).filter((k) => finis.has(k))];
 };
 
 /** Des clés saisies (virgules, espaces, retours) → la liste propre, sans doublon, dans l'ordre. */

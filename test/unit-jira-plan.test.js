@@ -108,21 +108,26 @@ describe('Plan de tickets : le document et le commentaire', () => {
     assert.equal(jiraplan.commentaireRepere(coms.slice(1, 3), uid, 'moi'), null);
   });
 
-  test('l’avancement : un terminé sort de l’ordre et se dit à part, un en-cours est signalé à l’IA', () => {
+  test('l’avancement : un terminé garde sa place dans l’ordre, un en-cours est signalé à l’IA', () => {
     const lot = [
       { key: 'PROJ-1', summary: 'Panier', status: 'En revue', statusCategory: 'indeterminate' },
       { key: 'PROJ-2', summary: 'Paiement', status: 'À faire', statusCategory: 'new' },
       { key: 'PROJ-3', summary: 'Tri', status: 'Livré', statusCategory: 'done' },
     ];
-    assert.deepEqual(jiraplan.clesAOrdonner(lot, CLES), ['PROJ-1', 'PROJ-2']);
+    assert.deepEqual(jiraplan.clesAOrdonner(lot, CLES), ['PROJ-1', 'PROJ-2', 'PROJ-3'], 'toutes les clés, les terminées en dernier');
     const prompt = jiraplan.composerPrompt({ tickets: lot, nonce: N });
     assert.match(prompt, /## PROJ-3 — Tri\n.*Livré \(terminé\)/, 'l’état et sa catégorie, sous le ticket');
-    assert.match(prompt, /Déjà TERMINÉS : PROJ-3\./);
+    assert.match(prompt, /Déjà TERMINÉS : PROJ-3\. Ils sont acquis, mais ils font partie du lot : place-les QUAND MÊME dans l’ordre/);
+    assert.match(prompt, /retouche, ne le rouvre pas : propose un ticket à créer \(NOUVEAU-n\) placé « après » lui/);
+    assert.match(prompt, /TOUS les tickets fournis, ceux déjà terminés compris/);
     assert.match(prompt, /Déjà EN COURS : PROJ-1\./);
     const r = jiraplan.extraire(jiraplan.sortieDryRun(N, jiraplan.clesAOrdonner(lot, CLES)), N, jiraplan.clesAOrdonner(lot, CLES));
-    assert.ok(!r.ordre.some((o) => o.key === 'PROJ-3'));
-    const md = jiraplan.markdownDe({ label: 'T4', resultat: r, tickets: lot });
-    assert.match(md, /Déjà terminés, hors de l’ordre : PROJ-3 \(Livré\)/);
+    assert.ok(r.ordre.some((o) => o.key === 'PROJ-3'), 'le terminé est placé');
+    assert.doesNotMatch(jiraplan.markdownDe({ label: 'T4', resultat: r, tickets: lot }), /Déjà terminés, non placés/);
+    // Un plan d'avant (ou une IA qui l'oublie) : le terminé absent de l'ordre se dit à part, sans passer pour un oubli.
+    const sans = ['PROJ-1', 'PROJ-2'];
+    const md = jiraplan.markdownDe({ label: 'T4', resultat: jiraplan.extraire(jiraplan.sortieDryRun(N, sans), N, sans), tickets: lot });
+    assert.match(md, /Déjà terminés, non placés dans l’ordre : PROJ-3 \(Livré\)/);
     assert.doesNotMatch(md, /Non placés/, 'un terminé n’est pas un oubli');
   });
 

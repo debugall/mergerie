@@ -117,3 +117,5 @@
 .plan-point-resultat-texte { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-sm); }
 .plan-point-resultat-form { display: flex; flex-direction: column; gap: 6px; }
 .chantier-plan-barre .spacer { flex: 1 1 auto; }
+.plan-noeud-jira { display: flex; min-width: 0; }
+.plan-noeud-jira .jira-plan-state { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

@@ -40,11 +40,11 @@ function ordreHtml(r, tickets) {
     </tr></thead><tbody>${lignes}</tbody></table></div>${horsOrdreHtml(r, tickets)}`;
 }
 /* Ce que l'ordre ne place pas : les tickets déjà terminés à la préparation, et ceux que l'IA a oubliés. */
-function horsOrdreHtml(r, tickets) {
+function horsOrdreHtml(r, tickets, sansFinis = false) {
   const places = new Set((r.ordre || []).map((o) => o.key));
   const oublies = (tickets || []).filter((x) => !places.has(x.key) && x.statusCategory !== 'done');
   const finis = (tickets || []).filter((x) => !places.has(x.key) && x.statusCategory === 'done');
-  return `${finis.length ? `<p class="jira-spec-hint jira-plan-done">${esc(tr('jira.plan.doc.done', { keys: finis.map((x) => `${x.key} (${x.status})`).join(', ') }))}</p>` : ''}
+  return `${finis.length && !sansFinis ? `<p class="jira-spec-hint jira-plan-done">${esc(tr('jira.plan.doc.done', { keys: finis.map((x) => `${x.key} (${x.status})`).join(', ') }))}</p>` : ''}
     ${oublies.length ? `<p class="jira-spec-hint is-warn">${esc(tr('jira.plan.doc.unplaced', { keys: oublies.map((x) => x.key).join(', ') }))}</p>` : ''}`;
 }
 
@@ -148,7 +148,7 @@ function rendreResultatPlan() {
       ${etat}
       ${changementsHtml(v, vue.version)}
       ${ancienne ? `<p class="jira-spec-hint is-warn">${esc(tr('jira.plan.old-version', { n: vue.version }))}</p>` : ''}
-      ${ancienne ? ordreHtml(r, v.tickets) : `<h5>${esc(tr('jira.plan.doc.order'))}</h5><div id="jiraPlanPoints" class="plan-points"></div>${horsOrdreHtml(r, v.tickets)}`}
+      ${ancienne ? ordreHtml(r, v.tickets) : `<h5>${esc(tr('jira.plan.doc.order'))}</h5><div id="jiraPlanPoints" class="plan-points"></div>${horsOrdreHtml(r, v.tickets, true)}`}
       ${r.fonctionnel ? `<h5>${esc(tr('jira.plan.doc.functional'))}</h5><div class="jira-card md-body jira-plan-fonctionnel">${mdToHtml(r.fonctionnel)}</div>` : ''}
       ${complementsHtml(v, r, ancienne)}
       ${ancienne ? nouveauxHtml(r) : ''}
