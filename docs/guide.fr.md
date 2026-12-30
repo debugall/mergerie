@@ -5258,7 +5258,7 @@ décisions et apparaît dans son contenu. **Ordonnancer** ouvre, dans l'onglet *
 ce que le chantier sait — son nom, ses epics, les tickets de sa photo (sans appel Jira), ses pages Confluence, les
 dépôts de son périmètre — et rattaché à lui ; les décisions du chantier entrent dans le prompt du plan comme dans
 celui d'une session (voir [Ordonnancer](#ordonnancer--le-plan-jira-du-chantier)). C'est le seul endroit où un plan se
-crée. L'onglet **Plan** le montre directement (un champ de recherche passe d'un plan à l'autre quand le chantier en a plusieurs) ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
+crée. L'onglet **Plan** le montre directement, et son bouton **Plein écran** l'étend à toute la fenêtre — Échap en sort — (un champ de recherche passe d'un plan à l'autre quand le chantier en a plusieurs) ; une MR montre sa note et un lien vers la forge, un ticket son statut et un lien
 vers Jira.
 
 **Ce que le chantier ajoute à une session se voit avant de la lancer.** L'infobulle de « Nouvelle session dans ce

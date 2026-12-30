@@ -658,6 +658,29 @@ describe('Chantiers · écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     await page.waitForFunction(() => PLAN.brouillon.pages.length === 5);
   });
 
+  test('l’onglet Plan se met en plein écran : le bouton l’étend à la fenêtre, Échap ou quitter l’onglet en sort', async () => {
+    // Le plan du test d'avant est ouvert dans son onglet.
+    await page.waitForSelector('#chantierPlan:not([hidden]) #chantierPlanPlein');
+    const plein = () => page.evaluate(() => {
+      const r = document.querySelector('#chantierPlan').getBoundingClientRect();
+      return { classe: document.querySelector('#chantierPlan').classList.contains('chantier-plan-plein'), couvre: r.left === 0 && r.top === 0 && r.width >= window.innerWidth - 20 && r.height === window.innerHeight };
+    });
+    assert.deepEqual(await plein(), { classe: false, couvre: false });
+    await page.locator('#chantierPlanPlein').click();
+    await page.waitForSelector('#chantierPlan.chantier-plan-plein #chantierPlanPlein[aria-pressed="true"]');
+    assert.deepEqual(await plein(), { classe: true, couvre: true });
+    assert.equal(await page.locator('#chantierPlan [data-plan-step]').first().isVisible(), true, 'le contenu du plan y est');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#chantierPlan:not(.chantier-plan-plein) #chantierPlanPlein[aria-pressed="false"]');
+    // Redessinée, la barre garde l'état ; quitter l'onglet quitte le plein écran.
+    await page.locator('#chantierPlanPlein').click();
+    await page.waitForSelector('#chantierPlan.chantier-plan-plein');
+    await page.evaluate(() => { planBarre(chantierPage); chantierAllerOnglet('pages'); });
+    await page.waitForSelector('#chantierPlan:not(.chantier-plan-plein)', { state: 'attached' });
+    await onglet('plan');
+    assert.equal(await page.locator('#chantierPlanPlein').getAttribute('aria-pressed'), 'false');
+  });
+
   test('un plan se coche dans son onglet « Plan » : la barre le compte, la question l’emporte', async () => {
     await app.configure({ jira_url: app.gitlabUrl, jira_email: 'moi@example.com', jira_token: 'jetonjira', jira_watch_minutes: '0' });
     const w = (await app.api('POST', '/api/workspaces', { name: 'Plan coché', goal: 'x', criteria: { tickets: ['PLQ-1'] } })).body;

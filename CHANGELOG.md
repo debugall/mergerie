@@ -31,7 +31,8 @@ belongs in the guide (`docs/guide.*.md`).
   to see its detail. Each node shows the ticket's Jira status, and tickets already done keep their real place in the order;
   rework on one of them comes out as a ticket to create placed after it.
   A ticket to create can be linked afterwards to an existing Jira ticket.
-- **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page.
+- **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page, and a button shows
+  it full screen.
 - **A plan picks its pages among the workspace's.** In the plan's inputs, the workspace's Confluence pages are
   tick boxes; a plan reads five pages at most, and the screen now says so instead of dropping the rest.
 
