@@ -29,7 +29,7 @@ documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie di
 d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
 **[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
 
-![démo](docs/demo.fr.gif)
+<p align="center"><img src="docs/team-flow.fr.svg" alt="Trois postes, chacun avec son usine, partagent leurs méthodes par un dépôt git de l'équipe : un constat qui revient devient une règle pour tous, une session se discute avant de démarrer, une session en pause sur un poste se reprend sur un autre" width="100%" /></p>
 
 ## Comment tourne l'usine
 
@@ -52,7 +52,7 @@ un ticket, avec des approbations et des boucles bornées. La **Supervision** est
 t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
 **Lancer ma journée** ouvre une session par ticket qui t'est assigné.
 
-<p align="center"><img src="docs/team-flow.fr.svg" alt="Trois postes, chacun avec son usine, partagent leurs méthodes par un dépôt git de l'équipe : un constat qui revient devient une règle pour tous, une session se discute avant de démarrer, une session en pause sur un poste se reprend sur un autre" width="100%" /></p>
+![démo](docs/demo.fr.gif)
 
 Ce qui reste sur chaque poste : l'agent et son abonnement, les jetons, les chemins, et les décisions —
 lancer, approuver un plan, merger. Le code qui arrive par le dépôt partagé attend ton approbation avant de

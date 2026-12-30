@@ -26,7 +26,7 @@ services **you** configure. It drives your **existing Claude or Copilot subscrip
 other CLI runs as is, with the guarantee level said in plain words — so there are no extra API
 keys or tokens to buy.
 
-![demo](docs/demo.gif)
+<p align="center"><img src="docs/team-flow.svg" alt="Three developers' machines, each with its own factory, share their methods through a team git repository: a recurring finding becomes a rule for everyone, a session is discussed before it starts, a session paused on one machine is resumed on another" width="100%" /></p>
 
 ## How the factory works
 
@@ -48,7 +48,7 @@ started by hand, on a schedule, on an event or from a ticket, with approvals and
 **Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
 what runs, what finished. **Start my day** opens one session per ticket assigned to you.
 
-<p align="center"><img src="docs/team-flow.svg" alt="Three developers' machines, each with its own factory, share their methods through a team git repository: a recurring finding becomes a rule for everyone, a session is discussed before it starts, a session paused on one machine is resumed on another" width="100%" /></p>
+![demo](docs/demo.gif)
 
 What stays on each machine: the agent and its subscription, the tokens, the paths, and the decisions —
 launching, approving a plan, merging. Code that arrives through the shared repository waits for your approval
