@@ -94,6 +94,23 @@ describe('Clone de Mergerie : les sous-modules, seulement quand il y en a', () =
     assert.equal(execFileSync('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, encoding: 'utf8' }).trim(), url);
   });
 
+  /* Même verrou, autre écrivain : `checkout -B <branche> origin/<base>` écrit le suivi de la branche. Verrou tenu par
+     un autre git, la session tombait en erreur au lieu d'attendre (vu sur la CI). */
+  test('créer la branche de travail pendant qu’un autre git tient le verrou de .git/config : la création attend et passe', async () => {
+    const git = require('../src/git/git');
+    const { getConfig } = require('../src/data/config');
+    const { execFileSync } = require('node:child_process');
+    const repo = app.db.prepare("SELECT * FROM repo WHERE project = 'grp/course'").get();
+    const dir = git.cloneDirFor(getConfig(), repo);
+    const verrou = path.join(dir, '.git', 'config.lock');
+    const base = execFileSync('git', ['rev-parse', '--abbrev-ref', 'origin/HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+    fs.writeFileSync(verrou, '');
+    setTimeout(() => fs.rmSync(verrou, { force: true }), 300);
+    try { await git.createBranchFrom(dir, 'feat/verrou', base, () => {}); } finally { fs.rmSync(verrou, { force: true }); }
+    assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim(), 'feat/verrou');
+    assert.equal(execFileSync('git', ['config', '--get', 'branch.feat/verrou.merge'], { cwd: dir, encoding: 'utf8' }).trim().length > 0, true, 'le suivi est écrit');
+  });
+
   test('un dépôt avec un sous-module : le sous-module est récupéré au clonage', async () => {
     const lib = makeRemoteRepo(path.join(racine, 'lib'), { mainFile: 'lib.js' });
     const sup = makeRemoteRepo(path.join(racine, 'sup'));

@@ -52,6 +52,8 @@ belongs in the guide (`docs/guide.*.md`).
 ### Fixed
 - **The merge request link posted on a Jira ticket is clickable.** The comment templates (on creation, on merge)
   now send `[your text]({url})`, or the address alone, as a real link; the preview in Settings shows it.
+- **A session no longer fails when two git operations touch the same clone's configuration.** Creating the work
+  branch now waits for the other operation instead of putting the project in error.
 
 ## [4.6.1] - 2026-12-29
 
