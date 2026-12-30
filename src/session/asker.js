@@ -30,6 +30,8 @@ const questionsIA = require('../agent/questions');
 const { getConfig } = require('../data/config');
 const chantierQuestion = require('../notes/chantiers-question');
 const decisionsChantier = require('../notes/chantiers-decisions');
+const localrepos = require('../git/localrepos');
+const jiraplan = require('../integrations/jiraplan');
 
 const now = () => new Date().toISOString();
 
@@ -66,7 +68,7 @@ const CONTEXTE_REL = 'contexte-chantier.md';
    agents y mêlent leurs traces d'outil, et une réponse longue y arrive tronquée. On garde
    quand même le repli sur la sortie — une réponse dans un format inattendu vaut mieux que
    « rien à afficher ». */
-function construirePrompt(question, { suivi, precedente, reprise, piecesBloc = '', contexte = '', nonceQuestions = null }) {
+function construirePrompt(question, { suivi, precedente, reprise, piecesBloc = '', contexte = '', nonceQuestions = null, locauxBloc = '' }) {
   /* La réponse précédente n'est réinjectée que HORS session : quand l'agent s'en souvient,
      la redonner lui ferait relire son propre texte au lieu de son raisonnement. */
   const prev = (precedente && !reprise)
@@ -83,10 +85,10 @@ function construirePrompt(question, { suivi, precedente, reprise, piecesBloc = '
   const qs = nonceQuestions
     ? `${questionsIA.questionsInstruction(nonceQuestions, { sansRepondre: true })}\n\n${t('ask.questions.ou')}\n\n`
     : '';
-  return `${entete}${prev}${ctx}${piecesBloc}\n\n${qs}`
+  return `${entete}${prev}${ctx}${piecesBloc}${locauxBloc}\n\n${qs}`
     /* « aucun fichier à lire » ne vaut plus dès qu'une pièce est jointe : on ne peut pas
        demander d'ouvrir un document et interdire de lire un fichier dans la même phrase. */
-    + (piecesBloc || ctx
+    + (locauxBloc ? `${t('ask.prompt.cadre-locaux')}\n\n` : piecesBloc || ctx
       ? `${t('ask.prompt.cadre-pieces')}\n\n`
       : `${t('ask.prompt.cadre')}\n\n`)
     + (agentpolicy.sortieSurStdout('ask', copilot.COPILOT_BIN)
@@ -129,9 +131,30 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
      les référence par leur nom, sans rien copier. */
   const piecesBloc = pieces.blocPrompt('ask', q.id, { ids: opts.imageIds, dest: cwd, onLog });
   const contexte = await contexteChantier(q, cwd, onLog, opts);
+  /* DES DÉPÔTS LOCAUX À LIRE (la question d'un plan de tickets sans dépôt cloné) : résolus à chaque passe, ouverts par
+     `--add-dir`, annoncés par leur chemin. Un dossier disparu est dit et sauté. La saveur devient celle d'une
+     exploration — lecture seule aussi, mais faite pour lire du code. */
+  const locaux = [];
+  let choisis = [];
+  try { choisis = JSON.parse(q.local_dirs_json || '[]') || []; } catch { choisis = []; }
+  for (const d of Array.isArray(choisis) ? choisis : []) {
+    try { locaux.push({ name: d.name, path: localrepos.projectDir(d.root_id, d.name) }); }
+    catch (e) { onLog(t('log.explore.local-absent', { name: String((d && d.name) || '?'), message: e.message })); }
+  }
+  if (choisis.length && !locaux.length) {
+    const e = new Error(t('err.aucun-depot-n-a-pu'));
+    setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
+    throw e;
+  }
+  const addDirs = locaux.map((d) => d.path);
+  const saveur = locaux.length ? 'explore' : 'ask';
+  const locauxBloc = locaux.length
+    ? `\n\n${t('ask.prompt.locaux')}\n${locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`).join('\n')}`
+    : '';
+  const plan = require('./plan').planDeQuestion(q.id);
   // Un nonce NEUF à chaque passe : le prompt porte la consigne à chaque fois, la reprise comprise.
   const nonceQuestions = q.ask_questions ? nonceRun() : null;
-  const prompt = construirePrompt(question, { suivi: !!suivi, precedente, reprise, piecesBloc, contexte, nonceQuestions });
+  const prompt = construirePrompt(question, { suivi: !!suivi, precedente, reprise, piecesBloc, contexte, nonceQuestions, locauxBloc });
   try { fs.rmSync(outAbs, { force: true }); } catch { /* pas de réponse précédente */ }
 
   onLog(t('log.ask.run', { mode: copilot.isDryRun() ? 'dry-run' : t('log.mode.ai') }));
@@ -142,14 +165,14 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
       let creee = !reprise;
       let r;
       try {
-        r = await agentsession.runInSession({ key, handle: reprise ? q.session_key : null, prompt, cwd, resume: reprise, onLog, saveur: 'ask' });
+        r = await agentsession.runInSession({ key, handle: reprise ? q.session_key : null, prompt, cwd, resume: reprise, onLog, saveur, addDirs });
       } catch (e) {
         if (!reprise) throw e;
         // Même repli qu'ailleurs : la session est perdue, pas la question. On repart d'une
         // session neuve en réinjectant la réponse précédente, seul fil qui lui reste.
         onLog(t('log.task.resume-failed', { raison: String(e.message).split('\n')[0] }));
         r = await agentsession.runInSession({
-          key, prompt: construirePrompt(question, { suivi: !!suivi, precedente, reprise: false, piecesBloc, contexte, nonceQuestions }), cwd, resume: false, onLog, saveur: 'ask',
+          key, prompt: construirePrompt(question, { suivi: !!suivi, precedente, reprise: false, piecesBloc, contexte, nonceQuestions, locauxBloc }), cwd, resume: false, onLog, saveur, addDirs,
         });
         creee = true;
       }
@@ -157,6 +180,13 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
       copilot.recordUsage('ask', prompt, stdout, null, { kind: 'ask', id: q.id });
       // À chaque passe : une reprise peut rendre un identifiant nouveau (cf. agentsession).
       setQuestion(q.id, { session_key: r.handle, session_backend: r.backend, session_cwd: cwd });
+    } else if (copilot.isDryRun() && plan && (opts.apresReponses || precedente || !nonceQuestions)) {
+      /* DRY-RUN + PLAN DE TICKETS : les blocs complets au nonce du plan, comme pour une exploration — la chaîne
+         entière (job → extraction → version) sans IA. */
+      onLog(t('log.dryrun.plan-tickets'));
+      stdout = jiraplan.sortieDryRun(plan.nonce, require('./plan').clesAOrdonner(plan));
+      fs.writeFileSync(outAbs, stdout, 'utf8');
+      copilot.recordUsage('ask', prompt, stdout, null, { kind: 'ask', id: q.id });
     } else if (copilot.isDryRun() && nonceQuestions && !opts.apresReponses) {
       /* Dry-run, première passe : l'agent simule ses questions DANS LE FICHIER de réponse, comme le ferait un
          agent qui suit ce prompt — c'est ce qui exerce tout le trajet question → réponse → reprise sans IA. */
@@ -164,7 +194,7 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
       fs.writeFileSync(outAbs, questionsIA.dryrunQuestions(nonceQuestions), 'utf8');
       stdout = t('ask.dryrun.precisions');
     } else {
-      stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask' }, onLog);
+      stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask', ...(addDirs.length ? { saveur, addDirs } : {}) }, onLog);
     }
   } catch (e) {
     setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });

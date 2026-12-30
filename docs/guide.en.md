@@ -5069,7 +5069,12 @@ hides without unticking: a row ticked for "Ask the AI" stays ticked.
 - **Local repositories** (Sessions tab): the folders of this machine the workspace codes on, picked in a local
   directory (Settings → Repositories). "Coding on a local repository" offers them **already chosen** — those of
   the first directory when there are several, the window handling one at a time. Nothing is attached on its
-  own, and the list stays on this machine: it is never shared.
+  own, and the list stays on this machine: it is never shared. **Schedule** offers them too, under "Local
+  repositories to read": the AI reads them as they are on disk (uncommitted changes included), in addition to
+  the cloned repositories — remove or add some with two searchable lists. A plan may read local repositories
+  **only**: with no cloned repository its session is a read-only question (it opens in AI Dev → Questions)
+  instead of an exploration; result, AI questions, follow-up and Jira re-read work the same way. A folder gone
+  at launch is reported in the log.
 
 ### Ask the AI about the selection
 

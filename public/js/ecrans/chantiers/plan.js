@@ -32,7 +32,7 @@ const PLAN = {
 
 const brouillonVide = () => ({
   label: '', epic: '', tickets: [], pages: [], repos: [], branches: {}, complement: '',
-  comments: false, ask: true, filtreTickets: '', filtreRepos: '', fichiers: [],
+  comments: false, ask: true, filtreTickets: '', filtreRepos: '', fichiers: [], locaux: [],
 });
 // Les clés d'epic tapées : plusieurs, séparées par une virgule, un point-virgule ou une espace.
 const PLAN_CLE = /^[A-Z][A-Z0-9]+-\d+$/;
@@ -45,6 +45,7 @@ function brouillonDe(v) {
     tickets: (v.ticket_keys || []).map((k) => ({ key: k, summary: (photo.get(k) || {}).summary || '', status: (photo.get(k) || {}).status || '', statusCategory: (photo.get(k) || {}).statusCategory || '', coche: true })),
     pages: (v.confluence_urls || []).slice(), repos: (v.repo_ids || []).slice(), branches: { ...(v.repo_branches || {}) },
     complement: v.complement || '', comments: !!v.include_comments, ask: !!v.ask_questions,
+    locaux: (v.local_dirs || []).map((d) => ({ root_id: d.root_id, name: d.name })),
   };
 }
 
@@ -119,6 +120,7 @@ function entreesHtml(b, v) {
         <input type="search" class="jira-spec-filtre" data-plan-filtre-repos aria-label="${esc(tr('jira.spec.repos-ph'))}" placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(b.filtreRepos)}" />
         <div class="jira-spec-repos" id="jiraPlanRepos">${reposHtml(b)}</div>
       </div>
+      ${planLocauxHtml(b)}
       <label class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.complement'))}</span>
         <textarea id="jiraPlanComplement" rows="3" placeholder="${esc(tr('jira.plan.complement-ph'))}">${esc(b.complement)}</textarea></label>
       <div class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.pieces'))}</span>${piecesHtml(b, v)}</div>
@@ -199,6 +201,7 @@ function rendrePlan() {
     <div data-plan-panel="prompt" id="jiraPlanPromptZone">${promptHtml(v)}</div>
     <div data-plan-panel="result" id="jiraPlanResult"></div>`;
   brancherCombosBranche($('#jiraPlanRepos'));
+  planBrancherLocaux();
   rendreResultatPlan();
   montrerEtape(PLAN.etape);
   sonderPlan();
@@ -293,6 +296,8 @@ async function nouveauPlanDepuisChantier(w) {
     .map((k) => ({ key: k, summary: '', status: '', statusCategory: '', coche: true }));
   b.tickets = [...photo, ...nommes];
   b.pages = (w.confluence || []).map((x) => x.url).filter(Boolean);
+  // Les dépôts locaux du chantier, déjà choisis : on en retire ce qui ne doit pas être lu.
+  b.locaux = (w.local_dirs || []).filter((d) => !d.absent).map((d) => ({ root_id: d.root_id, name: d.name }));
   b.repos = depots.filter((r) => refs.has(`${r.forge || 'gitlab'}/${r.project}`)).map((r) => r.id);
   rendrePlan();
   planEnHaut();
@@ -320,7 +325,7 @@ function lireFormPlan() {
 const corpsPlan = (b) => ({
   label: b.label, epic_keys: epicsDuChamp(b.epic), workspace_uid: PLAN.chantier ? PLAN.chantier.uid : '', ticket_keys: b.tickets.filter((x) => x.coche).map((x) => x.key),
   confluence_urls: b.pages, repo_ids: b.repos, repo_branches: b.branches, complement: b.complement,
-  include_comments: b.comments, ask_questions: b.ask, files: b.fichiers,
+  include_comments: b.comments, ask_questions: b.ask, files: b.fichiers, local_dirs: b.locaux,
 });
 
 async function enregistrerPlan() {
@@ -340,7 +345,7 @@ async function enregistrerPlan() {
 async function preparerPlan(btn) {
   const b = lireFormPlan();
   if (!b.tickets.some((x) => x.coche)) { toast(tr('err.plan.no-ticket'), true); return; }
-  if (!b.repos.length) { toast(tr('err.plan.no-repo'), true); return; }
+  if (!b.repos.length && !b.locaux.length) { toast(tr('err.plan.no-repo'), true); return; }
   try {
     await busy(btn, async () => {
       const v = await enregistrerPlan();

@@ -16,7 +16,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startApp, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
+const { startApp, makeRemoteRepo, attendreServeur, navigateurDispo, lancerNavigateur, MSG_NAVIGATEUR } = require('./helpers/app');
 const { creerDepotNu, fichiersDuDepot, contenuDuDepot, collegue, synchroniserJusqua, uidDe } = require('./helpers/partage');
 
 const { dispo } = navigateurDispo();
@@ -261,6 +261,122 @@ describe('Chantier : fichiers et dépôts locaux', () => {
       await page.locator(`[data-plan-chfile="${f.uid}"]`).click();
       await page.waitForFunction(() => PLAN.brouillon.fichiers.length === 1);
       assert.deepEqual(erreurs, []);
+    });
+
+    test('« Ordonnancer » : les dépôts locaux du chantier sont déjà choisis, on en retire, on en ajoute, le plan les garde', async () => {
+      await ouvrirChantier();
+      await page.locator('#chantierOrdonnancer').click();
+      await page.waitForSelector('#chantierPlan:not([hidden]) #jiraPlanLocaux');
+      await page.waitForFunction(() => PLAN.brouillon.locaux.length === 2);
+      assert.deepEqual(await page.evaluate(() => PLAN.brouillon.locaux.map((d) => d.name).sort()), ['api', 'web']);
+      await page.locator('#jiraPlanLocaux li', { hasText: 'web' }).locator('[data-plan-local-del]').click();
+      await page.waitForFunction(() => PLAN.brouillon.locaux.length === 1);
+      const champ = page.locator('#jiraPlanLocalProjetBox .cb-search');
+      await champ.click();
+      await champ.fill('we');
+      await page.locator('#jiraPlanLocalProjetBox .combo-opt[data-v="web"]').dispatchEvent('mousedown');
+      await page.locator('[data-plan-local-add]').click();
+      await page.locator('#jiraPlanLocaux li', { hasText: 'web' }).waitFor();
+      assert.deepEqual(await page.evaluate(() => corpsPlan(PLAN.brouillon).local_dirs.map((d) => d.name)), ['api', 'web'], 'ce que le formulaire envoie');
+      assert.deepEqual(erreurs, []);
+    });
+  });
+
+  describe('plan : dépôts locaux lus', () => {
+    test('validés à l’enregistrement, rendus par la vue, recopiés sur l’exploration, annoncés à l’agent', async () => {
+      const d = app.db;
+      const distant = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'panier-')));
+      app.state.branches['grp/panier'] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: distant.mainSha } }];
+      const repo = (await app.api('POST', '/api/repos', { url: distant.url, project: 'grp/panier' })).body.id;
+      const corps = { label: 'Panier', ticket_keys: ['PAN-1'], repo_ids: [repo], workspace_uid: ws.uid };
+      const refus = await app.api('POST', '/api/jira/plans', { ...corps, local_dirs: [{ root_id: idRacine, name: '../ailleurs' }] });
+      assert.equal(refus.status, 400, refus.text);
+      const cree = await app.api('POST', '/api/jira/plans', { ...corps, local_dirs: [{ root_id: idRacine, name: 'api' }, { root_id: idRacine, name: 'api' }] });
+      assert.equal(cree.status, 200, cree.text);
+      assert.deepEqual(cree.body.local_dirs, [{ root_id: idRacine, name: 'api' }], 'un doublon ne compte qu’une fois');
+      const modifie = await app.api('PUT', `/api/jira/plans/${cree.body.id}`, { ...corps, local_dirs: [{ root_id: idRacine, name: 'api' }, { root_id: idRacine, name: 'web' }] });
+      assert.deepEqual(modifie.body.local_dirs.map((x) => x.name), ['api', 'web']);
+
+      /* LANCER, PAR LE VRAI CHEMIN (un faux agent, pas le dry-run) : l'exploration reçoit les dépôts locaux du plan,
+         les nomme dans son prompt par leur chemin sur le disque — et un dossier disparu depuis est dit, pas lu. */
+      const { creerFauxAgent } = require('./helpers/faux-agent');
+      const faux = creerFauxAgent(path.join(racine, 'faux-agent'));
+      const avant = process.env.COPILOT_DRY_RUN;
+      process.env.COPILOT_DRY_RUN = '0';
+      try {
+        await app.api('PUT', '/api/config', { agent_bin: faux.bin });
+        faux.jouer('*=bien');
+        d.prepare("UPDATE jira_plan SET prompt = 'Ordonne ces tickets.', nonce = 'abc123' WHERE id = ?").run(cree.body.id);
+        fs.rmSync(path.join(racine, 'projets', 'web'), { recursive: true });
+        const lance = await app.api('POST', `/api/jira/plans/${cree.body.id}/run`, {});
+        assert.equal(lance.status, 200, lance.text);
+        const tacheId = d.prepare('SELECT task_id FROM jira_plan WHERE id = ?').get(cree.body.id).task_id;
+        assert.deepEqual(JSON.parse(d.prepare('SELECT local_dirs_json j FROM task WHERE id = ?').get(tacheId).j).map((x) => x.name), ['api', 'web']);
+        await attendreServeur(async () => { const st = (await app.api('GET', '/api/status')).body; return !st.running && !st.queued; }, 'l’exploration est finie', 90000);
+        const appel = faux.appels().at(-1);
+        assert.ok(appel, 'l’agent a été lancé');
+        const dossierApi = fs.realpathSync(path.join(racine, 'projets', 'api'));
+        assert.ok(appel.prompt.includes(path.join(racine, 'projets', 'api')) || appel.prompt.includes(dossierApi), `le dépôt local est annoncé par son chemin : ${appel.prompt.slice(0, 600)}`);
+        assert.equal(/projets[/\\]web/.test(appel.prompt), false, 'le dossier disparu n’est pas annoncé');
+        assert.match(appel.prompt, /grp\/panier/, 'à côté du dépôt cloné');
+      } finally {
+        if (avant === undefined) delete process.env.COPILOT_DRY_RUN; else process.env.COPILOT_DRY_RUN = avant;
+      }
+    });
+
+    test('sur dépôts locaux SEULS : refusé sans aucun dépôt ; sinon une question en lecture, qui rend le plan', async () => {
+      const d = app.db;
+      const plan = require('../src/session/plan');
+      const base = { label: 'Local seul', ticket_keys: ['PAN-1', 'PAN-2'], repo_ids: [], workspace_uid: ws.uid };
+      const vide = (await app.api('POST', '/api/jira/plans', { ...base, label: 'Sans rien' })).body;
+      d.prepare("UPDATE jira_plan SET prompt = 'Ordonne.', nonce = 'ffee01' WHERE id = ?").run(vide.id);
+      assert.equal((await app.api('POST', `/api/jira/plans/${vide.id}/run`, {})).status, 400, 'ni dépôt cloné ni dépôt local : rien à lire');
+
+      const p = (await app.api('POST', '/api/jira/plans', { ...base, local_dirs: [{ root_id: idRacine, name: 'api' }] })).body;
+      assert.deepEqual([p.repo_ids, p.local_dirs.map((x) => x.name)], [[], ['api']]);
+      d.prepare(`UPDATE jira_plan SET prompt = 'Ordonne ces tickets.', nonce = 'ffee02',
+        tickets_json = '[{"key":"PAN-1","summary":"a","statusCategory":"new"},{"key":"PAN-2","summary":"b","statusCategory":"new"}]' WHERE id = ?`).run(p.id);
+      const tachesAvant = d.prepare('SELECT COUNT(*) c FROM task').get().c;
+
+      // Par le vrai chemin (le faux agent du test précédent est toujours le binaire) : il lit le prompt, on lit ce qu'il a reçu.
+      const { creerFauxAgent } = require('./helpers/faux-agent');
+      const faux = creerFauxAgent(path.join(racine, 'faux-agent'));
+      const avant = process.env.COPILOT_DRY_RUN;
+      process.env.COPILOT_DRY_RUN = '0';
+      try {
+        faux.oublier();
+        const lance = await app.api('POST', `/api/jira/plans/${p.id}/run`, {});
+        assert.equal(lance.status, 200, lance.text);
+        const ligne = d.prepare('SELECT task_id, question_id FROM jira_plan WHERE id = ?').get(p.id);
+        assert.ok(ligne.question_id && !ligne.task_id, 'la session du plan est une question, pas une exploration');
+        assert.equal(d.prepare('SELECT COUNT(*) c FROM task').get().c, tachesAvant, 'aucune session sur dépôt créée');
+        await attendreServeur(async () => { const st = (await app.api('GET', '/api/status')).body; return !st.running && !st.queued; }, 'la question est finie', 90000);
+        const appel = faux.appels().at(-1);
+        assert.ok(appel && /Ordonne ces tickets\./.test(appel.prompt), 'le prompt du plan part tel quel');
+        assert.ok(appel.prompt.includes(path.join('projets', 'api')), `le dépôt local est annoncé par son chemin : ${appel.prompt.slice(0, 500)}`);
+        assert.match(appel.prompt, /LECTURE SEULE/, 'cadré en lecture seule');
+        // L'agent n'a pas rendu les blocs du plan : le plan le dit, la session reste lisible — même règle qu'une exploration.
+        const apres = (await app.api('GET', `/api/jira/plans/${p.id}`)).body;
+        assert.equal(apres.question_id, ligne.question_id);
+        assert.ok(['error', 'done'].includes(apres.status), `le plan suit sa question : ${apres.status}`);
+      } finally {
+        if (avant === undefined) delete process.env.COPILOT_DRY_RUN; else process.env.COPILOT_DRY_RUN = avant;
+      }
+
+      // Et la chaîne entière en dry-run : la question rend les blocs, le plan en tire sa version.
+      const q = (await app.api('POST', '/api/jira/plans', { ...base, label: 'Local seul 2', local_dirs: [{ root_id: idRacine, name: 'api' }], ask_questions: false })).body;
+      d.prepare(`UPDATE jira_plan SET prompt = 'Ordonne.', nonce = 'ffee03',
+        tickets_json = '[{"key":"PAN-1","summary":"a","statusCategory":"new"},{"key":"PAN-2","summary":"b","statusCategory":"new"}]' WHERE id = ?`).run(q.id);
+      assert.equal((await app.api('POST', `/api/jira/plans/${q.id}/run`, {})).status, 200);
+      await attendreServeur(async () => (await app.api('GET', `/api/jira/plans/${q.id}`)).body.status === 'done', 'le plan a sa version', 60000);
+      const fini = (await app.api('GET', `/api/jira/plans/${q.id}`)).body;
+      assert.equal(plan.versions(q.id).length, 1, 'une version rangée');
+      assert.ok(fini.question_id, 'par une question');
+      // Un suivi reprend la même question.
+      const suivi = await app.api('POST', `/api/jira/plans/${q.id}/followup`, { instruction: 'Mets PAN-2 en premier.' });
+      assert.equal(suivi.status, 200, suivi.text);
+      await attendreServeur(async () => plan.versions(q.id).length === 2, 'le suivi rend une deuxième version', 60000);
+      assert.equal(d.prepare('SELECT question_id FROM jira_plan WHERE id = ?').get(q.id).question_id, fini.question_id, 'la même session');
     });
   });
 });

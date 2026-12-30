@@ -97,12 +97,15 @@ function nouveauxHtml(r) {
 function etatAnalyseHtml(v) {
   if (v.status === 'running') {
     return `<p class="muted jira-spec-hint"><span class="spin"></span> ${esc(tr('jira.plan.running'))}
-      ${v.task_id ? `<button type="button" class="btn btn-sm" data-spec-task="${v.task_id}">${esc(tr('jira.spec.btn.open-session'))}</button>` : ''}</p>`;
+      ${v.task_id ? `<button type="button" class="btn btn-sm" data-spec-task="${v.task_id}">${esc(tr('jira.spec.btn.open-session'))}</button>` : ''}
+      ${v.question_id ? `<a class="btn btn-sm" href="#/sessions/ask/${v.question_id}">${esc(tr('jira.spec.btn.open-session'))}</a>` : ''}</p>`;
   }
   if (v.status === 'needs_input') {
     const q = v.questions;
     return `<p class="jira-spec-hint is-warn">${esc(tr('jira.plan.needs-input'))}</p>`
-      + (q ? questionsForm({ id: q.task_id }, { id: q.target_id, questions: q.questions }, `/tasks/${q.task_id}/targets/${q.target_id}/answer`) : '');
+      // Un plan sur dépôts locaux seuls : sa session est une question libre, qui a sa propre route de réponse.
+      + (q && q.question_id ? questionsForm({ id: q.question_id }, { id: q.question_id, questions: q.questions }, `/questions/${q.question_id}/answer`)
+        : q ? questionsForm({ id: q.task_id }, { id: q.target_id, questions: q.questions }, `/tasks/${q.task_id}/targets/${q.target_id}/answer`) : '');
   }
   if (v.status === 'error') return `<p class="jira-spec-hint is-err">${esc(tr('jira.plan.error'))} ${esc(v.last_error || '')}</p>`;
   return '';

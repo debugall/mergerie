@@ -9,6 +9,7 @@ const { TASKS_DIR, ensureDir, slugify } = require('../core/paths');
 const git = require('../git/git');
 const forge = require('../forge');
 const integrite = require('../git/integrite');
+const localrepos = require('../git/localrepos');
 const configagent = require('../data/configagent');
 const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
@@ -1108,7 +1109,22 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
      pour une session sans agent. */
   const entrees = await apres.ecrireEntrees(task, root, dirs.map((d) => ({ repo_id: d.repo_id, project: d.project })));
   const blocEntrees = apres.blocEntrees(task, entrees);
-  const listing = dirs.map((d) => `- \`${d.dir}/\` → projet **${d.project}**, branche \`${d.branch}\``).join('\n');
+  /* LES DÉPÔTS LOCAUX que la session peut lire EN PLUS (un plan de tickets en nomme) : des dossiers de travail de
+     l'utilisateur, hors de la racine des clones, ouverts par `--add-dir`. Résolus MAINTENANT — un dossier disparu
+     depuis est dit et sauté. Jamais remis à zéro ni relevés : ce sont SES dossiers, qu'il modifie peut-être pendant
+     le run ; la lecture seule y tient par le lanceur, pas par une preuve après coup. */
+  const locaux = [];
+  let choisis = [];
+  try { choisis = JSON.parse(task.local_dirs_json || '[]') || []; } catch { choisis = []; }
+  for (const d of Array.isArray(choisis) ? choisis : []) {
+    try { locaux.push({ name: d.name, path: localrepos.projectDir(d.root_id, d.name) }); }
+    catch (e) { onLog(t('log.explore.local-absent', { name: String((d && d.name) || '?'), message: e.message })); }
+  }
+  const addDirs = locaux.map((d) => d.path);
+  const listing = [
+    ...dirs.map((d) => `- \`${d.dir}/\` → projet **${d.project}**, branche \`${d.branch}\``),
+    ...locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`),
+  ].join('\n');
 
   /* Une exploration tourne dans une SESSION reprenable, comme un codage : la question de
      suivi reprend la session au lieu de recoller la réponse précédente dans le prompt.
@@ -1169,7 +1185,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       let created = !doResume;
       let r;
       try {
-        r = await agentsession.runInSession({ key, handle: doResume ? known.session_key : null, prompt, cwd: root, resume: doResume, onLog, options, saveur: 'explore' });
+        r = await agentsession.runInSession({ key, handle: doResume ? known.session_key : null, prompt, cwd: root, resume: doResume, onLog, options, saveur: 'explore', addDirs });
       } catch (e) {
         if (!doResume) throw e;
         // Même repli que pour un codage : la session est perdue, pas l'exploration. On
@@ -1178,7 +1194,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
         const withPrev = previous
           ? `${prompt}\n\n${t('explore.prompt.avais-produit')}\n${nonFiable(t('ask.prompt.nf.precedente'), previous)}`
           : prompt;
-        r = await agentsession.runInSession({ key, prompt: withPrev, cwd: root, resume: false, onLog, options, saveur: 'explore' });
+        r = await agentsession.runInSession({ key, prompt: withPrev, cwd: root, resume: false, onLog, options, saveur: 'explore', addDirs });
         created = true;
       }
       stdout = r.text || '';
@@ -1232,7 +1248,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       ecrireSousRacine(root, outRel, { contenu: questions.dryrunQuestions(nonceExplore) });
       stdout = t('ask.dryrun.precisions');
     } else {
-      stdout = await copilot.runPrompt(prompt, root, { kind: 'explore' }, onLog);
+      stdout = await copilot.runPrompt(prompt, root, { kind: 'explore', addDirs }, onLog);
     }
     /* LE RELEVÉ D'APRÈS, ICI — AVANT le `finally` (plan_secure.md, lot A, point 5) :
        `resetWorktree` efface les traces de FICHIER quoi qu'il arrive, mais un dépôt qui

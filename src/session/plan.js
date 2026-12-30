@@ -21,6 +21,7 @@ const jiraplan = require('../integrations/jiraplan');
 const confluence = require('../integrations/confluence');
 const tasks = require('../agent/tasks');
 const decisionsChantier = require('../notes/chantiers-decisions');
+const localrepos = require('../git/localrepos');
 
 const now = () => new Date().toISOString();
 const jsonOu = (s, def) => { try { const v = JSON.parse(s); return v == null ? def : v; } catch { return def; } };
@@ -28,6 +29,17 @@ const lireMd = (p) => { try { return p ? fs.readFileSync(p, 'utf8') : ''; } catc
 
 const planById = (id) => db.prepare('SELECT * FROM jira_plan WHERE id = ?').get(Number(id)) || null;
 const planDeTache = (taskId) => db.prepare('SELECT * FROM jira_plan WHERE task_id = ?').get(Number(taskId)) || null;
+const planDeQuestion = (questionId) => db.prepare('SELECT * FROM jira_plan WHERE question_id = ?').get(Number(questionId)) || null;
+/* LA SESSION D'UN PLAN : une exploration (`task`) quand il lit des dépôts clonés, une question (`ask`) quand il ne lit
+   que des dépôts locaux. Les deux portent `status`, `last_error` et `md_path` : le reste du plan ne les distingue pas. */
+function sessionDe(p) {
+  if (p.question_id) {
+    const q = db.prepare('SELECT * FROM question WHERE id = ?').get(p.question_id);
+    return q ? { genre: 'ask', id: q.id, ligne: q } : null;
+  }
+  const tache = p.task_id ? db.prepare('SELECT * FROM task WHERE id = ?').get(p.task_id) : null;
+  return tache ? { genre: 'task', id: tache.id, ligne: tache } : null;
+}
 const versions = (planId) => db.prepare('SELECT * FROM jira_plan_version WHERE plan_id = ? ORDER BY version').all(Number(planId));
 const versionCourante = (planId) => db.prepare('SELECT * FROM jira_plan_version WHERE plan_id = ? ORDER BY version DESC LIMIT 1').get(Number(planId)) || null;
 const posts = (planId) => db.prepare('SELECT * FROM jira_plan_post WHERE plan_id = ?').all(Number(planId));
@@ -49,6 +61,7 @@ function poser(id, champs) {
 /* LES ENTRÉES, validées. Les dépôts doivent exister et leurs branches être des noms de branche ;
    une page Confluence d'une autre origine que celle configurée est refusée ICI (les identifiants ne
    partent que vers le Jira ou le Confluence configurés) — sauf en démo, où rien n'est lu. */
+const MAX_LOCAUX = 10;
 function lireEntrees(e, { verifierOrigine = true } = {}) {
   const cles = jiraplan.normaliserCles(e.ticket_keys);
   if (cles.length > jiraplan.MAX_TICKETS) throw erreur('err.plan.too-many', { max: jiraplan.MAX_TICKETS });
@@ -58,6 +71,15 @@ function lireEntrees(e, { verifierOrigine = true } = {}) {
   for (const id of repos) {
     const b = String(((e.repo_branches || {})[id]) || '').trim();
     if (b) branches[id] = tasks.assertValidBranch(b);
+  }
+  /* LES DÉPÔTS LOCAUX À LIRE : un projet d'un répertoire local de CE poste, sinon refusé — jamais un chemin libre. */
+  const locaux = [];
+  for (const d of (Array.isArray(e.local_dirs) ? e.local_dirs : []).slice(0, MAX_LOCAUX)) {
+    const rootId = Number(d && d.root_id); const name = String((d && d.name) || '').trim();
+    let connus;
+    try { connus = localrepos.projects(rootId); } catch { connus = null; }
+    if (!connus || !connus.some((x) => x.name === name)) throw erreur('err.plan.local-inconnu', { name: name || '?' });
+    if (!locaux.some((x) => x.root_id === rootId && x.name === name)) locaux.push({ root_id: rootId, name });
   }
   const urls = [...new Set((e.confluence_urls || []).map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u)))].slice(0, confluence.MAX_PAGES);
   const hors = verifierOrigine ? urls.filter((u) => !confluence.urlAdmise(getConfig(), u)) : [];
@@ -73,6 +95,7 @@ function lireEntrees(e, { verifierOrigine = true } = {}) {
     confluence_json: JSON.stringify(urls),
     repo_ids_json: JSON.stringify(repos),
     branches_json: JSON.stringify(branches),
+    local_dirs_json: JSON.stringify(locaux),
     complement: String(e.complement || '').trim().slice(0, 8000),
     include_comments: e.include_comments ? 1 : 0,
     ask_questions: e.ask_questions === false || e.ask_questions === 0 ? 0 : 1,
@@ -83,9 +106,9 @@ function creer(entrees, opts) {
   const c = lireEntrees(entrees, opts);
   const d = now();
   const info = db.prepare(`INSERT INTO jira_plan (uid, label, epic_key, epic_keys_json, ticket_keys_json, confluence_json, repo_ids_json, branches_json,
-      complement, include_comments, ask_questions, status, inputs_at, created_at, updated_at)
+      local_dirs_json, complement, include_comments, ask_questions, status, inputs_at, created_at, updated_at)
     VALUES (@uid, @label, @epic_key, @epic_keys_json, @ticket_keys_json, @confluence_json, @repo_ids_json, @branches_json,
-      @complement, @include_comments, @ask_questions, 'draft', @d, @d, @d)`).run({ ...c, uid: ulid(), d });
+      @local_dirs_json, @complement, @include_comments, @ask_questions, 'draft', @d, @d, @d)`).run({ ...c, uid: ulid(), d });
   return planById(info.lastInsertRowid);
 }
 
@@ -95,7 +118,7 @@ function modifier(id, entrees, opts) {
   const p = planById(id);
   if (!p) throw erreur('err.plan.not-found', {}, { status: 404 });
   const c = lireEntrees(entrees, opts);
-  const change = ['ticket_keys_json', 'confluence_json', 'repo_ids_json', 'branches_json', 'complement', 'include_comments', 'ask_questions', 'epic_keys_json']
+  const change = ['ticket_keys_json', 'confluence_json', 'repo_ids_json', 'branches_json', 'local_dirs_json', 'complement', 'include_comments', 'ask_questions', 'epic_keys_json']
     .some((k) => String(c[k] == null ? '' : c[k]) !== String(p[k] == null ? '' : p[k]));
   poser(p.id, { ...c, ...(change ? { inputs_at: now() } : {}), ...(change && !p.prompt_edited ? { prompt: null, prompt_at: null } : {}) });
   return planById(p.id);
@@ -107,7 +130,7 @@ async function preparer(p, { cfg = getConfig(), force = false, lire = null } = {
   if (p.prompt_edited && p.prompt && !force) throw erreur('err.plan.prompt-edited', {}, { status: 409, code: 'PLAN_PROMPT_EDITED' });
   const keys = jsonOu(p.ticket_keys_json, []);
   if (!keys.length) throw erreur('err.plan.no-ticket');
-  if (!jsonOu(p.repo_ids_json, []).length) throw erreur('err.plan.no-repo');
+  if (!jsonOu(p.repo_ids_json, []).length && !jsonOu(p.local_dirs_json, []).length) throw erreur('err.plan.no-repo');
   const urls = jsonOu(p.confluence_json, []);
   const ctx = lire
     ? await lire({ keys, confluenceUrls: urls, includeComments: !!p.include_comments })
@@ -138,21 +161,21 @@ function modifierPrompt(id, prompt) {
 }
 
 const occupee = (p) => {
-  const tache = p.task_id ? db.prepare('SELECT status FROM task WHERE id = ?').get(p.task_id) : null;
-  return !!tache && ['running', 'needs_input'].includes(tache.status);
+  const s = sessionDe(p);
+  return !!s && ['running', 'needs_input'].includes(s.ligne.status);
 };
 
 /* Les pièces du plan, RECOPIÉES dans la session : l'exploration les lit sur sa propre portée
    (`task`), et le plan garde les siennes pour la relance suivante. */
-function copierPieces(planId, taskId) {
-  const dir = ensureDir(path.join(TASKS_DIR, String(taskId)));
+function copierPieces(planId, taskId, scope = 'task') {
+  const dir = ensureDir(scope === 'ask' ? path.join(TASKS_DIR, 'ask', String(taskId)) : path.join(TASKS_DIR, String(taskId)));
   const ins = db.prepare('INSERT INTO piece_jointe (scope, owner_id, path, name, mime, followup, created_at) VALUES (?,?,?,?,?,0,?)');
-  let n = db.prepare("SELECT COUNT(*) c FROM piece_jointe WHERE scope = 'task' AND owner_id = ?").get(taskId).c;
+  let n = db.prepare('SELECT COUNT(*) c FROM piece_jointe WHERE scope = ? AND owner_id = ?').get(scope, taskId).c;
   for (const pj of db.prepare("SELECT * FROM piece_jointe WHERE scope = 'plan' AND owner_id = ? ORDER BY id").all(planId)) {
     n += 1;
     const cible = path.join(dir, `pj_${n}${path.extname(pj.path)}`);
     try { fs.copyFileSync(pj.path, cible); } catch { continue; }
-    ins.run('task', taskId, cible, pj.name, pj.mime, now());
+    ins.run(scope, taskId, cible, pj.name, pj.mime, now());
   }
 }
 
@@ -162,7 +185,7 @@ function creerSession(p) {
   if (!p.prompt || !p.nonce) throw erreur('err.plan.not-prepared');
   if (occupee(p)) throw erreur('err.plan.busy');
   const repoIds = jsonOu(p.repo_ids_json, []);
-  if (!repoIds.length) throw erreur('err.plan.no-repo');
+  if (!repoIds.length) return creerQuestion(p);
   const branches = jsonOu(p.branches_json, {});
   const targets = tasks.normalizeTargets(repoIds.map((repo_id) => ({ repo_id, branch: branches[repo_id] || '' })), 'explore');
   const taskId = tasks.creerTask({
@@ -170,8 +193,23 @@ function creerSession(p) {
     label: t('jira.plan.task-label', { label: p.label }).slice(0, 120),
   });
   copierPieces(p.id, taskId);
-  poser(p.id, { task_id: taskId, status: 'running', last_error: null, pending_instruction: null });
-  return db.prepare('SELECT * FROM task WHERE id = ?').get(taskId);
+  // Les dépôts locaux du plan suivent l'exploration : le lanceur les résout et les ouvre en lecture au moment du run.
+  db.prepare('UPDATE task SET local_dirs_json = ? WHERE id = ?').run(p.local_dirs_json || '[]', taskId);
+  poser(p.id, { task_id: taskId, question_id: null, status: 'running', last_error: null, pending_instruction: null });
+  return { genre: 'task', id: taskId };
+}
+/* SANS DÉPÔT CLONÉ : rien à explorer dans les clones, donc pas d'exploration — une QUESTION, en lecture seule,
+   qui lit les dépôts locaux du plan là où ils sont. */
+function creerQuestion(p) {
+  const locaux = jsonOu(p.local_dirs_json, []);
+  if (!locaux.length) throw erreur('err.plan.no-repo');
+  const d = now();
+  const id = Number(db.prepare(`INSERT INTO question (prompt, label, shared, ask_questions, local_dirs_json, status, created_at, updated_at)
+    VALUES (?, ?, 0, ?, ?, 'new', ?, ?)`).run(p.prompt, t('jira.plan.task-label', { label: p.label }).slice(0, 120), p.ask_questions ? 1 : 0,
+    JSON.stringify(locaux), d, d).lastInsertRowid);
+  copierPieces(p.id, id, 'ask');
+  poser(p.id, { question_id: id, task_id: null, status: 'running', last_error: null, pending_instruction: null });
+  return { genre: 'ask', id };
 }
 
 /** Le texte d'un suivi pour la session du plan ; la route lance le job. */
@@ -179,7 +217,7 @@ function instructionSuivi(p, instruction) {
   const v = versionCourante(p.id);
   if (!v) throw erreur('err.plan.no-result');
   if (!String(instruction || '').trim()) throw erreur('err.spec.instruction-required');
-  if (!p.task_id || !db.prepare('SELECT 1 FROM task WHERE id = ?').get(p.task_id)) throw erreur('err.spec.no-session');
+  if (!sessionDe(p)) throw erreur('err.spec.no-session');
   if (occupee(p)) throw erreur('err.plan.busy');
   return jiraplan.composerSuivi({ markdown: lireMd(v.md_path), instruction, nonce: p.nonce });
 }
@@ -193,7 +231,7 @@ async function relireJira(p, { cfg = getConfig(), lire = null } = {}) {
   const v = versionCourante(p.id);
   if (!v) throw erreur('err.plan.no-result');
   if (occupee(p)) throw erreur('err.plan.busy');
-  if (!lire && (!p.task_id || !db.prepare('SELECT 1 FROM task WHERE id = ?').get(p.task_id))) throw erreur('err.spec.no-session');
+  if (!lire && !sessionDe(p)) throw erreur('err.spec.no-session');
   const keys = jsonOu(p.ticket_keys_json, []);
   const urls = jsonOu(p.confluence_json, []);
   const ctx = lire
@@ -241,8 +279,7 @@ function ajouterVersion(p, resultat, origin, instruction = null) {
 /* APRÈS LA SESSION, quel que soit son état : en attente de réponses, en erreur, ou finie — et alors
    on relit le Markdown BRUT pour en extraire les blocs. Pas d'ordre exploitable : le plan est en
    erreur, mais le texte reste lisible dans la session. */
-function apresRun(task, onLog = () => {}) {
-  const p = planDeTache(task.id);
+function apresRun(task, onLog = () => {}, p = planDeTache(task.id)) {
   if (!p) return null;
   if (task.status === 'needs_input' || task.status === 'planned') { poser(p.id, { status: 'needs_input' }); return p; }
   if (task.status === 'running' || task.status === 'new') return p;
@@ -260,8 +297,9 @@ function apresRun(task, onLog = () => {}) {
   return planById(p.id);
 }
 
-function marquerErreur(taskId, message) {
-  const p = planDeTache(taskId);
+/** La même chose pour un plan dont la session est une question (dépôts locaux seuls). */
+const apresRunQuestion = (q, onLog = () => {}) => apresRun(q, onLog, planDeQuestion(q.id));
+function marquerErreur(taskId, message, p = planDeTache(taskId)) {
   if (p) poser(p.id, { status: 'error', last_error: String(message || '').slice(0, 500) });
 }
 
@@ -295,7 +333,12 @@ function supprimer(id) {
 
 /* LES QUESTIONS EN ATTENTE de la session : une exploration les pose sur chaque cible, on rend la
    première — y répondre répond pour toute la session. */
-function questionsEnAttente(taskId) {
+function questionsEnAttente(taskId, questionId = null) {
+  if (questionId) {
+    const q = db.prepare("SELECT id, questions_json FROM question WHERE id = ? AND status = 'needs_input'").get(questionId);
+    const l = q ? jsonOu(q.questions_json, null) : null;
+    return Array.isArray(l) && l.length ? { question_id: q.id, questions: l } : null;
+  }
   if (!taskId) return null;
   const tg = db.prepare("SELECT id, questions_json FROM task_target WHERE task_id = ? AND status = 'needs_input' AND questions_json IS NOT NULL ORDER BY id LIMIT 1").get(taskId);
   if (!tg) return null;
@@ -314,14 +357,15 @@ function vue(p, { complet = true } = {}) {
   if (!p) return null;
   const vs = versions(p.id);
   const courante = vs.length ? vs[vs.length - 1] : null;
-  const tache = p.task_id ? db.prepare('SELECT id, status, last_error FROM task WHERE id = ?').get(p.task_id) : null;
+  const session = sessionDe(p);
+  const tache = session ? session.ligne : null;
   const cles = jsonOu(p.ticket_keys_json, []);
   const base = {
     id: p.id, uid: p.uid, label: p.label, epic_key: p.epic_key, epic_keys: epicsDe(p), ticket_keys: cles,
     /* Répondu aux questions, la session repart : le plan TOURNE de nouveau, même si son état ne
        sera réécrit qu'à la fin de la passe (`apresRun`). */
     status: p.status === 'needs_input' && tache && tache.status === 'running' ? 'running' : p.status,
-    last_error: p.last_error || null, task_id: p.task_id, task_status: tache ? tache.status : null,
+    last_error: p.last_error || null, task_id: p.task_id, question_id: p.question_id || null, task_status: tache ? tache.status : null,
     version: courante ? courante.version : 0, created_at: p.created_at, updated_at: p.updated_at,
   };
   if (!complet) return base;
@@ -343,6 +387,7 @@ function vue(p, { complet = true } = {}) {
     confluence_urls: jsonOu(p.confluence_json, []),
     repo_ids: jsonOu(p.repo_ids_json, []),
     repo_branches: jsonOu(p.branches_json, {}),
+    local_dirs: jsonOu(p.local_dirs_json, []),
     complement: p.complement || '',
     include_comments: !!p.include_comments,
     ask_questions: !!p.ask_questions,
@@ -354,7 +399,7 @@ function vue(p, { complet = true } = {}) {
     tickets: jsonOu(p.tickets_json, []),
     pages: jsonOu(p.pages_json, []),
     missing: jsonOu(p.missing_json, []),
-    questions: p.status === 'needs_input' ? questionsEnAttente(p.task_id) : null,
+    questions: p.status === 'needs_input' ? questionsEnAttente(p.task_id, p.question_id) : null,
     result: resultat,
     markdown: courante ? lireMd(courante.md_path) : '',
     versions: vs.map((v) => ({ version: v.version, origin: v.origin, instruction: v.instruction, created_at: v.created_at })),
@@ -372,6 +417,6 @@ function vueVersion(p, n) {
 const lister = () => db.prepare('SELECT * FROM jira_plan ORDER BY updated_at DESC').all().map((p) => vue(p, { complet: false }));
 
 module.exports = {
-  planById, planDeTache, versions, versionCourante, poser, creer, modifier, preparer, modifierPrompt, creerSession, instructionSuivi, relireJira,
+  planById, planDeTache, planDeQuestion, sessionDe, apresRunQuestion, versions, versionCourante, poser, creer, modifier, preparer, modifierPrompt, creerSession, instructionSuivi, relireJira,
   epicsDe, ajouterVersion, apresRun, marquerErreur, texteAPublier, postDe, noterPost, supprimer, vue, vueVersion, lister, lireMd, clesAOrdonner,
 };

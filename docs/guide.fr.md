@@ -5322,7 +5322,12 @@ Le filtre masque sans décocher : une ligne cochée pour « Demander à l'IA » 
 - **Dépôts locaux** (onglet Sessions) : les dossiers de ce poste sur lesquels le chantier fait coder, choisis
   dans un répertoire local (Réglages → Dépôts). « Codage sur dépôt local » les propose **déjà choisis** — ceux
   du premier répertoire quand il y en a plusieurs, la fenêtre n'en connaissant qu'un à la fois. Rien n'est
-  rattaché tout seul, et la liste reste sur ce poste : elle n'est jamais partagée.
+  rattaché tout seul, et la liste reste sur ce poste : elle n'est jamais partagée. **Ordonnancer** les propose
+  aussi, sous « Dépôts locaux à lire » : l'IA les lit tels qu'ils sont sur le disque (modifications non
+  commitées comprises), en plus des dépôts clonés — on en retire ou on en ajoute par deux listes à recherche.
+  Un plan peut ne lire **que** des dépôts locaux : sans dépôt cloné, sa session est une question en lecture
+  seule (elle s'ouvre dans Dev IA → Questions) au lieu d'une exploration ; résultat, questions de l'IA, suivi
+  et relecture de Jira marchent de la même façon. Un dossier disparu au lancement est signalé dans le journal.
 
 ### Demander à l'IA sur la sélection
 

@@ -94,8 +94,8 @@ app.post('/api/jira/plans/:id/run', wrap((req, res) => {
     res.json({ ...vueComplete(produireEnDemo(p, 'ai')), job: null });
     return;
   }
-  const task = plan.creerSession(p);
-  const job = jobs.startTaskJob(task.id, 'run', {});
+  const s = plan.creerSession(p);
+  const job = s.genre === 'ask' ? jobs.startAskJob(s.id, {}) : jobs.startTaskJob(s.id, 'run', {});
   res.json({ ...vueComplete(plan.planById(p.id)), job });
 }));
 
@@ -111,9 +111,10 @@ app.post('/api/jira/plans/:id/followup', wrap((req, res) => {
   }
   /* La version qui sortira portera ce qu'on a demandé : gardé jusqu'à ce qu'`apresRun` l'écrive sur elle.
      Posé AVANT le job : une passe rapide finirait sinon avant, et son « fini » serait écrasé par « en cours ». */
-  exigerPilote(p.task_id ? db.prepare('SELECT * FROM task WHERE id = ?').get(p.task_id) : null);   // la session du plan est peut-être celle d'un collègue
+  const s = plan.sessionDe(p);
+  exigerPilote(s ? s.ligne : null);   // la session du plan est peut-être celle d'un collègue
   plan.poser(p.id, { status: 'running', last_error: null, pending_instruction: instruction.slice(0, 2000), pending_origin: 'followup' });
-  const job = jobs.startTaskJob(p.task_id, 'followup', { instruction: texte });
+  const job = s.genre === 'ask' ? jobs.startAskJob(s.id, { instruction: texte }) : jobs.startTaskJob(s.id, 'followup', { instruction: texte });
   res.json({ ...vueComplete(plan.planById(p.id)), job });
 }));
 
@@ -129,9 +130,10 @@ app.post('/api/jira/plans/:id/refresh', wrap(async (req, res) => {
     return;
   }
   // Posé AVANT le job, comme un suivi : une passe rapide finirait sinon avant, et serait recouverte.
-  exigerPilote(p.task_id ? db.prepare('SELECT * FROM task WHERE id = ?').get(p.task_id) : null);   // la session du plan est peut-être celle d'un collègue
+  const s = plan.sessionDe(p);
+  exigerPilote(s ? s.ligne : null);   // la session du plan est peut-être celle d'un collègue
   plan.poser(p.id, { status: 'running', last_error: null, pending_instruction: r.resume.slice(0, 2000), pending_origin: 'jira' });
-  const job = jobs.startTaskJob(p.task_id, 'followup', { instruction: r.texte });
+  const job = s.genre === 'ask' ? jobs.startAskJob(s.id, { instruction: r.texte }) : jobs.startTaskJob(s.id, 'followup', { instruction: r.texte });
   res.json({ ...vueComplete(plan.planById(p.id)), changes: r.changements, job });
 }));
 
