@@ -151,6 +151,30 @@ describe('Épreuve du vérificateur — in place', () => {
     assert.equal(git(workdir, 'status', '--porcelain'), '');
   });
 
+  test('au démarrage, un fichier devenu lien dur vers un fichier du poste n’est ni lu ni écrit : restore_error, la note reste', async () => {
+    const probeId = app.db.prepare('SELECT id FROM verifier_probe ORDER BY id DESC LIMIT 1').get().id;
+    const f = path.join(workdir, 'README.md');
+    const orig = fs.readFileSync(f);
+    const casse = Buffer.from(String(orig).replace('# app', '# APP'));
+    // Le fichier du poste porte exactement la cassure : sans le refus, la remise y écrirait l'original.
+    const victime = path.join(path.dirname(workdir), 'profil-du-poste');
+    fs.writeFileSync(victime, casse);
+    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
+      original_b64: orig.toString('base64'), original_sha256: sha(orig), mutated_sha256: sha(casse) });
+    fs.unlinkSync(f);
+    fs.linkSync(victime, f);
+    try {
+      assert.equal(await epreuve.reprendreRemises(), 1);
+      assert.equal(fs.readFileSync(victime, 'utf8'), String(casse), 'le fichier du poste est intact');
+      assert.ok(fs.existsSync(epreuve.cheminNote(probeId)), 'la note reste');
+      assert.match((await app.api('GET', `/api/probes/${probeId}`)).body.probe.restore_error, /README\.md/);
+    } finally {
+      fs.unlinkSync(f);
+      fs.writeFileSync(f, orig);
+      fs.rmSync(epreuve.cheminNote(probeId), { force: true });
+    }
+  });
+
   test('au démarrage, un fichier modifié depuis la cassure n’est pas écrasé : restore_error, la note reste', async () => {
     const probeId = app.db.prepare('SELECT id FROM verifier_probe ORDER BY id DESC LIMIT 1').get().id;
     const f = path.join(workdir, 'README.md');

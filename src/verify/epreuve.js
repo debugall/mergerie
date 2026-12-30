@@ -285,18 +285,47 @@ function resoudreSous(racine, rel) {
   return reel === abs && reel.startsWith(base + path.sep) ? reel : null;
 }
 
+/* ÉCRIRE UNE CASSURE OU SA REMISE. Entre la pose et la remise ont tourné les commandes du vérificateur — le code de
+   l'auteur de la MR : il a pu remplacer le fichier par un lien symbolique, un dossier parent par un lien, ou le
+   fichier par un lien DUR vers un fichier du poste. Le chemin vérifié avant n'est donc jamais réutilisé : il est
+   résolu à nouveau ici (`resoudreSous` : aucun lien sur le chemin, un fichier ordinaire sous la racine réelle),
+   ouvert sans suivre de lien (`O_NOFOLLOW`), et refusé s'il a plus d'un lien physique. Refus → rien n'est écrit,
+   `false` ; à l'appelant d'arrêter et de garder la note. */
+function ecrireSansLien(racine, rel, contenu) {
+  const abs = resoudreSous(racine, rel);
+  if (!abs) return false;
+  let fd;
+  try { fd = fs.openSync(abs, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW); } catch { return false; }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink !== 1) return false;
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, contenu, 0, contenu.length, 0);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  return true;
+}
+const lireSansLien = (racine, rel) => {
+  const abs = resoudreSous(racine, rel);
+  if (!abs) return null;
+  let fd;
+  try { fd = fs.openSync(abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch { return null; }
+  try { return fs.fstatSync(fd).nlink === 1 ? fs.readFileSync(fd) : null; } finally { fs.closeSync(fd); }
+};
+
 /* Remet un fichier à son contenu d'origine d'après la note, si on le reconnaît. Rend `null` (remis, ou rien à faire)
    ou la raison de ne pas y toucher. */
 function remettreDepuisNote(note) {
   if (!note || !note.file) return null;
-  const abs = resoudreSous(note.workdir, note.file);
-  if (!abs) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
-  const actuel = sha256(fs.readFileSync(abs));
+  const lu = lireSansLien(note.workdir, note.file);
+  if (!lu) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
+  const actuel = sha256(lu);
   if (actuel === note.original_sha256) return null;
   if (actuel !== note.mutated_sha256) return t('err.probe.restore-modified', { file: note.file, line: note.line || '?', note: cheminNote(note.probe_id) });
   const orig = Buffer.from(note.original_b64, 'base64');
-  fs.writeFileSync(abs, orig);
-  if (sha256(fs.readFileSync(abs)) !== note.original_sha256) return t('err.probe.restore-modified', { file: note.file, line: note.line || '?', note: cheminNote(note.probe_id) });
+  if (!ecrireSansLien(note.workdir, note.file, orig)) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
+  const relu = lireSansLien(note.workdir, note.file);
+  if (!relu || sha256(relu) !== note.original_sha256) return t('err.probe.restore-modified', { file: note.file, line: note.line || '?', note: cheminNote(note.probe_id) });
   return null;
 }
 
@@ -584,14 +613,14 @@ async function jouer({ probe, repo, verifier, dir, items, listes, instables, env
 
 /* La cassure posée dans un fichier, octet pour octet réversible : le contenu d'origine gardé en mémoire. */
 function preparerCassure(dir, it, codeSiDifferent) {
-  const abs = resoudreSous(dir, it.file);
-  if (!abs) return { invalide: 'path-refused' };
-  const orig = fs.readFileSync(abs);
+  // Lu sans suivre de lien : un lien dur vers un fichier du poste ferait recopier son contenu en base et dans la note.
+  const orig = lireSansLien(dir, it.file);
+  if (!orig) return { invalide: 'path-refused' };
   const texte = orig.toString('utf8');
   if (pur.lireLigne(texte, it.line) !== it.before) return { invalide: codeSiDifferent };
   const casse = pur.remplacerLigne(texte, it.line, it.after);
   if (casse == null) return { invalide: codeSiDifferent };
-  return { abs, orig, casse: Buffer.from(casse, 'utf8') };
+  return { orig, casse: Buffer.from(casse, 'utf8') };
 }
 
 async function executerWorktree(o) {
@@ -613,10 +642,11 @@ async function executerWorktree(o) {
       poser: async (it) => {
         const p = preparerCassure(dir, it, 'changed');
         if (p.invalide) return p;
-        fs.writeFileSync(p.abs, p.casse);
+        if (!ecrireSansLien(dir, it.file, p.casse)) return { invalide: 'path-refused' };
         return p;
       },
-      retirer: async (it, p) => { fs.writeFileSync(p.abs, p.orig); return null; },
+      retirer: async (it, p) => (ecrireSansLien(dir, it.file, p.orig) ? null
+        : t('err.probe.restore-refused', { file: it.file })),
     });
   } catch (e) {
     noter(t('log.probe.echec', { message: e.message }));
@@ -677,12 +707,14 @@ async function executerEnPlace(o) {
         // La note d'abord, sur disque et synchronisée ; la cassure seulement ensuite.
         ecrireNote(probe.id, { ...noteDeBase(), item_id: it.id, file: it.file, line: it.line,
           original_b64: p.orig.toString('base64'), original_sha256: sha256(p.orig), mutated_sha256: sha256(p.casse) });
-        fs.writeFileSync(p.abs, p.casse);
+        if (!ecrireSansLien(workdir, it.file, p.casse)) { ecrireNote(probe.id, noteDeBase()); return { invalide: 'path-refused' }; }
         return p;
       },
       retirer: async (it, p) => {
-        fs.writeFileSync(p.abs, p.orig);
-        if (sha256(fs.readFileSync(p.abs)) !== sha256(p.orig)) {
+        // Refusée, la remise laisse la note en place : elle porte l'original, à remettre à la main.
+        if (!ecrireSansLien(workdir, it.file, p.orig)) return t('err.probe.restore-absent', { file: it.file, note: cheminNote(probe.id) });
+        const relu = lireSansLien(workdir, it.file);
+        if (!relu || sha256(relu) !== sha256(p.orig)) {
           return t('err.probe.restore-modified', { file: it.file, line: it.line, note: cheminNote(probe.id) });
         }
         ecrireNote(probe.id, noteDeBase());

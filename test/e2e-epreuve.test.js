@@ -41,6 +41,16 @@ const TAP = (marqueurs) => `
 const fs = require('fs');
 const path = require('path');
 if (fs.existsSync(${JSON.stringify(path.join(marqueurs, 'LENT'))})) { const f = Date.now() + 1500; while (Date.now() < f) {} }
+/* LIEN : le code du dépôt remplace le fichier cassé par un lien symbolique vers un fichier hors du dépôt (chemin
+   dans le marqueur) — ce que la remise ne doit jamais suivre. Le témoin, lui, relève le contenu d'origine. */
+const lien = ${JSON.stringify(path.join(marqueurs, 'LIEN'))};
+if (fs.existsSync(lien)) {
+  const ref = ${JSON.stringify(path.join(marqueurs, 'ref.txt'))};
+  const f = path.resolve('src/prix.js');
+  const cur = fs.readFileSync(f, 'utf8');
+  if (!fs.existsSync(ref)) fs.writeFileSync(ref, cur);
+  else if (cur !== fs.readFileSync(ref, 'utf8')) { fs.unlinkSync(f); fs.symlinkSync(fs.readFileSync(lien, 'utf8'), f); }
+}
 let m;
 try { m = require(path.resolve('src/prix.js')); } catch (e) { m = {}; }
 const rouge = fs.existsSync(${JSON.stringify(path.join(marqueurs, 'ROUGE'))});
@@ -318,6 +328,24 @@ describe('Épreuve du vérificateur — de bout en bout', () => {
       assert.ok(!v.items.some((i) => i.outcome === 'pending'));
       assert.deepEqual(etatClone(), avant);
     } finally { fs.rmSync(path.join(marqueurs, 'LENT'), { force: true }); }
+  });
+
+  test('un lien symbolique posé par les commandes pendant une cassure n’est jamais suivi par la remise', async () => {
+    const avant = etatClone();
+    const victime = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ep-victime-')), 'bashrc');
+    fs.writeFileSync(victime, 'export PS1=intact\n');
+    fs.writeFileSync(path.join(marqueurs, 'LIEN'), victime);
+    try {
+      const p = await eprouver({ verifier_id: tapVerifier.id });
+      assert.equal(p.probe.status, 'error');
+      assert.equal(p.probe.error, 'restore');
+      assert.equal(fs.readFileSync(victime, 'utf8'), 'export PS1=intact\n', 'le fichier visé par le lien est intact');
+      assert.ok(!p.items.some((i) => i.outcome === 'pending'));
+      assert.deepEqual(etatClone(), avant);
+    } finally {
+      fs.rmSync(path.join(marqueurs, 'LIEN'), { force: true });
+      fs.rmSync(path.join(marqueurs, 'ref.txt'), { force: true });
+    }
   });
 
   test('sous politique, `epreuve: false` l’interdit, quel que soit le réglage du poste', async () => {
