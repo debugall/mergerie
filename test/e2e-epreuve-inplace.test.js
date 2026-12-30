@@ -142,7 +142,7 @@ describe('Épreuve du vérificateur — in place', () => {
     const f = path.join(workdir, 'README.md');
     const orig = fs.readFileSync(f);
     const casse = Buffer.from(String(orig).replace('# app', '# APP'));
-    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
+    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, racine: epreuve.ancrer(workdir), file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
       original_b64: orig.toString('base64'), original_sha256: sha(orig), mutated_sha256: sha(casse) });
     fs.writeFileSync(f, casse);
     assert.equal(await epreuve.reprendreRemises(), 1);
@@ -159,7 +159,7 @@ describe('Épreuve du vérificateur — in place', () => {
     // Le fichier du poste porte exactement la cassure : sans le refus, la remise y écrirait l'original.
     const victime = path.join(path.dirname(workdir), 'profil-du-poste');
     fs.writeFileSync(victime, casse);
-    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
+    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, racine: epreuve.ancrer(workdir), file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
       original_b64: orig.toString('base64'), original_sha256: sha(orig), mutated_sha256: sha(casse) });
     fs.unlinkSync(f);
     fs.linkSync(victime, f);
@@ -175,12 +175,36 @@ describe('Épreuve du vérificateur — in place', () => {
     }
   });
 
+  test('au démarrage, un dossier remplacé par un lien depuis la cassure : rien n’est écrit au bout du lien, la note reste', async () => {
+    const probeId = app.db.prepare('SELECT id FROM verifier_probe ORDER BY id DESC LIMIT 1').get().id;
+    const orig = fs.readFileSync(path.join(workdir, 'README.md'));
+    const casse = Buffer.from(String(orig).replace('# app', '# APP'));
+    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, racine: epreuve.ancrer(workdir), file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
+      original_b64: orig.toString('base64'), original_sha256: sha(orig), mutated_sha256: sha(casse) });
+    // Le dossier part ailleurs, un lien prend sa place vers un dossier du poste qui porte la cassure.
+    const victime = fs.mkdtempSync(path.join(os.tmpdir(), 'epip-victime-'));
+    fs.writeFileSync(path.join(victime, 'README.md'), casse);
+    const range = `${workdir}.range`;
+    fs.renameSync(workdir, range);
+    fs.symlinkSync(victime, workdir);
+    try {
+      assert.equal(await epreuve.reprendreRemises(), 1);
+      assert.equal(fs.readFileSync(path.join(victime, 'README.md'), 'utf8'), String(casse), 'rien n’est écrit au bout du lien');
+      assert.ok(fs.existsSync(epreuve.cheminNote(probeId)), 'la note reste');
+    } finally {
+      fs.unlinkSync(workdir);
+      fs.renameSync(range, workdir);
+      fs.rmSync(epreuve.cheminNote(probeId), { force: true });
+    }
+    assert.equal(git(workdir, 'status', '--porcelain'), '');
+  });
+
   test('au démarrage, un fichier modifié depuis la cassure n’est pas écrasé : restore_error, la note reste', async () => {
     const probeId = app.db.prepare('SELECT id FROM verifier_probe ORDER BY id DESC LIMIT 1').get().id;
     const f = path.join(workdir, 'README.md');
     const orig = fs.readFileSync(f);
     const casse = Buffer.from(String(orig).replace('# app', '# APP'));
-    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
+    epreuve.ecrireNote(probeId, { probe_id: probeId, workdir, racine: epreuve.ancrer(workdir), file: 'README.md', line: 1, head_sha: 'inconnu', ref_origine: 'main',
       original_b64: orig.toString('base64'), original_sha256: sha(orig), mutated_sha256: sha(casse) });
     fs.writeFileSync(f, `${orig}une modification humaine\n`);
     try {

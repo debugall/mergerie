@@ -51,6 +51,19 @@ if (fs.existsSync(lien)) {
   if (!fs.existsSync(ref)) fs.writeFileSync(ref, cur);
   else if (cur !== fs.readFileSync(ref, 'utf8')) { fs.unlinkSync(f); fs.symlinkSync(fs.readFileSync(lien, 'utf8'), f); }
 }
+/* RACINE : pendant une cassure, le code du dépôt range le worktree ailleurs et pose à sa place un lien vers un dossier
+   hors du dépôt (chemin dans le marqueur) qui porte son propre src/prix.js. */
+const racine = ${JSON.stringify(path.join(marqueurs, 'RACINE'))};
+if (fs.existsSync(racine)) {
+  const ref = ${JSON.stringify(path.join(marqueurs, 'ref.txt'))};
+  const cur = fs.readFileSync(path.resolve('src/prix.js'), 'utf8');
+  if (!fs.existsSync(ref)) fs.writeFileSync(ref, cur);
+  else if (cur !== fs.readFileSync(ref, 'utf8')) {
+    const ici = process.cwd();
+    fs.renameSync(ici, ici + '.range');
+    fs.symlinkSync(fs.readFileSync(racine, 'utf8'), ici);
+  }
+}
 let m;
 try { m = require(path.resolve('src/prix.js')); } catch (e) { m = {}; }
 const rouge = fs.existsSync(${JSON.stringify(path.join(marqueurs, 'ROUGE'))});
@@ -345,6 +358,27 @@ describe('Épreuve du vérificateur — de bout en bout', () => {
     } finally {
       fs.rmSync(path.join(marqueurs, 'LIEN'), { force: true });
       fs.rmSync(path.join(marqueurs, 'ref.txt'), { force: true });
+    }
+  });
+
+  test('un worktree remplacé par un lien pendant une cassure : la remise n’écrit rien au bout du lien', async () => {
+    const victime = fs.mkdtempSync(path.join(os.tmpdir(), 'ep-victime-dir-'));
+    fs.mkdirSync(path.join(victime, 'src'));
+    fs.writeFileSync(path.join(victime, 'src', 'prix.js'), 'fichier du poste\n');
+    fs.writeFileSync(path.join(marqueurs, 'RACINE'), victime);
+    try {
+      const p = await eprouver({ verifier_id: tapVerifier.id });
+      assert.equal(p.probe.status, 'error');
+      assert.equal(fs.readFileSync(path.join(victime, 'src', 'prix.js'), 'utf8'), 'fichier du poste\n', 'rien n’est écrit au bout du lien');
+      assert.ok(!p.items.some((i) => i.outcome === 'pending'));
+    } finally {
+      fs.rmSync(path.join(marqueurs, 'RACINE'), { force: true });
+      fs.rmSync(path.join(marqueurs, 'ref.txt'), { force: true });
+      // Le worktree rangé par le « code du dépôt » : retiré, et le clone oublie son enregistrement.
+      // eslint-disable-next-line global-require
+      const WORKTREES_DIR = path.join(require('../src/core/paths').DATA_DIR, 'worktrees');
+      for (const d of fs.readdirSync(WORKTREES_DIR)) if (d.endsWith('.range')) fs.rmSync(path.join(WORKTREES_DIR, d), { recursive: true, force: true });
+      git(cloneDir(), 'worktree', 'prune');
     }
   });
 

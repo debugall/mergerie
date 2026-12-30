@@ -270,61 +270,92 @@ function ecrireNote(probeId, note) {
 const effacerNote = (probeId) => { try { fs.rmSync(cheminNote(probeId), { force: true }); } catch { /* déjà partie */ } };
 const lireNote = (fichier) => { try { return JSON.parse(fs.readFileSync(fichier, 'utf8')); } catch { return null; } };
 
-/* Le fichier visé, résolu SOUS la racine après `realpath` : un lien symbolique, ou un chemin qui en sort, est refusé
-   avant toute écriture. `null` : refusé ; le chemin absolu sinon. */
-function resoudreSous(racine, rel) {
+/* L'IDENTITÉ DE LA RACINE (le worktree, ou le dossier de travail), relevée AVANT que les commandes du vérificateur ne
+   tournent : son chemin réel, son périphérique et son inode. Pendant les commandes, le code de la MR peut renommer
+   la racine et poser un lien à sa place — tout ce qui suit la relit et refuse si elle n'est plus la même. */
+function ancrer(racine) {
+  try {
+    const st = fs.lstatSync(racine);
+    if (st.isSymbolicLink() || !st.isDirectory()) return null;
+    return { chemin: racine, reel: fs.realpathSync(racine), dev: st.dev, ino: st.ino };
+  } catch { return null; }
+}
+function ancreIntacte(a) {
+  if (!a || !a.chemin || !a.reel) return false;
+  try {
+    const st = fs.lstatSync(a.chemin);
+    return !st.isSymbolicLink() && st.isDirectory() && st.dev === a.dev && st.ino === a.ino && fs.realpathSync(a.chemin) === a.reel;
+  } catch { return false; }
+}
+
+/* Le fichier visé, sous une racine intacte : aucun lien sur le chemin (`realpath` identique au chemin construit), un
+   fichier ordinaire. `null` : refusé ; sinon le chemin et l'identité (dev, inode) du fichier vu. */
+function resoudreSous(ancre, rel) {
   if (!rel || path.isAbsolute(rel) || String(rel).split(/[/\\]/).includes('..')) return null;
-  let base;
-  try { base = fs.realpathSync(racine); } catch { return null; }
-  const abs = path.join(base, rel);
+  if (!ancreIntacte(ancre)) return null;
+  const abs = path.join(ancre.reel, rel);
   let st;
   try { st = fs.lstatSync(abs); } catch { return null; }
   if (st.isSymbolicLink() || !st.isFile()) return null;
   let reel;
   try { reel = fs.realpathSync(abs); } catch { return null; }
-  return reel === abs && reel.startsWith(base + path.sep) ? reel : null;
+  return reel === abs && reel.startsWith(ancre.reel + path.sep) ? { abs, dev: st.dev, ino: st.ino } : null;
 }
 
 /* ÉCRIRE UNE CASSURE OU SA REMISE. Entre la pose et la remise ont tourné les commandes du vérificateur — le code de
-   l'auteur de la MR : il a pu remplacer le fichier par un lien symbolique, un dossier parent par un lien, ou le
-   fichier par un lien DUR vers un fichier du poste. Le chemin vérifié avant n'est donc jamais réutilisé : il est
-   résolu à nouveau ici (`resoudreSous` : aucun lien sur le chemin, un fichier ordinaire sous la racine réelle),
-   ouvert sans suivre de lien (`O_NOFOLLOW`), et refusé s'il a plus d'un lien physique. Refus → rien n'est écrit,
-   `false` ; à l'appelant d'arrêter et de garder la note. */
-function ecrireSansLien(racine, rel, contenu) {
-  const abs = resoudreSous(racine, rel);
-  if (!abs) return false;
+   l'auteur de la MR : il a pu remplacer le fichier par un lien symbolique, un dossier parent ou la racine elle-même
+   par un lien, ou le fichier par un lien DUR vers un fichier du poste. Rien de ce qui a été vérifié avant n'est
+   réutilisé : la racine est comparée à son identité relevée avant les commandes, le chemin résolu à nouveau, le
+   fichier ouvert sans suivre de lien (`O_NOFOLLOW`), et le DESCRIPTEUR ouvert doit être le fichier vérifié — même
+   périphérique, même inode, un seul lien physique —, vérifié une seconde fois APRÈS l'ouverture (un échange de
+   dossier entre la vérification et l'ouverture donnerait un autre inode). Refus → rien n'est écrit. */
+function ouvrirVerifie(ancre, rel, drapeaux) {
+  const avant = resoudreSous(ancre, rel);
+  if (!avant) return null;
   let fd;
-  try { fd = fs.openSync(abs, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW); } catch { return false; }
+  try { fd = fs.openSync(avant.abs, drapeaux | fs.constants.O_NOFOLLOW); } catch { return null; }
+  const ok = (() => {
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || st.nlink !== 1 || st.dev !== avant.dev || st.ino !== avant.ino) return false;
+      const apres = resoudreSous(ancre, rel);
+      return !!apres && apres.abs === avant.abs && apres.dev === st.dev && apres.ino === st.ino;
+    } catch { return false; }
+  })();
+  if (!ok) { fs.closeSync(fd); return null; }
+  return fd;
+}
+function ecrireSansLien(ancre, rel, contenu) {
+  const fd = ouvrirVerifie(ancre, rel, fs.constants.O_WRONLY);
+  if (fd == null) return false;
   try {
-    const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.nlink !== 1) return false;
     fs.ftruncateSync(fd, 0);
     fs.writeSync(fd, contenu, 0, contenu.length, 0);
     fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
   return true;
 }
-const lireSansLien = (racine, rel) => {
-  const abs = resoudreSous(racine, rel);
-  if (!abs) return null;
-  let fd;
-  try { fd = fs.openSync(abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch { return null; }
-  try { return fs.fstatSync(fd).nlink === 1 ? fs.readFileSync(fd) : null; } finally { fs.closeSync(fd); }
+const lireSansLien = (ancre, rel) => {
+  const fd = ouvrirVerifie(ancre, rel, fs.constants.O_RDONLY);
+  if (fd == null) return null;
+  try { return fs.readFileSync(fd); } finally { fs.closeSync(fd); }
 };
+/* L'ancre d'une note de remise : relevée par l'épreuve avant les commandes, rejouée telle quelle au démarrage. */
+const ancreDeNote = (note) => (note && note.racine ? { ...note.racine, chemin: note.workdir } : null);
 
 /* Remet un fichier à son contenu d'origine d'après la note, si on le reconnaît. Rend `null` (remis, ou rien à faire)
    ou la raison de ne pas y toucher. */
 function remettreDepuisNote(note) {
   if (!note || !note.file) return null;
-  const lu = lireSansLien(note.workdir, note.file);
+  const ancre = ancreDeNote(note);
+  const lu = lireSansLien(ancre, note.file);
   if (!lu) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
   const actuel = sha256(lu);
   if (actuel === note.original_sha256) return null;
   if (actuel !== note.mutated_sha256) return t('err.probe.restore-modified', { file: note.file, line: note.line || '?', note: cheminNote(note.probe_id) });
   const orig = Buffer.from(note.original_b64, 'base64');
-  if (!ecrireSansLien(note.workdir, note.file, orig)) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
-  const relu = lireSansLien(note.workdir, note.file);
+  if (!ecrireSansLien(ancre, note.file, orig)) return t('err.probe.restore-absent', { file: note.file, note: cheminNote(note.probe_id) });
+  const relu = lireSansLien(ancre, note.file);
   if (!relu || sha256(relu) !== note.original_sha256) return t('err.probe.restore-modified', { file: note.file, line: note.line || '?', note: cheminNote(note.probe_id) });
   return null;
 }
@@ -353,6 +384,8 @@ async function reprendreRemises() {
     if (!garder) {
       try {
         const repo = db.prepare('SELECT r.* FROM repo r JOIN verifier_probe p ON p.repo_id = r.id WHERE p.id = ?').get(note.probe_id);
+        // Le dossier remplacé par un lien (ou par un autre) depuis : aucun git n'y est lancé.
+        if (!ancreIntacte(ancreDeNote(note))) throw new Error(t('err.probe.restore-refused', { file: note.workdir }));
         const etat = repo ? await verifyrun.inspecterWorkdir(repo, note.workdir) : null;
         if (etat && etat.ok && etat.branche === 'HEAD' && etat.sha === note.head_sha && note.ref_origine && etat.sha !== note.ref_origine) {
           if (etat.dirty) { erreurs.push(t('err.probe.restore-checkout', { workdir: note.workdir, ref: note.ref_origine })); garder = true; }
@@ -612,9 +645,9 @@ async function jouer({ probe, repo, verifier, dir, items, listes, instables, env
 }
 
 /* La cassure posée dans un fichier, octet pour octet réversible : le contenu d'origine gardé en mémoire. */
-function preparerCassure(dir, it, codeSiDifferent) {
+function preparerCassure(ancre, it, codeSiDifferent) {
   // Lu sans suivre de lien : un lien dur vers un fichier du poste ferait recopier son contenu en base et dans la note.
-  const orig = lireSansLien(dir, it.file);
+  const orig = lireSansLien(ancre, it.file);
   if (!orig) return { invalide: 'path-refused' };
   const texte = orig.toString('utf8');
   if (pur.lireLigne(texte, it.line) !== it.before) return { invalide: codeSiDifferent };
@@ -635,17 +668,20 @@ async function executerWorktree(o) {
   try {
     // 6. Le worktree jetable, au SHA de l'épreuve (le même chemin qu'une vérification : la réservation l'en protège).
     dir = await verifyrun.ajouterWorktree(cfg, repo, probe.head_sha, noter);
+    // L'identité du worktree, AVANT toute commande du vérificateur : cassures et remises la revérifient.
+    const ancre = ancrer(dir);
+    if (!ancre) throw erreurCode('path-refused', 500, t('err.probe.restore-refused', { file: '.' }));
     // 7. L'environnement : HOME jetable imposé, comme un run parti seul.
     env = await preparerEnvironnement({ verifier, cfg, projets: [repo.project], homeJetable: true, automatique: true, noter, messageHome: t('log.probe.home-isolated') });
     const reference = suivisModifies(await gitTexte(dir, ['status', '--porcelain']));
     issue = await jouer({ ...o, dir, env, reference, etat,
       poser: async (it) => {
-        const p = preparerCassure(dir, it, 'changed');
+        const p = preparerCassure(ancre, it, 'changed');
         if (p.invalide) return p;
-        if (!ecrireSansLien(dir, it.file, p.casse)) return { invalide: 'path-refused' };
+        if (!ecrireSansLien(ancre, it.file, p.casse)) return { invalide: 'path-refused' };
         return p;
       },
-      retirer: async (it, p) => (ecrireSansLien(dir, it.file, p.orig) ? null
+      retirer: async (it, p) => (ecrireSansLien(ancre, it.file, p.orig) ? null
         : t('err.probe.restore-refused', { file: it.file })),
     });
   } catch (e) {
@@ -690,11 +726,16 @@ async function executerEnPlace(o) {
   /** @type {any} */
   let issue = { status: 'error', erreur: null };
   const restaurations = [];
-  const noteDeBase = () => ({ probe_id: probe.id, workdir, ref_origine: etatIP ? etatIP.refOrigine : null, head_sha: probe.head_sha,
+  let ancre = null;
+  // La note porte l'identité du dossier (`racine`) : au démarrage, la remise la revérifie avant d'écrire quoi que ce soit.
+  const noteDeBase = () => ({ probe_id: probe.id, workdir, racine: ancre ? { reel: ancre.reel, dev: ancre.dev, ino: ancre.ino } : null, ref_origine: etatIP ? etatIP.refOrigine : null, head_sha: probe.head_sha,
     ignores_dir: etatIP && etatIP.ignores ? etatIP.ignores.dir : null, written_at: nowIso() });
   try {
     // 3. Sur le SHA de l'épreuve : le checkout détaché de la vérification, fichiers locaux mis de côté puis reposés.
     etatIP = await verifyrun.preparerInPlace(repo, { ...ligne, checkout_allowed: 1 }, probe.head_sha, noter);
+    // L'identité du dossier, AVANT toute commande du vérificateur.
+    ancre = ancrer(workdir);
+    if (!ancre) throw erreurCode('dossier-invalide', 409);
     ecrireNote(probe.id, noteDeBase());
     const reference = suivisModifies(await gitTexte(workdir, ['status', '--porcelain']));
     // 4. L'environnement : le HOME de la vérification de référence.
@@ -702,18 +743,18 @@ async function executerEnPlace(o) {
       messageHome: t(homeJetable ? 'log.probe.home-isolated' : 'log.verify.home-real') });
     issue = await jouer({ ...o, dir: workdir, env, reference, etat,
       poser: async (it) => {
-        const p = preparerCassure(workdir, it, 'local-file');
+        const p = preparerCassure(ancre, it, 'local-file');
         if (p.invalide) return p;
         // La note d'abord, sur disque et synchronisée ; la cassure seulement ensuite.
         ecrireNote(probe.id, { ...noteDeBase(), item_id: it.id, file: it.file, line: it.line,
           original_b64: p.orig.toString('base64'), original_sha256: sha256(p.orig), mutated_sha256: sha256(p.casse) });
-        if (!ecrireSansLien(workdir, it.file, p.casse)) { ecrireNote(probe.id, noteDeBase()); return { invalide: 'path-refused' }; }
+        if (!ecrireSansLien(ancre, it.file, p.casse)) { ecrireNote(probe.id, noteDeBase()); return { invalide: 'path-refused' }; }
         return p;
       },
       retirer: async (it, p) => {
         // Refusée, la remise laisse la note en place : elle porte l'original, à remettre à la main.
-        if (!ecrireSansLien(workdir, it.file, p.orig)) return t('err.probe.restore-absent', { file: it.file, note: cheminNote(probe.id) });
-        const relu = lireSansLien(workdir, it.file);
+        if (!ecrireSansLien(ancre, it.file, p.orig)) return t('err.probe.restore-absent', { file: it.file, note: cheminNote(probe.id) });
+        const relu = lireSansLien(ancre, it.file);
         if (!relu || sha256(relu) !== sha256(p.orig)) {
           return t('err.probe.restore-modified', { file: it.file, line: it.line, note: cheminNote(probe.id) });
         }
@@ -771,5 +812,5 @@ function conclureAnnulee(probeId) {
 
 module.exports = {
   REMISES_DIR, eligibilite, creer, executer, vue, derniere, resumeParMr, ecarter, annulerEcart, ecartees,
-  reprendreRemises, gcHomes, conclureAnnulee, resoudreSous, cheminNote, ecrireNote,
+  reprendreRemises, gcHomes, conclureAnnulee, ancrer, cheminNote, ecrireNote,
 };
