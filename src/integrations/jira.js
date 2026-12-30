@@ -900,7 +900,9 @@ function textToAdf(text) {
    pas reconnu redevient un paragraphe, jamais une erreur. */
 function inlineToAdf(ligne) {
   const nodes = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((https?:[^)\s]+)\))/g;
+  /* Une adresse NUE devient un lien elle aussi : un commentaire reçu par l'API n'est cliquable que si le lien
+     est déclaré dans le document — Jira ne devine rien dans un nœud de texte. */
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((https?:[^)\s]+)\)|https?:\/\/[^\s<>"']+)/g;
   let i = 0; let m;
   const texte = String(ligne || '');
   while ((m = re.exec(texte))) {
@@ -908,9 +910,15 @@ function inlineToAdf(ligne) {
     const tok = m[0];
     if (tok.startsWith('**')) nodes.push({ type: 'text', text: tok.slice(2, -2), marks: [{ type: 'strong' }] });
     else if (tok.startsWith('`')) nodes.push({ type: 'text', text: tok.slice(1, -1), marks: [{ type: 'code' }] });
-    else {
+    else if (tok.startsWith('[')) {
       const lm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
       nodes.push({ type: 'text', text: lm[1], marks: [{ type: 'link', attrs: { href: lm[2] } }] });
+    } else {
+      // La ponctuation qui ferme la phrase n'appartient pas à l'adresse.
+      const url = tok.replace(/[.,;:!?)\]]+$/, '');
+      nodes.push({ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] });
+      i = m.index + url.length; re.lastIndex = i;
+      continue;
     }
     i = m.index + tok.length;
   }

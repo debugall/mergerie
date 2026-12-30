@@ -167,7 +167,20 @@ function majApercuJira() {
     const boite = $(a.boite);
     if (!champ || !boite) continue;
     const gabarit = String(champ.value || '').trim() || tr(a.defaut, { iid: exemple.iid, project: exemple.project, url: exemple.url });
-    boite.textContent = gabarit.replace(/\{(\w+)\}/g, (brut, cle) => (cle in exemple ? String(exemple[cle]) : brut));
+    /* L'aperçu montre les LIENS comme Jira les recevra : `[texte](adresse)` et une adresse seule sont cliquables,
+       le reste est du texte. Tout passe par `esc` avant d'être assemblé. */
+    const texte = gabarit.replace(/\{(\w+)\}/g, (brut, cle) => (cle in exemple ? String(exemple[cle]) : brut));
+    const lien = (libelle, adresse) => `<a href="${esc(safeUrl(adresse))}" target="_blank" rel="noopener noreferrer">${esc(libelle)}</a>`;
+    let html = ''; let i = 0; let m;
+    const re = /\[([^\]]+)\]\((https?:[^)\s]+)\)|https?:\/\/[^\s<>"']+/g;
+    while ((m = re.exec(texte))) {
+      html += esc(texte.slice(i, m.index));
+      if (m[1]) { html += lien(m[1], m[2]); i = m.index + m[0].length; continue; }
+      const adresse = m[0].replace(/[.,;:!?)\]]+$/, '');
+      html += lien(adresse, adresse);
+      i = m.index + adresse.length; re.lastIndex = i;
+    }
+    boite.innerHTML = html + esc(texte.slice(i));
   }
 }
 document.addEventListener('input', (e) => { if (e.target && APERCUS_JIRA.some((a) => a.champ === e.target.name)) majApercuJira(); });

@@ -3761,7 +3761,8 @@ Cinq échecs de suite imposent une attente qui double, de 30 s à 15 min) ·
 **Jira** (**connexion Jira** — URL + email + jeton d'API, avec un bouton *Tester Jira* — ; alimente l'onglet
 *Jira* et l'enrichissement d'une session depuis un ticket ; et la case **« Prévenir Jira » à la création
 d'une merge request**, cochée d'office, avec son propre **gabarit de commentaire** — `{url}` obligatoire,
-plus `{iid}`, `{project}`, `{title}`, `{branch}`, `{target}`, `{key}`, aperçu en direct ; vide reprend le
+plus `{iid}`, `{project}`, `{title}`, `{branch}`, `{target}`, `{key}`, aperçu en direct ; le lien arrive
+**cliquable** dans Jira, écrit `[ton texte]({url})` ou `{url}` seul ; vide reprend le
 texte livré ; et la case **« Prévenir Jira quand une merge request est mergée »**, décochée par défaut,
 avec son gabarit à elle — mêmes variables, même aperçu : quand Mergerie voit la merge request mergée
 (merge depuis Mergerie, découverte, *Mettre à jour depuis la forge*), le ticket reçoit **un** commentaire — un seul par ticket,

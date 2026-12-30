@@ -3576,7 +3576,7 @@ of the data stays as it is. Five failures in a row impose a wait that doubles, f
 URL + email + API token, with a *Test Jira* button —, and **“Tell Jira when the merge request is
 created”** — ticked by default in a new session's window — with an editable **comment
 template** (`{url}`, `{iid}`, `{project}`, `{title}`, `{branch}`, `{target}`, `{key}`, a live
-preview; empty keeps the shipped message, shared with the team like the review-link template) —, and
+preview; the link arrives **clickable** in Jira, written `[your text]({url})` or `{url}` alone; empty keeps the shipped message, shared with the team like the review-link template) —, and
 **“Tell Jira when a merge request is merged”**, unticked by default, with its own template — same
 variables, same preview: when Mergerie sees the merge request merged (discovery, *Refresh from the
 forge*, or merged from Mergerie), the ticket gets **one** comment — a single one per ticket, rewritten with the full list at

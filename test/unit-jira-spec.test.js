@@ -87,6 +87,13 @@ describe('Markdown → ADF', () => {
     assert.ok(para.some((n) => n.type === 'hardBreak'), 'un retour simple est un saut de ligne');
     assert.equal(jira.mdToAdf('').content.length, 1, 'un texte vide reste un document valide');
   });
+
+  test('une adresse nue devient un lien, sans la ponctuation qui ferme la phrase ; un lien Markdown garde son texte', () => {
+    const [p] = jira.mdToAdf('[MR !7 · grp/app](https://gl.test/g/-/merge_requests/7) puis https://gl.test/a/2. Fin (https://b.test/c).').content;
+    assert.deepEqual(p.content.map((n) => [n.text, ((n.marks || [])[0] || { attrs: {} }).attrs.href || null]), [
+      ['MR !7 · grp/app', 'https://gl.test/g/-/merge_requests/7'], [' puis ', null], ['https://gl.test/a/2', 'https://gl.test/a/2'],
+      ['. Fin (', null], ['https://b.test/c', 'https://b.test/c'], [').', null]]);
+  });
 });
 
 describe('Confluence', () => {

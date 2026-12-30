@@ -26,6 +26,10 @@ belongs in the guide (`docs/guide.*.md`).
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
+### Fixed
+- **The merge request link posted on a Jira ticket is clickable.** The comment templates (on creation, on merge)
+  now send `[your text]({url})`, or the address alone, as a real link; the preview in Settings shows it.
+
 ## [4.6.1] - 2026-12-29
 
 ### Added

@@ -468,9 +468,10 @@ function publierLienMr(mrId, { cfg = getConfig(), now = new Date().toISOString()
     /* Le commentaire existant est RÉÉCRIT avec la liste complète. Disparu, ou plus le nôtre (403) : un
        nouveau commentaire reprend la liste, et c'est lui qu'on suivra désormais. */
     if (connu) {
-      try { poste = await jira.updateComment(cfg, cle, connu.comment_id, texte); } catch { poste = null; }
+      try { poste = await jira.updateComment(cfg, cle, connu.comment_id, texte, { markdown: true }); } catch { poste = null; }
     }
-    if (!poste) poste = await jira.addComment(cfg, cle, texte);
+    /* En Markdown : `[texte]({url})` du gabarit, ou l'adresse seule, arrive en lien cliquable. */
+    if (!poste) poste = await jira.addComment(cfg, cle, texte, { markdown: true });
     if (poste && poste.id) {
       db.prepare(`INSERT INTO jira_merge_comment (cle, comment_id, updated_at) VALUES (?, ?, ?)
         ON CONFLICT(cle) DO UPDATE SET comment_id = excluded.comment_id, updated_at = excluded.updated_at`).run(cle, String(poste.id), now);

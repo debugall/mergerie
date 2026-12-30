@@ -69,6 +69,11 @@ describe('Réglages → Jira : prévenir Jira à la fusion', () => {
     const corps = commentaires('PROJ-42')[0];
     assert.match(corps, /\[PROJ-42\] MR !7 « Ajout du paiement » \(feature\/PROJ-42-ajout → main\) mergée : /);
     assert.match(corps, /merge_requests\/7/);
+    // L'adresse part DÉCLARÉE en lien : Jira ne rend pas cliquable une adresse reçue en simple texte.
+    const noeuds = (app.state.jiraIssues['PROJ-42'].comments[0].body.content || []).flatMap((p) => p.content || []);
+    const liens = noeuds.filter((n) => (n.marks || []).some((m) => m.type === 'link'));
+    assert.equal(liens.length, 1, JSON.stringify(noeuds));
+    assert.match(liens[0].marks[0].attrs.href, /^https?:\/\/.*merge_requests\/7$/);
     const ligne = app.db.prepare('SELECT jira_merge_notified_at FROM mr WHERE id = ?').get(id);
     assert.ok(ligne.jira_merge_notified_at, 'la base retient que le ticket a été prévenu');
     // Revu une seconde fois (bouton, puis découverte) : pas de second commentaire.

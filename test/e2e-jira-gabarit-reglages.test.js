@@ -57,6 +57,14 @@ describe('Réglages → Jira : prévenir Jira et son gabarit', { skip: dispo ? f
     await page.fill('#sub-jiracfg [name="jira_notify_template"]', '[{key}] {title} → {url} {inconnue}');
     await page.waitForFunction(() => document.querySelector('#jiraNotifyPreview').textContent.startsWith('[PROJ-42] Ajout du paiement → https://'));
     assert.match(await page.locator('#jiraNotifyPreview').innerText(), /\{inconnue\}$/, 'une variable inconnue reste telle quelle');
+    // L'aperçu montre le lien comme Jira le recevra : l'adresse seule, puis `[texte]({url})`.
+    const liens = () => page.locator('#jiraNotifyPreview a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]));
+    const url = 'https://gitlab.exemple/groupe/projet/-/merge_requests/214';
+    assert.deepEqual(await liens(), [[url, url]]);
+    await page.fill('#sub-jiracfg [name="jira_notify_template"]', '[MR !{iid} · <b>{project}</b>]({url})');
+    await page.waitForFunction(() => document.querySelector('#jiraNotifyPreview').textContent === 'MR !214 · <b>groupe/projet</b>');
+    assert.deepEqual(await liens(), [['MR !214 · <b>groupe/projet</b>', url]], 'le texte du lien, échappé');
+    await page.fill('#sub-jiracfg [name="jira_notify_template"]', '[{key}] {title} → {url} {inconnue}');
   });
 
   test('enregistrer : le gabarit et la case sont retenus par le serveur ; sans {url}, refusé', async () => {
