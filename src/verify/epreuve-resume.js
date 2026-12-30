@@ -19,15 +19,21 @@ function resumeParMr(mrIds, shaParMr) {
   if (!derniers.length) return out;
   const items = db.prepare(`SELECT probe_id, outcome, file, line_key FROM verifier_probe_item
     WHERE probe_id IN (${derniers.map(() => '?').join(',')}) AND outcome IN ('detected','undetected')`).all(...derniers.map((p) => p.id));
-  const ecartees = new Set(db.prepare('SELECT repo_id, file, line_key FROM verifier_probe_dismissal').all()
+  const parProbe = new Map();
+  for (const it of items) {
+    if (!parProbe.has(it.probe_id)) parProbe.set(it.probe_id, []);
+    parProbe.get(it.probe_id).push(it);
+  }
+  const repos = [...new Set(derniers.map((p) => p.repo_id))];
+  const ecartees = new Set(db.prepare(`SELECT repo_id, file, line_key FROM verifier_probe_dismissal
+    WHERE repo_id IN (${repos.map(() => '?').join(',')})`).all(...repos)
     .map((d) => `${d.repo_id}\u0000${d.file}\u0000${d.line_key}`));
   for (const p of derniers) {
     const courant = shaParMr && shaParMr[p.mr_id];
     if (courant && courant !== p.head_sha) continue;
     let detected = 0;
     let total = 0;
-    for (const it of items) {
-      if (it.probe_id !== p.id) continue;
+    for (const it of parProbe.get(p.id) || []) {
       if (it.outcome === 'detected') { detected += 1; total += 1; } else if (!ecartees.has(`${p.repo_id}\u0000${it.file}\u0000${it.line_key}`)) total += 1;
     }
     if (total) out.set(p.mr_id, { probe: p.id, detected, total, verifier: p.verifier_name || '' });

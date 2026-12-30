@@ -31,6 +31,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS verifier_probe (
   created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_verifier_probe_mr ON verifier_probe(mr_id, id)');
+// `epreuve.derniereVerification`, lue à chaque ouverture d'une MR : la table `verification` (tranche 07) grossit sans fin.
+db.exec('CREATE INDEX IF NOT EXISTS idx_verification_verifier ON verification(verifier_id, id)');
 
 db.exec(`CREATE TABLE IF NOT EXISTS verifier_probe_item (
   id INTEGER PRIMARY KEY,

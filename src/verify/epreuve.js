@@ -63,12 +63,17 @@ const plafondCassures = (cfg) => Math.min(10, Math.max(1, parseInt(cfg.probe_max
 const mrClose = (mr) => mr.status === 'done' || !!mr.closed_seen || !!mr.merged_at;
 
 /* La dernière vérification FINIE de CE vérificateur qui porte cette MR — pas la dernière de la MR tous vérificateurs
-   confondus (`decision.verificationsParMr`), qui pourrait être celle d'un autre. */
+   confondus (`decision.verificationsParMr`), qui pourrait être celle d'un autre. Lue à chaque ouverture de MR : les
+   seules colonnes utiles (pas le journal), l'index `(verifier_id, id)`, un préfiltre texte sur la cible — la
+   comparaison exacte reste en JS — et un parcours sans borne arrêté à la première qui porte la MR. */
 function derniereVerification(verifierId, mrId) {
-  for (const v of db.prepare(`SELECT * FROM verification WHERE verifier_id = ? AND status IN ('done','error')
-      ORDER BY id DESC LIMIT 300`).all(verifierId)) {
+  const n = Number(mrId);
+  const lignes = db.prepare(`SELECT id, status, verdict, targets_json, head_run_json FROM verification
+    WHERE verifier_id = ? AND status IN ('done','error') AND (instr(targets_json, ?) > 0 OR instr(targets_json, ?) > 0)
+    ORDER BY id DESC`).iterate(verifierId, `"mr_id":${n}`, `"mr_id":"${n}"`);
+  for (const v of lignes) {
     const cibles = lireJson(v.targets_json, []);
-    if (cibles.some((c) => Number(c.mr_id) === Number(mrId))) return { v, cibles };
+    if (cibles.some((c) => Number(c.mr_id) === n)) { if (lignes.return) lignes.return(); return { v, cibles }; }
   }
   return null;
 }
@@ -83,7 +88,7 @@ const ORDRE = ['pas-verte', 'multi-depots', 'tests-anonymes', 'en-place-desactiv
  * création et au démarrage seulement, pas à l'affichage du bouton).
  * @returns {Promise<{ ok: boolean, raison: string|null, detail?: string, verifiers: any[], tous: any[] }>}
  */
-async function eligibilite(mrId, { avecArbre = false, cfg = null } = {}) {
+async function eligibilite(mrId, { avecArbre = false, cfg = null, sauf = null } = {}) {
   const c = cfg || require('../data/config').getConfig();
   const non = (raison, extra = {}) => ({ ok: false, raison, verifiers: [], tous: [], ...extra });
   if (!activee(c)) return non('desactivee');
@@ -114,7 +119,9 @@ async function eligibilite(mrId, { avecArbre = false, cfg = null } = {}) {
     if (res.mode === 'in_place' && (!enPlacePermise(c) || demoVerify.isDemo())) { res.raison = 'en-place-desactive'; continue; }
     // En démo, rien n'est exécuté (cassures simulées) : l'approbation, qui garde l'exécution, n'a rien à garder.
     if (!demoVerify.isDemo() && !approbation.verificateurApprouve(l.id)) { res.raison = 'non-approuve'; continue; }
-    if (db.prepare("SELECT 1 FROM verifier_probe WHERE mr_id = ? AND verifier_id = ? AND status IN ('queued','running')").get(mr.id, l.id)) { res.raison = 'en-cours'; continue; }
+    // `sauf` : l'épreuve qui démarre, en file elle-même — sans quoi elle se verrait « en cours » et sauterait le contrôle du dossier.
+    if (db.prepare("SELECT 1 FROM verifier_probe WHERE mr_id = ? AND verifier_id = ? AND status IN ('queued','running') AND id IS NOT ?")
+      .get(mr.id, l.id, sauf)) { res.raison = 'en-cours'; continue; }
     if (avecArbre && res.mode === 'in_place' && !demoVerify.isDemo()) {
       const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(mr.repo_id);
       const etat = await verifyrun.inspecterWorkdir(repo, res.workdir);
@@ -483,10 +490,9 @@ async function executer(probeId, cfg, onLog = /** @type {any} */ ((_l) => {})) {
   // 1. Relire tout ce qui autorise le run, comme `executerVerification`, au moment où il part vraiment.
   politique.aJour();
   require('../data/audit-envoi').exigerRemontee('verificateur');
-  const el = await eligibilite(probe.mr_id, { avecArbre: true, cfg });
+  const el = await eligibilite(probe.mr_id, { avecArbre: true, cfg, sauf: probe.id });
   const sien = el.tous.find((x) => x.id === probe.verifier_id);
-  // `en-cours` : c'est elle-même, en file — tout autre refus l'arrête.
-  if (!sien || (sien.raison && sien.raison !== 'en-cours')) {
+  if (!sien || sien.raison) {
     noter(t('log.probe.refused', { raison: t(`err.probe.${(sien && sien.raison) || el.raison || 'pas-verte'}`) }));
     return finir('error', { error: (sien && sien.raison) || el.raison || 'pas-verte' });
   }

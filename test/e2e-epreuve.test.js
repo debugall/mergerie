@@ -237,6 +237,22 @@ describe('Épreuve du vérificateur — de bout en bout', () => {
     assert.equal((await probeApi()).body.last.detected, 2);
   });
 
+  test('un vérificateur partagé : 400 vérifications plus récentes d’autres MR n’éteignent pas le bouton', async () => {
+    const db = require('../src/db'); // eslint-disable-line global-require
+    const autre = JSON.stringify([{ repo_id: repoId, mr_id: mrId + 1000, head_sha: 'f'.repeat(40) }]);
+    const ins = db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, created_at)
+      VALUES (?, 'tap', 'done', 'verified_pass', ?, ?)`);
+    const ids = [];
+    for (let i = 0; i < 400; i += 1) ids.push(ins.run(tapVerifier.id, autre, new Date().toISOString()).lastInsertRowid);
+    try {
+      const r = await probeApi();
+      assert.equal(r.body.ok, true, JSON.stringify(r.body));
+      assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_verification_verifier'").get());
+    } finally {
+      db.prepare(`DELETE FROM verification WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+    }
+  });
+
   test('écarter une ligne non détectée : raison obligatoire, le chiffre change, l’annulation le rétablit', async () => {
     const dernier = (await probeApi()).body.last;
     const p = (await app.api('GET', `/api/probes/${dernier.id}`)).body;
