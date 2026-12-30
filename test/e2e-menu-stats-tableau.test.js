@@ -358,6 +358,40 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     assert.doesNotMatch(await c.textContent(), /numéro de carte/);
   });
 
+  /* LES CONSTATS DÉMENTIS, PAR MOTIF : le mineur réfuté par l'IA sur alpha ET sur beta ne fait qu'un motif (deux
+     merge requests) ; le bloquant réfuté MÉCANIQUEMENT n'y est pas ; un rejet fait à la main, vu une seule fois,
+     reste replié. Le bouton prépare une règle NÉGATIVE, la raison en brouillon. */
+  test('les constats démentis, par motif : contrôle et rejets, mécaniques exclus, et une règle négative pré-remplie', async () => {
+    app.db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run('rejet-stats-1', donnees.mr.a4, 'fp-rejet', 'src/voulu.js', 'Faux positif assumé', 'Voulu : contrat du prestataire', 'Ana', seed.ilYa(seed.H));
+    await ouvrirSousOnglet(page, 'flux');
+    await ouvrirSousOnglet(page, 'qualite');
+    const c = page.locator('#dashDementis');
+    await c.waitFor();
+    assert.match(await c.locator('.dash-help').textContent(), /affirmé à tort/);
+    const frequents = c.locator(':scope > .md-tablewrap tbody tr');
+    assert.equal(await frequents.count(), 1);
+    const txt = (await frequents.first().textContent()).replace(/\s+/g, ' ');
+    assert.match(txt, /minor refuted/);
+    assert.match(txt, /2 merge requests/);
+    assert.match(txt, /contrôle : 2/);
+    assert.deepEqual(await frequents.first().locator('.stats-rec-files code').allTextContents(), ['grp/alpha', 'grp/beta', 'src/x.js']);
+    assert.doesNotMatch(await c.textContent(), /blocker refuted/, 'un démenti mécanique ne fait pas une règle');
+    const seuls = c.locator('details.dem-seuls');
+    assert.equal((await seuls.locator('summary').textContent()).trim(), 'Vu une seule fois (1)');
+    assert.equal(await seuls.evaluate((d) => d.open), false, 'replié par défaut');
+    const seul = (await seuls.locator('tbody tr').first().textContent()).replace(/\s+/g, ' ');
+    assert.match(seul, /Faux positif assumé/);
+    assert.match(seul, /Voulu : contrat du prestataire/);
+    assert.match(seul, /rejeté à la main : 1 \(Ana\)/);
+    // Le geste : une règle négative, globale (deux dépôts, aucun chemin commun).
+    await frequents.first().locator('[data-rec-rule]').click();
+    await page.waitForFunction(() => { const f = document.querySelector('#ruleForm'); return f && f.content.value.startsWith('Ne pas signaler'); });
+    assert.deepEqual(await page.evaluate(() => { const f = document.querySelector('#ruleForm'); return [f.label.value, f.content.value, f.path_match.value]; }),
+      ['minor refuted', 'Ne pas signaler « minor refuted » : r', '**']);
+    await allerStats(page, 'qualite');
+  });
+
   test('le Top 5 de la forge et la carte d’activité sont chargés à part', async () => {
     await ouvrirSousOnglet(page, 'apercu');
     await page.waitForSelector('#dashTop5 tbody tr');
@@ -383,8 +417,8 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     // Chaque carte vit dans UN sous-onglet, et chacun porte la question à laquelle il répond.
     const toutes = Object.values(vues).flat();
     assert.equal(new Set(toutes).size, toutes.length, `une carte dans deux sous-onglets : ${toutes.join(' | ')}`);
-    // Dix-neuf cartes à légende, dont « L'équipe, sur sept jours » (« Coût par agent », exclue plus haut, est la vingtième).
-    assert.equal(toutes.length, 19, toutes.join(' | '));
+    // Vingt cartes à légende, dont « L'équipe, sur sept jours » (« Coût par agent », exclue plus haut, est la vingt et unième).
+    assert.equal(toutes.length, 20, toutes.join(' | '));
     assert.ok(vues.apercu.some((t) => t.startsWith('L’équipe, sur sept jours')), vues.apercu.join(' | '));
     const questions = await page.$$eval('#dashboard [data-stats-sub]', (bs) => bs.map((b) => b.title));
     assert.ok(questions.every((q) => /\?/.test(q)), JSON.stringify(questions));

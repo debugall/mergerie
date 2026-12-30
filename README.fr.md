@@ -202,7 +202,7 @@ code générés. Mergerie est ce cadre.
 **Ce qui se mesure**
 
 - **La qualité** — note moyenne par projet, part des constats de review démentis par le code, merge
-  requests retouchées après merge, taux de vérifications vertes, constats récurrents.
+  requests retouchées après merge, taux de vérifications vertes, constats récurrents, constats démentis par motif.
 - **Le flux** — reviews par semaine, délai de cycle, temps passé entre deux statuts Jira.
 - **Le coût** — tokens par session, par review et par agent.
 - **Les agents comparés** — le même contrôle appliqué à Claude et à Copilot, sur ton propre code.

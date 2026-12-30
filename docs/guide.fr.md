@@ -3391,6 +3391,15 @@ tri ni de filtre par auteur : un test l'interdit. Voir *Reviews*, le badge `reto
 qui fait relire trois dépôts pour rien s'y voit immédiatement. La consommation est désormais rattachée à
 **la session qui l'a dépensée**, ce qui est aussi ce qui rend ce classement possible.
 
+**Constats démentis, par motif.** Sous le contrôle des constats : ce que la review a **affirmé à tort**,
+regroupé par titre. Deux sources, étiquetées sur chaque ligne — les constats que le **contrôle** a démentis
+dans le code, et ceux qu'un humain a **rejetés à la main** (avec son nom). Les démentis mécaniques (fichier
+absent, ligne hors du fichier) n'y figurent pas : ce sont des inventions pures, aucune règle ne s'en tire ;
+ils restent dans le taux. Chaque motif compte ses merge requests **distinctes**, montre la raison la plus
+récente (celle d'un humain d'abord) et mène au rapport. Un motif vu **une seule fois** est replié sous
+`Vus une seule fois`. `En faire une règle` ouvre le formulaire avec une règle **négative** pré-remplie —
+« Ne pas signaler … » suivi de la raison. Relis-la avant d'enregistrer : le contrôle peut se tromper lui aussi.
+
 **Constats qui reviennent.** Le même constat relevé sur **au moins trois merge requests d'un même dépôt** :
 c'est la matière première d'une règle de review, et `En faire une règle` ouvre le formulaire pré-rempli —
 le `path_match` déduit des fichiers concernés, le constat comme contenu.

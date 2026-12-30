@@ -2784,6 +2784,14 @@ async function semerPlugins() {
         const items = (changed || []).slice(0, 2).map((file, i) => ({ fingerprint: `${iid}-${i}`, file, line: 12 * (i + 1), severity: 'minor', title: [L('documenter le contrat', 'document the contract'), L('ajouter un test', 'add a test')][i], verdict: 'confirmed', source: 'ia', raison: '', repris: false }));
         if (iid % 3 === 0) items.push({ fingerprint: `${iid}-x`, file: 'src/remise/legacy.js', line: 4, severity: 'major', title: L('appel à un module supprimé', 'call to a deleted module'), verdict: 'refuted', source: 'mecanique', raison: L('fichier absent du commit relu', 'file absent from the reviewed commit'), repris: false });
         if (iid % 3 === 1) items.push({ fingerprint: `${iid}-y`, file: (changed || [])[0], line: 3, severity: 'minor', title: L('arrondi non géré', 'rounding not handled'), verdict: iid % 2 ? 'uncertain' : 'refuted', source: 'ia', raison: L('Math.round appliqué ligne 3', 'Math.round applied on line 3'), repris: false });
+        /* …et UN MOTIF DÉMENTI QUI REVIENT (Qualité → « Constats démentis, par motif ») : la review redoute une
+           valeur nulle que le schéma de la route écarte déjà — trois fois par le contrôle, une fois à la main. */
+        const nulle = L('valeur nulle non gérée', 'null value not handled');
+        if ([302, 305, 306].includes(iid)) items.push({ fingerprint: `${iid}-n`, file: (changed || [])[0], line: 21, severity: 'major', title: nulle, verdict: 'refuted', source: 'ia', raison: L('le schéma de la route rejette une valeur nulle avant l’appel', 'the route schema rejects a null value before the call'), repris: false });
+        if (iid === 303) {
+          db.prepare('INSERT INTO finding_rejection (uid, mr_id, fingerprint, file, title, reason, author, created_at) VALUES (?,?,?,?,?,?,?,?)')
+            .run(require('../src/core/ulid').ulid(), mr.id, `${iid}-n`, (changed || [])[0], nulle, L('Le schéma de validation refuse déjà null sur ce champ : rien à gérer ici.', 'The validation schema already refuses null on this field: nothing to handle here.'), 'Claire Dubois', at(jours));
+        }
         db.prepare('INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, findings_check, findings_check_detail) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(mr.id, 1, mdPath, note / 10, mr.sha, 'review', at(jours + 1), 'verified', JSON.stringify({ agent: iid % 2 ? 'copilot' : 'claude', items }));
       }

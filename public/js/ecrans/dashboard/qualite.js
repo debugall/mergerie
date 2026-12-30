@@ -141,12 +141,32 @@ function dashQualiteHtml(s) {
       </tr>`).join('')}</tbody></table></div>`
     : `<p class="muted">${esc(tr('stats.recurring-cross.empty'))}</p>`}</div>`;
 
+  /* LES CONSTATS DÉMENTIS, MOTIF PAR MOTIF — le pendant des constats qui reviennent : ce que la review affirme
+     à tort, et la règle qui lui évite de le redire. Un motif vu sur UNE seule merge request est le plus souvent
+     du bruit : il reste lisible, replié. Le bouton prépare une règle NÉGATIVE, la raison du démenti en brouillon. */
+  const dem = s.dementis || [];
+  const demLigne = (r) => `<tr data-dem-n="${r.count}">
+      <td>${esc(r.title)}<div class="muted stats-rec-files">${r.projects.map((x) => `<code>${esc(x)}</code>`).join(' ')} ${r.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</div>
+        ${r.reason ? `<div class="dem-raison">${esc(r.reason)}</div>` : ''}</td>
+      <td>${esc(tr('stats.recurring.count', { n: r.count, count: r.count }))}<div class="muted">${[
+    r.check ? esc(tr('stats.refuted.src.check', { n: r.check })) : '',
+    r.rejected ? esc(r.by ? tr('stats.refuted.src.rejected-by', { n: r.rejected, name: r.by }) : tr('stats.refuted.src.rejected', { n: r.rejected })) : '',
+  ].filter(Boolean).join(' · ')}</div></td>
+      <td><button type="button" class="lien-reglage" data-stat-mr="${r.mr.id}" title="${esc(tr('stats.fix.go'))}">!${esc(String(r.mr.iid))}</button></td>
+      <td><button type="button" class="btn btn-sm" data-rec-rule="${esc(r.title)}" data-rec-content="${esc(tr(r.reason ? 'stats.refuted.draft' : 'stats.refuted.draft-bare', { title: r.title, reason: r.reason }))}"${r.projects.length === 1 && r.files.length ? ` data-rec-files="${esc(r.files.join(','))}" data-rec-project="${esc(r.projects[0])}"` : ''}>${esc(tr('stats.recurring.rule'))}</button></td>
+    </tr>`;
+  const demTable = (lignes) => `<div class="md-tablewrap"><table class="md-table"><tbody>${lignes.map(demLigne).join('')}</tbody></table></div>`;
+  const demFreq = dem.filter((r) => r.count >= 2); const demSeuls = dem.filter((r) => r.count < 2);
+  const demHtml = `<div class="dash-card" id="dashDementis"><h3>${tr('stats.refuted.title')}</h3>${dashCap('stats.refuted.help')}
+    ${demFreq.length ? demTable(demFreq) : `<p class="muted">${esc(tr(dem.length ? 'stats.refuted.none-twice' : 'stats.refuted.empty'))}</p>`}
+    ${demSeuls.length ? `<details class="dem-seuls"><summary>${esc(tr('stats.refuted.once', { n: demSeuls.length, count: demSeuls.length }))}</summary>${demTable(demSeuls)}</details>` : ''}</div>`;
+
   /* L'ordre est celui des questions : d'abord ce que valent les merge requests, puis ce que vaut la review qui
      les note (le contrôle AVANT les retouches : « invente-t-elle ? » précède « sa note tient-elle ? »), enfin
      les deux listes qui se terminent par un geste. */
   return dashQualiteBref(s)
     + dashSection('notes', `${projHtml}<div class="dash-grid">${notesHtml}${trendHtml}</div>`)
-    + dashSection('confiance', dashControleHtml(s.findingsCheck) + fixHtml)
+    + dashSection('confiance', dashControleHtml(s.findingsCheck) + demHtml + fixHtml)
     + dashSection('agir', `<div class="dash-grid dash-grid-impair">${vpdHtml}${recHtml}${recCrossHtml}</div>`);
 }
 

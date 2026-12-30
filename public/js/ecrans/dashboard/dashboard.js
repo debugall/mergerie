@@ -38,7 +38,8 @@ document.addEventListener('click', (e) => {
       : '**';
   }
   if (f.label) f.label.value = b.dataset.recRule.slice(0, 60);
-  if (f.content) f.content.value = b.dataset.recRule;
+  /* Un constat DÉMENTI prépare une règle négative (`data-rec-content`) : son titre seul dirait l'inverse. */
+  if (f.content) f.content.value = b.dataset.recContent || b.dataset.recRule;
   f.scrollIntoView({ block: 'start', behavior: 'smooth' });
   if (f.content) f.content.focus({ preventScroll: true });
   /* LE CONSTAT CROSS-DÉPÔT NE NOMME AUCUN PROJET (`data-rec-project` absent) : la règle qu'il

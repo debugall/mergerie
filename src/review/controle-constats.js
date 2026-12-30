@@ -280,4 +280,49 @@ function statistiques(lignes) {
   };
 }
 
-module.exports = { statistiques, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+/* LES CONSTATS DÉMENTIS, MOTIF PAR MOTIF (Stats → Qualité) — la matière d'une règle NÉGATIVE (« ne pas signaler X
+   quand Y »), symétrique des constats qui reviennent. Deux sources, étiquetées : le contrôle (`lignes`, mêmes
+   colonnes que `statistiques` plus la MR) et les rejets faits à la main (`rejets`, table `finding_rejection`).
+   Les démentis MÉCANIQUES n'y sont pas : un fichier absent ou une ligne hors du fichier est une invention pure,
+   aucune règle ne s'en tire — ils restent dans le taux. Regroupés par titre normalisé, comptés en merge
+   requests DISTINCTES (trois passes d'une même MR ne font pas trois preuves) ; la raison montrée est la plus
+   récente, celle d'un humain d'abord. */
+const titreNormal = (x) => String(x || '').trim().toLowerCase().replace(/[.\s]+$/, '');
+function dementis(lignes, rejets = [], max = 40) {
+  const groupes = new Map();
+  const poser = (source, titre, { mr, fichier, raison, auteur, quand }) => {
+    const cle = titreNormal(titre);
+    if (!cle || !mr || !mr.id) return;
+    const g = groupes.get(cle) || { title: String(titre).trim(), mrs: new Map(), files: new Set(), check: new Set(), rejected: new Set(), dernier: null };
+    g.mrs.set(mr.id, mr);
+    if (fichier) g.files.add(fichier);
+    g[source === 'rejet' ? 'rejected' : 'check'].add(mr.id);
+    const d = g.dernier;
+    const humain = source === 'rejet';
+    if (!d || (humain && !d.humain) || (humain === d.humain && String(quand) > String(d.quand))) {
+      g.dernier = { humain, quand, raison: String(raison || '').slice(0, 400), auteur: auteur || null, mr };
+    }
+    groupes.set(cle, g);
+  };
+  for (const l of lignes) {
+    if (l.findings_check !== 'verified' || !l.findings_check_detail) continue;
+    let d;
+    try { d = JSON.parse(l.findings_check_detail); } catch { continue; }
+    for (const it of (d && Array.isArray(d.items) ? d.items : [])) {
+      if (!it || it.verdict !== 'refuted' || it.source === 'mecanique') continue;
+      poser('controle', it.title, { mr: { id: l.mr_id, iid: l.iid, project: l.project }, fichier: it.file, raison: it.raison, quand: l.created_at });
+    }
+  }
+  for (const r of rejets) {
+    poser('rejet', r.title, { mr: { id: r.mr_id, iid: r.iid, project: r.project }, fichier: r.file, raison: r.reason, auteur: r.author, quand: r.created_at });
+  }
+  return [...groupes.values()].map((g) => ({
+    title: g.title, count: g.mrs.size,
+    projects: [...new Set([...g.mrs.values()].map((m) => m.project))].sort(),
+    files: [...g.files].sort().slice(0, 6),
+    check: g.check.size, rejected: g.rejected.size,
+    reason: g.dernier.raison, by: g.dernier.auteur, at: g.dernier.quand, mr: g.dernier.mr,
+  })).sort((a, b) => (b.count - a.count) || (b.rejected - a.rejected) || String(b.at).localeCompare(String(a.at))).slice(0, max);
+}
+
+module.exports = { statistiques, dementis, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

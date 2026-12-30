@@ -17,6 +17,11 @@ belongs in the guide (`docs/guide.*.md`).
 
 ## [Unreleased]
 
+### Added
+- **Statistics → Quality lists the refuted findings, by pattern.** What the review wrongly claimed — refuted by
+  the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
+  rule** pre-fills a review rule telling the review not to raise it again.
+
 ## [4.6.1] - 2026-12-29
 
 ### Added

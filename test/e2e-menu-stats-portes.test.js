@@ -157,7 +157,8 @@ describe('Menu Statistiques — les portes', { skip: dispo ? false : MSG_NAVIGAT
   test('« En faire une règle » pré-remplit le formulaire, sans rien enregistrer', async () => {
     const avant = (await regles()).length;
     await allerStats('qualite');
-    await page.locator('#dashboard [data-rec-rule]').first().click();
+    // Dans SA carte : « Constats démentis, par motif », plus haut, porte le même bouton.
+    await page.locator('#dashboard .dash-card').filter({ has: page.locator('h3', { hasText: 'Constats qui reviennent' }) }).locator('[data-rec-rule]').first().click();
     await page.waitForSelector('#tab-admin.active #sub-rules.active');
     const f = page.locator('#ruleForm');
     await page.waitForFunction(() => document.querySelector('#ruleForm [name="path_match"]').value === 'src/checkout/**');

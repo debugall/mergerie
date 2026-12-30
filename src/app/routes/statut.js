@@ -158,7 +158,7 @@ function delaiDeCycle(projet, depuis) {
 const STATS_SECTIONS = {
   apercu: ['notes', 'tokens', 'fixLinks'],
   flux: ['weekly', 'tasks', 'gitOps', 'cycle', 'commentsPosted'],
-  qualite: ['notes', 'projects', 'resolution', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck'],
+  qualite: ['notes', 'projects', 'resolution', 'scoreTrend', 'verifsParDepot', 'recurrents', 'recurrentsCross', 'fixLinks', 'findingsCheck', 'dementis'],
   cout: ['tokens', 'topTasks', 'topReviews', 'ratio', 'agentCosts'],
 };
 app.get('/api/stats', wrap((req, res) => {
@@ -276,6 +276,16 @@ app.get('/api/stats', wrap((req, res) => {
       rv.created_at, repo.project project
     FROM review_version rv JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
     WHERE rv.findings_check IS NOT NULL AND rv.compromised = 0`).all().filter((r) => duProjet(r.project) && dansPeriode(r.created_at)));
+
+  /* LES CONSTATS DÉMENTIS, motif par motif : ceux du contrôle (hors mécaniques) et ceux rejetés à la main, sur
+     la même période et le même projet. De quoi écrire une règle qui évite à la review de les redire. */
+  const dementis = !veut('dementis') ? [] : controleConstats.dementis(
+    db.prepare(`SELECT rv.findings_check, rv.findings_check_detail, rv.created_at, mr.id mr_id, mr.iid iid, repo.project project
+      FROM review_version rv JOIN mr ON mr.id = rv.mr_id JOIN repo ON repo.id = mr.repo_id
+      WHERE rv.findings_check = 'verified' AND rv.compromised = 0`).all().filter((r) => duProjet(r.project) && dansPeriode(r.created_at)),
+    db.prepare(`SELECT fr.title, fr.file, fr.reason, fr.author, fr.created_at, mr.id mr_id, mr.iid iid, repo.project project
+      FROM finding_rejection fr JOIN mr ON mr.id = fr.mr_id JOIN repo ON repo.id = mr.repo_id`).all().filter((r) => duProjet(r.project) && dansPeriode(r.created_at)),
+  );
 
   /* Activité hebdo (8 dernières semaines), LUE SUR LES MÊMES LIGNES QUE LA TENDANCE DE LA NOTE.
      Elle comptait la table `review`, qui garde UNE ligne par merge request, écrasée à chaque
@@ -524,7 +534,7 @@ app.get('/api/stats', wrap((req, res) => {
 
   const tout = {
     funnel, notes, projects, weekly, scoreTrend, tokens, tasks, resolution,
-    topTasks, topReviews, ratio, verifsParDepot, recurrents, recurrentsCross, gitOps, findingsCheck,
+    topTasks, topReviews, ratio, verifsParDepot, recurrents, recurrentsCross, gitOps, findingsCheck, dementis,
     cycle: veut('cycle') ? delaiDeCycle(projet, depuis) : null,
     /* RETOUCHES : la table « note contre retouche », par tranche puis par dépôt, sur la période et le
        dépôt de l'écran — en SQL et en mémoire à l'affichage, zéro forge. */

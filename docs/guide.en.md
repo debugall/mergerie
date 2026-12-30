@@ -3237,6 +3237,14 @@ on count; the detail travels with the report in the team repository.
 that makes the AI re-read three repositories for nothing shows up straight away. Token usage is now
 attached to **the session that spent it**, which is also what makes this ranking possible.
 
+**Refuted findings, by pattern.** Under the findings check: what the review **wrongly claimed**, grouped by
+title. Two sources, labelled on each row — the findings the **check** proved wrong in the code, and those a
+human **rejected by hand** (with their name). Mechanical refutations (missing file, line outside the file) are
+left out: pure inventions, no rule comes out of them; they stay in the rate. Each pattern counts its
+**distinct** merge requests, shows the latest reason (a human's first) and leads to the report. A pattern
+seen **only once** is folded under `Seen only once`. `Make it a rule` opens the form with a **negative** rule
+pre-filled — "Do not raise …" followed by the reason. Read it before saving: the check can be wrong too.
+
 **Findings that keep coming back.** The same finding raised on **at least three merge requests of the same
 repository**: that is the raw material of a review rule, and `Make it a rule` opens the form pre-filled —
 the `path_match` derived from the files involved, the finding as the content.

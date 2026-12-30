@@ -238,6 +238,29 @@ describe('contrôle des constats', () => {
     assert.equal(vide.rate.rejected, null, 'sans constat, pas de 0 % qui ferait croire à une mesure');
   });
 
+  test('les constats démentis, par motif : contrôle et rejets regroupés par titre, mécaniques exclus, MR distinctes', () => {
+    const passe = (mrId, project, quand, items) => ({ mr_id: mrId, iid: mrId * 10, project, created_at: quand, findings_check: 'verified', findings_check_detail: JSON.stringify({ agent: 'a', items }) });
+    const c = (title, verdict, source = 'ia', file = 'src/a.js') => ({ title, verdict, source, file, raison: `raison ${title}` });
+    const d = controle.dementis([
+      passe(1, 'p1', '2026-01-01', [c('Valeur nulle.', 'refuted'), c('Fichier inventé', 'refuted', 'mecanique'), c('Vrai', 'confirmed')]),
+      // La même MR relue : toujours UNE merge request pour ce motif.
+      passe(1, 'p1', '2026-01-02', [c('valeur nulle', 'refuted', 'ia', 'src/b.js')]),
+      passe(2, 'p2', '2026-01-03', [c('Valeur nulle', 'refuted'), c('Seul', 'refuted')]),
+      { mr_id: 3, iid: 30, project: 'p1', created_at: '2026-01-04', findings_check: 'verified', findings_check_detail: '{abîmé' },
+      { mr_id: 3, iid: 30, project: 'p1', created_at: '2026-01-04', findings_check: 'unverified', findings_check_detail: null },
+    ], [
+      { mr_id: 4, iid: 40, project: 'p1', title: 'valeur nulle', file: 'src/c.js', reason: 'le schéma refuse null', author: 'Ana', created_at: '2025-12-01' },
+    ]);
+    assert.deepEqual(d.map((x) => [x.title, x.count, x.check, x.rejected]), [['Valeur nulle.', 3, 2, 1], ['Seul', 1, 1, 0]]);
+    const [g] = d;
+    assert.deepEqual(g.projects, ['p1', 'p2']);
+    assert.deepEqual(g.files, ['src/a.js', 'src/b.js', 'src/c.js']);
+    // La raison d'un humain l'emporte sur celle du contrôle, même plus ancienne.
+    assert.deepEqual([g.reason, g.by, g.mr.iid], ['le schéma refuse null', 'Ana', 40]);
+    assert.deepEqual([d[1].reason, d[1].by, d[1].mr.iid], ['raison Seul', null, 20]);
+    assert.deepEqual(controle.dementis([], []), []);
+  });
+
   test('une review contrôlée enregistre le détail de chaque constat du brouillon, et l’agent', async () => {
     const brouillon = rapport(['major | src/a.js | 2 | Vrai', 'minor | src/a.js | 99 | Ligne inventée']);
     const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
