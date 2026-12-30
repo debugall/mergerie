@@ -150,7 +150,19 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
   const addDirs = locaux.map((d) => d.path);
   // Relevé AVANT le run : la configuration git et les hooks de ces dossiers ne doivent pas avoir bougé après.
   const empreintes = new Map();
-  for (const d of locaux) empreintes.set(d.path, await integrite.empreindre(d.path));
+  for (const d of locaux) empreintes.set(d.path, integrite.empreindreDossierVivant(d.path));
+  /* Le relevé d'APRÈS : sur le chemin normal ET quand la passe échoue — une compromission prime sur l'erreur de l'agent. */
+  const exigerLocauxIntacts = () => {
+    if (!agentpolicy.integriteExigee()) return;
+    const touches = locaux.map((d) => [d, integrite.comparerDossierVivant(empreintes.get(d.path), integrite.empreindreDossierVivant(d.path))])
+      .filter(([, c]) => c).map(([d, c]) => `${d.name} (${c.join(', ')})`);
+    if (!touches.length) return;
+    const detail = touches.join(' ; ');
+    onLog(t('log.explore.compromised', { detail }));
+    const e = new Error(t('err.explore-compromised', { detail }));
+    setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
+    throw e;
+  };
   const saveur = locaux.length ? 'explore' : 'ask';
   const locauxBloc = locaux.length
     ? `\n\n${t('ask.prompt.locaux')}\n${locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`).join('\n')}`
@@ -201,26 +213,14 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
       stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask', ...(addDirs.length ? { saveur, addDirs } : {}) }, onLog);
     }
   } catch (e) {
+    exigerLocauxIntacts();
     setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
     throw e;
   }
 
   /* LECTURE SEULE, PROUVÉE APRÈS COUP sur les dépôts locaux lus : rien n'y est remis à zéro (ce sont les dossiers de
      l'utilisateur), mais une configuration git ou un hook changé pendant le run met la passe en erreur, réponse écartée. */
-  if (agentpolicy.integriteExigee()) {
-    const touches = [];
-    for (const d of locaux) {
-      const c = integrite.comparerDossierVivant(empreintes.get(d.path), await integrite.empreindre(d.path));
-      if (c) touches.push(`${d.name} (${c.join(', ')})`);
-    }
-    if (touches.length) {
-      const detail = touches.join(' ; ');
-      onLog(t('log.explore.compromised', { detail }));
-      const e = new Error(t('err.explore-compromised', { detail }));
-      setQuestion(q.id, { status: 'error', last_error: e.message, finished_at: now() });
-      throw e;
-    }
-  }
+  exigerLocauxIntacts();
 
   let contenu = '';
   if (fs.existsSync(outAbs)) contenu = fs.readFileSync(outAbs, 'utf8').trim();

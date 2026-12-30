@@ -86,11 +86,44 @@ function comparer(avant, apres) {
 
 /* UN DOSSIER DE TRAVAIL DE L'UTILISATEUR ouvert en lecture à un agent (dépôt local lu par un plan) : il y travaille
    peut-être pendant le run, donc `head` et `statut` ne prouvent rien. Ce que LUI ne change pas en codant — la
-   configuration du dépôt et ses hooks — est ce qu'un agent détourné y planterait : c'est cela qu'on compare. */
+   configuration du dépôt et ses hooks — est ce qu'un agent détourné y planterait : c'est cela qu'on relève.
+
+   SANS LANCER GIT : ce dépôt n'est pas un clone de Mergerie, et APRÈS le run sa configuration est justement ce dont
+   on doute — un `git status` y exécuterait un `core.fsmonitor` planté. Le dossier git se trouve en lisant des
+   fichiers : `.git` est un dossier, ou un fichier `gitdir: …` (worktree, sous-module) dont `commondir` désigne le
+   dépôt principal, où vivent `config` et `hooks`. `config.worktree` est propre au worktree.
+   Limite connue : un `core.hooksPath` ou un `include.path` DÉJÀ posés par l'utilisateur pointent hors de `.git` ; ce
+   qu'ils désignent n'est pas relevé (un changement de ces réglages, lui, l'est : il est dans `config`). */
+function dossiersGitParFichiers(cwd) {
+  const point = path.join(cwd, '.git');
+  let propre = null;
+  try {
+    const st = fs.lstatSync(point);
+    if (st.isDirectory()) propre = point;
+    else if (st.isFile()) {
+      const m = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(point, 'utf8'));
+      if (m) propre = path.resolve(cwd, m[1].trim());
+    }
+  } catch { return null; }
+  if (!propre) return null;
+  let commun = propre;
+  try { commun = path.resolve(propre, fs.readFileSync(path.join(propre, 'commondir'), 'utf8').trim()); } catch { /* dépôt simple */ }
+  return { propre, commun };
+}
+function empreindreDossierVivant(cwd) {
+  const g = dossiersGitParFichiers(cwd);
+  if (!g) return { config: 'introuvable', hooks: 'introuvable', configWorktree: 'introuvable' };
+  return {
+    config: empreinteFichier(path.join(g.commun, 'config')),
+    hooks: empreinteDossier(path.join(g.commun, 'hooks')),
+    configWorktree: empreinteFichier(path.join(g.propre, 'config.worktree')),
+  };
+}
+/** `null` si rien n'a bougé, sinon les champs changés. Un `.git` apparu pendant le run compte. */
 function comparerDossierVivant(avant, apres) {
-  const c = comparer(avant, apres);
-  const graves = c ? c.filter((x) => x === 'config' || x === 'hooks') : [];
-  return graves.length ? graves : null;
+  if (!avant) return null;   // jamais relevé : ce dossier n'a pas été ouvert à l'agent
+  const changes = ['config', 'hooks', 'configWorktree'].filter((c) => !apres || avant[c] !== apres[c]);
+  return changes.length ? changes : null;
 }
 
-module.exports = { empreindre, comparer, comparerDossierVivant };
+module.exports = { empreindre, comparer, empreindreDossierVivant, comparerDossierVivant };

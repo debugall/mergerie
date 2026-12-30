@@ -1121,7 +1121,16 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
     catch (e) { onLog(t('log.explore.local-absent', { name: String((d && d.name) || '?'), message: e.message })); }
   }
   const addDirs = locaux.map((d) => d.path);
-  for (const d of locaux) empreintesAvant.set(d.path, await integrite.empreindre(d.path));
+  for (const d of locaux) empreintesAvant.set(d.path, integrite.empreindreDossierVivant(d.path));
+  /* Le relevé d'APRÈS des dépôts locaux : fait sur le chemin normal ET quand la passe échoue (erreur, délai,
+     arrêt) — un agent qui plante un hook puis fait échouer la passe ne doit pas passer inaperçu. */
+  let locauxReleves = false;
+  const locauxTouches = () => {
+    locauxReleves = true;
+    if (!agentpolicy.integriteExigee()) return [];
+    return locaux.map((d) => [d, integrite.comparerDossierVivant(empreintesAvant.get(d.path), integrite.empreindreDossierVivant(d.path))])
+      .filter(([, c]) => c).map(([d, c]) => `${d.name} (${c.join(', ')})`);
+  };
   const listing = [
     ...dirs.map((d) => `- \`${d.dir}/\` → projet **${d.project}**, branche \`${d.branch}\``),
     ...locaux.map((d) => `- \`${d.path}\` → ${t('explore.prompt.depot-local', { name: d.name })}`),
@@ -1263,11 +1272,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
     }
     /* LES DÉPÔTS LOCAUX : jamais remis à zéro, mais leur configuration git et leurs hooks sont relevés comme ceux
        d'un clone — un hook planté s'exécuterait au prochain commit de l'utilisateur. */
-    for (const d of locaux) {
-      if (!agentpolicy.integriteExigee()) break;
-      const c = integrite.comparerDossierVivant(empreintesAvant.get(d.path), await integrite.empreindre(d.path));
-      if (c) parDepot.push(`${d.name} (${c.join(', ')})`);
-    }
+    parDepot.push(...locauxTouches());
     if (parDepot.length) compromis = parDepot;
   } finally {
     // garantie lecture seule : quoi qu'il arrive, on annule toute modification
@@ -1275,6 +1280,15 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       await git.resetWorktree(d.cwd, () => {});
     }
     onLog(t('log.explore.reset'));
+    // La passe a échoué avant le relevé : on le fait quand même, et une compromission prime sur l'erreur de l'agent.
+    if (!locauxReleves) {
+      const touches = locauxTouches();
+      if (touches.length) {
+        const detail = touches.join(' ; ');
+        onLog(t('log.explore.compromised', { detail }));
+        throw new Error(t('err.explore-compromised', { detail }));   // eslint-disable-line no-unsafe-finally
+      }
+    }
   }
 
   if (compromis) {

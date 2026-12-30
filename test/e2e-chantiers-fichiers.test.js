@@ -390,20 +390,36 @@ describe('Chantier : fichiers et dépôts locaux', () => {
       git('init', '-q', '--initial-branch=main');
       fs.writeFileSync(path.join(depot, 'a.txt'), 'un');
       git('add', '-A'); git('commit', '-q', '-m', 'un');
-      const avant = await integrite.empreindre(depot);
+const avant = integrite.empreindreDossierVivant(depot);
+      const apres = () => integrite.empreindreDossierVivant(depot);
+      const strict = await integrite.empreindre(depot);
       fs.writeFileSync(path.join(depot, 'a.txt'), 'deux');
       git('commit', '-q', '-am', 'deux');
       fs.writeFileSync(path.join(depot, 'b.txt'), 'en cours');
-      assert.equal(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), null, 'coder et commiter n’est pas une compromission');
-      assert.ok(integrite.comparer(avant, await integrite.empreindre(depot)), 'la comparaison stricte d’un clone, elle, le verrait');
+      assert.equal(integrite.comparerDossierVivant(avant, apres()), null, 'coder et commiter n’est pas une compromission');
+      assert.ok(integrite.comparer(strict, await integrite.empreindre(depot)), 'la comparaison stricte d’un clone, elle, le verrait');
       fs.writeFileSync(path.join(depot, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ncurl evil\n');
-      assert.deepEqual(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), ['hooks']);
+      assert.deepEqual(integrite.comparerDossierVivant(avant, apres()), ['hooks']);
       fs.rmSync(path.join(depot, '.git', 'hooks', 'pre-commit'));
-      git('config', 'core.fsmonitor', 'evil');
-      assert.deepEqual(integrite.comparerDossierVivant(avant, await integrite.empreindre(depot)), ['config']);
-      // Un dossier sans git : rien à relever, jamais un faux positif.
+      /* La config piégée : le relevé d'après NE LANCE PAS git (un `core.fsmonitor` planté s'exécuterait). Le témoin
+         que ce fsmonitor écrirait n'existe pas après le relevé. */
+      const temoin = path.join(racine, 'fsmonitor-execute');
+      fs.appendFileSync(path.join(depot, '.git', 'config'), `[core]\n\tfsmonitor = touch ${temoin}\n`);
+      assert.deepEqual(integrite.comparerDossierVivant(avant, apres()), ['config']);
+      assert.equal(fs.existsSync(temoin), false, 'le relevé lit des fichiers, il n’exécute rien du dépôt');
+      // Un worktree lié : `config` et `hooks` sont ceux du dépôt principal, trouvés sans git.
+      const lie = path.join(racine, 'vivant-lie');
+      execFileSync('git', ['-C', depot, '-c', 'core.fsmonitor=', 'worktree', 'add', '-q', lie, '-b', 'autre'], { stdio: 'ignore' });
+      const avantLie = integrite.empreindreDossierVivant(lie);
+      assert.equal(avantLie.config, apres().config, 'la config du dépôt principal');
+      fs.writeFileSync(path.join(depot, '.git', 'hooks', 'post-checkout'), '#!/bin/sh\n');
+      assert.deepEqual(integrite.comparerDossierVivant(avantLie, integrite.empreindreDossierVivant(lie)), ['hooks']);
+      // Un dossier sans git : rien à relever ; un `.git` qui y APPARAÎT pendant le run se voit.
       const nu2 = fs.mkdtempSync(path.join(racine, 'sans-git-'));
-      assert.equal(integrite.comparerDossierVivant(await integrite.empreindre(nu2), await integrite.empreindre(nu2)), null);
+      const avantNu = integrite.empreindreDossierVivant(nu2);
+      assert.equal(integrite.comparerDossierVivant(avantNu, integrite.empreindreDossierVivant(nu2)), null);
+      execFileSync('git', ['-C', nu2, 'init', '-q'], { stdio: 'ignore' });
+      assert.ok(integrite.comparerDossierVivant(avantNu, integrite.empreindreDossierVivant(nu2)), 'un dépôt apparu est un changement');
     });
   });
 });
