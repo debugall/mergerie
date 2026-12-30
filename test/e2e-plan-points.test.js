@@ -231,6 +231,10 @@ describe('Plan de tickets : valider point par point', () => {
     const brief = (await app.api('GET', `/api/jira/plans/${plan.id}/items/PAN-1/brief`)).body;
     assert.match(brief.prompt, /PAN-1/);
     assert.match(brief.prompt, /Préciser la durée du panier\./, 'le complément du plan');
+    // Titre Jira et texte de l'IA sont des DONNÉES pour la session lancée : dans le bloc non fiable, pas dans la consigne.
+    const [consigne, ...reste] = brief.prompt.split('\n\n');
+    assert.doesNotMatch(consigne, /Socle|Préciser/);
+    assert.match(reste.join('\n\n'), /Socle[\s\S]*Préciser la durée du panier\./);
     const dossier = path.join(app.dataDir, 'plan-points-local');
     fs.mkdirSync(path.join(dossier, '.git'), { recursive: true });
     const cree = await app.api('POST', '/api/local-tasks', { prompt: brief.prompt, label: 'PAN-1 à la main', dirs: [dossier], plan_item: { plan_id: plan.id, ref: 'PAN-1' } });

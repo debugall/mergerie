@@ -21,6 +21,7 @@ const { t } = require('../core/i18n');
 const { DATA_DIR, ensureDir } = require('../core/paths');
 const identite = require('../core/identite');
 const jiraplan = require('../integrations/jiraplan');
+const { nonFiable } = require('../core/nonfiable');
 
 const ETATS = ['proposed', 'validated', 'done'];
 const FIGES = new Set(['validated', 'done']);
@@ -208,12 +209,16 @@ function brief(p, refBrut, tickets = []) {
   const cle = o.nouveau ? (l && l.jira_key) || null : ref;
   const titre = tk ? tk.summary : (nouveau ? nouveau.titre : (l && l.jira_summary) || '');
   const nom = cle || ref;
-  const morceaux = [t('jira.plan.item.brief-intro', { ref: nom, title: titre || '', label: p.label })];
-  if (tk && tk.url) morceaux.push(tk.url); else if (l && l.jira_url) morceaux.push(l.jira_url);
-  if (nouveau && nouveau.markdown) morceaux.push(nouveau.markdown);
+  /* Le titre vient de Jira, le texte, le complément et la raison de l'IA du plan : des DONNÉES (`nonFiable`), jamais
+     une consigne. Seules la phrase fixe et la clé validée restent dehors — comme la consigne née d'un ticket. */
+  const donnee = [`${nom}${titre ? ` — ${titre}` : ''}`];
+  if (nouveau && nouveau.markdown) donnee.push(nouveau.markdown);
   const complement = (resultat.complements || {})[ref];
-  if (complement) morceaux.push(`${t('jira.plan.item.brief-complement')}\n${complement}`);
-  if (o.raison) morceaux.push(`${t('jira.plan.item.brief-why')} ${o.raison}`);
+  if (complement) donnee.push(`${t('jira.plan.item.brief-complement')}\n${complement}`);
+  if (o.raison) donnee.push(`${t('jira.plan.item.brief-why')} ${o.raison}`);
+  const morceaux = [t('jira.plan.item.brief-intro', { ref: nom }), nonFiable(t('jira.plan.item.brief-label', { ref: nom }), donnee.join('\n\n'))];
+  const lien = tk && tk.url ? tk.url : (l && l.jira_url) || '';
+  if (/^https?:\/\//.test(lien)) morceaux.push(lien);
   if ((o.apres || []).length) morceaux.push(t('jira.plan.item.brief-after', { keys: o.apres.join(', ') }));
   return { ref, prompt: morceaux.join('\n\n'), label: `${nom}${titre ? ` — ${titre}` : ''}`.slice(0, 120), jira_key: cle };
 }
