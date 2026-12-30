@@ -22,6 +22,8 @@
 
   "verificateurs": {
     "automatiques": false,
+    "epreuve": true,
+    "epreuve_en_place": false,
     "commandes_autorisees": {
       "equipe/api": ["1111111111111111111111111111111111111111111111111111111111111111"],
       "equipe/*": ["2222222222222222222222222222222222222222222222222222222222222222"]

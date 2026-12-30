@@ -142,10 +142,12 @@ async function loadConfig() {
   // tant qu'on n'y a pas touché.
   /* `String(...)` : ces colonnes-là sont des INTEGER, SQLite rend donc 1 et non '1'. Comparer
      strictement laissait la case décochée au rechargement — voir `defautsSession`. */
-  for (const k of ['task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first', 'verify_jira_comment', 'jira_notify_merge', 'clone_blobless']) {
+  for (const k of ['task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first', 'verify_jira_comment', 'jira_notify_merge', 'clone_blobless', 'probe_enabled', 'probe_in_place_enabled']) {
     if (f[k]) f[k].checked = String(c[k]) === '1';
   }
   if (f.stale_mr_days) f.stale_mr_days.value = Number(c.stale_mr_days) || 5;
+  // L'épreuve du vérificateur : 4 cassures par défaut, la valeur appliquée s'écrit.
+  if (f.probe_max) f.probe_max.value = Number(c.probe_max) || 4;
   // Période : le seuil s'écrit (0 est une valeur, « jamais »), les deux cases sont cochées d'office.
   if (f.periode_banner_days) f.periode_banner_days.value = c.periode_banner_days == null || c.periode_banner_days === '' ? 3 : Number(c.periode_banner_days);
   if (f.periode_hide_bots) f.periode_hide_bots.checked = c.periode_hide_bots !== '0';

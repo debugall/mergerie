@@ -4146,6 +4146,42 @@ failure is often elsewhere. The prompt carries the facts (broken tests, messages
 and the working branches are **the MRs' own**: the push updates them in place. After the push, you run the
 verification again by hand — no automatic chain.
 
+### Probing the verifier
+
+A green verification says the tests pass, not that they look at the code that changed. **Probe the verifier**
+(the report's "⋯" menu) asks the question the other way round: Mergerie asks the agent, read-only, to break a few
+lines **added or changed** by the merge request — a shifted boundary (`>=` → `>`), an inverted condition, a changed
+constant —, applies each break alone in a throwaway copy, reruns the verifier's commands and watches for a **named
+test** turning red. The result reads "3 breaks detected out of 4"; the fourth one says "go look at this line".
+
+**Information, never a verdict.** The figure shows in the "Decision" header among the information items: it blocks
+nothing and changes neither the verdict nor the score. Nothing is committed, pushed or published on the forge.
+
+**When the button shows.** The setting is off by default (Settings → Verifiers → *Verifier probe*). Then, for one of
+the repository's verifiers: its last verification **green and up to date** on the current commit, a single
+repository, an output that **names its tests** (TAP or JUnit — a bare exit code does not say which test saw what),
+and the verifier approved on this machine. The modal gives the estimated duration (one run per break, plus a
+**control run** with no break) and the cap (6 × one run's duration, at least 10 min).
+
+**What is played.** Each of the agent's proposals goes through a mechanical check: a file of the diff, not a test or
+documentation file, a line the MR changed whose text matches, a single-line result that changes more than
+whitespace, at most 300 characters. A refused proposal is shown with its reason, never played. The control run
+replays the commands as they are; if it is not green, the environment does not reproduce the verification's green
+and the probe is **inconclusive** — no break is played. Then only the repository commands are replayed for each
+break; closing "once" commands (teardown) run once, at the end, even after a stop. A break is **detected** when a
+named test, green in the control run and not flaky, turns red; **undetected** when everything passes; **invalid**
+otherwise (timeout, crash, red with no named test, only flaky tests) — an invalid one does not count.
+
+**Dismissing a line.** An undetected line that needs no test (a debugging trace) can be dismissed, with a required
+reason: it leaves the figure and is no longer proposed in later probes of this repository. One click undoes it.
+
+**"In place" verifier.** Breaks are then applied in your working folder, one at a time. That is a second setting,
+off by default (*Probe in the working folder*). The folder must be clean; before each break, Mergerie writes a
+**restore note** (the file's original content, in `<data folder>/epreuves/`, readable by you only); at the end, the
+folder returns to its branch, byte for byte. If the server stops mid-probe, the note is picked up at startup,
+without running any command: a break still in place is removed; a file changed in the meantime is **never**
+overwritten — the restore alert says so, and the note stays.
+
 ### Two verifications at the same time?
 
 It depends on what is running. A **single-repository** verification is contained in its directory: another

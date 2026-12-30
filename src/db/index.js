@@ -59,7 +59,7 @@ const TRANCHES = [
   '44-equipe',
   '45-mesures',
   '46-pipelines-disponibles',
-  '47-chantier-fichiers', '48-plan-depots-locaux',
+  '47-chantier-fichiers', '48-plan-depots-locaux', '49-epreuve',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();
@@ -152,6 +152,12 @@ function reconcilierTravauxCoupes(raison, raisonQuestion = raison) {
   /* Une boucle de convergence coupée resterait « en cours » pour toujours (le cockpit montrerait une review
      qui ne tourne plus) : arrêtée, sa phase gardée — on voit à quelle étape elle s'est arrêtée. */
   maj(`UPDATE convergence_run SET status = 'stopped', message = ?, finished_at = ? WHERE status = 'running'`, raison, maintenant);
+  /* Une épreuve du vérificateur coupée — ou restée en file — n'a pas de chiffre : en erreur, ses cassures non jouées
+     en `skipped`. Le worktree resté sur le disque part avec `gcWorktrees` ; une note de remise « in place » est reprise
+     par `epreuve.reprendreRemises` au démarrage. */
+  compte.epreuves = maj(`UPDATE verifier_probe SET status = 'error', error = 'interrupted', finished_at = ?
+                         WHERE status IN ('queued', 'running')`, maintenant);
+  maj(`UPDATE verifier_probe_item SET outcome = 'skipped' WHERE outcome = 'pending'`);
   compte.suivis = rendreSuivisCoupes();
   return compte;
 }

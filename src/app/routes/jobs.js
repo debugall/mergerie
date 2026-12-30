@@ -93,6 +93,11 @@ app.get('/api/jobs/history', wrap((req, res) => {
         const premier = cibles.find((c) => c.mr_id);
         if (premier) href = { kind: 'mr', id: premier.mr_id };
       }
+    } else if (j.target_kind === 'probe') {
+      // L'épreuve du vérificateur : le vérificateur et la MR éprouvée, le lien mène à la MR.
+      const p = db.prepare('SELECT mr_id, verifier_name FROM verifier_probe WHERE id = ?').get(j.target_id);
+      const m = p && (labelMr.get(p.mr_id) || db.prepare('SELECT mr.iid, mr.title, repo.project FROM mr JOIN repo ON repo.id = mr.repo_id WHERE mr.id = ?').get(p.mr_id));
+      if (p && m) { label = court(`${p.verifier_name} — ${m.project ? `${m.project} ` : ''}!${m.iid}`); href = { kind: 'mr', id: p.mr_id }; }
     }
     /* A40 — LA RAISON D'UN ÉCHEC, et s'il se rejoue. `message` était renvoyé et jamais rendu :
        l'historique disait « erreur » sans dire laquelle, et il fallait ouvrir le journal

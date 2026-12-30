@@ -120,6 +120,9 @@ const SCHEMA = {
     // R3 : la liste blanche des ports de la boucle locale ; absente, la boucle reste ouverte (décision du 20 déc. 2026).
     ports_locaux: (v) => Array.isArray(v) && v.every((x) => Number.isInteger(x) && x > 0 && x < 65536),
     sockets_locales: T.cheminsLecture,
+    /* L'épreuve du vérificateur : `false` l'interdit quel que soit le réglage du poste (absente, le poste décide), et
+       `epreuve_en_place: false` interdit celle qui tourne dans le dossier de travail d'un vérificateur « in place ». */
+    epreuve: T.bool, epreuve_en_place: T.bool,
   },
   pipelines: { actifs: T.bool },
   partage: {
@@ -488,6 +491,8 @@ function imposes() {
     out.auto_review_new = '0';
     out.auto_rereview_stale = '0';
   }
+  if (d.verificateurs && d.verificateurs.epreuve === false) out.probe_enabled = '0';
+  if (d.verificateurs && d.verificateurs.epreuve_en_place === false) out.probe_in_place_enabled = '0';
   if (d.retention && Number.isInteger(d.retention.historique_jours)) out.retention_days = d.retention.historique_jours;
   if (d.retention && Number.isInteger(d.retention.mr_jours)) out.mr_retention_days = d.retention.mr_jours;
   return out;

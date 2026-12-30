@@ -464,6 +464,9 @@ const REGISTRE = [
      porté par le fichier de la merge request d'origine. */
   { table: 'mr_fix_link', famille: 'P', uidPropre: false /* pas de clé primaire propre : (origine, retouche, signal) la décrit entièrement */, parent: 'mr', liste: 'fix_links', fusion: 'parent' },
   { table: 'tag_vu', famille: 'L', note: 'les tags que CE poste a déjà vus sur ses dépôts, pour dire qu’un tag vient d’apparaître (`tag.created`)' },
+  { table: 'verifier_probe', famille: 'L', note: 'les épreuves du vérificateur lancées sur CE poste : une information sur la merge request, jamais partagée dans cette version' },
+  { table: 'verifier_probe_item', famille: 'L', note: 'les cassures d’une épreuve du vérificateur de ce poste' },
+  { table: 'verifier_probe_dismissal', famille: 'L', note: 'les lignes qu’une personne de ce poste a écartées de l’épreuve du vérificateur, avec sa raison' },
   { table: 'mr_releve', famille: 'L', note: 'le dernier état lu sur la forge pour MES merge requests (auteur ou relecteur) : « moi » est le compte du jeton de ce poste' },
   { table: 'mr_nouvelle', famille: 'L', note: 'ce qui est arrivé à mes merge requests et que je n’ai pas encore vu sur ce poste' },
   { table: 'mesure_geste', famille: 'L', note: 'où l’interface fait attendre et quels gestes se répètent, en totaux par jour sur CE poste : ce que quelqu’un fait dans l’outil ne se partage pas' },
@@ -2210,6 +2213,8 @@ const REGISTRE = [
       'brief_on_open', 'auto_refresh_minutes', 'jira_watch_minutes', 'todo_close_on_merge',
       'task_default_auto_push', 'task_default_ask_questions', 'task_default_notify_jira',
       'task_default_converge', 'task_default_plan_first',
+      // L'épreuve du vérificateur : elle joue des commandes sur CE poste, c'est lui qui l'autorise.
+      'probe_enabled', 'probe_max', 'probe_in_place_enabled',
       // Le rattrapage d'une période : une bannière et un filtre d'affichage, à soi.
       'periode_banner_days', 'periode_hide_bots',
       // Les bornes d'un agent : le budget se dépense sur CE poste, et une borne d'équipe se

@@ -28,6 +28,11 @@ belongs in the guide (`docs/guide.*.md`).
   come already chosen in "Coding on a local repository", and **Schedule** can have them read as they are on disk — alone, or alongside cloned repositories. Under an organization policy, files are their own
   sensitive category (`chantier-fichiers`): they are shared only when the policy names it.
 
+- **Probe the verifier.** From a merge request whose verifier is green, Mergerie breaks a few changed lines on
+  purpose in a throwaway copy, reruns the verifier and shows which breaks no named test noticed — "3 breaks detected
+  out of 4". Information only: it never changes the verdict or the score. Off by default (Settings → Verifiers);
+  undetected lines can be dismissed with a reason. Policy keys `verificateurs.epreuve` and `epreuve_en_place`.
+
 ### Changed
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.

@@ -429,7 +429,9 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
     await app.api('POST', `/api/mrs/${id[21]}/ask`, { question: 'Pourquoi la colonne c ?' });
     await waitForJobs(app.api);
     await auRepos();
-    await ouvrir(21, () => !!document.querySelector('#askSeeAll'));
+    /* Le compte et le bouton dans la MÊME attente : le rapport peut se rendre une seconde fois (son détail arrive en
+       deux temps), et l'onglet d'un premier rendu n'est pas celui que l'on lit ensuite. */
+    await ouvrir(21, () => !!document.querySelector('#askSeeAll') && (document.querySelector('#tabCountAsk') || {}).textContent === '1');
     assert.equal(await page.locator('#tabCountAsk').textContent(), '1', 'l’onglet porte le nombre d’échanges');
     await page.locator('#reportDetail .tabbar [data-view="ask"]').click();
     await page.locator('#askSeeAll').click();

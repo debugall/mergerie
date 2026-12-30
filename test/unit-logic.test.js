@@ -870,7 +870,7 @@ describe('jobs : objets marqués « en cours »', () => {
 
   /* Chaque saveur a SON seau : les listes sont distinctes à l'écran, et marquer une session de
      codage parce qu'une question tourne ferait clignoter la mauvaise carte. */
-  const seaux = (p = {}) => ({ mrs: [], tasks: [], locals: [], questions: [], verifying: [], ...p });
+  const seaux = (p = {}) => ({ mrs: [], tasks: [], locals: [], questions: [], verifying: [], probing: [], ...p });
 
   test('chaque famille d’objet tombe dans son propre seau', () => {
     assert.deepEqual(jobTargets({ kind: 'local', taskId: 7 }), seaux({ locals: [7] }));

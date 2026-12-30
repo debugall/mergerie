@@ -105,3 +105,26 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
 .tag.verify.vb-mixte { color: var(--text); }
 .vb-ko { color: var(--red-text); font-weight: 700; }
 .vb-ok { color: var(--green-text); font-weight: 700; }
+
+/* ---------- L'épreuve du vérificateur ----------
+   Une information, pas un verdict : le chiffre est en texte normal, sans le vert ou le rouge d'une décision. Seule
+   chaque cassure porte sa couleur (détectée = vu par un test, non détectée = à regarder). Variables du thème partout. */
+.verify-probe-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3); margin-bottom: var(--s-2); }
+.verify-probe-score { font-size: var(--fs-lg); font-weight: var(--fw-sem); }
+.verify-probe-info { font-size: var(--fs-xs); margin: 0 0 var(--s-3); }
+.verify-probe-estimate { font-weight: var(--fw-sem); }
+.verify-probe-error, .verify-probe-stale { color: var(--amber-text); }
+.verify-probe-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.verify-probe-item { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); background: var(--panel2); }
+.verify-probe-item.verify-probe-undetected { border-color: var(--red); }
+.verify-probe-item.verify-probe-ecarte { opacity: .75; border-color: var(--line); }
+.verify-probe-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+.verify-probe-where { font-size: var(--fs-xs); }
+.verify-probe-diff { margin: var(--s-2) 0 0; padding: var(--s-2); border-radius: var(--r-sm); background: var(--panel);
+  font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.verify-probe-avant { color: var(--red-text); }
+.verify-probe-apres { color: var(--green-text); }
+.verify-probe-tests, .verify-probe-dismissed { margin-top: var(--s-2); font-size: var(--fs-xs); color: var(--muted-text); }
+.verify-probe-dismiss { margin-top: var(--s-2); display: flex; gap: var(--s-2); align-items: center; }
+.verify-probe-reason { flex: 1; min-width: 0; }
+.tag.verify.muted { color: var(--muted); border-color: var(--line); }

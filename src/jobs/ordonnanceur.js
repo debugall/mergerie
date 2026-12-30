@@ -48,6 +48,7 @@ function runEntry(e) {
   if (e.kind === 'ask') return RUNNERS['ask'](e.jobId, e.taskId, e.opts);
   if (e.kind === 'reconcile') return RUNNERS['reconcile'](e.jobId, e.taskId, e.opts);
   if (e.kind === 'verify') return RUNNERS['verify'](e.jobId, e.verificationId);
+  if (e.kind === 'probe') return RUNNERS['probe'](e.jobId, e.probeId);
   if (e.kind === 'merge-ai') return RUNNERS['merge-ai'](e.jobId, e.mergeId);
   if (e.kind === 'periode') return RUNNERS['periode'](e.jobId, e.periodeId);
   if (e.kind === 'periode-resume') return RUNNERS['periode-resume'](e.jobId, e.periodeId);
@@ -253,6 +254,16 @@ function startVerifyJob(verificationId) {
   setImmediate(pump);
   return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
 }
+/* L'épreuve du vérificateur : un job à part, qui réserve le dépôt et le vérificateur (`jobKeys`). */
+function startProbeJob(probeId) {
+  const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
+    VALUES ('probe', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
+  const jobId = info.lastInsertRowid;
+  setJobTarget(jobId, 'probe', probeId);
+  queue.push({ jobId, kind: 'probe', probeId });
+  setImmediate(pump);
+  return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
+}
 /* Le rattrapage d'une période (Notes → Période) : la construction d'une fenêtre, depuis la
    forge et le clone. Un job, parce qu'il fetch dans les clones et paye des appels paginés. */
 function startPeriodeJob(periodeId) {
@@ -387,6 +398,8 @@ function startConvergeSessionJob(taskId, opts = {}) {
 /* Une vérification retirée de la file avant d'avoir tourné : sa ligne passerait sinon « en file » pour toujours
    (le Live, la carte la montreraient en cours). Même conclusion qu'une vérification coupée par un arrêt. */
 function conclureVerifAnnulee(e, now) {
+  // Son pendant pour une épreuve : `queued` → `stopped`, ses cassures non jouées en `skipped`.
+  if (e.kind === 'probe' && e.probeId) { require('../verify/epreuve').conclureAnnulee(e.probeId); return; }
   if (e.kind !== 'verify' || !e.verificationId) return;
   db.prepare(`UPDATE verification SET status = 'error', verdict = 'verify_error', finished_at = ?
     WHERE id = ? AND status IN ('queued', 'running')`).run(now, e.verificationId);
@@ -427,5 +440,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

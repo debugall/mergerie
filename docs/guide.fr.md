@@ -4356,6 +4356,45 @@ couvrant **tous** les dépôts du lot — pas seulement celui où le test a cass
 commits testés) et les branches de travail sont **celles des MR** : le push les met à jour en place.
 Après le push, tu relances la vérification à la main — aucune chaîne automatique.
 
+### Éprouver le vérificateur
+
+Une vérification verte dit que les tests passent, pas qu'ils regardent le code qui a changé. **Éprouver le
+vérificateur** (menu « ⋯ » du rapport) pose la question à l'envers : Mergerie demande à l'agent, en lecture seule,
+de casser quelques lignes **ajoutées ou modifiées** par la merge request — une limite décalée (`>=` → `>`), une
+condition inversée, une constante changée —, applique chaque cassure seule dans une copie jetable, relance les
+commandes du vérificateur et regarde si un **test nommé** devient rouge. Le résultat se lit « 3 cassures détectées
+sur 4 » ; la quatrième dit « va regarder cette ligne ».
+
+**Une information, jamais un verdict.** Le chiffre apparaît dans l'en-tête « Décision » parmi les informations : il
+ne bloque rien, ne change ni le verdict ni la note. Rien n'est commité, poussé ni publié sur la forge.
+
+**Quand le bouton apparaît.** Le réglage est coupé par défaut (Réglages → Vérificateurs → *Épreuve du
+vérificateur*). Il faut ensuite, pour un vérificateur du dépôt : sa dernière vérification **verte et à jour** sur
+le commit courant, un seul dépôt, une sortie qui **nomme ses tests** (TAP ou JUnit — un simple code de sortie ne
+dit pas quel test a vu quoi), et le vérificateur approuvé sur ce poste. La modale dit la durée estimée (un run par
+cassure, plus un **run témoin** sans cassure) et le plafond (6 × la durée d'un run, au moins 10 min).
+
+**Ce qui est joué.** Chaque proposition de l'agent passe un contrôle mécanique : un fichier du diff, pas un fichier
+de test ni de documentation, une ligne changée par la MR dont le texte correspond, une seule ligne de résultat,
+qui change autre chose que des espaces, au plus 300 caractères. Une proposition refusée est montrée avec sa raison,
+jamais jouée. Le témoin rejoue les commandes telles qu'elles sont ; s'il n'est pas vert, l'environnement ne
+reproduit pas le vert de la vérification et l'épreuve est **non concluante** — aucune cassure n'est jouée. Ensuite
+seules les commandes de dépôt sont rejouées à chaque cassure ; les commandes « une fois » de fin (démontage) ne
+tournent qu'une fois, à la fin, même après un arrêt. Une cassure est **détectée** quand un test nommé, vert au
+témoin et non instable, devient rouge ; **non détectée** quand tout passe ; **invalide** sinon (délai, plantage,
+rouge sans test nommé, seulement des tests instables) — une invalide n'entre pas dans le chiffre.
+
+**Écarter une ligne.** Une ligne non détectée qui n'a pas besoin de test (une trace de mise au point) s'écarte, avec
+une raison obligatoire : elle sort du chiffre et n'est plus proposée aux épreuves suivantes de ce dépôt. L'écart
+s'annule d'un clic.
+
+**Vérificateur « in place ».** Les cassures se posent alors dans ton dossier de travail, une à la fois. C'est un
+second réglage, coupé par défaut (*Épreuve dans le dossier de travail*). Le dossier doit être propre ; avant chaque
+cassure, Mergerie écrit une **note de remise** (le contenu d'origine du fichier, dans `<dossier de données>/epreuves/`,
+lisible par toi seul) ; à la fin, le dossier revient sur sa branche, octet pour octet. Si le serveur est coupé en
+pleine épreuve, la note est reprise au démarrage, sans lancer aucune commande : la cassure encore en place est
+retirée ; un fichier modifié entre-temps n'est **jamais** écrasé — l'alerte de remise le dit, et la note reste.
+
 ### Deux vérifications en même temps ?
 
 Ça dépend de ce qui tourne. Une vérification **mono-dépôt** est contenue dans son répertoire : une autre

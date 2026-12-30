@@ -81,6 +81,7 @@ const ALLOWED = [
   'mr_retention_days',
   'task_default_auto_push', 'task_default_ask_questions',
   'task_default_notify_jira', 'task_default_converge', 'task_default_plan_first',
+  'probe_enabled', 'probe_max', 'probe_in_place_enabled',
   'verify_jira_comment',
   'confluence_url', 'confluence_token', 'spec_marker', 'spec_team_instructions',
   'data_repo_url', 'data_repo_branch', 'data_sync_seconds', 'usage_share',
@@ -166,6 +167,14 @@ function updateConfig(patchRecu) {
   if ('mr_retention_days' in patch) {
     const d = parseInt(patch.mr_retention_days, 10);
     next.mr_retention_days = (!Number.isFinite(d) || d <= 0) ? 0 : Math.max(30, d);
+  }
+  /* L'épreuve du vérificateur : décochée par défaut (`'0'`/`'1'`), et dans le dossier de travail aussi ; de 1 à 10
+     cassures par épreuve, 4 par défaut. */
+  next.probe_enabled = String(next.probe_enabled) === '1' ? '1' : '0';
+  next.probe_in_place_enabled = String(next.probe_in_place_enabled) === '1' ? '1' : '0';
+  {
+    const pm = parseInt(next.probe_max, 10);
+    next.probe_max = Number.isFinite(pm) ? Math.min(10, Math.max(1, pm)) : 4;
   }
   // Clone sans blobs : booléen de CE poste, '0'/'1'.
   next.clone_blobless = String(next.clone_blobless) === '1' ? '1' : '0';
@@ -505,6 +514,9 @@ function updateConfig(patchRecu) {
       task_default_notify_jira = @task_default_notify_jira,
       task_default_converge = @task_default_converge,
       task_default_plan_first = @task_default_plan_first,
+      probe_enabled = @probe_enabled,
+      probe_max = @probe_max,
+      probe_in_place_enabled = @probe_in_place_enabled,
       agent_max_turns = @agent_max_turns,
       agent_daily_budget_usd = @agent_daily_budget_usd,
       agent_write_mode = @agent_write_mode,

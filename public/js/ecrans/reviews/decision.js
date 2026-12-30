@@ -44,6 +44,7 @@ const DECISION_CIBLES = {
   stack: { clic: '#reportDetail .meta [data-stack]' },
   deps: { clic: '#reportDetail .meta [data-deps]' },
   tests: { clic: '#reportDetail .meta [data-tests]' },
+  probe: { ouvrir: (b) => ouvrirDetailEpreuve(b.dataset.probe) },
 };
 
 const rdNombre = (n) => ({ n, count: n });
@@ -77,6 +78,8 @@ function phraseDecision(x) {
       texte: tr('report.decision.i.base-red-branch-green', { verifier: x.verifier }), go: 'verif',
       html: `${esc(tr('verify.badge.base'))} <span class="vb-ko" aria-hidden="true">✗</span> · ${esc(tr('verify.badge.branch'))} <span class="vb-ok" aria-hidden="true">✓</span>`,
     };
+    // L'épreuve du vérificateur : une information qui mène à son détail, sans couleur de verdict.
+    case 'probe': return { texte: tr('report.decision.i.probe', { n: x.detected, detected: x.detected, total: x.total, verifier: x.verifier }), go: 'probe', probe: x.probe };
     case 'drafts': return { texte: tr('report.decision.i.drafts', rdNombre(x.n)), go: 'drafts' };
     case 'minor-uncertain': return { texte: tr('report.decision.i.minor-uncertain', rdNombre(x.n)), go: 'findings' };
     case 'minor-disappeared': return { texte: tr('report.decision.i.minor-disappeared', rdNombre(x.n)), go: 'findings' };
@@ -87,7 +90,7 @@ const itemDecision = (x, cls = '') => {
   const p = phraseDecision(x);
   if (p.html) return `<button type="button" class="rd-item rd-lien" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}" title="${esc(p.texte)}">${p.html}</button>`;
   return p.go
-    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</button>`
+    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${p.probe ? ` data-probe="${Number(p.probe)}"` : ''}>${esc(p.texte)}</button>`
     : `<span class="rd-item ${cls}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</span>`;
 };
 
@@ -181,7 +184,7 @@ function decisionHtml(d) {
 function cablerDecision() {
   $$('#reportDecision [data-decision-go]').forEach((b) => {
     const c = DECISION_CIBLES[b.dataset.decisionGo];
-    const cible = c && $(c.clic || c.vers);
+    const cible = c && (c.ouvrir || $(c.clic || c.vers));
     b.disabled = !cible;
     b.classList.toggle('rd-lien', !!cible);
   });
@@ -190,6 +193,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('#reportDecision [data-decision-go]');
   if (!b) return;
   const c = DECISION_CIBLES[b.dataset.decisionGo];
+  if (c && c.ouvrir) { c.ouvrir(b); return; }
   const cible = c && $(c.clic || c.vers);
   if (!cible) return;
   if (c.clic) { cible.click(); return; }

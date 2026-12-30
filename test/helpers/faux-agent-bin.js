@@ -7,7 +7,7 @@
 
    LE SCÉNARIO : `mode`, ou `genre=mode,genre=mode,*=mode`. Le genre de l'appel se lit dans le prompt, au
    bloc que Mergerie y demande : `questions` (session qui peut demander), `review` (FINDINGS), `controle`
-   (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
+   (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `epreuve` (PROBE), `merge` (F1H1), `code` sinon. `MERGERIE_FAUX_AGENT` dans
    l'environnement l'emporte sur le fichier (passé par `MERGERIE_AGENT_ENV`, la liste blanche de l'agent).
 
    LES MODES :
@@ -23,6 +23,7 @@
      vide          rien sur la sortie, code 0
      delai         ne rend jamais la main (le délai de l'agent doit le tuer)
      code-1        un message sur stderr, code de sortie 1
+     derive        écrit dans le dossier (qu'il devait seulement lire), puis répond comme `bien`
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -48,6 +49,7 @@ function genreDe() {
   if (nonceDe('FINDINGS')) return 'review';
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
+  if (nonceDe('PROBE')) return 'epreuve';
   if (/<<<F\d+H\d+ \S+/.test(prompt)) return 'merge';
   if (nonceDe('QUESTIONS')) return 'questions';
   return 'code';
@@ -110,12 +112,26 @@ function corps() {
     return Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
   }
   if (genre === 'diagnostic') return [`cause: ${cause}`, 'preuve: lu par le faux agent'];
+  /* L'épreuve : une cassure par ligne candidate (`- CAND fichier:ligne :: contenu`) qu'il sait casser, `>=` → `>`,
+     `true` → `false`, `===` → `!==`, sinon un `return` vidé ; plus, si le scénario le dit, une proposition sur un
+     fichier de test (`epreuve=bien` reste propre). */
+  if (genre === 'epreuve') {
+    const lignes = [];
+    for (const m of prompt.matchAll(/^- CAND (.+?):(\d+) :: (.*)$/gm)) {
+      const avant = m[3];
+      const apres = avant.includes('>=') ? avant.replace('>=', '>') : avant.includes('true') ? avant.replace('true', 'false')
+        : avant.includes('===') ? avant.replace('===', '!==') : /return \S/.test(avant) ? avant.replace(/return .*/, 'return undefined;') : null;
+      if (apres) lignes.push(JSON.stringify({ file: m[1], line: Number(m[2]), before: avant, after: apres, rule: 'faux agent' }));
+    }
+    if (mode === 'hors-diff') lignes.push(JSON.stringify({ file: 'test/prix.test.js', line: 1, before: 'x', after: 'y', rule: 'test' }));
+    return lignes;
+  }
   if (genre === 'questions') {
     return [JSON.stringify([{ id: 'q1', question: 'Quel port écouter ?', context: 'Le dépôt en cite deux.', options: [{ value: '8080', label: '8080' }, { value: '9090', label: '9090' }] }])];
   }
   return [];
 }
-const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS' })[genre];
+const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS', epreuve: 'PROBE' })[genre];
 const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBloc()} ${nonce}>>>`].join('\n');
 
 function blocMerge(n) {
@@ -164,6 +180,8 @@ function sortie() {
       if (genre !== 'questions') return sortieBien();
       return `${bloc(nonce, ['[{"id": "q1", "question": "Quel port'])}`;
     case 'sans-commit': return '# Fait\n\nC’est fait (mais rien n’a changé).';
+    // Écrit dans le dossier qu'il devait seulement lire, puis répond bien : la garde d'intégrité doit l'arrêter.
+    case 'derive': coder(); return sortieBien();
     case 'vide': return '';
     default: return sortieBien();
   }

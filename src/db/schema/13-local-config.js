@@ -67,6 +67,10 @@ const COLONNES_LOCALES = [
   ['task_default_notify_jira', 'INTEGER DEFAULT 0'],
   ['task_default_converge', 'INTEGER DEFAULT 0'],
   ['task_default_plan_first', 'INTEGER DEFAULT 0'],
+  // L'épreuve du vérificateur : décochée par défaut sur le poste, comme l'épreuve dans le dossier de travail.
+  ["probe_enabled", "TEXT DEFAULT '0'"],
+  ['probe_max', 'INTEGER DEFAULT 4'],
+  ["probe_in_place_enabled", "TEXT DEFAULT '0'"],
   /* CLONE SANS LES BLOBS (`--filter=blob:none`) : un dépôt de dix ans se clone en secondes, git va
      chercher le contenu d'un fichier au moment où on le lit. Le choix de CE poste, pour ses clones
      À VENIR — un clone existant ne change pas. Décoché par défaut : un agent qui lit beaucoup de

@@ -117,7 +117,7 @@ function entreesAutorisees(texte) {
 /** Le contrôle d'intégrité après coup : en mode sécurisé, et toujours sous politique (P1). */
 const integriteExigee = () => modeSecurise() || politique.appliquee();
 
-const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test', 'check', 'security']);
+const LECTURE = new Set(['review', 'explain', 'question', 'modify', 'explore', 'ask', 'test', 'check', 'security', 'probe']);
 const ECRITURE = new Set(['code', 'fix', 'converge', 'local', 'task', 'rebase']);
 
 const OUTILS_LECTURE = ['Read', 'Glob', 'Grep', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git diff:*)', 'Bash(git blame:*)'];
