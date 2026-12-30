@@ -43,8 +43,12 @@ const CATALOGUE = [
     contenu: 'todos partagées', retention: 'tant que la todo existe' },
   { cle: 'pipelines', tables: ['pipeline'], requiert: [], sensibilite: 'autorisee',
     contenu: 'définitions de pipelines partagées', retention: 'tant que le pipeline existe' },
-  { cle: 'chantiers', tables: ['workspace', 'workspace_decision', 'workspace_file'], requiert: [], sensibilite: 'autorisee',
-    contenu: 'chantiers partagés, leurs décisions et leurs fichiers cochés « partager »', retention: 'tant que le chantier existe' },
+  { cle: 'chantiers', tables: ['workspace', 'workspace_decision'], requiert: [], sensibilite: 'autorisee',
+    contenu: 'chantiers partagés et leurs décisions', retention: 'tant que le chantier existe' },
+  /* À PART, ET SENSIBLE : un fichier déposé est un document quelconque (maquette, export, PDF). Une politique qui
+     ouvrait `chantiers` avant eux ne les ouvre pas : il faut nommer la catégorie. */
+  { cle: 'chantier-fichiers', tables: ['workspace_file'], requiert: ['chantiers'], sensibilite: 'sensible',
+    contenu: 'fichiers de chantier cochés « partager » : documents déposés, binaire compris', retention: 'tant que le fichier existe' },
 ];
 /* Le nom d'avant le catalogue, cité par l'exemple du guide d'administration : il reste valide. */
 const ALIAS = { review: 'reviews', verifiers: 'verificateurs', settings: 'reglages', rules: 'regles', groups: 'groupes' };

@@ -76,6 +76,9 @@ const EXCEPTIONS = {
 
 /* L'extension d'un fichier joint, `.png` à défaut : le dépôt nomme l'image par l'uid de sa
    ligne, mais garde le type — un `.png` renommé `.jpg` ne s'afficherait nulle part. */
+// Les types qu'un chantier accepte en dépôt (les mêmes que `app/lib/pieces`, que cette couche ne peut pas importer).
+const EXTENSIONS_FICHIER_CHANTIER = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'md', 'csv', 'tsv', 'json', 'yml', 'yaml', 'xml', 'html', 'log',
+  'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'rtf']);
 const extensionDe = (chemin) => {
   const m = /(\.[A-Za-z0-9]{1,5})$/.exec(String(chemin || ''));
   return m ? m[1].toLowerCase() : '.png';
@@ -2129,6 +2132,9 @@ const REGISTRE = [
       if (!doc || !doc.uid || !doc.workspace || !doc.name) return null;
       // Les deux identifiants deviennent des noms de dossier et de fichier sur ce poste : rien d'autre qu'un identifiant.
       if (![doc.uid, doc.workspace].every((x) => /^[0-9A-Za-z_-]{1,64}$/.test(String(x)))) return null;
+      // `file` n'est pas un chemin : c'est le binaire de CETTE fiche, d'un type qu'un chantier accepte — rien d'autre.
+      const ext = /^[0-9A-Za-z_-]{1,64}\.([a-z0-9]{1,5})$/.exec(String(doc.file || ''));
+      if (!ext || doc.file !== `${doc.uid}.${ext[1]}` || !EXTENSIONS_FICHIER_CHANTIER.has(ext[1])) return null;
       const local = ctx.copierDepuisDepot(
         doc.file ? `workspace-files/${doc.workspace}/${doc.file}` : null,
         `chantiers/${doc.workspace}`,

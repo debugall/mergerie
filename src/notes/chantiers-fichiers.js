@@ -32,7 +32,12 @@ const chantier = (uid) => {
   if (!w) throw erreur('err.chantier.introuvable', {}, 404);
   return w;
 };
-const dossierDe = (uid) => path.join(DATA_DIR, 'chantiers', String(uid));
+/* L'uid d'un chantier peut venir du dépôt de l'équipe (un chantier reçu) : il devient un nom de dossier, donc rien
+   d'autre qu'un identifiant — jamais un chemin. */
+const dossierDe = (uid) => {
+  if (!/^[0-9A-Za-z_-]{1,64}$/.test(String(uid))) throw erreur('err.chantier.introuvable', {}, 404);
+  return path.join(DATA_DIR, 'chantiers', String(uid));
+};
 
 /* ---------- Fichiers ---------- */
 
@@ -81,7 +86,7 @@ function retirer(fuid) {
 function oublierChantier(uid) {
   for (const f of db.prepare('SELECT rowid id FROM workspace_file WHERE workspace_uid = ?').all(String(uid))) store.supprimer('workspace_file', f.id);
   db.prepare('DELETE FROM workspace_local_dir WHERE workspace_uid = ?').run(String(uid));
-  try { fs.rmSync(dossierDe(uid), { recursive: true, force: true }); } catch { /* rien à retirer */ }
+  try { fs.rmSync(dossierDe(uid), { recursive: true, force: true }); } catch { /* rien à retirer, ou un uid qui n'est pas un nom de dossier */ }
 }
 /** Le chantier se partage ou cesse de l'être : ses fichiers cochés suivent (rien ne les a touchés, on les met dans la file). */
 function suivrePartage(uid) {

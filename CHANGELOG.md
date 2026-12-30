@@ -25,7 +25,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **Workspaces hold files and local repositories.** Drop images, PDFs or documents into a workspace, open them
   from its page, tick them to attach them to a question, a session or a ticket plan (**Schedule**). Each file
   has its own **Share** box — it reaches the team only when ticked. Local repositories named in a workspace
-  come already chosen in "Coding on a local repository".
+  come already chosen in "Coding on a local repository". Under an organization policy, files are their own
+  sensitive category (`chantier-fichiers`): they are shared only when the policy names it.
 
 ### Changed
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer

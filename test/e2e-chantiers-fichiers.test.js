@@ -120,6 +120,24 @@ describe('Chantier : fichiers et dépôts locaux', () => {
     assert.ok(chemin.startsWith(app.dataDir), 'le binaire est recopié dans les données de ce poste');
   });
 
+  test('fiche reçue hostile : un `file` ou un identifiant qui n’en est pas un est refusé, rien n’est recopié', () => {
+    const reg = require('../src/data/store-registry').REGISTRE.find((e) => e.table === 'workspace_file');
+    const copies = [];
+    const ctx = { copierDepuisDepot: (...a) => { copies.push(a); return '/tmp/x'; } };
+    const base = { uid: uidDe('H0ST1LE'), workspace: ws.uid, name: 'a.md', created_at: '2026-12-20T10:00:00.000Z' };
+    for (const doc of [
+      { ...base, file: '../../.git/config' },
+      { ...base, file: `${base.uid}.exe` },
+      { ...base, file: 'autre.md' },
+      { ...base, file: `${base.uid}.md`, workspace: '../ailleurs' },
+      { ...base, file: '../x.md', uid: '../x' },
+    ]) assert.equal(reg.fromFile(doc, ctx), null, JSON.stringify(doc));
+    assert.deepEqual(copies, [], 'aucune copie tentée');
+    assert.ok(reg.fromFile({ ...base, file: `${base.uid}.md` }, ctx), 'la fiche bien formée passe');
+    const c = require('../src/data/categories').CATALOGUE.find((x) => x.cle === 'chantier-fichiers');
+    assert.deepEqual([c.sensibilite, c.tables, c.requiert], ['sensible', ['workspace_file'], ['chantiers']], 'les fichiers ne s’ouvrent sous politique que nommés');
+  });
+
   test('dépôts locaux : un projet d’un répertoire de ce poste, sinon refusé ; propres au poste', async () => {
     assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/local-dirs`, { root_id: idRacine, name: 'inconnu' })).status, 400);
     assert.equal((await app.api('POST', `/api/workspaces/${ws.uid}/local-dirs`, { root_id: 99999, name: 'api' })).status, 400);
