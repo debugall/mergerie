@@ -28,6 +28,25 @@ const DEBUT_RELEVE = (n) => `<<<CRITERES ${n}`;
 const FIN_RELEVE = (n) => `CRITERES ${n}>>>`;
 const DEBUT_JUGEMENT = (n) => `<<<JUGEMENT ${n}`;
 const FIN_JUGEMENT = (n) => `JUGEMENT ${n}>>>`;
+/* LA FIN D'UN BLOC, LUE AVEC TOLÉRANCE : `NOM nonce` en début de ligne, suivi de zéro à trois chevrons. Un agent (Codex,
+   mesuré par `evals/lecteur-criteres`) en perd parfois un, et une réponse juste était rejetée comme illisible. Le nonce
+   reste exigé — une donnée ne le connaît pas —, et un bloc sans fin (tronqué) reste refusé. Rend `{ debut, fin }` : le
+   corps, et où il s'arrête ; `null` sans fin. */
+function finDeBloc(s, nom, nonce, depuis) {
+  const re = new RegExp(`(^|\n)[ \t]*${nom} ${String(nonce).replace(/[^0-9a-zA-Z]/g, '')}[ \t]*>{0,3}[ \t]*(?=\r?\n|$)`, 'g');
+  re.lastIndex = depuis;
+  const m = re.exec(s);
+  return m ? m.index + m[1].length : -1;
+}
+/* LE DERNIER BLOC FERMÉ du texte : `{ i, j }` (où commence son ouverture, où commence sa fin), ou `null`. Une ouverture laissée seule
+   APRÈS le vrai bloc (Codex en écrit parfois une, vide, sous ses lignes) ne fait plus perdre la réponse. */
+function dernierBlocFerme(s, debut, nom, nonce) {
+  for (let k = s.lastIndexOf(debut); k >= 0; k = k > 0 ? s.lastIndexOf(debut, k - 1) : -1) {
+    const j = finDeBloc(s, nom, nonce, k + debut.length);
+    if (j >= 0) return { i: k, j };
+  }
+  return null;
+}
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const plat = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -79,10 +98,9 @@ function prochainId(pris) {
  */
 function lireReleve(texte, nonce, { depots = [] } = {}) {
   const s = String(texte || '');
-  const i = s.lastIndexOf(DEBUT_RELEVE(nonce));
-  if (i < 0) return { criteres: [], erreur: 'absent', trop: false };
-  const j = s.indexOf(FIN_RELEVE(nonce), i);
-  if (j < 0) return { criteres: [], erreur: 'absent', trop: false };
+  const b = dernierBlocFerme(s, DEBUT_RELEVE(nonce), 'CRITERES', nonce);
+  if (!b) return { criteres: [], erreur: 'absent', trop: false };
+  const { i, j } = b;
   let brut;
   try { brut = JSON.parse(s.slice(i + DEBUT_RELEVE(nonce).length, j).trim()); } catch { return { criteres: [], erreur: 'illisible', trop: false }; }
   if (!Array.isArray(brut)) return { criteres: [], erreur: 'illisible', trop: false };
@@ -169,10 +187,9 @@ const nomTest = (preuve) => {
  */
 function lireJugement(texte, nonce, cids) {
   const s = String(texte || '');
-  const i = s.lastIndexOf(DEBUT_JUGEMENT(nonce));
-  if (i < 0) return null;
-  const j = s.indexOf(FIN_JUGEMENT(nonce), i);
-  if (j < 0) return null;
+  const b = dernierBlocFerme(s, DEBUT_JUGEMENT(nonce), 'JUGEMENT', nonce);
+  if (!b) return null;
+  const { i, j } = b;
   const attendus = new Set(cids);
   const out = new Map();
   for (const ligne of s.slice(i + DEBUT_JUGEMENT(nonce).length, j).split('\n')) {

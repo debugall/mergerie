@@ -74,6 +74,21 @@ describe('lire le jugement', () => {
     assert.equal(m.get('C3').appui, null, 'quatre colonnes : pas d’appui');
     assert.equal(pur.lireJugement('rien', N, ['C1']), null, 'bloc absent');
   });
+  test('la fin du bloc : un chevron perdu ou trois, toujours au nonce et en début de ligne ; sans fin, rien', () => {
+    const corps = `${pur.DEBUT_JUGEMENT(N)}\nC1 | tenu | t | ok\n`;
+    for (const fin of [`JUGEMENT ${N}>>>`, `JUGEMENT ${N}>>`, `JUGEMENT ${N}>`, `JUGEMENT ${N}`, `  JUGEMENT ${N} >>> `]) {
+      const lus = pur.lireJugement(`${corps}${fin}\ntokens used`, N, ['C1']);
+      assert.equal(lus && lus.get('C1').verdict, 'held', JSON.stringify(fin));
+    }
+    assert.equal(pur.lireJugement(corps, N, ['C1']), null, 'tronqué : pas de fin, pas de verdict');
+    assert.equal(pur.lireJugement(`${corps}JUGEMENT autre>>>`, N, ['C1']), null, 'la fin d’un autre nonce ne ferme rien');
+    assert.equal(pur.lireJugement(`${corps}texte JUGEMENT ${N}>>>`, N, ['C1']), null, 'en milieu de ligne, ce n’est pas une fin');
+    const rouvert = pur.lireJugement(`${corps}JUGEMENT ${N}>>>\n${pur.DEBUT_JUGEMENT(N)}\n`, N, ['C1']);
+    assert.equal(rouvert && rouvert.get('C1').verdict, 'held', 'une ouverture laissée seule après le bloc ne le fait pas perdre');
+    const r = pur.lireReleve(`${pur.DEBUT_RELEVE(N)}\n[{"enonce":"A"}]\nCRITERES ${N}>>\n`, N);
+    assert.deepEqual([r.erreur, r.criteres.length], [null, 1], 'le relevé aussi');
+  });
+
   test('citation et noms de test', () => {
     assert.deepEqual(pur.lireCitation('lecture: `src/a.js:12`'), { file: 'src/a.js', line: 12 });
     assert.equal(pur.lireCitation('../etc/passwd:1'), null);
