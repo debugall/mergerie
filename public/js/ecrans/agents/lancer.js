@@ -289,12 +289,15 @@ onEl($('#agentTry'), 'click', async () => {
    vivent dans « Exploration » : filtrer « Codage » ne montrait rien. Et l'ordre compte —
    changer de saveur remet le filtre à zéro. */
 function ouvrirSessionsAgent(a) {
-  navTab('task');
+  /* TOUT EST POSÉ AVANT D'OUVRIR L'ONGLET, qui charge la liste lui-même : la recharger derrière jetait sa réponse et
+     faisait attendre une seconde fois, devant les cartes d'avant. Ce qu'on a déjà s'affiche filtré tout de suite. */
   const saveur = a.kind === 'code' ? 'code' : 'explore';
   const onglet = $(`#tab-task .subnav [data-kind="${saveur}"]`);
   if (onglet && !onglet.classList.contains('active')) onglet.click();
   poserFiltreAgent(a.id);
-  return loadTasks();
+  if (allTasks.some((t) => Number(t.agent_id) === Number(a.id))) renderTasks();
+  else $('#taskList').innerHTML = `<div class="muted">${esc(tr('ui.combo.loading'))}</div>`;
+  navTab('task');
 }
 
 /* UN REFUS DU SERVEUR SE DIT, il ne remonte pas en « erreur inattendue ». « Dupliquer » et

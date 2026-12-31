@@ -273,6 +273,27 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
       null, { timeout: 5000 });
   });
 
+  test('« Ses sessions » affiche ce qu’on a déjà sans attendre le serveur, et ne charge la liste qu’une fois', async () => {
+    await allerListe();
+    let lectures = 0; let liberer;
+    const verrou = new Promise((ok) => { liberer = ok; });
+    const retenir = async (route) => { lectures += 1; await verrou; await route.continue(); };
+    await page.route((u) => u.pathname === '/api/tasks', retenir);
+    try {
+      await carte('Coureur').locator('.btn-agent-runs').click();
+      await page.waitForSelector('#tab-task.active');
+      // La réponse est retenue : ces cartes viennent de la liste déjà en main, filtrée.
+      await page.waitForFunction(() => {
+        const l = [...document.querySelectorAll('#taskList .task-row')];
+        return l.length > 0 && l.every((x) => /Coureur/.test(x.textContent));
+      });
+      const reponse = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tasks');
+      liberer();
+      await reponse;
+      assert.equal(lectures, 1);
+    } finally { liberer(); await page.unroute((u) => u.pathname === '/api/tasks').catch(() => {}); await page.unrouteAll({ behavior: 'wait' }); }
+  });
+
   test('« Coder » d’un agent qui code ouvre la session de codage pré-remplie sur ses dépôts', async () => {
     await app.api('POST', '/api/agents', {
       name: 'Codeur borné', kind: 'code', scope_kind: 'repos', prompt_template: 'Corrige : {question}',
