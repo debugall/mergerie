@@ -19,7 +19,8 @@ const MAX_LIGNES = 200;
    plus récente à la plus ancienne. Le préfiltre `instr` évite de lire toute la table. */
 function verificationsAuCommit(repoId, sha) {
   if (!sha) return [];
-  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json, head_run_json, head_passed_json FROM verification
+  // Sans `head_passed_json` (jusqu'à des milliers de noms) : il se lit ensuite pour les seules vérifications retenues.
+  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json, head_run_json FROM verification
     WHERE status IN ('done','error') AND instr(targets_json, ?) > 0 ORDER BY id DESC LIMIT ${MAX_LIGNES}`).all(sha)
     .filter((v) => parse(v.targets_json, []).some((c) => c && !c.tel_quel && Number(c.repo_id) === Number(repoId) && c.head_sha === sha));
 }
@@ -51,10 +52,11 @@ function faitsPourTetes(tetes) {
     const derniere = new Map();
     for (const v of auCommit) { const k = v.verifier_id || `v${v.id}`; if (!derniere.has(k)) derniere.set(k, v); }
     const verts = new Set(); const rouges = new Set(); const ids = [];
+    const nomsVerts = db.prepare('SELECT head_passed_json FROM verification WHERE id = ?');
     for (const v of derniere.values()) {
       if (v.status !== 'done') continue;
       for (const f of ((parse(v.head_run_json, {}) || {}).failed || [])) if (f && f.test) rouges.add(f.test);
-      const n = verify.vertsDe(v);
+      const n = verify.vertsDe({ ...v, head_passed_json: (nomsVerts.get(v.id) || {}).head_passed_json });
       if (!n) continue;
       ids.push(v.id);
       for (const x of n.passed) verts.add(x);
@@ -62,10 +64,12 @@ function faitsPourTetes(tetes) {
     if (ids.length) {
       tests = { statut: 'fresh', passed: [...verts].filter((x) => !rouges.has(x)), failed: [...rouges], verification_ids: ids };
     } else if (auCommit.length) tests = { statut: 'unnamed', passed: [], failed: [...rouges] };
-    else if (verificationsDeBranche(h.repo_id, h.branch, h.sha).length) tests = { statut: 'stale', passed: [], failed: [] };
+    // Une seule recherche par tête : elle sert au « périmé » des tests et aux vérificateurs.
+    const deBranche = verificationsDeBranche(h.repo_id, h.branch, h.sha);
+    if (!ids.length && !auCommit.length && deBranche.length) tests = { statut: 'stale', passed: [], failed: [] };
     const verificateurs = new Map();
     for (const v of auCommit) if (v.verifier_id && !verificateurs.has(v.verifier_id)) verificateurs.set(v.verifier_id, { verdict: verdictDe(v), stale: false, verification_id: v.id });
-    for (const v of verificationsDeBranche(h.repo_id, h.branch, h.sha)) {
+    for (const v of deBranche) {
       if (v.verifier_id && !verificateurs.has(v.verifier_id)) verificateurs.set(v.verifier_id, { verdict: verdictDe(v), stale: true, verification_id: v.id });
     }
     parDepot.set(Number(h.repo_id), { tests: tests.statut === 'unnamed' ? { ...tests, statut: 'none', unnamed: true } : tests, verificateurs });
@@ -178,11 +182,17 @@ function resumeParMr(mrs) {
   if (!(mrs || []).length) return out;
   // Un seul coup d'œil pour toutes : la plupart des MR ne viennent d'aucune session à critères.
   if (!db.prepare("SELECT 1 FROM criteria_set WHERE status = 'validated' LIMIT 1").get()) return out;
+  /* Puis seulement les MR qui PEUVENT avoir une liste validée : la leur, ou celle d'une session de leur dépôt et de leur
+     branche. Deux requêtes pour toutes, au lieu de chercher l'origine et la liste de chaque MR ouverte. */
+  const avecListe = new Set(db.prepare("SELECT DISTINCT mr_id FROM criteria_set WHERE status = 'validated' AND mr_id IS NOT NULL").all().map((r) => Number(r.mr_id)));
+  const sessions = new Set(db.prepare(`SELECT DISTINCT tt.repo_id, tt.branch FROM criteria_set s JOIN task_target tt ON tt.task_id = s.task_id
+    WHERE s.status = 'validated' AND s.task_id IS NOT NULL`).all().map((r) => `${r.repo_id}\0${r.branch}`));
   const origine = db.prepare(SQL_ORIGINE);
   for (const m of mrs) {
     /* UNE MR D'UN FORK n'est pas celle de la session, même si sa branche porte le même nom : le verdict d'une autre
        tête ne s'y affiche pas (la règle de `verifs-mr` et de `tetesCourantes`). */
     if (!m) continue;
+    if (!avecListe.has(Number(m.id)) && !(Number(m.is_fork || 0) === 0 && sessions.has(`${m.repo_id}\0${m.source_branch}`))) continue;
     const task = m.source_branch && Number(m.is_fork || 0) === 0 ? origine.get(m.repo_id, m.source_branch) : null;
     const p = task && criteres.actif(task) ? criteres.porteurTache(task) : criteres.porteurMr(m.id);
     if (!p) continue;

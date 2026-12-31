@@ -234,6 +234,21 @@ function detailDesTests(verifier, dir, resultats, onLog, prefixe = null, depuis 
    réussie » qui a fini en 0 au run précédent — à une condition : les MÊMES commits, dépôt par dépôt, pour ce rôle
    (base ou head). Un commit de plus, et un vert obtenu sur l'ancien code ne prouve plus rien : tout est rejoué. */
 const shasDe = (repos) => Object.fromEntries(repos.map((r) => [r.name, r.sha || '']));
+
+/* LES NOMS DES TESTS VERTS ne servent qu'aux critères d'acceptation (`session/criteres-faits.js` : « prouvé par CE
+   test »), et ils pèsent jusqu'à des milliers de lignes par vérification, partagées avec l'équipe. On ne les garde
+   que pour un dépôt qui porte une liste de critères — d'une session ou d'une MR, brouillon compris. L'épreuve du
+   vérificateur collecte les siens à part. Lu en SQL ici plutôt que par `session/` : la vérification ne dépend pas
+   des critères. Une liste créée APRÈS une vérification ne voit pas ses tests nommés : revérifier les nomme. */
+function depotsACriteres(repos) {
+  const ids = [...new Set((repos || []).map((r) => Number(r.repo_id)).filter(Boolean))];
+  if (!ids.length) return false;
+  const marques = ids.map(() => '?').join(',');
+  return !!db.prepare(`SELECT 1 FROM criteria_set s
+    LEFT JOIN task_target tt ON tt.task_id = s.task_id
+    LEFT JOIN mr ON mr.id = s.mr_id
+    WHERE tt.repo_id IN (${marques}) OR mr.repo_id IN (${marques}) LIMIT 1`).get(...ids, ...ids);
+}
 function memesCommits(avant, repos) {
   const ici = shasDe(repos);
   const cles = Object.keys(ici);
@@ -994,7 +1009,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
       /* Les noms des tests VERTS de la tête : le verdict des critères d'une session (`session/criteres-faits.js`) ne dit
          « prouvé par ce test » que s'il l'a vu vert. La base n'en a pas besoin. */
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup, verts: role === 'head' });
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup, verts: role === 'head' && depotsACriteres(reposPrets) });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({

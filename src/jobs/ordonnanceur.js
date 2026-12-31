@@ -340,7 +340,9 @@ function setJobTarget(jobId, kind, id) {
   db.prepare('UPDATE job SET target_kind = ?, target_id = ? WHERE id = ?').run(kind, Number(id), jobId);
 }
 function startTaskJob(taskId, action = 'run', opts = {}) {
-  if (action !== 'push' && action !== 'push-all') clearTaskError(taskId, opts.targetIds);
+  /* Pousser n'efface pas l'erreur ; une lecture des critères ou un nouveau relevé (`laisserEtat`) non plus : ils
+     laissent la session telle quelle, frise et détail de l'erreur compris. */
+  if (action !== 'push' && action !== 'push-all' && action !== 'criteria-check' && !opts.laisserEtat) clearTaskError(taskId, opts.targetIds);
   const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
     VALUES ('task', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
   const jobId = info.lastInsertRowid;
@@ -424,8 +426,9 @@ function startConvergeSessionJob(taskId, opts = {}) {
 function conclureVerifAnnulee(e, now) {
   // Son pendant pour une épreuve : `queued` → `stopped`, ses cassures non jouées en `skipped`.
   if (e.kind === 'probe' && e.probeId) { require('../verify/epreuve').conclureAnnulee(e.probeId); return; }
-  // Une lecture des critères d'une MR retirée de la file : sa ligne ne reste pas « en file ».
-  if (e.kind === 'criteria' && e.opts && e.opts.checkId) {
+  /* Une lecture des critères retirée de la file — d'une MR (`criteria`) ou d'une session (`task` / `criteria-check`) :
+     sa ligne ne reste pas « en file », sinon `enCours` refuserait toute nouvelle lecture jusqu'au redémarrage. */
+  if ((e.kind === 'criteria' || (e.kind === 'task' && e.action === 'criteria-check')) && e.opts && e.opts.checkId) {
     db.prepare("UPDATE criteria_check SET status = 'stopped', finished_at = ? WHERE id = ? AND status IN ('queued','running')").run(now, e.opts.checkId);
     return;
   }

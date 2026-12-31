@@ -312,4 +312,33 @@ describe('Critères d’une merge request', () => {
       assert.equal(appelsDe('jugement')[0].head, shaFork, 'le lecteur a lu la tête du fork, une fois l’accord donné');
     });
   });
+
+  describe('une lecture de session retirée de la file', () => {
+    test('sa ligne passe « arrêtée », une nouvelle lecture repart, et l’erreur de la session reste', async () => {
+      const taskId = app.db.prepare("SELECT id FROM task WHERE criteria_first = 1 ORDER BY id DESC LIMIT 1").get().id;
+      const id73 = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 73).id;
+      // Une session restée en erreur : lire ses critères ne doit pas effacer ce qu'elle dit.
+      app.db.prepare("UPDATE task SET status = 'error', last_error = 'ERREUR-GARDEE' WHERE id = ?").run(taskId);
+      // Un relevé qui ne rend jamais la main occupe le dépôt : la lecture de la session attendra derrière lui.
+      faux.oublier(); faux.jouer('criteres=delai,*=bien');
+      const occupe = await app.api('POST', `/api/mrs/${id73}/criteria/releve`, { demande: 'Une demande' });
+      assert.equal(occupe.status, 200, occupe.text);
+      await attendreServeur(async () => appelsDe('criteres').length === 1, 'le relevé qui occupe a démarré');
+      const r = await app.api('POST', `/api/tasks/${taskId}/criteria/check`);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(app.db.prepare('SELECT status FROM criteria_check WHERE id = ?').get(r.body.check_id).status, 'queued');
+      assert.equal(app.db.prepare('SELECT last_error FROM task WHERE id = ?').get(taskId).last_error, 'ERREUR-GARDEE', 'lancer une lecture n’efface pas l’erreur');
+      // Retirée de la file : la ligne ne reste pas « en file », et une nouvelle lecture est acceptée.
+      assert.equal((await app.api('POST', '/api/jobs/stop', { job_id: r.body.id })).status, 200);
+      assert.equal(app.db.prepare('SELECT status FROM criteria_check WHERE id = ?').get(r.body.check_id).status, 'stopped');
+      const encore = await app.api('POST', `/api/tasks/${taskId}/criteria/check`);
+      assert.equal(encore.status, 200, encore.text);
+      // On range : la seconde lecture et le relevé qui occupait.
+      const stop = async (id) => { const x = await app.api('POST', '/api/jobs/stop', { job_id: id }); assert.ok([200, 409].includes(x.status), x.text); };
+      await stop(encore.body.id);
+      await stop(occupe.body.id);
+      await calme();
+      assert.equal(app.db.prepare('SELECT status FROM criteria_check WHERE id = ?').get(encore.body.check_id).status, 'stopped');
+    });
+  });
 });

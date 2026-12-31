@@ -96,6 +96,11 @@ describe('le contrôle ne fait que rétrograder', () => {
     assert.equal(motif(tenu('remise dès 100'), { tests: { statut: 'stale', passed: [], failed: [] } }), 'test-stale');
     assert.equal(motif(tenu('remise dès 100'), { tests: { statut: 'fresh', passed: ['suite › remise dès 100'], failed: ['suite › remise dès 100'] } }), 'test-red');
     assert.equal(motif(tenu('un autre'), vert), 'test-not-seen');
+    // Un nom court que plusieurs tests verts partagent ne désigne aucun d'eux : pas de promotion.
+    const deux = { tests: { statut: 'fresh', passed: ['panier › works', 'facture › works'], failed: [] } };
+    assert.equal(motif(tenu('works'), deux), 'test-ambiguous');
+    assert.equal(pur.controler(test1, tenu('panier › works'), deux).force, 'proven', 'le nom entier lève le doute');
+    assert.equal(pur.controler(test1, tenu('works'), { tests: { statut: 'fresh', passed: ['panier › works'], failed: [] } }).force, 'proven', 'un seul test : pas d’ambiguïté');
   });
   test('mode vérificateur et lecture ; non tenu sans raison, pas de ligne', () => {
     const v = { cid: 'C2', proof_mode: 'verificateur', verifier_id: 3 };

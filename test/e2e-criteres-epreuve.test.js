@@ -244,4 +244,31 @@ describe('Critères d’abord · le pont avec l’épreuve du vérificateur', ()
     assert.deepEqual([C1.retenu, C1.motif], ['unverifiable', 'test-red'], JSON.stringify(C1));
     assert.equal(ligne(v, 'C4').retenu.force, 'proven', 'l’autre test, vert chez « tap », reste une preuve');
   });
+
+  test('un dépôt sans critères : ses tests verts ne sont pas gardés nom par nom', async () => {
+    // Une copie du dépôt, enregistrée sous un autre projet, que rien ne relie à une liste de critères.
+    const autre = fs.mkdtempSync(path.join(os.tmpdir(), 'crit-ep-autre-'));
+    execFileSync('git', ['clone', '-q', app.db.prepare('SELECT url FROM repo WHERE id = ?').get(repoId).url, autre], { stdio: 'pipe' });
+    git(autre, 'config', 'receive.denyCurrentBranch', 'ignore');
+    const autreId = (await app.api('POST', '/api/repos', { project: 'grp/autre', url: autre })).body.id;
+    const sha = git(autre, 'rev-parse', 'origin/feature/prix');
+    app.state.mrs['grp/autre'] = [{
+      iid: 8, title: 'Prix, ailleurs', state: 'opened', source_branch: 'feature/prix', target_branch: 'main',
+      web_url: 'https://gitlab.test/grp/autre/-/merge_requests/8', sha, created_at: new Date().toISOString(), author: { name: 'A' },
+    }];
+    await app.api('POST', '/api/discover');
+    await calme();
+    const mr8 = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 8 && m.repo_id === autreId).id;
+    const vid = (await app.api('POST', '/api/verifiers', {
+      name: 'tap-autre', kind: 'commands', commands: [`node ${path.join(bin, 'tap.js')}`], timeout_s: 60, run_base: false,
+      repos: [{ repo_id: autreId, mode: 'worktree' }],
+    })).body.id;
+    assert.equal((await app.api('POST', `/api/mrs/${mr8}/verify`, { verifier_id: vid })).status, 200);
+    await calme();
+    const v = app.db.prepare('SELECT status, verdict, head_run_json, head_passed_json FROM verification WHERE verifier_id = ? ORDER BY id DESC LIMIT 1').get(vid);
+    assert.deepEqual([v.status, v.verdict], ['done', 'verified_pass']);
+    assert.ok(JSON.parse(v.head_run_json).total >= 2, 'les tests ont bien tourné et été comptés');
+    assert.equal(v.head_passed_json, null, 'sans liste de critères sur ce dépôt, aucun nom vert n’est gardé');
+  });
 });
+

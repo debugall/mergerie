@@ -61,7 +61,11 @@ const exigerLibre = (p) => { if (occupe(p)) throw criteres.erreur('session-occup
 
 /* Un relevé, une lecture : le job de la session, ou celui de la MR. */
 function lancer(p, action, opts) {
-  if (p.kind === 'task') return jobs.startTaskJob(p.id, action === 'releve' ? 'criteria-releve' : 'criteria-check', opts);
+  // Un relevé d'une liste déjà validée laisse la session telle quelle, comme la lecture (`runners/task.js`).
+  if (p.kind === 'task') {
+    const laisserEtat = action !== 'releve' || !!criteres.validee(p);
+    return jobs.startTaskJob(p.id, action === 'releve' ? 'criteria-releve' : 'criteria-check', { ...opts, ...(laisserEtat ? { laisserEtat: true } : {}) });
+  }
   return jobs.startCriteresMrJob(p.id, action, opts);
 }
 

@@ -91,13 +91,20 @@ async function preparer(x, verifierId) {
   if (String(cfg.probe_enabled) !== '1') throw criteres.erreur('epreuve-coupee');
   const { b, parDepot } = concernes(p);
   if (!parDepot.size) throw criteres.erreur('rien-a-eprouver');
+  // Chaque dépôt doit avoir sa MR AVANT d'en créer une seule : sinon la première épreuve resterait « en file », sans job.
+  const plan = [...parDepot].map(([repoId, cibles]) => ({ repoId, cibles, mr: mrDe(p, repoId) }));
+  if (plan.some((x) => !x.mr)) throw criteres.erreur('epreuve-sans-mr');
   const probes = [];
-  for (const [repoId, cibles] of parDepot) {
-    const mr = mrDe(p, repoId);
-    if (!mr) throw criteres.erreur('epreuve-sans-mr');
-    const tete = (b.lecture.heads || []).find((h) => Number(h.repo_id) === Number(repoId));
-    const marquees = await marquerEcartees(cfg, repoId, tete ? tete.sha : mr.current_sha, cibles);
-    probes.push(await epreuve.creer(mr.id, verifierId || null, cfg, { cibles: marquees, criteriaCheckId: b.lecture.id }));
+  try {
+    for (const { repoId, cibles, mr } of plan) {
+      const tete = (b.lecture.heads || []).find((h) => Number(h.repo_id) === Number(repoId));
+      const marquees = await marquerEcartees(cfg, repoId, tete ? tete.sha : mr.current_sha, cibles);
+      probes.push(await epreuve.creer(mr.id, verifierId || null, cfg, { cibles: marquees, criteriaCheckId: b.lecture.id }));
+    }
+  } catch (e) {
+    // Une création échoue en route : celles déjà faites ne partiront jamais — conclues, pas laissées en file.
+    for (const x of probes) epreuve.conclureAnnulee(x.id);
+    throw e;
   }
   db.prepare('UPDATE criteria_check SET probe_ids_json = ? WHERE id = ?').run(JSON.stringify(probes.map((p) => p.id)), b.lecture.id);
   return { probes };

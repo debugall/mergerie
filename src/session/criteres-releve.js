@@ -43,6 +43,8 @@ async function poserWorktrees(x, refs, quoi, onLog, { surBase = false } = {}) {
   const p = criteres.P(x);
   const cfg = getConfig();
   const out = [];
+  // Un échec sur un dépôt suivant (clone, worktree, règles d'agent) retire ceux déjà posés : rien ne reste sur le disque.
+  try {
   for (const tg of criteres.cibles(p)) {
     const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
     if (!repo) continue;
@@ -64,10 +66,13 @@ async function poserWorktrees(x, refs, quoi, onLog, { surBase = false } = {}) {
       const lue = surBase ? base : tg.branch;
       const examen = await examinerLu(clone, base, wt.sha);
       if (examen && examen.fichiers.length && !configagent.accepte(repo, lue, examen.empreinte)) {
-        await retirerWorktrees(out);
         throw configagent.erreur(t('err.agent-config.touched', { branch: lue, files: examen.fichiers.join(', ') }), examen);
       }
     }
+  }
+  } catch (e) {
+    await retirerWorktrees(out);
+    throw e;
   }
   return out;
 }

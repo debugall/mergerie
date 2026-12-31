@@ -226,7 +226,11 @@ function controler(critere, lu, faits = {}) {
     if (t.statut === 'none') return non('test-no-verification');
     if (t.statut === 'stale') return non('test-stale');
     if ((t.failed || []).some((x) => memeTest(x, nom))) return non('test-red');
-    if (!(t.passed || []).some((x) => memeTest(x, nom))) return non('test-not-seen');
+    const vus = [...new Set((t.passed || []).filter((x) => memeTest(x, nom)))];
+    if (!vus.length) return non('test-not-seen');
+    /* PLUSIEURS TESTS VERTS finissent par le nom cité (« works », « renders ») et aucun n'est ce nom en entier : on ne sait
+       pas lequel prouve, le rapprochement ne promeut pas. */
+    if (vus.length > 1 && !vus.some((x) => plat(x, 2000).toLowerCase() === plat(nom, 2000).toLowerCase())) return non('test-ambiguous');
     return { retenu: 'held', force: 'proven', motif: null };
   }
   if (critere.proof_mode === 'verificateur') {
