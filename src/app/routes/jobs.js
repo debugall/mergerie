@@ -150,6 +150,8 @@ function jobLogPayload(job, after) {
     running_ids: jobs.runningJobs().map((j) => j.id),
     queued: jobs.queueCount(),
     message: job.message,
+    // En file : pourquoi il n'a pas démarré.
+    wait_reason: job.status === 'queued' ? jobs.raisonAttente(job) : null,
     total: job.total,
     done_count: job.done_count,
     // Horodatages du job : le front en tire le temps écoulé. Il les calcule à partir de la

@@ -3,6 +3,7 @@
    Extrait de jobs.js (réorganisation de src/ par couches) : les corps sont ceux d'origine, au mot près. */
 const path = require('node:path');
 const db = require('../db');
+const { t } = require('../core/i18n');
 const { stripAnsi } = require('../../public/runtime/ansi-runtime.js');
 
 /* File d'attente SÉQUENTIELLE : un job à la fois, les suivants attendent. L'état est
@@ -94,9 +95,9 @@ function jobKeys(entry) {
   const targetsOf = (taskId) => db.prepare('SELECT repo_id FROM task_target WHERE task_id = ?').all(taskId);
   /* Un job de plugin ne touche que ce qu'il DÉCLARE (`touches`, posé par `ctx.jobs.start`) : un dépôt, un dossier. Sans déclaration (Docker), aucun clone — il tourne avec tout le monde. */
   if (String(entry.kind).startsWith('plugin:')) {
-    const t = (entry.payload && entry.payload.touches) || {};
-    for (const id of t.repoIds || []) repo(id);
-    for (const d of t.dirs || []) keys.add(`dir:${d}`);
+    const touches = (entry.payload && entry.payload.touches) || {};
+    for (const id of touches.repoIds || []) repo(id);
+    for (const d of touches.dirs || []) keys.add(`dir:${d}`);
     return keys;
   }
   switch (entry.kind) {
@@ -277,6 +278,20 @@ function conflictsWithRunning(entry) {
   const mine = jobKeys(entry);
   return [...active].filter(([, a]) => keysClash(mine, jobKeys(a.entry))).map(([id]) => id);
 }
+/* POURQUOI CE JOB N'A PAS ENCORE DÉMARRÉ, en une phrase — null s'il n'est pas en file. Le bandeau montre un job en file
+   quand plus aucun n'est « en cours » en base : le bloquant a souvent déjà son statut final, mais reste actif le temps de
+   ranger sa sortie (carte, pages). Le dire, sinon on croit la file bloquée derrière un job terminé. */
+function raisonAttente(job) {
+  const entry = queue.find((e) => e.jobId === job.id);
+  if (!entry) return null;
+  const bloquants = conflictsWithRunning(entry);
+  if (bloquants.length) {
+    if (job.kind === 'verify' && job.message && job.message !== 'en file') return job.message;   // plus précis : `direAttenteVerif`
+    const encore = db.prepare(`SELECT COUNT(*) n FROM job WHERE status = 'running' AND id IN (${bloquants.map(() => '?').join(',')})`).get(...bloquants).n;
+    return t(encore ? 'job.wait.after' : 'job.wait.finishing', { ids: bloquants.join(', #') });
+  }
+  return t(parallelBusy() ? 'job.wait.max' : 'job.wait.turn', { max: MAX_RUNNING });
+}
 /* Ce qu'il faut pour REJOUER un job. On mémorise l'intention (quelle fonction, sur quel
    objet), pas les lignes traitées : pour une review, la liste se re-déduit de l'état des MR,
    donc relancer reprend là où l'arrêt a eu lieu au lieu de refaire ce qui est fait.
@@ -369,5 +384,5 @@ function notifierFinDeJob(jobId) {
 
 module.exports = {
   surFinDeJob, notifierFinDeJob,
-  queue, active, MAX_RUNNING, activeJob, currentJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, setJob, insertLog, logLine, mrsToReview, mrRowById, jobKeys, jobTargets, runningTargets, keysClash, conflictsWithRunning, RETRYABLE, rememberRetry, canRetry, marquerFinExecution, reposDUnVerify, verifyBloquePar, RUNNERS, enregistrer,
+  queue, active, MAX_RUNNING, activeJob, currentJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, setJob, insertLog, logLine, mrsToReview, mrRowById, jobKeys, jobTargets, runningTargets, keysClash, conflictsWithRunning, raisonAttente, RETRYABLE, rememberRetry, canRetry, marquerFinExecution, reposDUnVerify, verifyBloquePar, RUNNERS, enregistrer,
 };

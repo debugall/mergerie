@@ -79,6 +79,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **A job waiting its turn says why.** The banner showed an untranslated “queued” under “Main job”. It now reads “queued”
+  with the reason — the job it waits for, one still storing its results, or the limit of simultaneous jobs.
 - **A repository no longer stays stuck after a Stop.** Interrupting git at the wrong moment could leave a lock in the
   clone, and every later run failed on “could not lock config file”. The abandoned lock is now removed at the next run.
 - **A red verifier is no longer hidden by another that passed after it.** A merge request with two verifiers showed
