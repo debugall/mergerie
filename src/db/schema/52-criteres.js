@@ -13,6 +13,11 @@
 const db = require('../connexion');
 
 try { db.exec('ALTER TABLE task ADD COLUMN criteria_first INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+/* LES NOMS DES TESTS VERTS D'UNE VÉRIFICATION (jusqu'à 20 000, `verify.MAX_VERTS`), À PART de `head_run_json` : la liste des
+   merge requests relit `head_run_json` de chaque vérification, et 20 000 noms y pèsent 1,7 Mo par ligne. Seuls les critères
+   et l'épreuve lisent cette colonne. Les lignes d'avant gardent leurs noms dans `head_run_json` (un document partagé est
+   immuable : on ne le réécrit pas) ; leurs lecteurs s'y rabattent. */
+try { db.exec('ALTER TABLE verification ADD COLUMN head_passed_json TEXT'); } catch { /* déjà présente */ }
 
 db.exec(`CREATE TABLE IF NOT EXISTS criteria_set (
   id INTEGER PRIMARY KEY,

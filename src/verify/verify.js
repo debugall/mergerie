@@ -459,6 +459,24 @@ function composerRunCommandes(resultats, detail, { verts = false } = {}) {
   };
 }
 
+/**
+ * Sépare d'un run de tête les noms de ses tests verts : `{ head, verts }`, `head` sans `passed`/`passed_tronque`, `verts`
+ * `{ passed, tronque }` ou null. Les noms se rangent à part (`verification.head_passed_json`), lus par les seuls critères.
+ */
+function separerVerts(run) {
+  if (!run || !Array.isArray(run.passed)) return { head: run || null, verts: null };
+  const { passed, passed_tronque: tronque, ...head } = run;
+  return { head, verts: { passed, tronque: !!tronque } };
+}
+/** Les noms verts d'une ligne de `verification` : la colonne à part, sinon (ligne d'avant) `head_run_json`. Null : rien de nommé. */
+function vertsDe(v) {
+  const lire = (x) => { try { return x ? JSON.parse(x) : null; } catch { return null; } };
+  const a = lire(v && v.head_passed_json);
+  if (a && Array.isArray(a.passed)) return a;
+  const h = lire(v && v.head_run_json);
+  return h && Array.isArray(h.passed) ? { passed: h.passed, tronque: !!h.passed_tronque } : null;
+}
+
 /* Assemble les détails trouvés dépôt par dépôt. `source` devient « mixte » quand ils ne
    viennent pas tous du même endroit : le rapport doit pouvoir le dire plutôt que de laisser
    croire que tout a été lu de la même façon. */
@@ -661,6 +679,7 @@ function normaliserCommande(x) {
 }
 
 module.exports = {
+  separerVerts, vertsDe,
   normaliserCommande,
   gabaritCommentaireDefaut, champsCommentaire, exempleCommentaire, composerCommentaire, doitCommenterAuto,
   VERDICTS, MAX_FAILED, MAX_LOG, MAX_REPONSE,

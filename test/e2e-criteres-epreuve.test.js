@@ -204,4 +204,44 @@ describe('Critères d’abord · le pont avec l’épreuve du vérificateur', ()
     assert.equal(ligne(v, 'C1').retenu.epreuve, 'probed');
     assert.equal(v.bilan.ouverts, 1, 'reste C6');
   });
+
+  /* DEUX VÉRIFICATEURS AU MÊME COMMIT : un lint passé APRÈS les tests ne nomme aucun test ; il ne doit pas faire retomber
+     un critère prouvé. Les noms se réunissent vérificateur par vérificateur, un rouge l'emportant sur un vert. */
+  async function verifier(nom, script) {
+    fs.writeFileSync(path.join(bin, `${nom}.js`), script);
+    const id = (await app.api('POST', '/api/verifiers', {
+      name: nom, kind: 'commands', commands: [`node ${path.join(bin, `${nom}.js`)}`], timeout_s: 60, run_base: false,
+      repos: [{ repo_id: repoId, mode: 'worktree' }],
+    })).body.id;
+    const r = await app.api('POST', `/api/mrs/${mrId}/verify`, { verifier_id: id });
+    assert.equal(r.status, 200, r.text);
+    await calme();
+    return id;
+  }
+
+  test('un lint après les tests, au même commit : le critère reste prouvé ; les noms verts vivent hors de head_run_json', async () => {
+    const lint = await verifier('lint', "console.log('aucune erreur de style');\n");
+    const vl = app.db.prepare('SELECT status, verdict FROM verification WHERE verifier_id = ? ORDER BY id DESC LIMIT 1').get(lint);
+    assert.deepEqual([vl.status, vl.verdict], ['done', 'verified_pass']);
+    const v = await vue();
+    const C1 = ligne(v, 'C1').retenu;
+    assert.deepEqual([C1.retenu, C1.force], ['held', 'proven'], JSON.stringify(C1));
+    assert.equal(ligne(v, 'C4').retenu.force, 'proven');
+    // Le poids : la liste des MR relit head_run_json, qui ne porte plus les noms.
+    const tap = app.db.prepare('SELECT head_run_json, head_passed_json FROM verification WHERE verifier_id = ? ORDER BY id DESC LIMIT 1').get(verifierId);
+    assert.equal(JSON.parse(tap.head_run_json).passed, undefined);
+    assert.deepEqual(JSON.parse(tap.head_passed_json).passed.sort(), ['prix de 1 vaut 10', 'prix de 10 vaut 9']);
+  });
+
+  test('un autre vérificateur voit rouge le test cité : le rouge l’emporte sur le vert', async () => {
+    await verifier('tests-bis', [
+      "console.log('TAP version 13'); console.log('1..1');",
+      "console.log('not ok 1 - prix de 10 vaut 9');",
+      'process.exit(1);', '',
+    ].join('\n'));
+    const v = await vue();
+    const C1 = ligne(v, 'C1').retenu;
+    assert.deepEqual([C1.retenu, C1.motif], ['unverifiable', 'test-red'], JSON.stringify(C1));
+    assert.equal(ligne(v, 'C4').retenu.force, 'proven', 'l’autre test, vert chez « tap », reste une preuve');
+  });
 });

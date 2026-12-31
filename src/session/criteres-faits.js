@@ -10,6 +10,7 @@
 const db = require('../db');
 const criteres = require('./criteres');
 const pur = require('./criteres-pur');
+const verify = require('../verify/verify');
 
 const parse = (j, d) => { try { return j ? JSON.parse(j) : d; } catch { return d; } };
 const MAX_LIGNES = 200;
@@ -18,7 +19,7 @@ const MAX_LIGNES = 200;
    plus récente à la plus ancienne. Le préfiltre `instr` évite de lire toute la table. */
 function verificationsAuCommit(repoId, sha) {
   if (!sha) return [];
-  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json, head_run_json FROM verification
+  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json, head_run_json, head_passed_json FROM verification
     WHERE status IN ('done','error') AND instr(targets_json, ?) > 0 ORDER BY id DESC LIMIT ${MAX_LIGNES}`).all(sha)
     .filter((v) => parse(v.targets_json, []).some((c) => c && !c.tel_quel && Number(c.repo_id) === Number(repoId) && c.head_sha === sha));
 }
@@ -44,11 +45,23 @@ function faitsPourTetes(tetes) {
   for (const h of tetes || []) {
     const auCommit = verificationsAuCommit(h.repo_id, h.sha);
     let tests = { statut: 'none', passed: [], failed: [] };
-    const nommee = auCommit.find((v) => v.status === 'done' && Array.isArray((parse(v.head_run_json, {}) || {}).passed));
-    if (nommee) {
-      const run = parse(nommee.head_run_json, {});
-      tests = { statut: 'fresh', passed: run.passed || [], failed: (run.failed || []).map((f) => f.test).filter(Boolean), verification_id: nommee.id };
-    } else if (auCommit.length) tests = { statut: 'unnamed', passed: [], failed: [] };
+    /* LA DERNIÈRE VÉRIFICATION DE CHAQUE VÉRIFICATEUR, pas la dernière tout court : un lint passé après les tests, au
+       même commit, ne nomme aucun test et ne doit pas effacer ceux du vérificateur de tests. Les noms se réunissent ;
+       un test rouge chez l'un l'emporte sur le même test vert chez l'autre. */
+    const derniere = new Map();
+    for (const v of auCommit) { const k = v.verifier_id || `v${v.id}`; if (!derniere.has(k)) derniere.set(k, v); }
+    const verts = new Set(); const rouges = new Set(); const ids = [];
+    for (const v of derniere.values()) {
+      if (v.status !== 'done') continue;
+      for (const f of ((parse(v.head_run_json, {}) || {}).failed || [])) if (f && f.test) rouges.add(f.test);
+      const n = verify.vertsDe(v);
+      if (!n) continue;
+      ids.push(v.id);
+      for (const x of n.passed) verts.add(x);
+    }
+    if (ids.length) {
+      tests = { statut: 'fresh', passed: [...verts].filter((x) => !rouges.has(x)), failed: [...rouges], verification_ids: ids };
+    } else if (auCommit.length) tests = { statut: 'unnamed', passed: [], failed: [...rouges] };
     else if (verificationsDeBranche(h.repo_id, h.branch, h.sha).length) tests = { statut: 'stale', passed: [], failed: [] };
     const verificateurs = new Map();
     for (const v of auCommit) if (v.verifier_id && !verificateurs.has(v.verifier_id)) verificateurs.set(v.verifier_id, { verdict: verdictDe(v), stale: false, verification_id: v.id });

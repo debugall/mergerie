@@ -978,7 +978,7 @@ const REGISTRE = [
     fusion: 'append-only', verdictImmuable: ['verdict', 'targets_json', 'base_run_json', 'head_run_json', 'imputable_json'],
     /* `origine` (P4) fait partie du document — un run automatique ne se réécrit pas en manuel —, mais n'entre dans
        l'empreinte QUE s'il est présent : un fichier d'avant P4 garde l'empreinte déjà connue. */
-    verdictImmuableSiPresent: ['origine'],
+    verdictImmuableSiPresent: ['origine', 'head_passed_json'],
     note: 'une archive : elle recopie déjà `verifier_name` et `lot_name`, donc elle survit à la '
       + 'suppression du vérificateur. Un VERDICT est ce qu’une équipe a le plus intérêt à ne pas '
       + 'recalculer six fois.',
@@ -996,6 +996,9 @@ const REGISTRE = [
       context_json: ctx.masquer(r.context_json) || null,
       base_run_json: r.base_run_json || null,
       head_run_json: r.head_run_json || null,
+      /* Les noms des tests verts, sortis de `head_run_json` (migration 52) : ce qui prouve un critère chez un collègue.
+         Présents seulement s'ils existent — un document d'avant garde son empreinte. */
+      ...(r.head_passed_json ? { head_passed_json: r.head_passed_json } : {}),
       imputable_json: r.imputable_json || null,
       /* L'EXTRAIT DE JOURNAL, pas le journal. Le `.log` complet est ce qui fait grossir une base
          sans rien apprendre à qui n'a pas lancé la vérification : c'est le VERDICT qui voyage. */
@@ -1026,6 +1029,7 @@ const REGISTRE = [
       context_json: doc.context_json || null,
       base_run_json: doc.base_run_json || null,
       head_run_json: doc.head_run_json || null,
+      head_passed_json: doc.head_passed_json || null,
       imputable_json: doc.imputable_json || null,
       log_excerpt: doc.log_excerpt || null,
       restore_error: doc.restore_error || null,

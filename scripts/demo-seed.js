@@ -1766,12 +1766,14 @@ db.prepare(`INSERT INTO verification
     liste.forEach(([cid, enonce, origine, hyp, mode], i) => insC.run(setId, cid, i + 1, enonce, origine, hyp, mode));
     const nomTest = L('panier › applique la remise dès 100 €', 'cart › applies the discount from €100');
     const quandV = at(0.28);
-    db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, head_run_json, imputable_json, started_at, finished_at, created_at)
-      VALUES (?,?,'done','verified_pass',?,?,'[]',?,?,?)`).run(cmdId, L('tests front (démo)', 'front tests (demo)'),
+    // Les noms verts dans leur colonne (`head_passed_json`), comme une vraie vérification : `head_run_json` reste léger.
+    db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, head_run_json, head_passed_json, imputable_json, started_at, finished_at, created_at)
+      VALUES (?,?,'done','verified_pass',?,?,?,'[]',?,?,?)`).run(cmdId, L('tests front (démo)', 'front tests (demo)'),
       JSON.stringify([{ repo_id: front, mr_id: mrCr.id, head_sha: mrCr.sha, branch: mrCr.source_branch, mode: 'worktree' }]),
       JSON.stringify({ version: 1, status: 'pass', total: 3, failed: [], duration_ms: 41000, detail_source: 'tap',
-        passed: [nomTest, L('panier › pas de remise à 99,99 €', 'cart › no discount at €99.99'), L('facture › affiche le total TTC', 'invoice › shows the total incl. VAT')],
-        commands: [{ command: 'npm test', code: 0, duration_ms: 41000, output_tail: '# pass 3\n# fail 0' }] }), quandV, quandV, quandV);
+        commands: [{ command: 'npm test', code: 0, duration_ms: 41000, output_tail: '# pass 3\n# fail 0' }] }),
+      JSON.stringify({ passed: [nomTest, L('panier › pas de remise à 99,99 €', 'cart › no discount at €99.99'), L('facture › affiche le total TTC', 'invoice › shows the total incl. VAT')], tronque: false }),
+      quandV, quandV, quandV);
     const fini = at(0.27);
     const check = db.prepare(`INSERT INTO criteria_check (set_id, task_id, heads_json, status, agent, tokens_est, created_at, started_at, finished_at)
       VALUES (?,?,?,'done','demo',2400,?,?,?)`).run(setId, tache, JSON.stringify([{ repo_id: front, branch: mrCr.source_branch, sha: mrCr.sha }]), fini, fini, fini).lastInsertRowid;

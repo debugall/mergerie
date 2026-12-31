@@ -813,13 +813,16 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   }
 
   const finir = (champs) => {
+    // Les noms des tests verts vont dans leur propre colonne (`head_passed_json`) : `head_run_json` reste léger.
+    const { head, verts } = verify.separerVerts(champs.head);
     db.prepare(`UPDATE verification SET status = ?, verdict = ?, base_run_json = ?, head_run_json = ?,
-      imputable_json = ?, log_excerpt = ?, finished_at = ?, commands_json = ? WHERE id = ?`).run(
+      imputable_json = ?, log_excerpt = ?, finished_at = ?, commands_json = ?, head_passed_json = ? WHERE id = ?`).run(
       champs.status, champs.verdict || null,
       champs.base ? JSON.stringify(champs.base) : null,
-      champs.head ? JSON.stringify(champs.head) : null,
+      head ? JSON.stringify(head) : null,
       champs.imputable ? JSON.stringify(champs.imputable) : null,
-      verify.tronquer(logs, verify.MAX_LOG), nowIso(), Object.keys(traces).length ? JSON.stringify(traces) : null, verificationId);
+      verify.tronquer(logs, verify.MAX_LOG), nowIso(), Object.keys(traces).length ? JSON.stringify(traces) : null,
+      verts ? JSON.stringify(verts) : null, verificationId);
     /* A26 — on note ce que ce run a trouvé rouge, sur CE code. Best-effort : une trace
        d'instabilité ne doit jamais faire échouer une vérification qui a, elle, abouti. */
     try { noterTestsDuRun(verificationId, champs.head); } catch { /* trace non bloquante */ }
