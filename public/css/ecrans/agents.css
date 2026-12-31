@@ -46,6 +46,14 @@
 .agent-k-meta { color: var(--muted); }
 .agent-k-sep { color: var(--line); }
 .agent-k-signal { color: var(--amber-text, var(--amber)); font-weight: 600; }
+/* Dépôts gardés / écartés : replié, une ligne discrète comme celle de la connaissance. */
+.agent-depots { font-size: var(--fs-xs); color: var(--muted); }
+.agent-depots > summary { cursor: pointer; }
+.agent-depots > summary:hover { color: var(--text); }
+.agent-depots > div, .agent-depots > input { margin-top: 6px; }
+.agent-depots code { color: var(--text); }
+.agent-depots-liste { max-height: 220px; overflow-y: auto; }
+.agent-depots-ligne { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 2px 0; }
 .agent-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 /* L'âge est un BOUTON : il ouvre les commits qui ont vieilli la carte. Il n'a ni cadre ni
    fond — un badge cliquable, pas un bouton de plus dans une ligne qui en compte déjà dix —

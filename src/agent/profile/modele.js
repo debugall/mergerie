@@ -31,6 +31,26 @@ function repos(agentId) {
     FROM agent_repo ar JOIN repo ON repo.id = ar.repo_id
     WHERE ar.agent_id = ? ORDER BY repo.project`).all(agentId);
 }
+/* LES DÉPÔTS ÉCARTÉS par la cartographie : ceux que la session de la PREMIÈRE carte a fouillés et que l'agent ne
+   porte pas. Déduits, jamais stockés — les agents d'avant l'ont aussi, un dépôt remis disparaît de la liste. Sans cette
+   session (supprimée, ou restée chez le collègue qui a cartographié), on ne sait pas : liste vide. */
+function reposEcartes(a) {
+  if (a.knowledge_prompt == null || a.scope_kind !== 'repos') return [];
+  const k = db.prepare('SELECT task_id FROM agent_knowledge WHERE agent_id = ? AND task_id IS NOT NULL ORDER BY version LIMIT 1').get(a.id);
+  if (!k) return [];
+  return db.prepare(`SELECT DISTINCT tt.repo_id, repo.project, COALESCE(tt.branch, '') AS branch
+    FROM task_target tt JOIN repo ON repo.id = tt.repo_id
+    WHERE tt.task_id = ? AND tt.repo_id NOT IN (SELECT repo_id FROM agent_repo WHERE agent_id = ?) ORDER BY repo.project`).all(k.task_id, a.id);
+}
+/* Remettre un dépôt écarté dans le périmètre, avec la branche fouillée. Un profil pas encore approuvé ici attend :
+   `modifier` l'approuverait sans qu'on ait vu ses permissions. */
+function remettreRepo(id, repoId) {
+  const a = lire(id);
+  exigerApprobation(a);
+  const r = a.repos_ecartes.find((x) => x.repo_id === Number(repoId));
+  if (!r) throw Object.assign(new Error(i18n.t('agents.err.repo-not-discarded')), { status: 404 });
+  return modifier(a.id, { repos: [...a.repos, { repo_id: r.repo_id, branch: r.branch, role: 'readonly' }] });
+}
 function decorer(a) {
   if (!a) return null;
   const k = db.prepare(`SELECT id, version, status, created_at, repos_json, gaps_json, tokens, md_path
@@ -61,6 +81,7 @@ function decorer(a) {
     approval_signature: approbation.signature(approbation.empreinteAgent(a.id)),
     ...a,
     repos: repos(a.id),
+    repos_ecartes: reposEcartes(a),
     is_domain: a.knowledge_prompt != null,
     last_run: dernier ? { ...dernier, tokens: (cout && cout.tok) || null } : null,
     /* L'HORAIRE EN TOUTES LETTRES. La carte affichait la SYNTAXE (`weekly mon 07:00`) : une
@@ -346,5 +367,5 @@ function restaurer(id) {
 }
 
 module.exports = {
-  jsonOu, OUTILS_DEFAUT, repos, decorer, lister, lire, parCle, COLONNES, valider, brouillonValide, ecrireRepos, valeursDe, creer, modifier, supprimer, nomLibre, dupliquer, exigerApprobation, seedBuiltins, restaurer,
+  jsonOu, OUTILS_DEFAUT, repos, decorer, lister, lire, parCle, COLONNES, valider, brouillonValide, ecrireRepos, valeursDe, creer, modifier, supprimer, nomLibre, dupliquer, exigerApprobation, remettreRepo, seedBuiltins, restaurer,
 };

@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **A domain agent's card shows the repositories the mapping kept and left out.** **Put back** returns one to its scope;
+  the next update then searches it.
 - **A domain agent can be created now and mapped later.** **Create without mapping** adds it to the list with no AI
   call; **Map it** on its card starts the mapping whenever you want.
 - **Statistics → Quality lists the refuted findings, by pattern.** What the review wrongly claimed — refuted by

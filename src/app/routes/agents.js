@@ -127,6 +127,11 @@ app.post('/api/agents/:id/knowledge/publish', wrap((req, res) => {
   const a = agentOu404(req.params.id);
   res.json(agentknowledge.publierDansNotes(a));
 }));
+app.post('/api/agents/:id/repos/:repoId/remettre', wrap((req, res) => {
+  const a = agentOu404(req.params.id);
+  const r = agentprofile.remettreRepo(a.id, req.params.repoId);
+  res.json(r);
+}));
 /* L'ÂGE fait un fetch par dépôt : jamais dans la liste, qui se recharge à chaque passage sur
    l'onglet. Route à part, appelée par la carte APRÈS son rendu, et mise en cache une heure. */
 app.get('/api/agents/:id/age', wrap(async (req, res) => {

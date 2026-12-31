@@ -321,6 +321,11 @@ async function actionAgent(b, a) {
       catch (err) { toast(explainError(err.message), true); }
     });
   }
+  if (b.classList.contains('btn-agent-remettre')) {
+    await busy(b, () => api(`/agents/${a.id}/repos/${b.dataset.repo}/remettre`, { method: 'POST' }));
+    toast(tr('agents.depots.remis'));
+    return loadAgentList();
+  }
   if (b.classList.contains('btn-agent-approve')) {
     try {
       await busy(b, () => api(`/agents/${a.id}/approve`, { method: 'POST', body: { signature: a.approval_signature } }));

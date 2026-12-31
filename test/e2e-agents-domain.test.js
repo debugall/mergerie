@@ -608,6 +608,40 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.ok(v.carte, 'la case « workflows » cochée à la création a été gardée');
   });
 
+  /* CE QUE LA CARTOGRAPHIE A ÉCARTÉ se lit sur la carte de l'agent, et se remet d'un clic. */
+  test('la carte montre les dépôts gardés et écartés, et en remet un dans le périmètre', async () => {
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+    const a = await lire();
+    const premiere = app.db.prepare('SELECT task_id FROM agent_knowledge WHERE agent_id = ? AND version = 1').get(a.id).task_id;
+    const url = app.db.prepare('SELECT url FROM repo WHERE id = ?').get(idApi).url;
+    // Deux dépôts de plus que la cartographie aurait fouillés sans les retenir.
+    const ajouts = ['groupe/ecarte-un', 'groupe/ecarte-deux'].map((project) => {
+      const id = Number(app.db.prepare('INSERT INTO repo (project, url, enabled) VALUES (?, ?, 0)').run(project, url).lastInsertRowid);
+      app.db.prepare("INSERT INTO task_target (task_id, repo_id, branch, status, updated_at) VALUES (?, ?, 'dev', 'done', '2026-01-01')").run(premiere, id);
+      return id;
+    });
+    const avant = await lire();
+    const n = avant.repos.length; const total = n + avant.repos_ecartes.length;
+    assert.ok(ajouts.every((id) => avant.repos_ecartes.some((r) => r.repo_id === id)));
+    await allerAgents();
+    const bloc = page.locator(`#agentList .agent-depots[data-id="${a.id}"]`);
+    await bloc.waitFor();
+    assert.match(await bloc.locator('summary').innerText(), new RegExp(`${n} dépôts? gardés? sur ${total}`));
+    await bloc.locator('summary').click();
+    await bloc.locator('.agent-depots-filtre').fill('ecarte-un');
+    await page.waitForFunction((id) => [...document.querySelectorAll(`#agentList .agent-depots[data-id="${id}"] .agent-depots-ligne`)].filter((l) => !l.hidden).length === 1, a.id);
+    await bloc.locator(`.btn-agent-remettre[data-repo="${ajouts[0]}"]`).click();
+    await page.waitForFunction(([id, repo]) => !document.querySelector(`#agentList .agent-depots[data-id="${id}"] [data-repo="${repo}"]`), [a.id, ajouts[0]]);
+    const apres = await lire();
+    assert.equal(apres.repos.length, n + 1);
+    assert.equal(apres.repos.find((r) => r.repo_id === ajouts[0]).branch, 'dev', 'la branche fouillée est gardée');
+    assert.equal(await page.locator(`#agentList .agent-depots[data-id="${a.id}"]`).evaluate((d) => d.open), true, 'le détail reste ouvert');
+    assert.equal((await app.api('POST', `/api/agents/${a.id}/repos/${ajouts[0]}/remettre`)).status, 404, 'déjà remis');
+    // Sans la session de cartographie, on ne sait pas ce qui a été écarté : rien n'est affirmé.
+    app.db.prepare('UPDATE agent_knowledge SET task_id = NULL WHERE agent_id = ?').run(a.id);
+    assert.deepEqual((await lire()).repos_ecartes, []);
+  });
+
   test('un agent en préparation a sa carte, qui mène à sa session', async () => {
     const jobs = require('../src/jobs'); // eslint-disable-line global-require
     const carto = (await app.api('GET', '/api/agents')).body.find((x) => x.builtin_key === 'cartographer');

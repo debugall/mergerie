@@ -1921,7 +1921,11 @@ it, and its knowledge can be edited. An optional **label** names it; left empty,
 a name from the subject (a number is added if it is taken). While the mapping runs, the agent already has its card in the
 list (*queued*, then *in progress*), which leads to the session; the real one replaces it at the end. **Create without
 mapping** creates the agent right away, with no AI call: its card says *not mapped yet*, and its **Map it** button starts
-the work whenever you want. That first map goes into service without validation. In *Where to look*, ticking a repository
+the work whenever you want. That first map goes into service without validation. The first
+mapping only keeps the repositories involved in the subject. The agent's card says how many (*2 repositories kept out of
+4*); unfold the line to see which were kept and left out. **Put back** adds a left-out repository to the scope: then run
+*Update*, which only searches the repositories in scope. Without the mapping session (deleted, or on a colleague's
+machine), the line does not appear. In *Where to look*, ticking a repository
 **does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
 (the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
 branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,

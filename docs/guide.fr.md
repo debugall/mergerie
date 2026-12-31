@@ -2019,6 +2019,10 @@ Pendant la cartographie, l'agent a déjà sa carte dans la liste (*en file*, pui
 la remplace de lui-même à la fin. **Créer sans cartographier** crée l'agent tout de suite, sans appel IA : sa carte dit
 *pas encore cartographié*, et son bouton **Cartographier** lance le travail quand tu veux. Cette première carte entre en
 service sans validation.
+La première cartographie ne garde que les dépôts concernés par le sujet. La carte de l'agent dit combien (*2 dépôts gardés
+sur 4*) ; déplie la ligne pour voir les gardés et les écartés. **Remettre** ajoute un dépôt écarté au périmètre : lance
+ensuite *Mettre à jour*, qui ne fouille que les dépôts du périmètre. Sans la session de cartographie (supprimée, ou restée
+chez un collègue), la ligne n'apparaît pas.
 Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
 et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
 sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :

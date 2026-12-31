@@ -114,6 +114,34 @@ function agentKnowledgeHtml(a) {
   return `<div class="agent-knowledge">${bouts.join('<span class="agent-k-sep" aria-hidden="true">·</span>')}</div>`;
 }
 
+/* CE QUE LA CARTOGRAPHIE A GARDÉ ET ÉCARTÉ. Le tri est un jugement de l'IA : sans cette ligne, un dépôt écarté à tort
+   ne se voyait nulle part, et aucune mise à jour ne le retrouvait — elle ne fouille que les dépôts gardés. */
+const depotsOuverts = new Set();   // la liste se redessine en fin de job : le détail ouvert le reste
+function agentDepotsHtml(a) {
+  const ecartes = a.repos_ecartes || [];
+  if (!ecartes.length) return '';
+  const total = a.repos.length + ecartes.length;
+  return `<details class="agent-depots" data-id="${a.id}"${depotsOuverts.has(a.id) ? ' open' : ''}>
+    <summary>${esc(tr('agents.depots.resume', { n: a.repos.length, count: a.repos.length, total }))}</summary>
+    <div class="agent-depots-gardes"><span class="muted">${esc(tr('agents.depots.gardes'))}</span> ${a.repos.map((r) => `<code>${esc(r.project)}</code>`).join(' ') || '—'}</div>
+    <div class="muted">${esc(tr('agents.depots.ecartes'))}</div>
+    <input class="search agent-depots-filtre" type="search" placeholder="${esc(tr('agents.f.repo-filter-ph'))}" aria-label="${esc(tr('agents.f.repo-filter-aria'))}" />
+    <div class="agent-depots-liste">${ecartes.map((r) => `<div class="agent-depots-ligne" data-cherche="${esc(r.project.toLowerCase())}">
+      <code>${esc(r.project)}</code>
+      <button type="button" class="btn btn-sm btn-agent-remettre" data-id="${a.id}" data-repo="${r.repo_id}" data-tip="${esc(tr('agents.depots.remettre-tip'))}">${esc(tr('agents.depots.remettre'))}</button>
+    </div>`).join('')}
+      <div class="muted" data-no-match hidden>${esc(tr('agents.depots.aucun'))}</div></div>
+  </details>`;
+}
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.classList || !d.classList.contains('agent-depots')) return;
+  if (d.open) depotsOuverts.add(Number(d.dataset.id)); else depotsOuverts.delete(Number(d.dataset.id));
+}, true);
+document.addEventListener('input', (e) => {
+  if (e.target.classList && e.target.classList.contains('agent-depots-filtre')) filtrerLignes(e.target, e.target.parentElement.querySelector('.agent-depots-liste'));
+});
+
 function agentCardHtml(a) {
   const peutCoder = a.kind === 'code' || a.is_domain;
   return `<div class="card agent-card" data-id="${a.id}" data-cherche="${esc(`${a.name} ${a.description} ${a.repos.map((r) => r.project).join(' ')}`.toLowerCase())}">
@@ -140,6 +168,7 @@ function agentCardHtml(a) {
     bouton: `<button type="button" class="btn btn-primary btn-sm btn-agent-approve" data-id="${a.id}">${esc(tr('approval.btn'))}</button>`,
   }) : ''}
     ${agentKnowledgeHtml(a)}
+    ${agentDepotsHtml(a)}
     ${/* CHAQUE BOUTON DIT CE QU'IL FAIT. « Demander », « Coder », « Mettre à jour » se
           ressemblent assez pour qu'on hésite, et deux d'entre eux lancent une session qui
           coûte : l'explication au survol est moins chère qu'un run lancé pour voir. */''}
