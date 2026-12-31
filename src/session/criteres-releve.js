@@ -17,6 +17,7 @@ const agentpolicy = require('../agent/policy');
 const agentpass = require('../agent/pass');
 const questions = require('../agent/questions');
 const worktreeRevue = require('../review/worktree-revue');
+const configagent = require('../data/configagent');
 const { getConfig } = require('../data/config');
 const { nonFiable, nonceRun } = require('../core/nonfiable');
 const { t } = require('../core/i18n');
@@ -40,6 +41,16 @@ async function poserWorktrees(task, refs, quoi, onLog) {
     const base = tg.base_branch || await git.defaultBranch(clone);
     const wt = await worktreeRevue.poser(clone, repo, pseudoMr(task.id, tg.id, quoi), refs(tg, base), onLog);
     out.push({ tg, repo, clone, base, dir: wt ? wt.dir : null, sha: wt ? wt.sha : null });
+    /* LA BRANCHE LUE PEUT RÉÉCRIRE LES RÈGLES DE L'AGENT (`data/configagent.js`) : un `CLAUDE.md`, un `.claude/`, un
+       `.mcp.json` qui diffèrent de la base deviennent un contexte actif pour l'agent qui la lit — en lecture seule
+       aussi, comme l'exploration. Refusé tant qu'un humain n'a pas accepté cette empreinte. */
+    if (wt && wt.sha && !copilot.isDryRun()) {
+      const examen = await configagent.examiner(clone, `origin/${base}`, wt.sha);
+      if (examen.fichiers.length && !configagent.accepte(repo, tg.branch, examen.empreinte)) {
+        await retirerWorktrees(out);
+        throw configagent.erreur(t('err.agent-config.touched', { branch: tg.branch, files: examen.fichiers.join(', ') }), examen);
+      }
+    }
   }
   return out;
 }

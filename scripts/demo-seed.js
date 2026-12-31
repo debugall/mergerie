@@ -1756,9 +1756,12 @@ db.prepare(`INSERT INTO verification
       ['C2', L('Le montant de la remise s’affiche sur la facture', 'The discount amount shows on the invoice'), L('son montant s’affiche sur la facture', 'its amount shows on the invoice'), 0, 'lecture'],
       ['C3', L('Le calcul de la TVA ne change pas', 'The VAT calculation does not change'), '', 1, 'lecture'],
     ];
-    const hash = require('crypto').createHash('sha256').update(JSON.stringify(liste)).digest('hex');
+    // Les vraies empreintes : sinon l'écran annoncerait « la demande a changé depuis le relevé ».
+    const critPur = require('../src/session/criteres-pur');
+    const hash = critPur.empreinteListe(liste.map(([cid, statement, origin, hypothesis, proof_mode]) => ({ cid, statement, origin, hypothesis, proof_mode })));
+    const demande = critPur.empreinteDemande(db.prepare('SELECT prompt, jira_key FROM task WHERE id = ?').get(tache));
     const setId = db.prepare(`INSERT INTO criteria_set (task_id, version, status, list_hash, demand_hash, validated_by, validated_at, pass_n, created_at)
-      VALUES (?,1,'validated',?,?,?,?,1,?)`).run(tache, hash, hash, 'Karim Belkacem', at(1.1), at(1.15)).lastInsertRowid;
+      VALUES (?,1,'validated',?,?,?,?,1,?)`).run(tache, hash, demande, 'Karim Belkacem', at(1.1), at(1.15)).lastInsertRowid;
     const insC = db.prepare('INSERT INTO criterion (set_id, cid, position, statement, origin, hypothesis, proof_mode, verifier_id, repo_id) VALUES (?,?,?,?,?,?,?,NULL,NULL)');
     liste.forEach(([cid, enonce, origine, hyp, mode], i) => insC.run(setId, cid, i + 1, enonce, origine, hyp, mode));
     const nomTest = L('panier › applique la remise dès 100 €', 'cart › applies the discount from €100');
@@ -2519,7 +2522,9 @@ const counts = {
    la démo — et c'est exactement le geste de fin de sprint qu'on vient y voir. */
 {
   const fermer = db.prepare('UPDATE mr SET closed_seen = 1, merged_at = COALESCE(merged_at, ?) WHERE id = ?');
-  const fermees = db.prepare("SELECT id FROM mr WHERE status = 'done' ORDER BY id LIMIT 4").all();
+  // Jamais la MR d'une session « critères d'abord » : son en-tête de décision montre le verdict des critères.
+  const fermees = db.prepare(`SELECT id FROM mr WHERE status = 'done' AND NOT EXISTS (SELECT 1 FROM task_target tt JOIN task t ON t.id = tt.task_id
+    WHERE t.criteria_first = 1 AND tt.repo_id = mr.repo_id AND tt.mr_iid = mr.iid) ORDER BY id LIMIT 4`).all();
   fermees.slice(0, 3).forEach((m, i) => fermer.run(at(6 + i), m.id));
   // Et une fermée SANS merge : sa pastille dit « fermée », pas « mergée », et sa branche n'est pas dans le lot.
   if (fermees[3]) db.prepare('UPDATE mr SET closed_seen = 1, closed_at = ? WHERE id = ?').run(at(5), fermees[3].id);

@@ -5,7 +5,7 @@
    pilote la session valide ou tranche. Aucune route ne groupe, ne trie ni ne filtre par personne. */
 const { app } = require('../app');
 const db = require('../../db');
-const { wrap } = require('../http');
+const { gardeConfigAgent, wrap } = require('../http');
 const jobs = require('../../jobs');
 const { taskById } = require('../lib/sessions');
 const { t } = require('../../core/i18n');
@@ -78,36 +78,48 @@ app.post('/api/tasks/:id/criteria/:setId/validate', wrap((req, res) => {
   res.json({ ...vue(taskById(tache.id)), job });
 }));
 
+/* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Demandé AVANT de lancer, projet par projet, pour que l'écran
+   propose l'accord (`avecConfigAgent`) ; le job refait l'examen sur le commit qu'il lit (`criteres-releve.poserWorktrees`). */
+async function gardes(tache, body) {
+  for (const tg of db.prepare('SELECT repo_id, branch, base_branch FROM task_target WHERE task_id = ? ORDER BY id').all(tache.id)) {
+    await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, body);
+  }
+}
+
 // « Renvoyer mes retours » : une nouvelle version, relevée par l'agent avec ces retours. L'ancienne n'est plus validable.
-app.post('/api/tasks/:id/criteria/:setId/revise', wrap((req, res) => {
+app.post('/api/tasks/:id/criteria/:setId/revise', wrap(async (req, res) => {
   const tache = sessionOu404(req.params.id);
   const retours = String((req.body || {}).retours || '').trim();
   if (!retours) throw criteres.erreur('retours-requis', 400);
   const s = criteres.lireVersion(Number(req.params.setId));
   if (!s || s.task_id !== tache.id) throw criteres.erreur('introuvable', 404);
   exigerLibre(tache.id);
+  await gardes(tache, req.body);
   res.json(jobs.startTaskJob(tache.id, 'criteria-releve', { retours, depuis: s.id }));
 }));
 
 // Les réponses aux questions du relevé : un nouveau relevé, avec elles.
-app.post('/api/tasks/:id/criteria/:setId/answer', wrap((req, res) => {
+app.post('/api/tasks/:id/criteria/:setId/answer', wrap(async (req, res) => {
   const tache = sessionOu404(req.params.id);
   exigerLibre(tache.id);
+  await gardes(tache, req.body);
   criteres.repondre(tache, Number(req.params.setId), (req.body || {}).reponses);
   res.json(jobs.startTaskJob(tache.id, 'criteria-releve', { depuis: Number(req.params.setId), reponses: true }));
 }));
 
 // Un nouveau relevé, à la demande (la demande a changé) : jamais lancé seul.
-app.post('/api/tasks/:id/criteria/releve', wrap((req, res) => {
+app.post('/api/tasks/:id/criteria/releve', wrap(async (req, res) => {
   const tache = sessionOu404(req.params.id);
   exigerLibre(tache.id);
+  await gardes(tache, req.body);
   const depuis = criteres.validee(tache.id) || criteres.brouillon(tache.id);
   res.json(jobs.startTaskJob(tache.id, 'criteria-releve', depuis ? { depuis: depuis.id } : {}));
 }));
 
 // « Vérifier les critères » : la lecture finale, à la main.
-app.post('/api/tasks/:id/criteria/check', wrap((req, res) => {
+app.post('/api/tasks/:id/criteria/check', wrap(async (req, res) => {
   const tache = sessionOu404(req.params.id);
+  await gardes(tache, req.body);
   const checkId = lecture.mettreEnFile(tache);
   res.json({ ...jobs.startTaskJob(tache.id, 'criteria-check', { checkId }), check_id: checkId });
 }));

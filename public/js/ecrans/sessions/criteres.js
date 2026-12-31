@@ -45,11 +45,11 @@ function criteresBoutonMrHtml(d) {
 async function lancerLectureCriteres(taskId, bouton = null) {
   const go = async () => {
     try {
-      await api(`/tasks/${taskId}/criteria/check`, { method: 'POST' });
+      await avecConfigAgent((accord) => api(`/tasks/${taskId}/criteria/check`, { method: 'POST', body: accord }));
       toast(tr('task.crit.toast.check'));
       if (typeof refreshStatus === 'function') refreshStatus();
       ouvrirCriteres(taskId);
-    } catch (e) { toast(explainError(e.message), true); }
+    } catch (e) { if (!e.annule) toast(explainError(e.message), true); }
   };
   return bouton ? busy(bouton, go) : go();
 }
@@ -200,7 +200,7 @@ function blocVerdict(v) {
     ? `<button type="button" class="btn btn-sm" data-crit-jira="verdict" title="${esc(tr('task.crit.jira.budget'))}">${esc(tr(j.verdict_commentaire ? 'task.crit.jira.verdict-update' : 'task.crit.jira.verdict', { key: j.key }))}</button>` : '';
   return `<section class="sessions-crit-section"><h4>${esc(tr('task.crit.verdict.title'))}</h4>
     <p class="muted">${esc(entete)}</p>${resume}${lignes}
-    <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1"${occupe ? ' disabled' : ''}>${svgIco('play')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
+    <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('play')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
 }
 
 function rendreCriteres() {
@@ -262,7 +262,7 @@ function cablerCriteres() {
 }
 
 const critEnvoyer = (bouton, fn) => busy(bouton, async () => {
-  try { await fn(); } catch (e) { toast(explainError(e.message), true); }
+  try { await fn(); } catch (e) { if (!e.annule) toast(explainError(e.message), true); }
 });
 document.addEventListener('click', (e) => {
   const cible = e.target.closest && e.target.closest('[data-crit-open]');
@@ -290,19 +290,19 @@ document.addEventListener('click', (e) => {
     const retours = ($('#critRetours') || {}).value || '';
     if (!retours.trim()) { toast(tr('err.crit.retours-requis'), true); return; }
     critEnvoyer(b, async () => {
-      await api(`${base}/${b.dataset.critRevise}/revise`, { method: 'POST', body: { retours } });
+      await avecConfigAgent((accord) => api(`${base}/${b.dataset.critRevise}/revise`, { method: 'POST', body: { retours, ...accord } }));
       toast(tr('task.crit.toast.revise')); if (typeof refreshStatus === 'function') refreshStatus(); await rechargerCriteres();
     });
   } else if (b.dataset.critReleve) {
-    critEnvoyer(b, async () => { await api(`${base}/releve`, { method: 'POST' }); toast(tr('task.crit.toast.releve')); await rechargerCriteres(); });
+    critEnvoyer(b, async () => { await avecConfigAgent((accord) => api(`${base}/releve`, { method: 'POST', body: accord })); toast(tr('task.crit.toast.releve')); await rechargerCriteres(); });
   } else if (b.dataset.critAnswer) {
     const reponses = $$('#critBody .sessions-crit-question').map((q) => ({ id: q.dataset.qid, answer: q.querySelector('.sessions-crit-reponse').value }));
     critEnvoyer(b, async () => {
-      await api(`${base}/${b.dataset.critAnswer}/answer`, { method: 'POST', body: { reponses } });
+      await avecConfigAgent((accord) => api(`${base}/${b.dataset.critAnswer}/answer`, { method: 'POST', body: { reponses, ...accord } }));
       toast(tr('task.crit.toast.answered')); await rechargerCriteres();
     });
   } else if (b.dataset.critCheck) {
-    critEnvoyer(b, async () => { await api(`${base}/check`, { method: 'POST' }); toast(tr('task.crit.toast.check')); await rechargerCriteres(); });
+    critEnvoyer(b, async () => { await avecConfigAgent((accord) => api(`${base}/check`, { method: 'POST', body: accord })); toast(tr('task.crit.toast.check')); await rechargerCriteres(); });
   } else if (b.dataset.critDecideGo) {
     const bloc = b.closest('[data-crit-decide]');
     critEnvoyer(b, async () => {

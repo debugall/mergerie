@@ -166,11 +166,18 @@ function resumeParMr(mrs) {
   if (!db.prepare("SELECT 1 FROM criteria_set WHERE status = 'validated' LIMIT 1").get()) return out;
   const origine = db.prepare(SQL_ORIGINE);
   for (const m of mrs) {
-    if (!m || !m.source_branch) continue;
+    /* UNE MR D'UN FORK n'est pas celle de la session, même si sa branche porte le même nom : le verdict d'une autre
+       tête ne s'y affiche pas (la règle de `verifs-mr` et de `tetesCourantes`). */
+    if (!m || !m.source_branch || Number(m.is_fork || 0) !== 0) continue;
     const task = origine.get(m.repo_id, m.source_branch);
     if (!task) continue;
     const b = bilanSession(task, { depot: m.repo_id });
-    const d = b ? pur.pourDecision(b.bilan) : null;
+    let d = b ? pur.pourDecision(b.bilan) : null;
+    // La tête lue pour ce dépôt n'est pas celle de cette MR : le verdict ne la concerne pas encore — périmé.
+    const tete = b && (b.tetes || []).find((h) => Number(h.repo_id) === Number(m.repo_id));
+    if (d && d.liste !== 'unknowns' && m.current_sha && tete && tete.sha && tete.sha !== m.current_sha) {
+      d = { liste: 'unknowns', item: { code: 'criteria-stale', total: b.bilan.total } };
+    }
     if (d) out.set(m.id, { ...d, item: { ...d.item, task_id: task.id } });
   }
   return out;
