@@ -479,6 +479,12 @@ toutes les 3 s. `processus` : gardez-le large (workers jest, forks Maven). `fich
 ouvrir de sandbox : `scripts/test-isolation.sh` rejoue les épreuves sur un Mac et un Linux réels avant chaque
 version, et échoue sur tout saut inattendu.
 
+**Épreuve (`epreuve`, `epreuve_en_place`).** L'épreuve du vérificateur rejoue ses commandes sur des lignes cassées
+exprès, dans une copie jetable ; `epreuve_en_place` la permet dans le dossier de travail d'un vérificateur « in
+place ». `false` l'interdit quel que soit le réglage du poste (case grisée, valeur imposée à `0`) ; sans la clé, le
+réglage du poste décide, coupé par défaut. Une épreuve passe par les mêmes contrôles qu'une vérification (liste
+blanche, variables, HOME jetable, isolation) ; elle est annoncée `verificateur.lancement` avec `origine: "epreuve"`.
+
 ### Dépôt partagé
 
 Le dépôt de données est **commun à l'équipe** : ce qu'un poste sous politique supprime ou réécrit, il le fait pour

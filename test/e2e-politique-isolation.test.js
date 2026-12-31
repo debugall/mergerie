@@ -414,7 +414,7 @@ const get = (opts) => new Promise((r) => { const q = http.request(opts, (res) =>
       assert.ok(!socks.includes(portApi), 'aucune socket pour l’API de Mergerie');
       assert.deepEqual(socks.sort(), ports.sort(), 'pas une socket de plus que la carte');
       // Et le lancement réel passe bien cette règle à `ouvrirReseau` (l'oubli d'origine).
-      const src = require('./helpers/sources').lireSource('verifyrun');   // eslint-disable-line global-require
+      const src = require('./helpers/sources').lireSource('environnement-run');   // eslint-disable-line global-require
       assert.match(src, /ouvrirReseau\([^;]*regle\)/);
       assert.match(src, /const regle = isolation\.portRelaye\(/);
     } finally {

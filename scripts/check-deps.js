@@ -73,7 +73,9 @@ const IMPORTEURS = {
   demo: { dossiers: ['app', 'racine', 'jobs', 'demo'], fichiers: [
     /* Les modules qui savent déjà répondre en mode démo (`isDemo()`), et eux seuls. */
     'review/reviewer.js', 'verify/verifyrun.js', 'git/gitops.js', 'session/taskrunner.js',
-  ], motif: 'le mode démo se branche depuis app/ et quatre modules nommés' },
+    // L'épreuve du vérificateur : en démo, ses cassures sont simulées (`epreuveSimulee`), aucune commande ne part.
+    'verify/epreuve.js',
+  ], motif: 'le mode démo se branche depuis app/ et cinq modules nommés' },
 };
 
 /* LES ARÊTES TOLÉRÉES, une par une, avec leur motif — et le commit qui les fera disparaître. */

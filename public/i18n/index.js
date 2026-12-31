@@ -44,6 +44,7 @@ const FAMILLES = {
   onboard: 'reglages.js',
   rules: 'reglages.js',
   verify: 'verification.js',
+  probe: 'verification.js',
   agents: 'agents.js',
   git: 'git.js',
   notes: 'notes.js',

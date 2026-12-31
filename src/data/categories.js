@@ -110,7 +110,7 @@ function actives() {
 const PURGEABLES = {
   sessions: ['agent_pass', 'piece_jointe', 'question', 'local_task', 'task'],
   reviews: ['convergence_run', 'review_version', 'review'],
-  verificateurs: ['verification'],
+  verificateurs: ['verification', 'verifier_probe'],
   specs: ['ticket_spec_version'],
 };
 /** Les catégories de `retention.categories` que la rétention ne sait pas traiter : des écarts. */

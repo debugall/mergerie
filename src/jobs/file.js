@@ -133,6 +133,17 @@ function jobKeys(entry) {
       }
       return keys;
     }
+    /* L'ÉPREUVE DU VÉRIFICATEUR : un worktree dans le clone du dépôt, et les commandes du vérificateur — qui ne tourne
+       jamais deux fois en même temps. En « in place », elle travaille dans le dossier de l'utilisateur : la même clé
+       `dir:` qu'une vérification « in place » et qu'une session hors dépôt, pour que personne n'y écrive pendant. */
+    case 'probe': {
+      const p = db.prepare('SELECT repo_id, verifier_id, mode, workdir FROM verifier_probe WHERE id = ?').get(entry.probeId);
+      if (!p) { keys.add('*'); return keys; }
+      repo(p.repo_id);
+      if (p.verifier_id) keys.add(`verifier:${p.verifier_id}`);
+      if (p.mode === 'in_place' && p.workdir) keys.add(`dir:${p.workdir}`);
+      return keys;
+    }
     case 'periode-resume':                            // un appel IA sur la base : aucun clone, aucun dossier
       return keys;
     /* L'avis de l'IA RAFRAÎCHIT les clones de la session (fetch, sous-modules) avant d'en sortir un worktree à lire
@@ -204,8 +215,14 @@ function jobKeys(entry) {
    Volontairement séparé de jobKeys() : celui-ci raisonne en dépôts (collisions), celui-là
    en objets affichés (repérage visuel). */
 function jobTargets(entry, jobRow) {
-  const cibles = { mrs: [], tasks: [], locals: [], questions: [], verifying: [] };
+  const cibles = { mrs: [], tasks: [], locals: [], questions: [], verifying: [], probing: [] };
   if (!entry) return cibles;
+  /* L'épreuve marque SA merge request à part (`probing`) : c'est le bouton « Éprouver » qui tourne, pas « Vérifier ». */
+  if (entry.kind === 'probe') {
+    const p = db.prepare('SELECT mr_id FROM verifier_probe WHERE id = ?').get(entry.probeId);
+    if (p) { cibles.mrs.push(p.mr_id); cibles.probing.push(p.mr_id); }
+    return cibles;
+  }
   /* UNE VÉRIFICATION MARQUE LES MR QU'ELLE PORTE. Sans ça, cliquer « Vérifier » ne changeait
      rien à l'écran : le toast passait, le travail durait des minutes, et plus rien ne disait
      qu'il avait commencé — ni au retour sur l'onglet, ni après un rechargement. `verifying`
@@ -232,7 +249,7 @@ function jobTargets(entry, jobRow) {
 }
 // Union des cibles de TOUS les jobs en cours, pour un seul appel de statut.
 function runningTargets() {
-  const cibles = { mrs: [], tasks: [], locals: [], questions: [], verifying: [] };
+  const cibles = { mrs: [], tasks: [], locals: [], questions: [], verifying: [], probing: [] };
   for (const [jobId, { entry }] of active.entries()) {
     const row = db.prepare('SELECT current_mr_id FROM job WHERE id = ?').get(jobId);
     const one = jobTargets(entry, row);
@@ -311,7 +328,9 @@ function reposDUnVerify(entry) {
 function verifyBloquePar(repoIds) {
   const vises = (repoIds || []).map(Number);
   const enCours = [...queue, ...[...active.values()].map((a) => a.entry)]
-    .filter((e) => e && e.kind === 'verify');
+    /* Une épreuve rejoue les commandes d'un vérificateur sur un dépôt : une vérification demandée pendant ce temps
+       sur ce dépôt est annoncée bloquée, comme derrière une autre vérification. */
+    .filter((e) => e && (e.kind === 'verify' || e.kind === 'probe'));
   if (!enCours.length) return null;
 
   for (const e of enCours) {

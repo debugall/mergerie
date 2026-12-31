@@ -73,6 +73,23 @@
                 </div>
             </div>
 
+            <!-- L'ÉPREUVE DU VÉRIFICATEUR : casser exprès quelques lignes changées d'une MR vérifiée verte, dans une copie,
+                 et regarder si un test nommé devient rouge. Une information, jamais un blocage. Réglages de POSTE, décochés
+                 d'office ; la politique peut les interdire. -->
+            <div class="form form-plafond">
+                <h3 data-i18n="settings.verifier.probe.group">Épreuve du vérificateur</h3>
+                <label class="inline-check"><input form="configForm" name="probe_enabled" type="checkbox" /> <span data-i18n="settings.verifier.probe.enabled">Proposer d'éprouver le vérificateur sur une merge request vérifiée verte</span>
+                    <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.probe.tip.enabled" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <label class="sous-reglage"><span data-i18n="settings.verifier.probe.max">Cassures par épreuve</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.probe.tip.max" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                    <input form="configForm" name="probe_max" type="number" min="1" max="10" step="1" />
+                </label>
+                <label class="inline-check sous-reglage"><input form="configForm" name="probe_in_place_enabled" type="checkbox" /> <span data-i18n="settings.verifier.probe.in-place">Autoriser l'épreuve dans mon dossier de travail (vérificateurs « in place »)</span>
+                    <button type="button" class="hint" tabindex="-1" data-i18n-tip="settings.verifier.probe.tip.in-place" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button></label>
+                <div class="form-actions">
+                    <button class="btn btn-primary" type="submit" form="configForm" title="Enregistrer les réglages" data-i18n-title="settings.title.enregistrer-les-reglages"><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
+                </div>
+            </div>
+
             <!-- LE DÉPÔT DE TESTS, commun à tous les vérificateurs : là où l'étape 3 de la chaîne de validation
                  écrit son scénario. Une référence `forge/projet` (réglage d'équipe) ; vide = déduit s'il n'y a
                  qu'un candidat. Le champ caché appartient à #configForm, comme ceux du bloc ci-dessus. -->

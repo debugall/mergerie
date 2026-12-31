@@ -23,6 +23,7 @@
 const fs = require('fs');
 const db = require('../db');
 const verifyLib = require('../verify/verify');
+const { resumeParMr } = require('../verify/epreuve-resume');
 const jira = require('../integrations/jira');
 const { extractNote } = require('./note');
 
@@ -95,6 +96,10 @@ function decider(f) {
   /* Les brouillons de remarques sont propres à un poste : deux collègues verraient deux verdicts pour la
      même merge request. Ils se lisent ici, sans rien changer au verdict. */
   if (f.drafts) info.push({ code: 'drafts', n: f.drafts });
+  /* L'ÉPREUVE DU VÉRIFICATEUR : « n cassures détectées sur m ». Une information, jamais dans `blockers`, `unknowns` ni
+     `todo` — rien de ce qui vient d'un vérificateur ne modifie ni ne décolore la note. Le résumé n'arrive que frais,
+     terminé et non vide (`epreuve-resume`). */
+  if (f.probe && f.probe.total > 0) info.push({ code: 'probe', detected: f.probe.detected, total: f.probe.total, probe: f.probe.probe, verifier: f.probe.verifier || '' });
 
   const verdict = blockers.length ? 'blocked' : unknowns.length ? 'unknown' : todo.length ? 'undecided' : 'ready';
   return { verdict, ...base };
@@ -183,6 +188,8 @@ function faitsParMr({ mrIds = null, statuts = null, seuil = 8 } = {}) {
   const mrs = tous.filter((m) => (!mrIds || mrIds.includes(m.id)) && (!statuts || statuts.includes(m.status)));
   const shaParMr = Object.fromEntries(tous.map((m) => [m.id, m.current_sha]));
   const verifs = verificationsParMr(shaParMr);
+  let epreuves = new Map();
+  try { epreuves = resumeParMr(mrIds, shaParMr); } catch { epreuves = new Map(); }
   const couverts = new Set([
     ...db.prepare('SELECT DISTINCT repo_id FROM verifier_repo').all().map((r) => r.repo_id),
     ...db.prepare('SELECT DISTINCT m.repo_id FROM verifier_group vg JOIN repo_group_member m ON m.group_id = vg.group_id').all().map((r) => r.repo_id),
@@ -225,6 +232,7 @@ function faitsParMr({ mrIds = null, statuts = null, seuil = 8 } = {}) {
       verifiable: couverts.has(m.repo_id), verification: verifs.get(m.id) || null,
       findings: c.findings, outside: c.outside, findingsCheck: c.check,
       convergence: convergences.get(m.id) || null, drafts: brouillons.get(m.id) || 0,
+      probe: epreuves.get(m.id) || null,
     });
   }
   return out;
