@@ -379,6 +379,7 @@ function activer(agent, version) {
   if (!v) return { error: 'agents.err.version-not-found' };
   if (v.status !== 'pending') return { error: 'agents.err.not-pending' };
   const now = new Date().toISOString();
+  const nouveauSujet = !!sujetPrecedent(agent);
   const remplacees = db.prepare("SELECT id FROM agent_knowledge WHERE agent_id = ? AND status = 'active'").all(agent.id);
   store.ecrire('agent_knowledge', () => {
     db.prepare("UPDATE agent_knowledge SET status = 'superseded' WHERE agent_id = ? AND status = 'active'").run(agent.id);
@@ -386,6 +387,13 @@ function activer(agent, version) {
     for (const r of remplacees) store.rafraichir('agent_knowledge', r.id);
     return v.id;
   });
+  /* LA CARTE D'UN NOUVEAU SUJET APPORTE SES DÉPÔTS : sans cela, la mise à jour suivante ne lirait que ceux de l'ancien. Seulement si
+     c'est bien elle qui porte le sujet actuel, et si le profil est approuvé ici (`modifier` l'approuverait). */
+  const gardes = jsonOu(v.repos_json, []).filter((r) => r.repo_id);
+  if (nouveauSujet && !sujetPrecedent(agent) && gardes.length && agent.scope_kind === 'repos'
+    && require('../data/approbation').agentApprouve(agent.id)) {
+    modele.modifier(agent.id, { repos: perimetreCartographie({ id: v.task_id }, gardes) });
+  }
   return { ok: true, version: v.version };
 }
 
@@ -533,11 +541,31 @@ function viderCacheAge(agentId) {
 /* Relancer le cartographe avec le MÊME sujet, plus tout ce qu'on a appris depuis : la carte
    précédente, les écarts constatés, et les commits qui ont touché ses chemins. « Regarde
    d'abord là » — c'est la différence entre vérifier et recommencer. */
+/* LE SUJET A-T-IL CHANGÉ depuis la carte en service ? Rend l'ancien, ou null. Il se lit sur la session qui a produit la
+   carte ; une version retouchée à la main n'en a pas, on remonte à la précédente. Session supprimée : on ne sait pas, null. */
+function sujetPrecedent(agent) {
+  const v = versionActive(agent.id);
+  if (!v) return null;
+  const l = db.prepare(`SELECT t.agent_question q FROM agent_knowledge k JOIN task t ON t.id = k.task_id
+    WHERE k.agent_id = ? AND k.version <= ? AND k.status <> 'pending' ORDER BY k.version DESC LIMIT 1`).get(agent.id, v.version);
+  const avant = String((l && l.q) || '').trim();
+  return avant && avant !== String(agent.knowledge_prompt || '').trim() ? avant : null;
+}
+/* Cette session est-elle une CARTOGRAPHIE (et non une question posée à l'agent de domaine) ? Le cartographe seul reçoit la
+   consigne `<<<AGENT>>>`, à son nonce. */
+function estCartographie(task) {
+  const carto = modele.parCle('cartographer');
+  return !!carto && String((task && task.prompt) || '').includes(`<<<AGENT ${protocol.nonceAgentRun(carto.id)}`);
+}
+
 /* PRÉPARER une mise à jour de connaissance : ce qu'on savait, ce qu'on a vu de faux, les commits
    qui ont touché les chemins cités — gardé le temps que le cartographe parte (`profile/lancer.js`
    lance le run ; ce module ne lance rien, et n'importe donc pas le profil qui l'importe). */
 async function preparerRefresh(agent) {
   const v = versionActive(agent.id);
+  const avant = sujetPrecedent(agent);
+  // Un autre sujet : ni les écarts ni les commits de l'ancienne carte ne disent où chercher.
+  if (avant) { contexteRefresh.set(agent.id, { precedent: lireFichier(v), sujetAvant: avant }); return; }
   contexteRefresh.set(agent.id, {
     precedent: lireFichier(v),
     gaps: jsonOu((v || {}).gaps_json, []),
@@ -623,5 +651,5 @@ module.exports = {
   ingest, parseHeader, verifierChemins, age, viderCacheAge, preparerRefresh, activer, editer, addGaps,
   indexCartes, cartesTouchees, toucheCarte,
   indexFor, diffSummary, publierDansNotes, contenuActif, versions, versionDe, versionActive, tokensDe,
-  versionEnAttente, conserverNotes, prendreContexteRefresh, marquerNonVerifies, section,
+  versionEnAttente, sujetPrecedent, estCartographie, conserverNotes, prendreContexteRefresh, marquerNonVerifies, section,
 };

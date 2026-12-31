@@ -840,6 +840,96 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await app.api('DELETE', `/api/agents/${a.id}`);
   });
 
+  /* UN SUJET MODIFIÉ SE RECARTOGRAPHIE POUR DE BON : l'ancienne carte partait « à vérifier plutôt qu'à refaire », dans les
+     seuls dépôts gardés pour l'ancien sujet. Et la carte de l'agent quitte « en cours » même si un autre job tourne. */
+  test('sujet modifié : la mise à jour porte le nouveau, refouille les écartés, et la carte se rafraîchit seule', async () => {
+    const lire = async (id) => (await app.api('GET', `/api/agents/${id}`)).body;
+    const { id } = (await app.api('POST', '/api/agents/domain', { later: true, name: 'Sujet mouvant', subject: 'ancien sujet précis', repos: [{ repo_id: idApi }, { repo_id: idFront }] })).body;
+    await app.api('POST', `/api/agents/${id}/knowledge/refresh`);
+    await attendreServeur(async () => (await lire(id)).knowledge, 'première carte');
+    await waitForJobs(app.api, { timeout: 120000 });
+    // La première carte n'aurait gardé qu'un dépôt sur les deux.
+    app.db.prepare('DELETE FROM agent_repo WHERE agent_id = ? AND repo_id = ?').run(id, idFront);
+    assert.deepEqual((await lire(id)).repos_ecartes.map((r) => r.repo_id), [idFront]);
+
+    // Même sujet : une mise à jour ordinaire, dans le seul dépôt gardé.
+    const meme = (await app.api('POST', `/api/agents/${id}/knowledge/refresh`)).body;
+    assert.equal(meme.nouveau_sujet, false);
+    assert.deepEqual((await app.api('GET', `/api/tasks/${meme.task.id}`)).body.task.targets.map((x) => x.repo_id), [idApi]);
+    await attendreServeur(async () => ((await lire(id)).knowledge || {}).pending_version === 2, 'version 2 en attente');
+    await waitForJobs(app.api, { timeout: 120000 });
+
+    // Le sujet change dans l'éditeur, puis « Mettre à jour » — pendant qu'un autre job occupe la file.
+    await allerAgents();
+    const carte = page.locator(`#agentList .agent-card[data-id="${id}"]`);
+    await carte.locator('.btn-agent-edit').click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    await page.locator('#agentSubject').fill('nouveau sujet tout autre');
+    await page.locator('#agentSave').click();
+    await page.waitForSelector('#agentModal', { state: 'hidden' });
+    assert.equal(agentknowledge.sujetPrecedent(await lire(id)), 'ancien sujet précis');
+    await page.route('**/api/status', async (route) => {
+      const r = await route.fetch(); const s = await r.json();
+      if (!s.running) Object.assign(s, { job: { id: 999999, kind: 'review', status: 'running', total: 1, done_count: 0 }, targets: { mrs: [], tasks: [], locals: [], questions: [], verifying: [], probing: [] } });
+      await route.fulfill({ response: r, json: { ...s, running: true } });
+    });
+    const [rep] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/agents/${id}/knowledge/refresh`)), carte.locator('.btn-agent-refresh').click()]);
+    const maj = await rep.json();
+    assert.equal(maj.nouveau_sujet, true);
+    const vue = app.db.prepare('SELECT prompt, agent_question FROM task WHERE id = ?').get(maj.task.id);
+    assert.equal(vue.agent_question, 'nouveau sujet tout autre');
+    assert.match(vue.prompt, /nouveau sujet tout autre/);
+    assert.doesNotMatch(vue.prompt, /ancien sujet/);
+    assert.deepEqual((await app.api('GET', `/api/tasks/${maj.task.id}`)).body.task.targets.map((x) => x.repo_id).sort(), [idApi, idFront].sort());
+    await attendreServeur(async () => (await lire(id)).knowledge.pending_version === 3, 'version 3 en attente');
+    // Sans recharger la page, et sans que la file soit vide.
+    await page.waitForFunction(([a, t]) => {
+      const b = document.querySelector(`#agentList:not(.en-relecture) .agent-card[data-id="${a}"] .badge-statut`);
+      return b && b.dataset.goSession === String(t) && b.classList.contains('st-done');
+    }, [id, maj.task.id], { timeout: 60000 });
+    await page.unroute('**/api/status');
+    await waitForJobs(app.api, { timeout: 120000 });
+
+    // Validée : l'agent prend les dépôts de la nouvelle carte, et son sujet n'est plus « changé ».
+    assert.equal((await app.api('POST', `/api/agents/${id}/knowledge/3/activate`)).status, 200);
+    const fin = await lire(id);
+    assert.deepEqual(fin.repos.map((r) => r.repo_id).sort(), [idApi, idFront].sort());
+    assert.equal(agentknowledge.sujetPrecedent(fin), null);
+    await app.api('DELETE', `/api/agents/${id}`);
+  });
+
+  test('sujet modifié : ce que reçoit le cartographe annonce l’ancienne carte comme celle d’un autre sujet', async () => {
+    // eslint-disable-next-line global-require
+    const { ecrireEntrees, blocEntrees } = require('../src/agent/profile/apres');
+    // eslint-disable-next-line global-require
+    const { systemPromptFor } = require('../src/agent/profile/prompt');
+    const { id } = (await app.api('POST', '/api/agents/domain', { later: true, name: 'Consigne', subject: 'sujet initial', repos: [{ repo_id: idApi }] })).body;
+    const { task: t1 } = (await app.api('POST', `/api/agents/${id}/knowledge/refresh`)).body;
+    await waitForJobs(app.api, { timeout: 120000 });
+    await app.api('PUT', `/api/agents/${id}`, { knowledge_prompt: 'sujet suivant' });
+    const agent = (await app.api('GET', `/api/agents/${id}`)).body;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'entrees-'));
+    const task = app.db.prepare('SELECT * FROM task WHERE id = ?').get(t1.id);
+    // Comme après un redémarrage (rien en mémoire), puis avec le contexte préparé.
+    for (const preparer of [false, true]) {
+      if (preparer) await agentknowledge.preparerRefresh(agent);
+      const entrees = await ecrireEntrees(task, root, [{ repo_id: idApi, project: 'groupe/api-core' }]);
+      const bloc = blocEntrees(task, entrees);
+      assert.match(bloc, /AUTRE sujet \(« sujet initial »\)/);
+      assert.doesNotMatch(bloc, /plutôt qu'à refaire|gaps\.md|commits\.md|EN PREMIER/);
+    }
+    const contenu = agentknowledge.indexFor(agent);
+    assert.ok(contenu);
+    assert.ok(!systemPromptFor(task, agent).includes(contenu), 'l’index de l’ancienne carte ne guide pas le cartographe');
+    // Une question posée à l'agent garde, elle, sa connaissance.
+    const question = { ...task, prompt: 'où est-ce géré ?' };
+    assert.ok(systemPromptFor(question, agent).includes(contenu));
+    assert.match(blocEntrees(question, await ecrireEntrees(question, root, [{ repo_id: idApi, project: 'groupe/api-core' }])), /EN PREMIER/);
+    fs.rmSync(root, { recursive: true, force: true });
+    await app.api('DELETE', `/api/agents/${id}`);
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

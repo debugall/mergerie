@@ -163,7 +163,12 @@ async function ecrireEntrees(task, root, cibles) {
        et les commits qui ont touché les chemins cités. « Regarde d'abord là » — c'est la
        différence entre vérifier une carte et la refaire. */
     const ctx = ak.prendreContexteRefresh(a.id);
-    if (ctx) {
+    // Le contexte vit en mémoire ; après un redémarrage, le changement de sujet se relit en base.
+    const avant = ctx ? ctx.sujetAvant : (ak.estCartographie(task) && ak.sujetPrecedent(a));
+    if (avant) {
+      const p = agentinput.ecrirePrecedente(root, ak.contenuActif(a));
+      if (p) out.push({ path: p, role: t('agents.input.role-previous-other', { subject: avant.replace(/\s+/g, ' ').slice(0, 300) }) });
+    } else if (ctx) {
       const [prec, gaps, commits] = agentinput.ecrireRefresh(root, ctx);
       if (prec) out.push({ path: prec, role: t('agents.input.role-previous') });
       out.push({ path: gaps, role: t('agents.input.role-gaps') });
@@ -185,7 +190,7 @@ function blocEntrees(task, entrees) {
   const lignes = [];
   if (entrees && entrees.length) {
     lignes.push(t('agents.prompt.inputs'), ...entrees.map((f) => `- \`${f.path}\` — ${f.role}`));
-    if (a.knowledge_prompt) lignes.push(t('agents.prompt.read-knowledge-first'));
+    if (entrees.some((f) => /(^|\/)knowledge\.md$/.test(f.path))) lignes.push(t('agents.prompt.read-knowledge-first'));
   }
   lignes.push(...lignesPagesExistantes(a));
   return lignes.length ? `\n\n${lignes.join('\n')}` : '';

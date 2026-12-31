@@ -74,7 +74,8 @@ function systemPromptFor(task, agent) {
     for (const c of cibles) lignes.push(`- ${c.project}`);
   }
   if (agent.system_prompt) lignes.push('', agent.system_prompt);
-  if (agent.knowledge_prompt) {
+  // L'index d'une carte faite pour un AUTRE sujet dirait au cartographe que c'est toujours le sien.
+  if (agent.knowledge_prompt && !(knowledge.estCartographie(task) && knowledge.sujetPrecedent(agent))) {
     const idx = knowledge.indexFor(agent);
     if (idx) lignes.push('', idx);
   }

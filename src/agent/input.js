@@ -86,12 +86,19 @@ function ecrireKnowledge(root, contenu) {
   return ecrire(root, 'knowledge.md', String(contenu), t('agents.input.desc.knowledge'));
 }
 
+// `knowledge-previous.md` — la carte en service, quand on en refait une.
+function ecrirePrecedente(root, contenu) {
+  if (!String(contenu || '').trim()) return null;
+  return ecrire(root, 'knowledge-previous.md', String(contenu), t('agents.input.desc.previous'));
+}
+
 /* Les trois fichiers d'une MISE À JOUR de connaissance : ce qu'on savait, ce qu'on a vu de
    faux, et ce qui a bougé depuis. « Regarde d'abord là » — c'est la différence entre une
    cartographie qui recommence à zéro et une qui vérifie. */
 function ecrireRefresh(root, { precedent, gaps, commits }) {
   const out = [];
-  if (String(precedent || '').trim()) out.push(ecrire(root, 'knowledge-previous.md', String(precedent), t('agents.input.desc.previous')));
+  const prec = ecrirePrecedente(root, precedent);
+  if (prec) out.push(prec);
   out.push(ecrire(root, 'gaps.md', rendreGaps(gaps), t('agents.input.desc.gaps')));
   out.push(ecrire(root, 'commits.md', rendreCommits(commits), t('agents.input.desc.commits')));
   return out;
@@ -112,4 +119,4 @@ function rendreCommits(parDepot) {
   return `# ${t('agents.input.commits-title')}\n\n${bloc.join('\n\n')}\n`;
 }
 
-module.exports = { ecrireRecent, ecrireKnowledge, ecrireRefresh, WORK_REL };
+module.exports = { ecrireRecent, ecrireKnowledge, ecrirePrecedente, ecrireRefresh, WORK_REL };

@@ -54,6 +54,9 @@ function objetsTermines(avant, apres) {
 function marquerEnCours(targets) {
   const fini = objetsTermines(ciblesEnCours, targets);
   if (fini.tasks.length || fini.locals.length) { if ($('#tab-task').classList.contains('active')) loadTasks(); }
+  /* La carte d'un agent dit l'état de son dernier run : relue au départ ET à la fin de chaque session, sans attendre que
+     toute la file soit vide — un autre traitement en cours la laissait sur « en cours ». */
+  if ((fini.tasks.length || objetsTermines(targets, ciblesEnCours).tasks.length) && $('#tab-agents').classList.contains('active')) loadAgentList();
   if (fini.mrs.length) {
     if ($('#tab-review').classList.contains('active')) loadSegment(currentSeg);
     // Les compteurs ne sont pas dans la liste : sans ça, ils gardent la valeur d'avant.
@@ -306,7 +309,6 @@ async function refreshStatus() {
     if (running && job && job.id !== lastSeenJobId) {
       lastSeenJobId = job.id;   // n'est consommé qu'une fois le job RÉELLEMENT démarré
       if ($('#tab-task').classList.contains('active')) loadTasks();
-      if ($('#tab-agents').classList.contains('active') && job.kind === 'task') loadAgentList();   // « en file » → « en cours »
       if ($('#tab-review').classList.contains('active')) loadSegment(currentSeg);
     }
     if (running && job) {

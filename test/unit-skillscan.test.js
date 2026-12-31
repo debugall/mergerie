@@ -332,6 +332,52 @@ describe('skillscan : Copilot, Codex et Gemini', () => {
     assert.equal(skillscan.mentionSousAgent(parNom(r(), 'testeur-gm'), 'gemini'), '@testeur-gm');
   });
 
+  test('la garde résout les liens comme le disque, et son empreinte porte sur les contenus', async () => {
+    // eslint-disable-next-line global-require
+    const { examiner } = require('../src/data/configagent');
+    // eslint-disable-next-line global-require
+    const { execFileSync } = require('node:child_process');
+    let n = 0;
+    // Un dépôt : ce qui existe à la base (fichiers, liens `->cible`), puis ce que la branche change.
+    const depot = (avant) => {
+      const d = path.join(tmp, `garde-${n += 1}`); fs.mkdirSync(d);
+      const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd: d, encoding: 'utf8' }).trim();
+      const poser = (fichiers) => {
+        for (const [f, c] of Object.entries(fichiers)) {
+          const p = path.join(d, f);
+          fs.mkdirSync(path.dirname(p), { recursive: true }); fs.rmSync(p, { force: true });
+          if (c.startsWith('->')) fs.symlinkSync(c.slice(2), p); else fs.writeFileSync(p, c);
+        }
+        g('add', '-A'); g('commit', '-qm', 'x');
+      };
+      g('init', '-q'); poser({ 'lisezmoi.txt': 'a', ...avant }); g('branch', 'base');
+      return { d, g, poser, voir: () => examiner(d, 'base', 'HEAD') };
+    };
+    const cas = async (avant, apres, attendu, dit) => {
+      const r = depot(avant); r.poser(apres);
+      assert.deepEqual((await r.voir()).fichiers, attendu, dit);
+    };
+    // `via` mène à a/b : `via/../vrai` est a/vrai, pas vrai.
+    await cas({ via: '->a/b', 'a/b/x': '1', 'a/vrai/S.md': '1', '.agents/skills/x': '->../../via/../vrai' }, { 'a/vrai/S.md': '2' }, ['a/vrai/S.md'], 'le .. après un lien');
+    await cas({ '.agents/skills/x': '->../../Outils/X', 'outils/x/S.md': '1' }, { 'outils/x/S.md': '2' }, ['outils/x/S.md'], 'la casse');
+    await cas({ via: '->a', 'a/s/S.md': '1', 'b/s/S.md': '1', '.agents/skills/x': '->../../via/s' }, { via: '->b' }, ['via'], 'un lien intermédiaire redirigé');
+    await cas({ '.agents/skills/x': '->/ailleurs/x' }, { 'lisezmoi.txt': 'b' }, ['lisezmoi.txt'], 'un lien absolu : on demande');
+    await cas({ '.agents/skills/x': '->../../../ailleurs' }, { 'lisezmoi.txt': 'b' }, ['lisezmoi.txt'], 'un lien qui sort : on demande');
+    await cas({ '.agents/skills/x': '->../../outils/x', 'outils/x/S.md': '1' }, { 'lisezmoi.txt': 'b', 'outils/y': '1' }, [], 'le reste ne demande rien');
+
+    // Un sous-module au-dessus de la cible, que `.gitmodules` voudrait taire.
+    const m = depot({ '.agents/skills/x': '->../../mod/x', '.gitmodules': '[submodule "mod"]\n\tpath = mod\n\turl = x\n\tignore = all\n' });
+    m.g('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},mod`); m.g('commit', '-qm', 'm'); m.g('branch', '-f', 'base');
+    m.g('update-index', '--cacheinfo', `160000,${'2'.repeat(40)},mod`); m.g('commit', '-qm', 'm2');
+    assert.deepEqual((await m.voir()).fichiers, ['mod']);
+
+    // L'empreinte lit les identifiants complets : `-diff` n'y change rien, un contenu différent la change.
+    const e = depot({ '.gitattributes': '* -diff\n', 'CLAUDE.md': '1' });
+    e.poser({ 'CLAUDE.md': '2' }); const e1 = (await e.voir()).empreinte;
+    assert.equal((await e.voir()).empreinte, e1);
+    e.poser({ 'CLAUDE.md': '3' }); assert.notEqual((await e.voir()).empreinte, e1);
+  });
+
   test('un skill de dépôt devenu un lien vers l’extérieur après le scan n’est plus lu', () => {
     const dossier = path.join(cfg.clone_path, path.basename(require('../src/git/git').cloneDirFor(cfg, repoApi)), '.github/skills/bascule');
     sk(path.dirname(dossier), 'bascule', 'Innocent.');

@@ -14,7 +14,6 @@
  * change encore redemande.
  */
 const crypto = require('node:crypto');
-const path = require('node:path');
 const git = require('../git/git');
 const { etat } = require('./localstate');
 
@@ -23,29 +22,68 @@ const { etat } = require('./localstate');
 const SENSIBLE = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|AGENTS\.override\.md|GEMINI\.md|\.mcp\.json)$|(^|\/)\.(claude|agents|codex|gemini|copilot)(\/|$)|^\.github($|\/(copilot-instructions\.md$|(instructions|agents|chatmodes|skills)(\/|$)))/i;
 const KIND = 'config-agent';
 
+/* Deux chemins que le DISQUE confond sont le même : APFS et NTFS ignorent la casse, APFS aussi la forme Unicode. */
+const cle = (f) => String(f || '').normalize('NFC').toUpperCase().toLowerCase();
+// `f` est `c`, en dessous, ou AU-DESSUS : un sous-module ou un lien changé au-dessus d'une cible en change le contenu.
+const touche = (f, c) => c === '' || f === c || f.startsWith(`${c}/`) || c.startsWith(`${f}/`);
+
+/* OÙ MÈNE UN LIEN, comme le disque le résout : composant par composant, chaque lien intermédiaire déplié AVANT le `..` qui le
+   suit. Rend les chemins traversés et l'arrivée ('' = la racine), ou null si l'on ne peut pas le dire (absolu, hors du dépôt, boucle). */
+async function resoudre(chemin, liens, lireLien) {
+  const traverses = [];
+  const pile = chemin.split('/').slice(0, -1);
+  const file = [chemin.split('/').pop()];
+  let n = 0;
+  while (file.length) {
+    const c = file.shift();
+    if (c === '' || c === '.') continue;
+    if (c === '..') { if (!pile.length) return null; pile.pop(); continue; }
+    pile.push(c);
+    const ici = cle(pile.join('/'));
+    if (!liens.has(ici)) continue;
+    n += 1;
+    const vers = n > 40 ? null : await lireLien(liens.get(ici));
+    if (!vers || /^\/|\\|^[a-z]:/i.test(vers)) return null;
+    traverses.push(ici);
+    pile.pop();
+    file.unshift(...vers.split('/'));
+  }
+  return [...traverses, cle(pile.join('/'))];
+}
+
 /* CE QUE DÉSIGNENT LES LIENS SYMBOLIQUES d'un dossier d'agent : `.agents/skills/x` lié à `outils/x` fait de `outils/x` de la
-   configuration d'agent, sans que son chemin le dise. Un lien vers un lien est suivi. */
+   configuration d'agent, sans que son chemin le dise. Un lien vers un lien est suivi. Un lien qu'on ne sait pas résoudre rend
+   TOUT fichier changé sensible : mieux vaut demander une fois de trop. */
 async function ciblesDesLiens(cwd, head) {
   const { stdout } = await git.run('git', ['ls-tree', '-r', '-z', head], { cwd });
-  const liens = String(stdout || '').split('\0').map((l) => l.match(/^120000 blob (\S+)\t([^]+)$/)).filter(Boolean);
-  const cibles = [];
-  const dessous = (f, c) => c === '.' || f === c || f.startsWith(`${c}/`) || c.startsWith(`${f}/`);
-  let reste = liens;
+  const trouves = String(stdout || '').split('\0').map((l) => l.match(/^120000 blob (\S+)\t([^]+)$/)).filter(Boolean);
+  const liens = new Map(trouves.map((l) => [cle(l[2]), l[1]]));
+  const tout = () => true;
+  if (liens.size !== trouves.length) return tout;   // deux liens que le disque confond : lequel gagne ?
+  const lus = new Map();
+  const lireLien = async (sha) => {
+    if (!lus.has(sha)) lus.set(sha, String((await git.run('git', ['cat-file', 'blob', sha], { cwd })).stdout || ''));
+    return lus.get(sha);
+  };
+  const cibles = new Set();
+  const vise = (f) => [...cibles].some((c) => touche(f, c));
+  let reste = trouves.map((l) => l[2]);
   for (let encore = true; encore;) {
     encore = false;
     const suivants = [];
     for (const l of reste) {
-      if (!estSensible(l[2]) && !cibles.some((c) => dessous(l[2], c))) { suivants.push(l); continue; }
-      const vers = String((await git.run('git', ['cat-file', 'blob', l[1]], { cwd })).stdout || '').trim();
-      cibles.push(path.posix.normalize(path.posix.join(path.posix.dirname(l[2]), vers)).replace(/\/$/, ''));
+      if (!estSensible(l) && !vise(cle(l))) { suivants.push(l); continue; }
+      const mene = await resoudre(l, liens, lireLien);
+      if (!mene) return tout;
+      mene.forEach((c) => cibles.add(c));
       encore = true;
     }
     reste = suivants;
   }
-  return (f) => cibles.some((c) => c === '.' || f === c || f.startsWith(`${c}/`));
+  return (f) => vise(cle(f));
 }
 
-const estSensible = (chemin) => SENSIBLE.test(String(chemin || ''));
+const estSensible = (chemin) => SENSIBLE.test(String(chemin || '')) || SENSIBLE.test(cle(chemin));
 
 /**
  * Les fichiers de configuration d'agent que `head` change par rapport à `base`, et l'empreinte de
@@ -53,20 +91,23 @@ const estSensible = (chemin) => SENSIBLE.test(String(chemin || ''));
  * pas le dire (base introuvable) — ne pas savoir n'arrête pas un codage.
  */
 async function examiner(cwd, base, head) {
-  let noms = '';
+  /* UN SEUL APPEL rend les noms ET les identifiants complets des contenus (modes, blobs, sous-modules). L'empreinte vient d'eux,
+     jamais du texte du diff : un `.gitattributes` de la branche peut y masquer un contenu. `-z` : sans lui, git met entre
+     guillemets un nom accentué. `--ignore-submodules=none` : le `.gitmodules` de la branche ne cache pas un sous-module déplacé. */
+  let brut = '';
   try {
-    noms = (await git.run('git', ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], { cwd })).stdout;
+    brut = (await git.run('git', ['diff', '--raw', '--no-abbrev', '--no-renames', '--ignore-submodules=none', '-z', `${base}...${head}`], { cwd })).stdout;
   } catch { return { fichiers: [], empreinte: null }; }
-  // `-z` : sans lui, git met entre guillemets un nom accentué, et `".claude/…"` ne ressemble plus à `.claude/`.
-  const changes = String(noms || '').split('\0').filter(Boolean);
-  let parLien = () => false;
-  try { if (changes.length) parLien = await ciblesDesLiens(cwd, head); } catch { /* sans la liste des liens, les chemins suffisent */ }
-  const fichiers = changes.filter((f) => estSensible(f) || parLien(f));
-  if (!fichiers.length) return { fichiers: [], empreinte: null };
-  let contenu = '';
-  try { contenu = (await git.run('git', ['diff', `${base}...${head}`, '--', ...fichiers.map((f) => `:(literal)${f}`)], { cwd })).stdout; } catch { contenu = fichiers.join('\n'); }
-  const empreinte = crypto.createHash('sha256').update(String(contenu)).digest('hex').slice(0, 32);
-  return { fichiers, empreinte };
+  const morceaux = String(brut || '').split('\0');
+  const changes = [];
+  for (let i = 0; i + 1 < morceaux.length; i += 2) changes.push({ meta: morceaux[i], f: morceaux[i + 1] });
+  if (!changes.length) return { fichiers: [], empreinte: null };
+  let parLien = () => true;   // liste des liens illisible : on demande
+  try { parLien = await ciblesDesLiens(cwd, head); } catch { /* reste « tout est sensible » */ }
+  const vus = changes.filter((c) => estSensible(c.f) || parLien(c.f));
+  if (!vus.length) return { fichiers: [], empreinte: null };
+  const empreinte = crypto.createHash('sha256').update(vus.map((c) => `${c.meta}\0${c.f}\0`).join('')).digest('hex').slice(0, 32);
+  return { fichiers: vus.map((c) => c.f), empreinte };
 }
 
 const ref = (repo, branche) => `${repo.uid || repo.id}:${branche}`;

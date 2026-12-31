@@ -2062,7 +2062,8 @@ la carte » s'affiche sans aucun appel d'IA.
 **Mettre à jour.** *Mettre à jour* relance le cartographe avec le même sujet, la connaissance précédente,
 les écarts constatés et la liste des commits : « regarde d'abord là ». Le résultat est une version
 **en attente**, avec un **diff lisible** — l'agent continue de travailler sur l'ancienne jusqu'à
-*Relire et valider*. C'est la seule sortie d'agent qui attend une validation. La section « Notes de
+*Relire et valider*. Si tu as changé le **sujet cartographié** entre-temps, la carte est refaite entièrement sur le nouveau, dans
+les dépôts gardés **et** les écartés ; à la validation, l'agent garde ceux que la nouvelle carte retient. C'est la seule sortie d'agent qui attend une validation. La section « Notes de
 l'équipe » est recopiée d'une version à l'autre **par le code**, pas seulement par le prompt : ce que
 l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait une page consultable.
 

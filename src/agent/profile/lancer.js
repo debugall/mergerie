@@ -7,7 +7,7 @@ const { t } = i18n;
 const knowledge = require('../knowledge');
 const tasks = require('../tasks');
 const jobs = require('../../jobs');
-const { exigerApprobation, jsonOu, lire, parCle, repos } = require('./modele');
+const { exigerApprobation, jsonOu, lire, parCle, repos, reposEcartes } = require('./modele');
 const { materialize } = require('./prompt');
 
 function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null, workflows = false, nomDomaine = null, cli = null } = {}) {
@@ -63,11 +63,14 @@ async function refreshKnowledge(agent, triggeredBy = 'manual', { workflows = nul
   const active = knowledge.versionActive(agent.id);
   // Première carte : ni carte précédente, ni écarts, ni commits à relire.
   if (active) await knowledge.preparerRefresh(agent);
-  const perimetre = repos(agent.id);
+  /* UN NOUVEAU SUJET SE CHERCHE PARTOUT OÙ L'ON AVAIT DIT DE CHERCHER : les dépôts gardés l'ont été pour l'ancien. Ceux que
+     la première carte avait écartés sont donc refouillés. */
+  const nouveauSujet = !!knowledge.sujetPrecedent(agent);
+  const perimetre = [...repos(agent.id), ...(nouveauSujet ? reposEcartes(agent) : [])];
   const repoIds = perimetre.map((r) => r.repo_id);
   // Les branches de l'agent de domaine suivent : on recarte ce qu'on avait cartographié.
   const branches = Object.fromEntries(perimetre.filter((r) => r.branch).map((r) => [r.repo_id, r.branch]));
-  return lancer(carto, {
+  const lance = lancer(carto, {
     mode: 'ask',
     question: agent.knowledge_prompt || agent.name,
     repoIds,
@@ -77,6 +80,7 @@ async function refreshKnowledge(agent, triggeredBy = 'manual', { workflows = nul
     agentIdSur: agent.id,
     workflows: workflows == null ? !!(active ? active.workflows_json : jsonOu(agent.defaults_json, {}).workflows) : !!workflows,
   });
+  return { ...lance, nouveau_sujet: nouveauSujet };
 }
 
 module.exports = {

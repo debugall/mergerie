@@ -1963,7 +1963,9 @@ without any AI call.
 
 **Update.** *Update* relaunches the cartographer with the same subject, the previous knowledge, the
 reported gaps and the list of commits: “look here first”. The result is a **pending** version, with a
-**readable diff** — the agent keeps working from the old one until *Review and validate*. It is the only
+**readable diff** — the agent keeps working from the old one until *Review and validate*. If you changed the **mapped
+subject** in the meantime, the map is redone from scratch on the new one, in the kept **and** the set-aside repositories; once
+validated, the agent keeps those the new map retains. It is the only
 agent output that waits for a validation. The “Team notes” section is copied from one version to the next
 **by the code**, not only by the prompt: what the team wrote by hand is not lost. *Publish to notes*
 turns it into a readable page.

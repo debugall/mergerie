@@ -320,7 +320,10 @@ async function actionAgent(b, a) {
   if (b.classList.contains('btn-agent-runs')) return ouvrirSessionsAgent(a);
   if (b.classList.contains('btn-agent-refresh')) {
     return busy(b, async () => {
-      try { await api(`/agents/${a.id}/knowledge/refresh`, { method: 'POST' }); toast(tr(a.knowledge ? 'agents.refresh.started' : 'agents.carto.lancee')); refreshStatus(); }
+      try { const r = await api(`/agents/${a.id}/knowledge/refresh`, { method: 'POST' });
+        toast(tr(r.nouveau_sujet ? 'agents.refresh.new-subject' : (a.knowledge ? 'agents.refresh.started' : 'agents.carto.lancee')));
+        refreshStatus();
+      }
       catch (err) { toast(explainError(err.message), true); }
     });
   }

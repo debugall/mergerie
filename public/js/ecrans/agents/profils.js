@@ -239,11 +239,14 @@ function cartographieHtml(c) {
   </div>`;
 }
 
+let agentListSeq = 0;   // deux relectures en vol : la plus ancienne n'écrase pas la plus récente
 async function loadAgentList() {
   const box = $('#agentList');
   if (!box) return;
   patienter(box, 3);
+  const seq = ++agentListSeq;
   await Promise.all([chargerAgents(), loadRepoOptions(), chargerCartographies()]);
+  if (seq !== agentListSeq) return;
   const warn = $('#agentListCopilotWarn');
   if (warn) warn.hidden = !agentBackendCourant || agentBackendCourant === 'claude';
   if (!agents.length && !cartographies.length) {

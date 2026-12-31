@@ -31,12 +31,13 @@ function repos(agentId) {
     FROM agent_repo ar JOIN repo ON repo.id = ar.repo_id
     WHERE ar.agent_id = ? ORDER BY repo.project`).all(agentId);
 }
-/* LES DÉPÔTS ÉCARTÉS par la cartographie : ceux que la session de la PREMIÈRE carte a fouillés et que l'agent ne
+/* LES DÉPÔTS ÉCARTÉS par la cartographie : ceux que la session de la PREMIÈRE carte du sujet actuel a fouillés et que l'agent ne
    porte pas. Déduits, jamais stockés — les agents d'avant l'ont aussi, un dépôt remis disparaît de la liste. Sans cette
    session (supprimée, ou restée chez le collègue qui a cartographié), on ne sait pas : liste vide. */
 function reposEcartes(a) {
   if (a.knowledge_prompt == null || a.scope_kind !== 'repos') return [];
-  const k = db.prepare('SELECT task_id FROM agent_knowledge WHERE agent_id = ? AND task_id IS NOT NULL ORDER BY version LIMIT 1').get(a.id);
+  const k = db.prepare(`SELECT k.task_id FROM agent_knowledge k LEFT JOIN task t ON t.id = k.task_id WHERE k.agent_id = ? AND k.task_id IS NOT NULL
+    ORDER BY COALESCE(TRIM(t.agent_question) = TRIM(?), 0) DESC, k.version LIMIT 1`).get(a.id, a.knowledge_prompt);
   if (!k) return [];
   return db.prepare(`SELECT DISTINCT tt.repo_id, repo.project, COALESCE(tt.branch, '') AS branch
     FROM task_target tt JOIN repo ON repo.id = tt.repo_id
@@ -367,5 +368,6 @@ function restaurer(id) {
 }
 
 module.exports = {
+  reposEcartes,
   jsonOu, OUTILS_DEFAUT, repos, decorer, lister, lire, parCle, COLONNES, valider, brouillonValide, ecrireRepos, valeursDe, creer, modifier, supprimer, nomLibre, dupliquer, exigerApprobation, remettreRepo, seedBuiltins, restaurer,
 };
