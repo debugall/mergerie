@@ -17,7 +17,9 @@ const crypto = require('node:crypto');
 const git = require('../git/git');
 const { etat } = require('./localstate');
 
-const SENSIBLE = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.mcp\.json)$|(^|\/)\.claude\/|^\.github\/(copilot-instructions\.md|instructions\/|agents\/|chatmodes\/)/;
+/* Tout dossier où `agent/skillscan.js` lit un skill ou un sous-agent de dépôt est ici (un test garde l'alignement) : son
+   texte part dans la demande. Sans casse : `.Claude/` est `.claude/` sur macOS et Windows. */
+const SENSIBLE = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|AGENTS\.override\.md|GEMINI\.md|\.mcp\.json)$|(^|\/)\.(claude|agents|codex|gemini|copilot)\/|^\.github\/(copilot-instructions\.md|instructions\/|agents\/|chatmodes\/|skills\/)/i;
 const KIND = 'config-agent';
 
 const estSensible = (chemin) => SENSIBLE.test(String(chemin || ''));

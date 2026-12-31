@@ -5,6 +5,7 @@ const path = require('node:path');
 const db = require('../db');
 const { t } = require('../core/i18n');
 const { verifyBloquePar } = require('./file');
+const { avecSkillsTapes } = require('../session/skills-demande');
 const { startAskJob, startLocalJob, startTaskJob, startVerifyJob } = require('./ordonnanceur');
 
 // Exécute un job de type "task" (run / followup / push) avec log en direct.
@@ -79,9 +80,10 @@ function envoyerSuiviEnAttente(scope, id, onLog, { exigerCase = true } = {}) {
   db.prepare(`UPDATE ${table} SET followup_draft = NULL, followup_auto = 0, updated_at = ? WHERE id = ?`)
     .run(new Date().toISOString(), id);
   onLog(t('log.job.followup-sent', { texte: String(s.d).split('\n')[0].slice(0, 120) }));
-  if (scope === 'local') return startLocalJob(id, { instruction: s.d });
-  if (scope === 'ask') return startAskJob(id, { instruction: s.d });
-  return startTaskJob(id, 'followup', { instruction: s.d, autoSuivi: true });
+  const instruction = avecSkillsTapes(scope, id, s.d);   // les `/nom` du suivi, comme pour un envoi à la main
+  if (scope === 'local') return startLocalJob(id, { instruction });
+  if (scope === 'ask') return startAskJob(id, { instruction });
+  return startTaskJob(id, 'followup', { instruction, autoSuivi: true });
 }
 const suiviAutomatique = (scope, id, onLog) => envoyerSuiviEnAttente(scope, id, onLog, { exigerCase: true });
 async function verifierApresSession(task, onLog) {

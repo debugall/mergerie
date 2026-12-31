@@ -26,7 +26,7 @@ function lireModele(body) {
     targets: origines.map((x) => ({ ...x, branch: recurrences().brancheDuJour(recurrences().gabaritBranche(x && x.branch), jour) })),
   };
   if (b.kind === 'explore') pourValider.targets = origines;
-  const champs = champsDeSession(pourValider);
+  const champs = champsDeSession(pourValider, { saisie: true });
   champs.targets = champs.targets.map((x, i) => ({ ...x, branch: b.kind === 'code' ? (origines[i] || {}).branch : x.branch }));
   return {
     label: b.label, kind: b.kind, spec: b.schedule, champs,

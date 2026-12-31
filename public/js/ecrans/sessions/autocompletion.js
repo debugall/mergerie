@@ -1,7 +1,7 @@
 'use strict';
 /* Autocomplétion « / », « @ » et « && » dans une demande. */
 /* ---------- Autocomplétion « / », « @ » et « && » dans une demande ----------
-   Retrouver le nom exact d'un skill se faisait au `ls` dans ~/.claude/skills/. Le menu
+   Retrouver le nom exact d'un skill se faisait au `ls` dans le dossier de chaque outil. Le menu
    réutilise `.combo-options` et `placerMenu` : même apparence, même comportement au clavier
    que les combos du reste de l'outil. Rien ne s'insère sans une sélection EXPLICITE — un
    menu qui complète tout seul écrirait dans la demande de qui tapait juste un slash. */
@@ -63,6 +63,41 @@ function acJeton(el) {
   return { signe: m[2], debut: pos - m[3].length - m[2].length, q: m[3].toLowerCase() };
 }
 
+/* CE QUE LA SESSION DE CE CHAMP CONNAÎT : ses dépôts et son outil. Une carte dit quelle session (`pour`), la modale dit ce
+   qui y est choisi. Gardé dix secondes ; au-delà, on montre ce qu'on a et on relit derrière. */
+let acListe = { cle: null, a: 0, items: null };
+function acQuestion(el) {
+  const form = el.closest('.followup');
+  if (el.id === 'taskPrompt') {
+    const repos = taskKind === 'code' || taskKind === 'explore' ? readTargetRows().map((x) => x.repo_id).filter(Boolean) : [];
+    const cli = taskKind === 'ask' ? '' : (($('#taskCli') || {}).value || '');
+    return `repos=${repos.join(',')}&cli=${encodeURIComponent(cli)}`;
+  }
+  if (!form) return '';
+  if (form.dataset.qfollowform) return 'pour=ask';
+  const local = form.dataset.lfollowform;
+  if (local) {
+    const s = local[0] === 'd' ? localTasks.find((x) => (x.dirs || []).some((d) => `d${d.id}` === local)) : { id: local };
+    return s ? `pour=local-${s.id}` : '';
+  }
+  const carte = form.closest('[data-task]');
+  return carte ? `pour=task-${carte.dataset.task}` : '';
+}
+function acSkills(el) {
+  const cle = acQuestion(el);
+  const memes = acListe.cle === cle;
+  if (!memes || Date.now() - acListe.a > 10000) {
+    acListe = { cle, a: Date.now(), items: memes ? acListe.items : null };
+    api(`/skills?${cle}`).then((d) => d.items || [], () => []).then((items) => {
+      if (acListe.cle !== cle) return;
+      const premiere = !acListe.items;
+      acListe.items = items;
+      if (premiere && document.activeElement === el) acMaj(el);
+    });
+  }
+  return acListe.items;
+}
+
 function acMaj(el) {
   const j = acJeton(el);
   if (!j) return acFermer();
@@ -77,20 +112,20 @@ function acMaj(el) {
     acRendre();
     return;
   }
-  // `/nom` et `@nom` sont chargés par Claude Code, depuis `.claude` : ceux des autres outils se cochent, ils sont recopiés.
-  const items = (skillsCache.items || []).filter((x) => !x.cli || x.cli === 'claude');
+  const items = acSkills(el);
+  if (!items) return acFermer();     // en lecture : `acSkills` rappellera
   const source = j.signe === '/'
-    // `user-invocable: false` interdit le `/nom` : le proposer serait proposer une commande
-    // que le CLI refusera.
+    // Tous les outils : celui que la session ne charge pas elle-même, le serveur en recopie le texte.
+    // `user-invocable: false` interdit le `/nom` : le proposer serait proposer une commande que le CLI refusera.
     ? items.filter((x) => x.kind === 'skill' && x.userInvocable)
-    : items.filter((x) => x.kind === 'agent');
+    : items.filter((x) => x.kind === 'agent' && x.mention);
   acOptions = source
     .filter((x) => x.name.toLowerCase().includes(j.q))
     .slice(0, 20)
     .map((x) => ({
       label: (j.signe === '/' ? '/' : '@') + x.name,
       hint: x.source === 'user' ? tr('agents.skills.source-user') : (x.project || ''),
-      insert: j.signe === '/' ? `/${x.name} ` : `@"${x.name} (agent)" `,
+      insert: `${j.signe === '/' ? `/${x.name}` : x.mention} `,
     }));
   if (!acOptions.length) return acFermer();
   acCible = el; acDebut = j.debut; acIndex = 0;

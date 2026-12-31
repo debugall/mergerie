@@ -18,6 +18,7 @@ const db = require('../../db');
 const jobs = require('../../jobs');
 const { wrap } = require('../http');
 const { reposPourScan } = require('../lib/sessions');
+const { contexteSkills, skillsNatifs } = require('../../session/skills-demande');
 const { exigerMemeEtat } = require('../lib/verifications');
 
 /* ---------- AGENTS : les profils de session ----------
@@ -217,11 +218,17 @@ app.post('/api/agents/preview', wrap((req, res) => {
     errors: agentprofile.valider(corps, corps.id || null),
   });
 }));
+/* `pour` : une session existante (`task-12`, `local-3`, `ask`) ; sinon `repos` et `cli`, ce que la modale a choisi.
+   `mention` : ce qu'on écrit pour désigner un sous-agent à CET outil, null s'il ne le connaît pas. */
 app.get('/api/skills', wrap((req, res) => {
+  const m = String(req.query.pour || '').match(/^(task|local|ask)(?:-(\d+))?$/);
+  const cliId = Number(req.query.cli) || null;
+  const ctx = m ? contexteSkills(m[1], Number(m[2]) || null)
+    : { repos: reposPourScan(req.query.repos), cfg: getConfig(), backend: skillsNatifs(cliId, []).backend };
   // En démo, aucun dépôt n'est cloné : le scan ne trouverait rien, et l'écran serait vide.
-  if (demoAgents.isDemo()) return res.json(demoAgents.scan());
-  const r = skillscan.scan({ repos: reposPourScan(req.query.repos), cfg: getConfig() });
-  res.json(r);
+  const demo = demoAgents.isDemo();
+  const r = demo ? demoAgents.scan() : skillscan.scan(ctx);
+  res.json({ ...r, items: r.items.map((x) => ({ ...x, mention: skillscan.mentionSousAgent(x, demo ? 'claude' : ctx.backend) })) });
 }));
 app.post('/api/skills/rescan', wrap((req, res) => {
   skillscan.invalidate();

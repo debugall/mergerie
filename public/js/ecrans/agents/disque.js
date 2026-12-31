@@ -1,6 +1,6 @@
 'use strict';
 /* Agents — le disque : skills et sous-agents, le sous-onglet, ce que la modale de session emporte. */
-// @expose majSkillsSession, skillsCache, skillsChoisis, taskSkillsCoches
+// @expose majSkillsSession, skillsChoisis, taskSkillsCoches
 /* ==================== AGENTS — le disque : skills et sous-agents ====================
    Un skill est un DOSSIER (`<nom>/SKILL.md`), un sous-agent de fichier un `.claude/agents/
    <nom>.md`. Aucun des deux n'est en base : la vérité est le disque, et Mergerie ne fait que

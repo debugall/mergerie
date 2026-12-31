@@ -69,6 +69,10 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **“Its sessions” on an agent opens its list at once**: the whole session list was loaded twice before anything was shown.
+- **Typing “/” in a request offers the skills of every tool**, and works whichever one the session runs: when it does not load
+  the skill itself, its text is added at the end of the request. **“@”** offers only the subagents that tool knows, written
+  the way it expects. Both also work in a follow-up opened right after loading the page.
 - **Skills & subagents also lists those of Copilot, Codex and Gemini**, from your home and from cloned repositories, including
   folders added with `copilot skill add`, plugins and linked folders. It only read `.claude`.
 - **Sequence diagrams with a `;` or a `#` in a message are drawn** instead of showing “Diagram not rendered”, including in
@@ -86,6 +90,10 @@ belongs in the guide (`docs/guide.*.md`).
   now send `[your text]({url})`, or the address alone, as a real link; the preview in Settings shows it.
 - **A session no longer fails when two git operations touch the same clone's configuration.** Creating the work
   branch now waits for the other operation instead of putting the project in error.
+
+### Security
+- **A branch that changes `.agents/`, `.codex/`, `.gemini/`, `.github/skills/` or `GEMINI.md` now stops the agent until you
+  approve**, as `.claude/` already did. A skill's file is checked again when it is read, and oversized ones are ignored.
 
 ## [4.6.1] - 2026-12-29
 

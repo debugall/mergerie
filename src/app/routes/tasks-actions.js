@@ -20,6 +20,7 @@ const { mergeOptsFor, rememberMergeOpts } = require('../lib/merge');
 const mrsDeSession = require('../../session/mrs');
 const apresMerge = require('../../session/apres-merge');
 const { savePiecesEtImages } = require('../lib/pieces');
+const { avecSkillsTapes } = require('../../session/skills-demande');
 const { effectiveMr, envoyerSuivi, envoyerSuiviCible, normalizeTargetIds, poserSuivi, poserSuiviUnite, targetById, taskById, taskTargets } = require('../lib/sessions');
 
 /* Itération : nouvelle passe de l'IA (codage) ou question de suivi (exploration).
@@ -41,7 +42,7 @@ app.post('/api/tasks/:id/followup', wrap((req, res) => {
      le texte du suivi, lui, est déjà remis en brouillon par `envoyerSuivi`. */
   const imageIds = savePiecesEtImages('task', tache.id, req.body || {}, { followup: 1 });
   const lancer = () => jobs.startTaskJob(tache.id, 'followup',
-    { instruction, ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
+    { instruction: avecSkillsTapes('task', tache.id, instruction), ...(targetIds ? { targetIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
   res.json(targetIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('task_target', targetIds, lancer) : envoyerSuivi('task', tache, lancer));
 }));
 /* REPRENDRE APRÈS MERGE (`session/apres-merge`) : les projets mergés choisis repartent, dans la même session
@@ -57,7 +58,7 @@ app.post('/api/tasks/:id/apres-merge', wrap((req, res) => {
   const { nom, cibles } = apresMerge.ciblesAReprendre(tache.id, voulues, req.body && req.body.branch);
   const imageIds = savePiecesEtImages('task', tache.id, req.body || {}, { followup: 1 });
   res.json(jobs.startTaskJob(tache.id, 'followup', {
-    instruction, targetIds: cibles.map((tg) => tg.id), apresMerge: { branch: nom }, ...(imageIds.length ? { imageIds } : {}),
+    instruction: avecSkillsTapes('task', tache.id, instruction), targetIds: cibles.map((tg) => tg.id), apresMerge: { branch: nom }, ...(imageIds.length ? { imageIds } : {}),
   }));
 }));
 /* REJOUER LE SUIVI QUI A ÉCHOUÉ sur ces projets (`targets`, tous ceux en échec sans), tel qu'il était parti. */
@@ -136,7 +137,7 @@ app.post('/api/tasks/:id/stop-resume', wrap((req, res) => {
   poserSuivi('task', tache.id, instruction, 0, null);
   jobs.attendreFin(enCours.jobId).then(() => {
     try {
-      jobs.startTaskJob(tache.id, 'followup', { instruction, ...(targetIds ? { targetIds } : {}), reprise: true });
+      jobs.startTaskJob(tache.id, 'followup', { instruction: avecSkillsTapes('task', tache.id, instruction), ...(targetIds ? { targetIds } : {}), reprise: true });
       poserSuivi('task', tache.id, '', 0, null);
     } catch { /* la file a refusé : le suivi reste en brouillon sur la carte */ }
   });

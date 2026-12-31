@@ -10,6 +10,7 @@ const agentsession = require('../agent/session');
 const agentprofile = require('../agent/profile');
 const cli = require('../agent/cli');
 const skillscan = require('../agent/skillscan');
+const { demandeAvecSkills, reposPourScan, skillsNatifs } = require('./skills-demande');
 
 const normalizeTargets = tasks.normalizeTargets;
 const normalizeContextRepos = tasks.normalizeContextRepos;
@@ -47,38 +48,18 @@ function lireCliSession(body) {
   if (!profil) throw new Error(t('err.cli.not-found'));
   return { cliId: profil.id, cliName: profil.name };
 }
-/* Où un `/nom` sera chargé (`skillscan.ligneSkills`) : le backend du binaire de la session, et le dépôt
-   dont l'agent a la copie de travail pour dossier — un seul, et pas en « un seul agent pour tous ». */
-function skillsNatifs(cliId, cibles, commune) {
-  const backend = cli.avec(cli.deSession({ cli_id: cliId }), () => agentsession.backendName());
-  return { backend, natifs: cibles.length === 1 && !commune ? [cibles[0].repo_id] : [] };
-}
-/* Les skills cochés d'une session HORS DÉPÔT : même résolution, dans des dossiers qu'aucun dépôt ne
-   connaît — un skill de dépôt y est donc toujours recopié, un skill du home chargé par Claude Code. */
-function enTeteSkillsLocale(skills, cliId) {
-  return skillscan.ligneSkills(skills, { repos: reposPourScan(''), cfg: getConfig(), ...skillsNatifs(cliId, [], false) });
-}
 function lireVerifierSession(kind, autoPush, verifierId) {
   if (kind !== 'code' || !autoPush) return null;
   const id = Number(verifierId) || 0;
   if (!id) return null;
   return db.prepare('SELECT 1 FROM verifier WHERE id = ?').get(id) ? id : null;
 }
-/* ---------- Skills et sous-agents de fichier (lecture seule) ----------
-   Le disque est la vérité : `.claude/skills/<nom>/SKILL.md` d'un dépôt cloné, et ceux du home.
-   Rien n'est écrit, jamais — ni ici, ni ailleurs (spec agents §18). `repos` restreint le scan
-   aux dépôts qui nous intéressent (les cibles d'une session) ; absent, tous les dépôts actifs. */
-function reposPourScan(param) {
-  const ids = String(param || '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
-  if (ids.length) {
-    return db.prepare(`SELECT * FROM repo WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
-  }
-  return db.prepare('SELECT * FROM repo WHERE enabled = 1 ORDER BY project').all();
-}
 /* UNE DEMANDE DE SESSION (le corps de `POST /api/tasks`) → les champs de `creerTask`, validés.
    La route de création et celle des sessions récurrentes passent par ici : un modèle récurrent
    se valide comme une session, et une règle ajoutée à l'une vaut pour l'autre. */
-function champsDeSession(body) {
+/* `saisie` : la demande vient d'un formulaire, ses `/nom` sont résolus. Un pipeline ou une journée y met le texte d'un
+   ticket : jamais pour eux. */
+function champsDeSession(body, { saisie = false } = {}) {
   const { kind, prompt, commit_message, auto_push, images, targets, context_repos, ask_questions, session_id, verifier_id, label, force_push } = body || {};
   const k = kind === 'explore' ? 'explore' : 'code';
   if (!(prompt || '').trim()) throw new Error(t('err.prompt-requis'));
@@ -102,7 +83,8 @@ function champsDeSession(body) {
     repos: reposPourScan(list.map((x) => x.repo_id).join(',')), cfg: getConfig(),
     ...skillsNatifs(cliChoisi.cliId, list, body && body.commune),
   });
-  const promptFinal = (enTeteSkills ? `${enTeteSkills}\n\n` : '') + prompt.trim();
+  const promptBrut = (enTeteSkills ? `${enTeteSkills}\n\n` : '') + prompt.trim();
+  const promptFinal = saisie ? demandeAvecSkills(promptBrut, cliChoisi.cliId, list, body && body.commune) : promptBrut;
   /* UN RUN D'AGENT EST UNE SESSION : la route accepte `agent_id`, recopie le nom du profil et
      compose sa demande. `auto_push` est alors forcé à 0 — un agent ne pousse jamais de
      lui-même (spec agents, règle 1), quoi qu'ait coché le formulaire. */
@@ -153,4 +135,4 @@ function champsDeSession(body) {
   };
 }
 
-module.exports = { champsDeSession, normalizeSessionId, lireLibelle, lireCliSession, lireVerifierSession, reposPourScan, skillsNatifs, enTeteSkillsLocale };
+module.exports = { champsDeSession, normalizeSessionId, lireLibelle, lireCliSession, lireVerifierSession, reposPourScan };

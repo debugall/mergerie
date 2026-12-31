@@ -2127,8 +2127,9 @@ jamais rien. Un dépôt non cloné est signalé plutôt que passé sous silence.
 
 Dans la modale de session, ils se **cochent** ; les skills cochés ouvrent la demande (`/mon-skill`), et
 ceux qui refusent le `/` sont nommés en toutes lettres. Un skill que l'agent ne charge pas lui-même est recopié dans la demande. Dans le champ de demande comme dans un champ de
-suivi, taper **« / »** propose les skills, **« @ »** les sous-agents — rien ne s'insère sans une
-sélection explicite, et Échap ferme le menu sans fermer la fenêtre.
+suivi, taper **« / »** propose les skills de tous les outils, **« @ »** les sous-agents que connaît celui de la
+session. Un `/nom` que cet outil ne charge pas lui-même est complété, à l'envoi, par le texte du skill en fin
+de demande. Rien ne s'insère sans une sélection explicite, et Échap ferme le menu sans fermer la fenêtre.
 
 #### L'éditeur d'un agent
 Six sections repliables, dans l'ordre des décisions : **identité** (nom, à quoi il sert, explorer ou
@@ -6230,7 +6231,8 @@ automatiques exigent en plus le format demandé : la **publication automatique**
 de constats complet, et la **convergence** ne lit sa note que dans la ligne « Note globale : X/10 ».
 
 **La configuration d'agent de l'auteur d'une branche.** Converger ou coder sur une branche déjà poussée,
-c'est lancer l'agent dans son clone : son `CLAUDE.md`, son `.claude/`, son `.mcp.json`,
+c'est lancer l'agent dans son clone : son `CLAUDE.md`, son `.claude/`, son `.agents/`, son `.codex/`, son `.gemini/`, son `.mcp.json`,
+`.github/skills/`,
 `.github/copilot-instructions.md` deviennent des consignes, des permissions, des hooks. Si la branche les
 modifie par rapport à sa cible, Mergerie **s'arrête** et nomme les fichiers ; un accord vaut pour **ce**
 contenu — un nouveau push qui les change redemande.

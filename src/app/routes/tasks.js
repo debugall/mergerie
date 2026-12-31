@@ -27,11 +27,12 @@ const { basculerPartage, exigerProprietaire, passesPayload } = require('../lib/p
 const demande = require('../../session/demande');
 const fil = require('../../session/fil');
 const { savePiecesEtImages } = require('../lib/pieces');
+const { demandeReeditee } = require('../../session/skills-demande');
 const { applySessionId, champsDeSession, demoMrDe, insertTargets, insertContextRepos, lireCliSession, lireLibelle, lireVerifierSession, normalizeSessionId, normalizeTargetIds, normalizeTargets, normalizeContextRepos, targetById, taskById, taskContextRepos, taskTargets } = require('../lib/sessions');
 const { targetCloneCtx, viewerFile, viewerFileDiff, viewerPayload } = require('../lib/visionneuse');
 
 app.post('/api/tasks', wrap((req, res) => {
-  const champs = champsDeSession(req.body || {});
+  const champs = champsDeSession(req.body || {}, { saisie: true });
   // La connaissance d'un agent de domaine, jointe sans en faire un run d'agent ; un run d'agent a déjà la sienne.
   // Lue AVANT de créer : un agent inconnu refuse la requête sans laisser de session à moitié faite.
   const connaissance = champs.agentId ? null : connaissanceJointe.lireChoix((req.body || {}).knowledge_agent_uid);
@@ -153,7 +154,7 @@ app.put('/api/tasks/:id', wrap((req, res) => {
     }
   })();
   db.prepare('UPDATE task SET prompt = ?, commit_message = ?, auto_push = ?, ask_questions = ?, verifier_id = ?, label = ?, notify_jira = ?, review_after = ?, plan_first = ?, commune = ?, cli_id = ?, cli_name = ?, updated_at = ? WHERE id = ?').run(
-    prompt != null ? String(prompt).trim() : tache.prompt,
+    prompt != null ? demandeReeditee(String(prompt).trim(), tache.prompt, cliEdit.cliId, taskTargets(tache.id), tache.commune) : tache.prompt,
     commit_message != null ? (String(commit_message).trim() || null) : tache.commit_message,
     auto_push == null ? tache.auto_push : (auto_push ? 1 : 0),
     // Absent du body → on garde la valeur actuelle (codage et exploration l'acceptent).

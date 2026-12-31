@@ -5,6 +5,7 @@
    Un job par unité — chaque remarque est la sienne —, mis en file derrière ce qui tourne. */
 const db = require('../db');
 const { t } = require('../core/i18n');
+const { avecSkillsTapes } = require('../session/skills-demande');
 const { startLocalJob, startTaskJob } = require('./ordonnanceur');
 
 /* `envoyable` : où un suivi a un sens (un dossier qui tourne encore : le suivi attend son tour).
@@ -26,9 +27,10 @@ function envoyerSuivisUnites(scope, sessionId, { ids = null, auto = false, onLog
   return lignes.map((l) => {
     poser.run(null, 0, l.id);
     try {
+      const instruction = avecSkillsTapes(scope, sessionId, l.followup_draft);
       const job = scope === 'local'
-        ? startLocalJob(sessionId, { instruction: l.followup_draft, dirIds: [l.id] })
-        : startTaskJob(sessionId, 'followup', { instruction: l.followup_draft, targetIds: [l.id] });
+        ? startLocalJob(sessionId, { instruction, dirIds: [l.id] })
+        : startTaskJob(sessionId, 'followup', { instruction, targetIds: [l.id] });
       if (auto) onLog(t('log.job.followup-sent', { texte: String(l.followup_draft).split('\n')[0].slice(0, 120) }));
       return job;
     } catch (e) {

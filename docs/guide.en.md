@@ -2029,7 +2029,9 @@ writes anything there. A repository that is not cloned is reported rather than p
 
 In the session window they are **ticked**; the ticked skills open the request (`/my-skill`), and those
 that refuse the `/` are named in plain words. A skill the agent does not load by itself is copied into the request. In the request field as in a follow-up field, typing
-**“/”** offers the skills, **“@”** the subagents — nothing is inserted without an explicit selection, and
+**“/”** offers the skills of every tool, **“@”** the subagents the session's own tool knows. A `/name` that
+tool does not load by itself is completed, on sending, with the skill's text at the end of the request.
+Nothing is inserted without an explicit selection, and
 Escape closes the menu without closing the window.
 
 #### An agent's editor
@@ -5945,7 +5947,8 @@ of a report waits for a complete findings block, and **convergence** reads its s
 score: X/10” line.
 
 **A branch author's agent configuration.** Converging or coding on an already-pushed branch means running
-the agent in its clone: its `CLAUDE.md`, `.claude/`, `.mcp.json`, `.github/copilot-instructions.md`
+the agent in its clone: its `CLAUDE.md`, `.claude/`, `.agents/`, `.codex/`, `.gemini/`, `.mcp.json`, `.github/skills/`,
+`.github/copilot-instructions.md`
 become instructions, permissions, hooks. If the branch changes them relative to its target, Mergerie
 **stops** and names the files; an agreement holds for **that** content — a new push that changes them asks
 again.

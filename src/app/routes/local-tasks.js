@@ -26,7 +26,7 @@ const agentpass = require('../../agent/pass');
 const localsnapshot = require('../../session/localsnapshot');
 const git = require('../../git/git');
 const localcoder = require('../../session/localcoder');
-const { enTeteSkillsLocale } = require('../../session/champs');
+const { avecSkillsTapes, demandeAvecSkills, demandeReeditee, enTeteSkillsLocale } = require('../../session/skills-demande');
 const localgit = require('../../session/localgit');
 const { lireGit, creerLocalTask } = require('../../session/local-creer');
 const pieces = require('../../agent/pieces');
@@ -120,7 +120,7 @@ app.post('/api/local-tasks', wrap((req, res) => {
   // Les skills cochés ouvrent la demande, comme sur dépôt — à la création seulement, comme sur dépôt.
   const enTete = enTeteSkillsLocale(req.body.skills, cliChoisi.cliId);
   const { id, lignes } = creerLocalTask({
-    prompt: (enTete ? `${enTete}\n\n` : '') + prompt.trim(), label: lireLibelle(label), ask_questions, plan_first, commune,
+    prompt: demandeAvecSkills((enTete ? `${enTete}\n\n` : '') + prompt.trim(), cliChoisi.cliId, []), label: lireLibelle(label), ask_questions, plan_first, commune,
     shared: req.body && req.body.shared, cliId: cliChoisi.cliId, cliName: cliChoisi.cliName, git: g, chaine: ch, dirs: list, replays,
   });
   /* Le handle fourni à la création est rangé comme si la première passe l'avait produit :
@@ -190,7 +190,7 @@ app.put('/api/local-tasks/:id', wrap((req, res) => {
   db.prepare(`UPDATE local_task SET prompt = ?, label = ?, ask_questions = ?, plan_first = ?, commune = ?, cli_id = ?, cli_name = ?,
       branch = ?, commit_message = ?, auto_push = ?, create_mr = ?, converge_after = ?,
       verify_chain = ?, verify_chain_skill = ?, verify_chain_scenario = ?, updated_at = ? WHERE id = ?`)
-    .run(prompt != null ? String(prompt).trim() : lt.prompt,
+    .run(prompt != null ? demandeReeditee(String(prompt).trim(), lt.prompt, cliEdit.cliId, []) : lt.prompt,
       label === undefined ? lt.label : lireLibelle(label),
       // Absent du body → on garde la valeur actuelle, comme pour les sessions sur dépôt.
       ask_questions == null ? lt.ask_questions : (ask_questions ? 1 : 0),
@@ -301,7 +301,7 @@ app.post('/api/local-tasks/:id/followup', wrap((req, res) => {
   const dirIds = normalizeDirIds(lt.id, req.body && req.body.dirs);
   // Même geste que sur une session de dépôt : une capture peut accompagner la demande.
   const imageIds = savePiecesEtImages('local', lt.id, req.body || {}, { followup: 1 });
-  const lancer = () => jobs.startLocalJob(lt.id, { instruction, ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
+  const lancer = () => jobs.startLocalJob(lt.id, { instruction: avecSkillsTapes('local', lt.id, instruction), ...(dirIds ? { dirIds } : {}), ...(imageIds.length ? { imageIds } : {}) });
   res.json(dirIds && (req.body.instruction || '').trim() ? envoyerSuiviCible('local_task_dir', dirIds, lancer) : envoyerSuivi('local_task', lt, lancer));
 }));
 /* LE SUIVI ENREGISTRÉ D'UN DOSSIER — écrit pendant qu'un autre tourne. Même contrat que `followup-draft` de la

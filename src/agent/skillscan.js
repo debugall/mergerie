@@ -62,19 +62,48 @@ function outilsDe(v) {
   return String(v).replace(/^\[|\]$/g, '').split(/[,\s]+/).map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
-/* Un sous-agent Codex est un TOML : ses clés simples du premier niveau (nom, description), rien d'autre. */
+/* Un sous-agent Codex est un TOML : ses clés simples du premier niveau (nom, description), rien d'autre. Lu LIGNE À
+   LIGNE : une expression sur tout le texte devient quadratique sur un fichier fait pour ça, et bloque le serveur. */
 function lireToml(texte) {
   const data = {};
-  const tete = String(texte || '').replace(/^\uFEFF/, '').split(/^\s*\[/m)[0];
-  for (const m of tete.matchAll(/^\s*(name|description)\s*=\s*(?:"""([\s\S]*?)"""|'''([\s\S]*?)'''|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')/gm)) {
-    data[m[1]] = (m[2] ?? m[3] ?? (m[4] !== undefined ? m[4].replace(/\\(["\\])/g, '$1') : m[5])).replace(/\s+/g, ' ').trim();
+  const lignes = String(texte || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (let i = 0; i < lignes.length; i += 1) {
+    const ligne = lignes[i].trim();
+    if (ligne.startsWith('[')) break;
+    const egal = ligne.indexOf('=');
+    if (egal < 0) continue;
+    const cle = ligne.slice(0, egal).trim();
+    let v = ligne.slice(egal + 1).trim();
+    const triple = ['"""', "'''"].find((x) => v.startsWith(x));
+    if (triple) {
+      const morceaux = [];
+      let reste = v.slice(3);
+      while (!reste.includes(triple) && i + 1 < lignes.length) { morceaux.push(reste); i += 1; reste = lignes[i]; }
+      v = [...morceaux, reste.split(triple)[0]].join(' ');
+    } else if (v.startsWith('"')) v = (v.match(/^"((?:[^"\\]|\\.)*)"/) || [])[1];
+    else if (v.startsWith("'")) v = v.slice(1).split("'")[0];
+    else continue;                                    // nombre, tableau… : pas à nous
+    if (v === undefined || !['name', 'description'].includes(cle)) continue;
+    data[cle] = v.replace(/\\(["\\])/g, '$1').replace(/\s+/g, ' ').trim();
   }
   return { data, corps: '' };
 }
 
-function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, kind, cli }) {
-  let texte = '';
-  try { texte = fs.readFileSync(fichier, 'utf8'); } catch { return null; }
+/* LIRE EN VÉRIFIANT AU MOMENT DE LIRE : le chemin réel est résolu, contrôlé (dans le clone, quand il y en a un) et lu
+   aussitôt — un skill listé tout à l'heure a pu devenir depuis un lien vers une clé. Au-delà de la taille, on ignore. */
+const TAILLE_MAX = 256 * 1024;
+function lireFichier(fichier, borne) {
+  try {
+    const vrai = fs.realpathSync(fichier);
+    if (borne && !vrai.startsWith(fs.realpathSync(borne) + path.sep)) return null;
+    const st = fs.statSync(vrai);
+    return st.isFile() && st.size <= TAILLE_MAX ? fs.readFileSync(vrai, 'utf8') : null;
+  } catch { return null; }
+}
+
+function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, kind, cli, borne }) {
+  const texte = lireFichier(fichier, borne);
+  if (texte === null) return null;
   const { data, corps } = fichier.endsWith('.toml') ? lireToml(texte) : lireFrontmatter(texte);
   const item = {
     name: String(data.name || nomDefaut).trim(),
@@ -85,6 +114,7 @@ function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, ki
     path: cheminAffiche,
     kind,
     cli,
+    clis: [cli],      // tous les outils qui en ont un de ce nom (`sansDoublon`)
     /* Deux drapeaux qui changent la façon dont on s'en sert : `user-invocable: false` interdit
        le `/nom` dans la demande (il faut alors le nommer en toutes lettres), et
        `disable-model-invocation: true` dit que l'agent ne le choisira jamais de lui-même. */
@@ -92,8 +122,8 @@ function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, ki
     modelInvocable: String(data['disable-model-invocation'] ?? '') !== 'true',
     tools: outilsDe(data['allowed-tools'] != null ? data['allowed-tools'] : data.tools),
   };
-  // Le chemin réel, pour en recopier le texte : non énumérable, il ne part jamais à l'écran.
-  return Object.defineProperty(item, 'fichier', { value: fichier });
+  // Le chemin réel et sa borne, pour en recopier le texte : non énumérables, ils ne partent jamais à l'écran.
+  return Object.defineProperties(item, { fichier: { value: fichier }, borne: { value: borne || null } });
 }
 
 function listerDossier(dir) {
@@ -112,22 +142,14 @@ const LIEUX = [
   { cli: 'gemini', depot: '.gemini', home: '.gemini', env: 'GEMINI_CLI_HOME', sousEnv: '.gemini', agents: /\.md$/ },
 ];
 
-/* UN LIEN SYMBOLIQUE COMPTE : partager un skill entre deux outils se fait souvent par un lien. Dans un DÉPÔT, il ne doit
-   pas sortir du clone : le texte d'un skill part dans une demande, et un lien vers `~/.ssh` y mettrait une clé. */
-function lisible(fichier, borne) {
-  try {
-    const vrai = fs.realpathSync(fichier);
-    if (!fs.statSync(vrai).isFile()) return false;
-    return !borne || vrai.startsWith(fs.realpathSync(borne) + path.sep);
-  } catch { return false; }
-}
+/* UN LIEN SYMBOLIQUE COMPTE : partager un skill entre deux outils se fait souvent par un lien. Dans un DÉPÔT (`meta.borne`),
+   il ne doit pas sortir du clone : le texte d'un skill part dans une demande, et un lien vers `~/.ssh` y mettrait une clé. */
 
 // Les skills d'un dossier : `<dossier>/<nom>/SKILL.md`. `affiche` : ce dossier, tel qu'on le montre.
 function skillsDans(dossier, affiche, meta) {
   const out = [];
   for (const e of listerDossier(dossier)) {
     const f = path.join(dossier, e.name, 'SKILL.md');
-    if (!lisible(f, meta.borne)) continue;
     const x = lireUn(f, { ...meta, nomDefaut: e.name, kind: 'skill', cheminAffiche: `${affiche}/${e.name}/SKILL.md` });
     if (x) out.push(x);
   }
@@ -139,7 +161,7 @@ function sousAgentsDans(dossier, affiche, meta, motif) {
   const out = [];
   for (const e of listerDossier(dossier)) {
     const f = path.join(dossier, e.name);
-    if (!motif.test(e.name) || !lisible(f, meta.borne)) continue;
+    if (!motif.test(e.name)) continue;
     const x = lireUn(f, { ...meta, nomDefaut: e.name.replace(motif, ''), kind: 'agent', cheminAffiche: `${affiche}/${e.name}` });
     if (x) out.push(x);
   }
@@ -172,8 +194,14 @@ function enPlus(cli, racine, affiche, meta) {
 }
 
 const sansDoublon = (items) => {
-  const vus = new Set();
-  return items.filter((x) => { const k = `${x.kind}|${x.name}`; if (vus.has(k)) return false; vus.add(k); return true; });
+  const vus = new Map();
+  return items.filter((x) => {
+    const k = `${x.kind}|${x.name}`;
+    const deja = vus.get(k);
+    if (deja) { deja.clis.push(x.cli); return false; }
+    vus.set(k, x);
+    return true;
+  });
 };
 
 // Tout ce qu'un dossier de dépôt porte, outil par outil.
@@ -246,7 +274,54 @@ git.surClone(invalidate);
  * diagnostic de la chaîne, et ça vaut pour n'importe quel CLI et n'importe quel dossier.
  * Un skill qui refuse le `/nom` est nommé en toutes lettres quand il est chargé. */
 function texteDuSkill(s) {
-  try { return lireFrontmatter(fs.readFileSync(s.fichier, 'utf8')).corps.trim(); } catch { return null; }
+  const texte = lireFichier(s.fichier, s.borne);
+  return texte === null ? null : lireFrontmatter(texte).corps.trim();
+}
+
+const estNatif = (s, { backend, natifs }) => backend === 'claude' && s.cli === 'claude'
+  && (s.source === 'user' || (natifs || []).includes(s.repo_id));
+const enTeteRecopie = (s) => t('agents.prompt.skill-inline', { name: s.name, path: s.path });
+function blocRecopie(s) {
+  const corps = texteDuSkill(s);
+  return corps ? [enTeteRecopie(s), '<<<', corps, '>>>'].join('\n') : t('agents.prompt.use-skill', { name: s.name });
+}
+
+/* LES `/nom` TAPÉS DANS LA DEMANDE. Celui que l'outil charge lui-même (`estNatif`) reste tel quel ; pour les autres, le
+   texte du skill est ajouté à la FIN — la première ligne, qui sert de titre et de message de commit, ne bouge pas.
+   Rejouable : un skill déjà recopié (coché, ou demande rouverte et réenregistrée) ne l'est pas deux fois, et un `/nom`
+   écrit DANS un skill recopié n'en entraîne pas un autre. À n'appeler que sur ce qu'une personne a écrit : le texte d'un
+   ticket ou d'une merge request ne doit pas pouvoir faire charger un skill. */
+const TAPE = /(?:^|[\s(])\/[\w]/;
+const echapper = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function recopierTapes(texte, { repos, cfg, backend = null, natifs = [] }) {
+  const brut = String(texte || '');
+  if (!TAPE.test(brut)) return brut;
+  const saisi = brut.replace(/^<<<\n[\s\S]*?\n>>>$/gm, '');
+  const parNom = new Map();
+  for (const s of scan({ repos, cfg }).items) {
+    if (s.kind === 'skill' && s.userInvocable) parNom.set(s.name, [...(parNom.get(s.name) || []), s]);
+  }
+  const blocs = [];
+  for (const [nom, memes] of parNom) {
+    if (!new RegExp(`(?:^|[\\s(])/${echapper(nom)}(?![\\w/-]|\\.\\w)`).test(saisi)) continue;
+    if (memes.some((s) => estNatif(s, { backend, natifs }) || brut.includes(enTeteRecopie(s)))) continue;
+    // Le dépôt de la session passe avant le home ; le scan les rend dans cet ordre.
+    blocs.push(blocRecopie(memes[0]));
+  }
+  return [brut, ...blocs].join('\n\n');
+}
+
+/* CE QU'ON ÉCRIT POUR DÉSIGNER UN SOUS-AGENT, selon l'outil de la session ; null quand il ne le connaît pas — un
+   sous-agent ne se recopie pas, c'est l'outil qui le lance. Claude Code et Gemini ont leur `@` ; Copilot et Codex se
+   le font dire en toutes lettres. Copilot lit aussi les `.claude/agents` d'un DÉPÔT, jamais ceux du home. */
+function mentionSousAgent(s, backend) {
+  if (s.kind !== 'agent') return null;
+  const clis = s.clis || ['claude'];
+  if (backend === 'claude') return clis.includes('claude') ? `@"${s.name} (agent)"` : null;
+  if (backend === 'gemini') return clis.includes('gemini') && /^[\w-]+$/.test(s.name) ? `@${s.name}` : null;
+  const connu = backend === 'copilot' ? clis.includes('copilot') || (clis.includes('claude') && s.source === 'repo')
+    : backend === 'codex' && clis.includes('codex');
+  return connu ? t('agents.prompt.agent-mention', { name: s.name }) : null;
 }
 
 function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
@@ -260,12 +335,8 @@ function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
       && (x.repo_id || null) === ((c && c.repo_id) || null)
       && x.kind === 'skill');
     if (!s) continue;
-    const natif = backend === 'claude' && s.cli === 'claude' && (s.source === 'user' || (natifs || []).includes(s.repo_id));
-    if (natif) { charges.push(s.userInvocable ? `/${s.name}` : t('agents.prompt.use-skill', { name: s.name })); continue; }
-    const corps = texteDuSkill(s);
-    recopies.push(corps
-      ? [t('agents.prompt.skill-inline', { name: s.name, path: s.path }), '<<<', corps, '>>>'].join('\n')
-      : t('agents.prompt.use-skill', { name: s.name }));
+    if (estNatif(s, { backend, natifs })) { charges.push(s.userInvocable ? `/${s.name}` : t('agents.prompt.use-skill', { name: s.name })); continue; }
+    recopies.push(blocRecopie(s));
   }
   return [charges.join(' '), ...recopies].filter(Boolean).join('\n\n');
 }
@@ -286,4 +357,4 @@ function texteSkillDepot(dir, nom) {
   return s ? texteDuSkill(s) : null;
 }
 
-module.exports = { texteSkillDepot, scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };
+module.exports = { LIEUX, recopierTapes, mentionSousAgent, texteSkillDepot, scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };

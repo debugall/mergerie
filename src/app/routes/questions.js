@@ -17,6 +17,7 @@ const fs = require('fs');
 const { readFileSafe, wrap } = require('../http');
 const { auteurs, avecRangement, basculerPartage, exigerProprietaire, passesPayload, rangement } = require('../lib/partage');
 const { piecesExposees, savePiecesEtImages } = require('../lib/pieces');
+const { avecSkillsTapes, demandeReeditee } = require('../../session/skills-demande');
 const { chapeauReponse, coutParSession, dureeParSession, envoyerSuivi, lireLibelle, poserSuivi } = require('../lib/sessions');
 const demoMode = require('../../demo/mode');
 const demoJira = require('../../demo/jira');
@@ -94,7 +95,7 @@ app.post('/api/questions', wrap((req, res) => {
   const now = new Date().toISOString();
   const id = db.prepare(`INSERT INTO question (prompt, label, shared, ask_questions, chantier_selection_json, status, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'new', ?, ?)`)
-    .run(String(prompt).trim(), lireLibelle(label), req.body && req.body.shared ? 1 : 0, req.body && req.body.ask_questions ? 1 : 0,
+    .run(avecSkillsTapes('ask', null, String(prompt).trim()), lireLibelle(label), req.body && req.body.shared ? 1 : 0, req.body && req.body.ask_questions ? 1 : 0,
       sel ? JSON.stringify(sel) : null, now, now).lastInsertRowid;
   savePiecesEtImages('ask', id, req.body || {});
   // Le champ « Chantier » (ou le chantier d'où l'on a pioché) : un rattachement manuel.
@@ -113,7 +114,7 @@ app.put('/api/questions/:id', wrap((req, res) => {
   const { prompt, label } = req.body || {};
   if (prompt != null && !String(prompt).trim()) throw new Error(t('err.prompt-requis'));
   db.prepare('UPDATE question SET prompt = ?, label = ?, ask_questions = ?, updated_at = ? WHERE id = ?')
-    .run(prompt != null ? String(prompt).trim() : q.prompt,
+    .run(prompt != null ? demandeReeditee(String(prompt).trim(), q.prompt, null, []) : q.prompt,
       label === undefined ? q.label : lireLibelle(label),
       req.body && req.body.ask_questions !== undefined ? (req.body.ask_questions ? 1 : 0) : (q.ask_questions ? 1 : 0),
       new Date().toISOString(), q.id);
@@ -157,7 +158,7 @@ app.post('/api/questions/:id/followup', wrap((req, res) => {
   // Comme les autres saveurs : une pièce peut accompagner la demande de suivi.
   const imageIds = savePiecesEtImages('ask', q.id, req.body || {}, { followup: 1 });
   res.json(envoyerSuivi('question', q, () => jobs.startAskJob(q.id,
-    { instruction, ...(imageIds.length ? { imageIds } : {}) })));
+    { instruction: avecSkillsTapes('ask', q.id, instruction), ...(imageIds.length ? { imageIds } : {}) })));
 }));
 // Suivi en attente — même contrat que pour les autres saveurs.
 app.put('/api/questions/:id/followup-draft', wrap((req, res) => {

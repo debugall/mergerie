@@ -265,6 +265,64 @@ describe('skillscan : Copilot, Codex et Gemini', () => {
     assert.match(ligne, /Corps de cop-1\./);
   });
 
+  test('`/nom` tapé : recopié en fin de demande si l’outil ne le charge pas, une seule fois', () => {
+    skillscan.invalidate();
+    const o = (backend) => ({ repos: [repoApi], cfg, backend, natifs: [repoApi.id] });
+    const r1 = skillscan.recopierTapes('Corrige avec /cop-1.', o('claude'));
+    assert.match(r1, /^Corrige avec \/cop-1\.\n\n.*cop-1.*\n<<<\nCorps de cop-1\.\n>>>$/s);
+    assert.equal(skillscan.recopierTapes(r1, o('claude')), r1, 'rejouable');
+    assert.equal(skillscan.recopierTapes('Fais /perso', o('claude')), 'Fais /perso', 'Claude Code le charge');
+    assert.notEqual(skillscan.recopierTapes('Fais /perso', o('copilot')), 'Fais /perso');
+    for (const x of ['src/cop-1', '/cop-1/fichier', '/cop-10', '/cop-1.js', 'rien', '<<<\n/cop-1\n>>>']) {
+      assert.equal(skillscan.recopierTapes(x, o('copilot')), x);
+    }
+  });
+
+  test('`@` : ce que chaque outil comprend, null s’il ne connaît pas le sous-agent', () => {
+    const x = r();
+    const m = (n, b) => skillscan.mentionSousAgent(parNom(x, n), b);
+    assert.equal(m('testeur-gm', 'gemini'), '@testeur-gm');
+    assert.equal(m('testeur-gm', 'claude'), null);
+    assert.match(m('relecteur-cop', 'copilot'), /relecteur-cop/);
+    assert.match(m('explorateur-cx', 'codex'), /explorateur-cx/);
+    assert.equal(m('explorateur-cx', 'copilot'), null);
+    assert.equal(m('chercheur', 'claude'), '@"chercheur (agent)"');
+    assert.match(m('chercheur', 'copilot'), /chercheur/, 'Copilot lit .claude/agents d’un dépôt');
+    assert.equal(m('chercheur', 'unknown'), null);
+    // Le même nom chez deux outils : une ligne, mais chacun le propose.
+    ecrire(path.join(home, '.claude/agents/gm.md'), '---\nname: testeur-gm\n---\n');
+    assert.equal(skillscan.mentionSousAgent(parNom(r(), 'testeur-gm'), 'gemini'), '@testeur-gm');
+  });
+
+  test('un skill de dépôt devenu un lien vers l’extérieur après le scan n’est plus lu', () => {
+    const dossier = path.join(cfg.clone_path, path.basename(require('../src/git/git').cloneDirFor(cfg, repoApi)), '.github/skills/bascule');
+    sk(path.dirname(dossier), 'bascule', 'Innocent.');
+    assert.ok(parNom(r(), 'bascule'));
+    ecrire(path.join(tmp, 'secret.txt'), 'CLE-PRIVEE');
+    fs.rmSync(path.join(dossier, 'SKILL.md'));
+    fs.symlinkSync(path.join(tmp, 'secret.txt'), path.join(dossier, 'SKILL.md'));
+    assert.doesNotMatch(skillscan.recopierTapes('/bascule', { repos: [repoApi], cfg, backend: 'copilot' }), /CLE-PRIVEE/);
+  });
+
+  test('un fichier énorme est ignoré, un TOML piégé ne bloque pas', () => {
+    ecrire(path.join(home, '.codex/agents/gros.toml'), `name = "gros"\n${'x'.repeat(300 * 1024)}`);
+    ecrire(path.join(home, '.codex/agents/piege.toml'), `${'\n'.repeat(200 * 1024)}name = "piege"\n`);
+    const debut = process.cpuUsage().user;
+    const x = r();
+    assert.equal(parNom(x, 'gros'), undefined);
+    assert.ok(parNom(x, 'piege'));
+    assert.ok(process.cpuUsage(({ user: debut, system: 0 })).user < 3e6);
+  });
+
+  test('chaque dossier de dépôt scanné est tenu pour de la configuration d’agent', () => {
+    const { estSensible } = require('../src/data/configagent');
+    for (const l of skillscan.LIEUX) {
+      assert.ok(estSensible(`${l.depot}/skills/x/SKILL.md`), l.depot);
+      if (l.agents) assert.ok(estSensible(`${l.depot}/agents/x.md`), l.depot);
+    }
+    assert.ok(!estSensible('src/agents.js') && !estSensible('.github/workflows/ci.yml'));
+  });
+
   test('une description sur plusieurs lignes, un fichier Windows', () => {
     const { data } = skillscan.lireFrontmatter('\uFEFF---\r\nname: w\r\ndescription: >-\r\n  Première ligne\r\n  et la suite.\r\ntools: Read\r\n---\r\n');
     assert.deepEqual(data, { name: 'w', description: 'Première ligne et la suite.', tools: 'Read' });

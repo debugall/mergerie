@@ -56,6 +56,9 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     racine = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-racine-'));
     fs.mkdirSync(path.join(racine, 'atelier'));
     assert.equal((await app.api('POST', '/api/local-roots', { path: racine, label: 'racine' })).status, 200);
+    ecrire(path.join(faussHome, '.copilot/skills/cop-global/SKILL.md'), '---\nname: cop-global\ndescription: Copilot.\n---\nRegle-COPILOT.\n');
+    ecrire(path.join(faussHome, '.copilot/agents/relit.agent.md'), '---\ndescription: Relit.\n---\n');
+    await app.configure({ agent_backend: 'claude' });   // l'outil du poste ne doit pas décider de ce que `@` propose
     await app.api('POST', '/api/skills/rescan');
 
     navigateur = await lancerNavigateur();
@@ -199,6 +202,44 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     assert.match(await champ.inputValue(), /@"chercheur \(agent\)" $/);
   });
 
+  test('« / » propose aussi un skill de Copilot ; « @ » seulement les sous-agents de l’outil de la session', async () => {
+    const champ = page.locator('#taskPrompt');
+    await champ.fill('Fais ');
+    await champ.type('/cop-g');
+    await page.waitForSelector('.ac-menu:not([hidden]) .combo-opt[data-v="/cop-global "]');
+    await page.keyboard.press('Escape');
+    await champ.fill('Demande à ');
+    await champ.type('@');
+    await page.waitForSelector('.ac-menu:not([hidden])');
+    const props = await page.$$eval('.ac-menu .combo-opt', (els) => els.map((x) => x.textContent.trim()));
+    assert.ok(!props.some((p) => p.startsWith('@relit')), props.join(','));
+    await page.keyboard.press('Escape');
+    const items = (await app.api('GET', '/api/skills')).body.items;
+    assert.equal(items.find((x) => x.name === 'relit').mention, null);
+    await app.configure({ agent_backend: 'copilot' });
+    const cop = (await app.api('GET', '/api/skills')).body.items;
+    assert.equal(cop.find((x) => x.name === 'relit').mention, 'le sous-agent relit');
+    await app.configure({ agent_backend: 'claude' });
+  });
+
+  test('un `/nom` tapé part avec son texte : session, réédition, question et suivi', async () => {
+    const cree = await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'Avec /cop-global', targets: [{ repo_id: repoId, branch: 'feature/tape' }] });
+    assert.equal(cree.status, 200, cree.text);
+    assert.match(cree.body.prompt, /^Avec \/cop-global\n\n[^]*Regle-COPILOT/);
+    const encore = await app.api('PUT', `/api/tasks/${cree.body.id}`, { prompt: `${cree.body.prompt}\nEt vite.` });
+    assert.equal(encore.status, 200, encore.text);
+    const relu = (await app.api('GET', `/api/tasks/${cree.body.id}`)).body.task.prompt;
+    assert.equal(relu.split('Regle-COPILOT').length, 2, 'recopié une seule fois');
+    const q = await app.api('POST', '/api/questions', { prompt: 'Selon /cop-global ?' });
+    assert.match(q.body.prompt, /Regle-COPILOT/);
+    const { avecSkillsTapes } = require('../src/session/skills-demande');
+    assert.match(avecSkillsTapes('task', cree.body.id, 'Reprends avec /cop-global'), /Regle-COPILOT/);
+    assert.equal(avecSkillsTapes('task', cree.body.id, 'Reprends avec /revue-de-code'), 'Reprends avec /revue-de-code');
+    // Un texte qui ne vient pas d'un formulaire (ticket, pipeline) ne fait charger aucun skill.
+    const { champsDeSession } = require('../src/session/champs');
+    assert.doesNotMatch(champsDeSession({ kind: 'code', prompt: 'x /cop-global', targets: [{ repo_id: repoId, branch: 'b' }] }).prompt, /Regle-COPILOT/);
+  });
+
   test('un « / » au milieu d’un chemin n’ouvre aucun menu', async () => {
     // Sinon écrire `src/app.js` ferait surgir un menu à chaque barre oblique.
     const champ = page.locator('#taskPrompt');
@@ -230,7 +271,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     assert.match(t.prompt, /^Applique le skill « revue-de-code »/, t.prompt);
     assert.match(t.prompt, /CONVENTIONS-MAISON/);
     assert.match(t.prompt, /Ajoute un endpoint \/health/);
-    await app.configure({ agent_backend: 'auto' });
+    await app.configure({ agent_backend: 'claude' });
   });
 
   /* Le `/nom` n'est écrit que là où le CLI le CHARGE : Claude Code, dans le dépôt qui porte le skill. */
@@ -253,7 +294,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
       assert.match(deux.body.prompt, /^\/perso\n\nApplique le skill « revue-de-code »/, deux.body.prompt);
       assert.match(deux.body.prompt, /CONVENTIONS-MAISON/);
     } finally {
-      await app.configure({ agent_backend: 'auto' });
+      await app.configure({ agent_backend: 'claude' });
     }
   });
 
@@ -283,7 +324,7 @@ describe('Session : skills et sous-agents', { skip: dispo ? false : MSG_NAVIGATE
     assert.match(lt.prompt, /^Applique le skill « revue-de-code »/, lt.prompt);
     assert.match(lt.prompt, /CONVENTIONS-MAISON/);
     assert.match(lt.prompt, /Range le dossier atelier$/);
-    await app.configure({ agent_backend: 'auto' });
+    await app.configure({ agent_backend: 'claude' });
   });
 
   test('un skill non invocable est NOMMÉ dans le prompt, jamais préfixé d’un /', async () => {
