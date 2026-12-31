@@ -1008,6 +1008,48 @@ commit, push et MR comme d'habitude quand une branche est demandée. Dans les de
 déroulé** commence par une étape **Plan** : à toi tant qu'il attend (son bouton **Lire le plan** ouvre la
 session), faite une fois approuvé, le codage venant après.
 
+**« Critères d'abord » : ce que « fini » veut dire, validé avant le code.** Cochée dans la modale (codage sur dépôt
+seulement), la première passe ne code rien et ne planifie rien : un agent en **lecture seule**, posé sur la **branche
+de départ** (jamais sur la branche de travail : il comprend l'existant sans voir le travail), relève de la demande
+une liste courte (douze au plus) de **critères d'acceptation** vérifiables, chacun avec son origine dans la demande
+(« tiré de : … »), ses **hypothèses** marquées comme telles et un **mode de preuve** — *test* (un test nommé, vu vert),
+*vérificateur* (un vérificateur approuvé, vert) ou *lecture* (une ligne citée). La carte dit **critères à valider**, la
+frise commence par une étape **Critères** et son bouton **Lire les critères** ouvre leur fenêtre : on corrige un
+énoncé, on en ajoute ou en retire, on change un mode, on demande **une autre version** avec ses retours — ou, si la
+demande est trop mince, on répond d'abord à la question de l'agent, qui n'invente rien. Un relevé illisible n'est
+jamais remplacé par une liste devinée : la session attend, et une saisie à la main se valide. **Valider les critères**
+gèle la version (qui, quand, empreinte) et la session reprend : le plan (« Planifier d'abord ») les reprend critère par
+critère, le codage et les tests écrits de la chaîne les reçoivent. Modifier ensuite crée une **nouvelle version** ; la
+précédente reste en vigueur jusqu'à sa validation, et rien n'est relancé.
+
+**Le verdict, par un agent qui n'a pas codé.** La **lecture finale** ne part **jamais d'elle-même** — une boucle de
+convergence pousse plusieurs fois, et un verdict par push serait aussitôt périmé : **Vérifier les critères**, dans le
+menu ⋯ du rapport de la merge request ou dans la fenêtre des critères, la lance quand la branche est prête. Un agent en lecture seule reçoit les critères, le diff et les noms des tests
+vérifiés — jamais le fil, le plan ni les sorties de la session — et rend **tenu**, **non tenu** ou **non vérifiable**
+pour chacun, avec sa preuve et sa raison. Puis un **contrôle mécanique**, qui ne fait que rétrograder : un « tenu » par
+test n'est **prouvé** que si ce test a été vu vert à ce commit par une vérification ; un « tenu » par lecture reste
+**selon lecture** et sa ligne citée doit exister ; sinon le critère ressort non vérifiable, avec le motif. Un critère
+non tenu ou non vérifiable se **tranche** — tenu, non tenu, abandonné — avec une raison obligatoire, qui vaut pour ces
+têtes-là : un nouveau commit périme le verdict et remet la décision en question. Sur la MR, l'en-tête **Décision** le
+dit sans jamais bloquer : verdict absent ou périmé (une inconnue), *N critères à trancher* (à décider), ou *2 critères
+tenus sur 3, dont 1 prouvé* (une information). Avec un ticket, **Publier sur PROJ-12** poste les critères ou le verdict
+en un appel, au clic seulement, et met ensuite à jour le même commentaire. Avec l'épreuve du vérificateur activée,
+**Éprouver les critères prouvés** casse la ligne d'appui de chacun : vue par le test cité, le critère est **éprouvé** ;
+non vue, il redevient non vérifiable — l'épreuve ne promeut jamais.
+
+**Des critères depuis n'importe quelle merge request.** Dans le menu ⋯ d'une MR ouverte, **Critères d'acceptation**
+ouvre la même fenêtre. Sans liste, elle montre d'emblée **ce qui part à l'agent du relevé** : une demande composée du
+titre, du ticket Jira, de la description et du complément de ticket — **modifiable**, et à écrire à la main quand il
+n'y a ni ticket ni description — puis le **prompt complet**, relu à chaque frappe. L'agent lit l'état actuel de la
+**branche cible**, jamais la branche de la MR ni son diff. N'importe qui valide, rien n'est relancé ; **Vérifier les
+critères** apparaît alors dans le même menu, et montre aussi son prompt avant l'envoi, avec une **consigne**
+facultative pour préciser la lecture — gardée avec la lecture, elle se relit à côté du verdict et part avec lui sur le
+ticket. Si ce qui est lu (la base pour le relevé, la tête pour la lecture) porte des règles d'agent (`CLAUDE.md`,
+`.claude/`…) absentes de la branche par défaut, rien ne part avant ton accord. Un nouveau commit périme le verdict ; le ticket, lui, n'est pas surveillé. Une MR
+issue d'une session « Critères d'abord » garde **les critères de la session** : un nouveau relevé lancé depuis la MR
+emporte ceux déjà définis et en fait la version suivante, sans remettre la session en attente. Une révision avec retours
+passe par le même aperçu. Ces listes restent sur le poste, comme celles des sessions.
+
 **« Stopper et reprendre avec cette consigne ».** Pendant qu'une session tourne, le champ de suivi
 ne cache plus son bouton : il devient **Stopper et reprendre avec cette consigne**. La passe
 s'arrête, et la consigne repart en suivi — dans la **même session d'agent** quand son handle est

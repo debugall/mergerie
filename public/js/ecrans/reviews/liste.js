@@ -552,33 +552,33 @@ function mrCard(m) {
             survol du « ⋯ » : la carte n'affiche pas de croisement, et ce n'est pas un oubli. */''}
       <button class="btn" data-more="${m.id}" title="${esc(tr('mr.btn.more-title'))}${m.files_fetch && m.files_fetch.refused ? ` — ${esc(tr('mr.croise.refused'))}` : ''}${m.deps && m.deps.refused ? ` — ${esc(tr('mr.deps.refused'))}` : ''}" aria-haspopup="true" aria-expanded="false">⋯</button>
       <div class="split-menu" hidden role="menu">
-        <button role="menuitem" data-dev="${m.id}" data-branch="${esc(m.source_branch)}">${tr('mr.btn.code')}</button>
+        <button role="menuitem" data-dev="${m.id}" data-branch="${esc(m.source_branch)}">${svgIco('bot')}${tr('mr.btn.code')}</button>
         ${/* …et REJOINDRE la session qui a produit la branche, quand elle existe ici — plutôt que d'en ouvrir une seconde. */''}
-        ${m.origin_task ? `<button role="menuitem" ${origineAttrs(m)}>${tr('mr.btn.open-session', { id: m.origin_task.id })}</button>` : ''}
-        <button role="menuitem" data-verify="${m.id}" ${m.verifiable ? '' : 'disabled'} title="${m.verifiable ? '' : esc(tr('err.verify.no-verifier'))}">${tr('verify.btn.verify')}</button>
-        ${m.verification ? `<button role="menuitem" data-vresults="${m.id}">${tr('verify.btn.results')}</button>` : ''}
+        ${m.origin_task ? `<button role="menuitem" ${origineAttrs(m)}>${svgIco('branch')}${tr('mr.btn.open-session', { id: m.origin_task.id })}</button>` : ''}
+        <button role="menuitem" data-verify="${m.id}" ${m.verifiable ? '' : 'disabled'} title="${m.verifiable ? '' : esc(tr('err.verify.no-verifier'))}">${svgIco('shield')}${tr('verify.btn.verify')}</button>
+        ${m.verification ? `<button role="menuitem" data-vresults="${m.id}">${svgIco('chart')}${tr('verify.btn.results')}</button>` : ''}
         ${/* LE MESSAGE SLACK TOUT FAIT. « Où en est !217 ? » se répond en collant une ligne
               qui porte l'essentiel : le numéro, le titre, la note, le verdict, l'adresse. */''}
         ${/* Les actions qu'un plugin ajoute au menu d'une merge request (cible « mr »). */''}
         ${pluginsHtml('mr', m)}
-        <button role="menuitem" data-copy-ref="${m.id}">${tr('mr.btn.copy-ref')}</button>
+        <button role="menuitem" data-copy-ref="${m.id}">${svgIco('copy')}${tr('mr.btn.copy-ref')}</button>
         ${/* RELIRE CETTE MERGE REQUEST À LA FORGE, sans attendre le prochain tour de découverte ni
               le déclencher pour tous les dépôts : titre, branches, SHA, conflits, et son état
               (mergée ou fermée, la carte le dit). */''}
-        <button role="menuitem" data-refresh="${m.id}" title="${esc(tr('mr.btn.refresh-title', { forge: forgeLabel(m.forge) }))}">${tr('mr.btn.refresh')}</button>
+        <button role="menuitem" data-refresh="${m.id}" title="${esc(tr('mr.btn.refresh-title', { forge: forgeLabel(m.forge) }))}">${svgIco('refresh')}${tr('mr.btn.refresh')}</button>
         ${/* C11 — SURVEILLER LE TICKET DE CETTE MR. La clé est déjà déduite (elle est écrite
               sur la carte) ; il fallait pourtant aller dans Jira → Surveillés et la retaper.
               L'entrée n'apparaît que si Jira est connecté et qu'une clé a été trouvée. */''}
         ${jiraConfigured && (m.ticket_key || jiraCleDe(m))
-    ? `<button role="menuitem" data-jira-watch="${esc(m.ticket_key || jiraCleDe(m))}">${tr('mr.btn.watch-ticket', { key: m.ticket_key || jiraCleDe(m) })}</button>`
+    ? `<button role="menuitem" data-jira-watch="${esc(m.ticket_key || jiraCleDe(m))}">${svgIco('eye')}${tr('mr.btn.watch-ticket', { key: m.ticket_key || jiraCleDe(m) })}</button>`
     : ''}
         ${/* PUBLIER LE LIEN SUR LE TICKET : un commentaire par ticket, que chaque MR du ticket complète.
               Masqué une fois publié — la fusion le tient à jour d'elle-même. */''}
         ${jiraConfigured && jiraCleDe(m) && !m.jira_merge_notified_at
-    ? `<button role="menuitem" data-jira-link="${m.id}" data-key="${esc(jiraCleDe(m))}">${tr('mr.btn.jira-link', { key: jiraCleDe(m) })}</button>`
+    ? `<button role="menuitem" data-jira-link="${m.id}" data-key="${esc(jiraCleDe(m))}">${svgIco('link')}${tr('mr.btn.jira-link', { key: jiraCleDe(m) })}</button>`
     : ''}
-        <button role="menuitem" data-done="${m.id}" data-iid="${esc(m.iid)}">${tr('mr.btn.dismiss')}</button>
-        ${m.closed_seen ? '' : `<button role="menuitem" class="danger" data-merge="${m.id}">${tr('task.btn.merge')}</button>`}
+        <button role="menuitem" data-done="${m.id}" data-iid="${esc(m.iid)}">${svgIco('archive')}${tr('mr.btn.dismiss')}</button>
+        ${m.closed_seen ? '' : `<button role="menuitem" class="danger" data-merge="${m.id}">${svgIco('merge')}${tr('task.btn.merge')}</button>`}
       </div>
     </span>
     </div>

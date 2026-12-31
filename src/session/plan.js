@@ -305,7 +305,7 @@ function ajouterVersion(p, brut, origin, instruction = null, onLog = () => {}) {
    erreur, mais le texte reste lisible dans la session. */
 function apresRun(task, onLog = () => {}, p = planDeTache(task.id)) {
   if (!p) return null;
-  if (task.status === 'needs_input' || task.status === 'planned') { poser(p.id, { status: 'needs_input' }); return p; }
+  if (['needs_input', 'planned', 'criteria'].includes(task.status)) { poser(p.id, { status: 'needs_input' }); return p; }
   if (task.status === 'running' || task.status === 'new') return p;
   if (task.status !== 'done') { poser(p.id, { status: 'error', last_error: String(task.last_error || task.status).slice(0, 500) }); return p; }
   const resultat = jiraplan.extraire(lireMd(task.md_path), p.nonce, clesAOrdonner(p));

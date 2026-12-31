@@ -161,26 +161,28 @@ async function openReport(id, opts = {}) {
         <div class="split-menu-wrap">
           <button id="aMore" class="btn btn-icon" aria-haspopup="true" aria-expanded="false" title="${tr('report.btn.more-title')}">⋯</button>
           <div class="split-menu" hidden role="menu">
-            <button id="aTicket" role="menuitem" title="${tr('report.btn.context-title')}">${tr('mr.btn.context')}${d.ticket && (d.ticket.text || d.ticket.has_image) ? ' ✓' : ''}</button>
-            ${d.review && m.status !== 'done' && !m.closed_seen ? `<button id="aConverge" role="menuitem" title="${tr('report.btn.converge-title')}">${tr('report.btn.converge')}</button>` : ''}
-            ${d.verifiable ? `<button id="aVerify" role="menuitem" title="${tr('verify.btn.verify-title')}">${tr('verify.btn.verify')}</button>` : ''}
+            <button id="aTicket" role="menuitem" title="${tr('report.btn.context-title')}">${svgIco('doc')}${tr('mr.btn.context')}${d.ticket && (d.ticket.text || d.ticket.has_image) ? ' ✓' : ''}</button>
+            ${d.review && m.status !== 'done' && !m.closed_seen ? `<button id="aConverge" role="menuitem" title="${tr('report.btn.converge-title')}">${svgIco('zap')}${tr('report.btn.converge')}</button>` : ''}
+            ${d.verifiable ? `<button id="aVerify" role="menuitem" title="${tr('verify.btn.verify-title')}">${svgIco('shield')}${tr('verify.btn.verify')}</button>` : ''}
             ${/* L'ÉPREUVE : casser exprès quelques lignes pour voir si un test nommé le remarque. Seulement quand le serveur
                   dit qu'elle est possible (vérificateur vert, à jour, tests nommés, réglage actif). */''}
             ${epreuveBoutonHtml(d)}
-            ${m.status !== 'done' ? `<button id="aRe" role="menuitem" title="${tr('report.btn.rerun-title')}">${tr('report.btn.rerun')}</button>` : ''}
-            ${m.status !== 'done' && d.stale ? `<button id="aReInc" role="menuitem" title="${tr('report.btn.rerun-inc-title')}">${tr('report.btn.rerun-inc')}</button>` : ''}
-            ${m.status === 'done' ? `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${tr('report.btn.reopen')}</button>` : ''}
+            ${/* Les critères d'acceptation de la session d'origine : leur lecture finale, à la demande seulement. */''}
+            ${criteresBoutonMrHtml(d)}
+            ${m.status !== 'done' ? `<button id="aRe" role="menuitem" title="${tr('report.btn.rerun-title')}">${svgIco('repeat')}${tr('report.btn.rerun')}</button>` : ''}
+            ${m.status !== 'done' && d.stale ? `<button id="aReInc" role="menuitem" title="${tr('report.btn.rerun-inc-title')}">${svgIco('delta')}${tr('report.btn.rerun-inc')}</button>` : ''}
+            ${m.status === 'done' ? `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${svgIco('undo')}${tr('report.btn.reopen')}</button>` : ''}
             ${/* APPROUVER — le verdict que la forge lit, juste au-dessus de « Publier » : `approve`
                   sur GitLab, une review APPROVE sur GitHub, sans aucun commentaire inline. Dans le
                   menu, comme Publier : la barre garde ses trois actions. L'état (qui a déjà
                   approuvé, moi compris) arrive à part, après le rendu — c'est un appel à la forge. */''}
-            ${jiraConfigured && d.ticket_key && !m.jira_merge_notified_at ? `<button role="menuitem" data-jira-link="${m.id}" data-key="${esc(d.ticket_key)}">${tr('mr.btn.jira-link', { key: d.ticket_key })}</button>` : ''}
-            <button id="aRefresh" role="menuitem" title="${esc(tr('mr.btn.refresh-title', { forge: forgeLabel(m.forge) }))}">${tr('mr.btn.refresh')}</button>
+            ${jiraConfigured && d.ticket_key && !m.jira_merge_notified_at ? `<button role="menuitem" data-jira-link="${m.id}" data-key="${esc(d.ticket_key)}">${svgIco('link')}${tr('mr.btn.jira-link', { key: d.ticket_key })}</button>` : ''}
+            <button id="aRefresh" role="menuitem" title="${esc(tr('mr.btn.refresh-title', { forge: forgeLabel(m.forge) }))}">${svgIco('refresh')}${tr('mr.btn.refresh')}</button>
             ${/* MARQUER COMME CORRECTIF — une merge request MERGÉE qu'aucun signal n'a reliée (le cas de
                   l'ajout pur) se rattache à la main à celle qu'elle corrige : un fait enregistré avec
                   son auteur, qui voyage avec la MR d'origine. */''}
-            ${m.merged_at ? `<button role="menuitem" data-fix-mark="${m.id}" title="${esc(tr('mr.fix.title-mirror'))}">${tr('mr.fix.btn.mark')}</button>` : ''}
-            ${m.closed_seen ? '' : `<button id="aApprove" role="menuitem" data-mine="0" title="${esc(tr('report.btn.approve-title', { forge: forgeLabel(m.forge) }))}">${tr('report.btn.approve')}</button>`}
+            ${m.merged_at ? `<button role="menuitem" data-fix-mark="${m.id}" title="${esc(tr('mr.fix.title-mirror'))}">${svgIco('wrench')}${tr('mr.fix.btn.mark')}</button>` : ''}
+            ${m.closed_seen ? '' : `<button id="aApprove" role="menuitem" data-mine="0" title="${esc(tr('report.btn.approve-title', { forge: forgeLabel(m.forge) }))}">${svgIco('thumbs-up')}<span>${tr('report.btn.approve')}</span></button>`}
             ${d.review ? (() => {
               /* PUBLIER LE RAPPORT SUR LA MERGE REQUEST. Le libellé change quand c'est déjà
                  parti : republier n'est pas une correction, ça pose une SECONDE copie sous les
@@ -188,7 +190,7 @@ async function openReport(id, opts = {}) {
               const dejaPublie = d.review.comment_posted_at;
               return `<button id="aPublish" role="menuitem" data-posted="${esc(dejaPublie || '')}" title="${dejaPublie
                 ? tr('report.btn.publish-again-title', { date: fmtDate(dejaPublie) })
-                : tr('report.btn.publish-title')}">${dejaPublie
+                : tr('report.btn.publish-title')}">${svgIco('upload')}${dejaPublie
                 ? tr('report.btn.publish-again', { forge: forgeLabel(m.forge) })
                 : tr('report.btn.publish', { forge: forgeLabel(m.forge) })}</button>`;
             })() : ''}
@@ -204,16 +206,16 @@ async function openReport(id, opts = {}) {
               const dejaLien = d.review.link_posted_at;
               return `<button id="aPublishLink" role="menuitem" data-posted="${esc(dejaLien || '')}" title="${dejaLien
                 ? esc(tr('report.btn.publish-link-again-title', { date: fmtDate(dejaLien) }))
-                : esc(tr('report.btn.publish-link-title'))}">${dejaLien
+                : esc(tr('report.btn.publish-link-title'))}">${svgIco('external')}${dejaLien
                 ? tr('report.btn.publish-link-again') : tr('report.btn.publish-link')}</button>`;
             })() : ''}
             ${/* POUR L'AUTEUR : ce que la review a trouvé, en un message à lui envoyer, avec de quoi l'ouvrir chez lui
                   (`notes/equipe.js`). Copié, jamais envoyé d'ici. */''}
-            ${d.review ? `<button id="aInvite" role="menuitem" title="${esc(tr('report.btn.invite-title'))}">${esc(tr('report.btn.invite'))}</button>` : ''}
+            ${d.review ? `<button id="aInvite" role="menuitem" title="${esc(tr('report.btn.invite-title'))}">${svgIco('bulle')}${esc(tr('report.btn.invite'))}</button>` : ''}
             ${addTodoBtn('mr', m.id, tr('notes.add-todo.mr', { iid: m.iid, title: String(m.title || '').slice(0, 60) }))}
             ${resumeCmdBtn(d.resume_cmd)}
             <div class="menu-sep"></div>
-            <button id="aDelReport" role="menuitem" class="danger" data-iid="${esc(m.iid)}" title="${tr('mr.btn.delete-report-title')}">${tr('report.btn.delete')}</button>
+            <button id="aDelReport" role="menuitem" class="danger" data-iid="${esc(m.iid)}" title="${tr('mr.btn.delete-report-title')}">${svgIco('trash')}${tr('report.btn.delete')}</button>
           </div>
         </div>
       </div>
@@ -466,7 +468,8 @@ async function openReport(id, opts = {}) {
   const peindreApprobation = (a) => {
     if (!aApprove || !a) return;
     aApprove.dataset.mine = a.byMe ? '1' : '0';
-    aApprove.textContent = a.byMe ? tr('report.btn.approved') : tr('report.btn.approve');
+    const libelle = aApprove.querySelector('span') || aApprove;
+    libelle.textContent = a.byMe ? tr('report.btn.approved') : tr('report.btn.approve');
     aApprove.classList.toggle('is-ok', a.byMe);
     const autres = (a.approvedBy || []).filter(Boolean);
     aApprove.title = autres.length ? tr('report.btn.approved-by', { who: autres.join(', ') }) : tr('report.btn.approve-title', { forge: forgeLabel(m.forge) });
@@ -598,6 +601,9 @@ async function openReport(id, opts = {}) {
      donne un avis, le vérificateur un fait — les deux se lisent au même endroit. */
   const ver = $('#aVerify'); if (ver) ver.addEventListener('click', () => busy(ver, () => lancerVerification([id])));
   const prb = $('#aProbe'); if (prb) prb.addEventListener('click', () => ouvrirEpreuve(id));
+  // Les critères de la MR (lot 3) : la fenêtre, ou d'emblée l'aperçu de la lecture finale. Rien ne part sans un second geste.
+  const crb = $('#aCriteres'); if (crb) crb.addEventListener('click', () => ouvrirCriteresMr(Number(crb.dataset.mr)));
+  const crc = $('#aCriteresCheck'); if (crc) crc.addEventListener('click', () => ouvrirCriteresMr(Number(crc.dataset.mr), { check: true }));
   const re = $('#aRe'); if (re) re.addEventListener('click', async () => {
     try { await api(`/mrs/${id}/rereview`, { method: 'POST' }); toast(tr('toast.re-review-lancee')); refreshStatus(); }
     catch (e) { toast(e.message, true); }

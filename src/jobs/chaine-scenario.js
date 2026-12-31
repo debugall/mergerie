@@ -31,6 +31,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const criteres = require('../session/criteres');
 const db = require('../db');
 const git = require('../git/git');
 const skillscan = require('../agent/skillscan');
@@ -279,6 +280,8 @@ function consigne(task, scen, { quoi, rouges = [], raison = null, intro, depots,
     corriger ? t(raison ? 'task.chaine.scen.fix-intro-reason' : 'task.chaine.scen.fix-intro') : null,
     intro,
     blocAttendu(attenduDe(task, scen)),
+    // Les critères validés de la session (« Critères d'abord ») : ce que les tests doivent tenir, en plus du scénario.
+    criteres.blocPrompt(task, { pour: 'tests' }).trim() || null,
     corriger && ecrits.length ? `## ${t('task.chaine.scen.written-title')}\n\n${ecrits.join('\n')}` : null,
     corriger && raison ? nonFiable(t('task.chaine.scen.fix-reason'), raison) : null,
     ...(corriger ? blocsEchecs(rouges) : []),

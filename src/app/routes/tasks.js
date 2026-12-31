@@ -4,6 +4,7 @@
 const chantiers = require('../../notes/chantiers');
 const planPoints = require('../../session/plan-points');
 const { app } = require('../app');
+const criteres = require('../../session/criteres');
 const db = require('../../db');
 const { REVIEWS_DIR, TICKETS_DIR, TASKS_DIR, NOTES_DIR, TMP_DIR, ensureDir } = require('../../core/paths');
 const { etat: etatLocal, pref: prefLocale } = require('../../data/localstate');
@@ -47,6 +48,9 @@ app.post('/api/tasks', wrap((req, res) => {
   }
   // « …puis converger » : codage seulement, retenu pour le premier lancement.
   if (champs.kind === 'code') db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run((req.body || {}).converge_after ? 1 : 0, taskId);
+  /* « Critères d'abord » : codage seulement, décoché par défaut. Pas pour un agent programmé (personne pour valider),
+     comme « Planifier d'abord ». */
+  if (champs.kind === 'code' && !champs.agentId && (req.body || {}).criteria_first) db.prepare('UPDATE task SET criteria_first = 1 WHERE id = ?').run(taskId);
   /* LE TICKET D'OÙ VIENT LA SESSION : ses commentaires se reproposent dans chaque suivi (`suivi-jira.js`). Une clé
      mal formée est ignorée — elle ne désignerait aucun ticket. */
   const cleTicket = String((req.body || {}).jira_key || '').trim().toUpperCase();
@@ -191,6 +195,10 @@ app.put('/api/tasks/:id', wrap((req, res) => {
      qui converge — tant qu'elle n'a pas déjà convergé (`workflow.aConverge`). */
   if (tache.kind === 'code' && (req.body || {}).converge_after !== undefined) {
     db.prepare('UPDATE task SET converge_after = ? WHERE id = ?').run(req.body.converge_after ? 1 : 0, tache.id);
+  }
+  // « Critères d'abord » : absent du body → gardé. Décocher ne supprime rien : les versions restent, la session ne les lit plus.
+  if (tache.kind === 'code' && !tache.agent_id && (req.body || {}).criteria_first !== undefined) {
+    db.prepare('UPDATE task SET criteria_first = ? WHERE id = ?').run(req.body.criteria_first ? 1 : 0, tache.id);
   }
   savePiecesEtImages('task', tache.id, req.body || {});
   if (connaissanceEdit !== undefined) db.prepare('UPDATE task SET knowledge_agent_uid = ? WHERE id = ?').run(connaissanceEdit, tache.id);
@@ -398,7 +406,9 @@ app.post('/api/tasks/:id/run', wrap(async (req, res) => {
      l'approbation (« Approuver et coder », runners/task.js). Sans cela, la convergence codait directement. */
   const planAFaire = tache.kind === 'code' && tache.plan_first
     && !db.prepare("SELECT 1 FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL AND commit_sha <> '' LIMIT 1").get(tache.id);
-  if (tache.kind === 'code' && tache.converge_after && !planAFaire && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
+  // « CRITÈRES D'ABORD » passe avant tout : tant qu'aucune liste n'est validée, le lancement relève les critères.
+  const critAFaire = criteres.aRelever(tache);
+  if (tache.kind === 'code' && tache.converge_after && !planAFaire && !critAFaire && !targetIds && (tache.status === 'new' || !workflow.aConverge(tache))) {
     return res.json(jobs.startConvergeSessionJob(tache.id, parseConvergeOpts({})));
   }
   res.json(jobs.startTaskJob(tache.id, 'run', targetIds ? { targetIds } : {}));
@@ -409,5 +419,7 @@ app.post('/api/tasks/:id/converge', wrap((req, res) => {
   const task = taskById(Number(req.params.id));
   if (!task) throw new Error(t('err.session-introuvable'));
   if (task.kind !== 'code') throw new Error(t('err.converge-session-code-only'));
+  // Converger code : pas avant que les critères soient validés (la convergence ne les relève pas).
+  if (criteres.aRelever(task)) throw criteres.erreur('converger-avant');
   res.json(jobs.startConvergeSessionJob(task.id, parseConvergeOpts(req.body)));
 }));

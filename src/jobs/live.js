@@ -436,7 +436,7 @@ const ETAT_DE_L_ETAPE = { opened: 'ouverte', reviewing: 'relit', reviewed: 'note
 const LIT_SEULEMENT = { explore: 'explore', ask: 'reflechit' };   // ce qui répond sans rien modifier
 function etatBureau(t) {
   if (t.status === 'running') return LIT_SEULEMENT[t.saveur] || 'code';
-  if (t.status === 'needs_input' || t.status === 'planned') return 'question';
+  if (t.status === 'needs_input' || t.status === 'planned' || t.status === 'criteria') return 'question';
   if (t.status === 'error') return 'erreur';
   if (LIT_SEULEMENT[t.saveur]) return t.status === 'done' ? 'repondu' : 'parti';
   if (t.mr_merged === 1) return 'merge';
@@ -458,7 +458,7 @@ function sessionDeLaMr(project, mr) {
 }
 function bureaux(maintenant, mrs = []) {
   const jour = iso(maintenant - JOUR_MS);
-  const attente = "status IN ('running', 'needs_input', 'planned')";
+  const attente = "status IN ('running', 'needs_input', 'planned', 'criteria')";
   const depot = db.prepare(`${SQL_SESSION} WHERE COALESCE(task.hidden, 0) = 0 AND (task.${attente} OR task.updated_at >= ?)
     ORDER BY task.updated_at DESC LIMIT 40`).all(jour);
   const hors = db.prepare(`SELECT id, status, 'local' saveur, NULL mr_merged, updated_at, NULL project FROM local_task

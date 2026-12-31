@@ -49,6 +49,7 @@ function runEntry(e) {
   if (e.kind === 'reconcile') return RUNNERS['reconcile'](e.jobId, e.taskId, e.opts);
   if (e.kind === 'verify') return RUNNERS['verify'](e.jobId, e.verificationId);
   if (e.kind === 'probe') return RUNNERS['probe'](e.jobId, e.probeId);
+  if (e.kind === 'criteria') return RUNNERS['criteria'](e.jobId, e.mrId, e.action, e.opts);
   if (e.kind === 'merge-ai') return RUNNERS['merge-ai'](e.jobId, e.mergeId);
   if (e.kind === 'periode') return RUNNERS['periode'](e.jobId, e.periodeId);
   if (e.kind === 'periode-resume') return RUNNERS['periode-resume'](e.jobId, e.periodeId);
@@ -271,6 +272,22 @@ function startProbeJob(probeId) {
   setImmediate(pump);
   return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
 }
+/* Les critères d'une MERGE REQUEST (lot 3) : son relevé ou sa lecture finale. Ceux d'une session passent par son job. */
+function startCriteresMrJob(mrId, action, opts = {}) {
+  const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
+    VALUES ('criteria', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
+  const jobId = info.lastInsertRowid;
+  setJobTarget(jobId, 'mr', mrId);
+  queue.push({ jobId, kind: 'criteria', mrId, action, opts });
+  setImmediate(pump);
+  return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
+}
+/* Un job de critères (actif ou en file) porte-t-il déjà cette MR ? Un second geste ne le double pas. */
+function jobCriteresPourMr(mrId) {
+  const porte = (e) => e && e.kind === 'criteria' && Number(e.mrId) === Number(mrId);
+  for (const a of active.values()) if (porte(a.entry)) return true;
+  return queue.some(porte);
+}
 /* Le rattrapage d'une période (Notes → Période) : la construction d'une fenêtre, depuis la
    forge et le clone. Un job, parce qu'il fetch dans les clones et paye des appels paginés. */
 function startPeriodeJob(periodeId) {
@@ -323,7 +340,9 @@ function setJobTarget(jobId, kind, id) {
   db.prepare('UPDATE job SET target_kind = ?, target_id = ? WHERE id = ?').run(kind, Number(id), jobId);
 }
 function startTaskJob(taskId, action = 'run', opts = {}) {
-  if (action !== 'push' && action !== 'push-all') clearTaskError(taskId, opts.targetIds);
+  /* Pousser n'efface pas l'erreur ; une lecture des critères ou un nouveau relevé (`laisserEtat`) non plus : ils
+     laissent la session telle quelle, frise et détail de l'erreur compris. */
+  if (action !== 'push' && action !== 'push-all' && action !== 'criteria-check' && !opts.laisserEtat) clearTaskError(taskId, opts.targetIds);
   const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
     VALUES ('task', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
   const jobId = info.lastInsertRowid;
@@ -407,6 +426,12 @@ function startConvergeSessionJob(taskId, opts = {}) {
 function conclureVerifAnnulee(e, now) {
   // Son pendant pour une épreuve : `queued` → `stopped`, ses cassures non jouées en `skipped`.
   if (e.kind === 'probe' && e.probeId) { require('../verify/epreuve').conclureAnnulee(e.probeId); return; }
+  /* Une lecture des critères retirée de la file — d'une MR (`criteria`) ou d'une session (`task` / `criteria-check`) :
+     sa ligne ne reste pas « en file », sinon `enCours` refuserait toute nouvelle lecture jusqu'au redémarrage. */
+  if ((e.kind === 'criteria' || (e.kind === 'task' && e.action === 'criteria-check')) && e.opts && e.opts.checkId) {
+    db.prepare("UPDATE criteria_check SET status = 'stopped', finished_at = ? WHERE id = ? AND status IN ('queued','running')").run(now, e.opts.checkId);
+    return;
+  }
   if (e.kind !== 'verify' || !e.verificationId) return;
   db.prepare(`UPDATE verification SET status = 'error', verdict = 'verify_error', finished_at = ?
     WHERE id = ? AND status IN ('queued', 'running')`).run(now, e.verificationId);
@@ -447,5 +472,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

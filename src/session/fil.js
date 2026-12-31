@@ -53,7 +53,8 @@ function etapeDe(tache) {
   if (!tache) return null;
   const cibles = db.prepare('SELECT repo_id, status, commit_sha, mr_iid FROM task_target WHERE task_id = ?').all(tache.id);
   const un = (s) => tache.status === s || cibles.some((c) => c.status === s);
-  if (un('planned')) return 'plan';
+  // Les critères attendent leur validation avant le plan : la discussion porte sur ce qui sera fait — l'étape « plan ».
+  if (un('planned') || tache.status === 'criteria') return 'plan';
   if (un('needs_input')) return 'question';
   const mrs = cibles.filter((c) => c.mr_iid);
   try {

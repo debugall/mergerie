@@ -19,6 +19,9 @@ const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
 const { startConvergeSessionJob } = require('../ordonnanceur');
+const criteresMod = require('../../session/criteres');
+const criteresReleve = require('../../session/criteres-releve');
+const criteresLecture = require('../../session/criteres-lecture');
 const { aConverge } = require('../workflow');
 
 async function runTaskJob(jobId, taskId, action, opts = {}) {
@@ -28,9 +31,14 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
   logLine(jobId, null, `=== Session #${jobId} (${action})${portee} : ${task ? (task.kind === 'explore' ? 'exploration' : 'codage') : '?'} ===`);
   if (!task) { setJob(jobId, { status: 'error', finished_at: new Date().toISOString(), message: t('err.tache-introuvable') }); return; }
   const onLog = (msg, annexe) => { logLine(jobId, null, msg, annexe); setJob(jobId, { message: String(msg).slice(0, 180) }); };
-  if (action !== 'push') db.prepare("UPDATE task SET status='running', last_error=NULL, updated_at=? WHERE id=?").run(new Date().toISOString(), task.id);
+  /* LA LECTURE FINALE DES CRITÈRES ne fait pas tourner la session : elle lit sa branche. Ni statut « en cours », ni
+     événement de session, ni suite : son échec laisse la session telle quelle (`session/criteres-lecture.js`). Un
+     relevé SUIVANT (la liste est déjà validée — un nouveau relevé depuis la session ou sa merge request) non plus : seul
+     le premier relevé fait partie du déroulé de la session. */
+  const lecture = action === 'criteria-check' || (action === 'criteria-releve' && !!criteresMod.validee(task ? task.id : 0));
+  if (action !== 'push' && !lecture) db.prepare("UPDATE task SET status='running', last_error=NULL, updated_at=? WHERE id=?").run(new Date().toISOString(), task.id);
   /* Le bus : un plugin peut réagir au départ et à la fin d'une session, sans rien savoir des runners. */
-  const estSession = action !== 'push' && action !== 'push-all';
+  const estSession = action !== 'push' && action !== 'push-all' && !lecture;
   if (estSession) events.emit('session.started', { kind: 'task', id: task.id, action }).catch(() => {});
   let fin = 'done';
   try {
@@ -56,9 +64,13 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
       else if (action === 'update-base') await taskrunner.mettreAJourDepuisBase(task.id, opts.targetId, onLog);
       // Récupérer la branche de départ par un MERGE, puis pousser sans forçage (`session/retard-base.js`).
       else if (action === 'merge-base') await retardBase.recuperer(task, opts.targetId, onLog, taskrunner);
+      // « Critères d'abord » : un nouveau relevé (retours, réponses aux questions, demande changée), ou la lecture finale.
+      else if (action === 'criteria-releve') await criteresReleve.relever(task, onLog, { retours: opts.retours, depuis: opts.depuis, reponses: opts.reponses, nouveau: opts.nouveau, demande: opts.demande });
+      else if (lecture) await criteresLecture.lire(task, onLog, { checkId: opts.checkId || null, consigne: opts.consigne || '' });
       else await taskrunner.runTask(task, onLog, { targetIds: opts.targetIds });
     });
     setJob(jobId, { status: 'done', done_count: 1, current_mr_id: null, finished_at: new Date().toISOString(), message: '' });
+    if (lecture) { logLine(jobId, null, t('log.job.task-end', { id: jobId })); return; }
     /* CE QU'ON FAIT DE LA SORTIE D'UN AGENT : page de notes, création d'un agent de domaine,
        écarts constatés. AVANT le suivi automatique — un suivi enchaîne un second run, et la
        sortie du premier serait rangée après celle du second, ou pas du tout.
@@ -79,8 +91,11 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     // La session peut s'être mise EN ATTENTE (l'agent a posé des questions) : notif dédiée,
     // pas « prête à push ». Sinon, codage terminé → prêt à push/MR.
     const after = db.prepare('SELECT status FROM task WHERE id = ?').get(task.id);
-    if (after && (after.status === 'needs_input' || after.status === 'planned')) fin = 'needs_input';
-    if (after && after.status === 'needs_input') {
+    if (after && (after.status === 'needs_input' || after.status === 'planned' || after.status === 'criteria')) fin = 'needs_input';
+    if (after && after.status === 'criteria') {
+      // DES CRITÈRES ATTENDENT UN HUMAIN : rien ne repart seul, ni plan, ni code, ni vérification.
+      notify.push('needs_input', { task_id: task.id, criteria: 1 });
+    } else if (after && after.status === 'needs_input') {
       notify.push('needs_input', { task_id: task.id });
     } else if (after && after.status === 'planned') {
       /* UN PLAN ATTEND SON APPROBATION : la même attente qu'une question — rien ne repartira
@@ -121,8 +136,17 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     }
     // Les suivis armés des projets, un job chacun : ils partent derrière celui-ci.
     if (estSession) suivisUnitesAuto('task', task.id, onLog);
+    /* LA LECTURE FINALE DES CRITÈRES ne part JAMAIS d'elle-même : une boucle de convergence pousse plusieurs fois, et
+       un verdict par push coûterait une passe d'agent pour un résultat aussitôt périmé. Un geste la lance — « Vérifier
+       les critères », sur la merge request ou dans la fenêtre des critères. */
     logLine(jobId, null, t('log.job.task-end', { id: jobId }));
   } catch (e) {
+    if (lecture) {
+      // Arrêtée (ou un imprévu hors de la lecture) : la session ne bouge pas ; la lecture s'est conclue elle-même.
+      setJob(jobId, { status: proc.isCancelled() ? 'stopped' : 'error', finished_at: new Date().toISOString(), message: proc.isCancelled() ? '' : e.message });
+      fin = proc.isCancelled() ? 'stopped' : 'error';
+      return;
+    }
     if (proc.isCancelled()) {
       db.prepare("UPDATE task SET status='new', updated_at=? WHERE id=?").run(new Date().toISOString(), task.id);
       logLine(jobId, null, t('log.job.task-stopped'));
@@ -140,10 +164,10 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
     notify.push('job_failed', { task_id: task.id, message: String(e.message).slice(0, 200) });
   } finally {
     // `push`/`push-all` déplacent du code déjà produit : la session n'a pas tourné.
-    if (action !== 'push' && action !== 'push-all') marquerFinExecution('task', task.id);
+    if (action !== 'push' && action !== 'push-all' && !lecture) marquerFinExecution('task', task.id);
     /* Arrêtée ou en erreur pendant l'étape tests de la chaîne : la chaîne la conclut une fois ce job sorti
        de la file. */
-    if (fin === 'stopped' || fin === 'error') setTimeout(() => { chaineVerif.apresArret(task.id).catch(() => {}); }, 50).unref();
+    if (!lecture && (fin === 'stopped' || fin === 'error')) setTimeout(() => { chaineVerif.apresArret(task.id).catch(() => {}); }, 50).unref();
     if (estSession) events.emit('session.finished', { kind: 'task', id: task.id, action, status: fin }).catch(() => {});
   }
 }

@@ -234,6 +234,21 @@ function detailDesTests(verifier, dir, resultats, onLog, prefixe = null, depuis 
    réussie » qui a fini en 0 au run précédent — à une condition : les MÊMES commits, dépôt par dépôt, pour ce rôle
    (base ou head). Un commit de plus, et un vert obtenu sur l'ancien code ne prouve plus rien : tout est rejoué. */
 const shasDe = (repos) => Object.fromEntries(repos.map((r) => [r.name, r.sha || '']));
+
+/* LES NOMS DES TESTS VERTS ne servent qu'aux critères d'acceptation (`session/criteres-faits.js` : « prouvé par CE
+   test »), et ils pèsent jusqu'à des milliers de lignes par vérification, partagées avec l'équipe. On ne les garde
+   que pour un dépôt qui porte une liste de critères — d'une session ou d'une MR, brouillon compris. L'épreuve du
+   vérificateur collecte les siens à part. Lu en SQL ici plutôt que par `session/` : la vérification ne dépend pas
+   des critères. Une liste créée APRÈS une vérification ne voit pas ses tests nommés : revérifier les nomme. */
+function depotsACriteres(repos) {
+  const ids = [...new Set((repos || []).map((r) => Number(r.repo_id)).filter(Boolean))];
+  if (!ids.length) return false;
+  const marques = ids.map(() => '?').join(',');
+  return !!db.prepare(`SELECT 1 FROM criteria_set s
+    LEFT JOIN task_target tt ON tt.task_id = s.task_id
+    LEFT JOIN mr ON mr.id = s.mr_id
+    WHERE tt.repo_id IN (${marques}) OR mr.repo_id IN (${marques}) LIMIT 1`).get(...ids, ...ids);
+}
 function memesCommits(avant, repos) {
   const ici = shasDe(repos);
   const cles = Object.keys(ici);
@@ -813,13 +828,16 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
   }
 
   const finir = (champs) => {
+    // Les noms des tests verts vont dans leur propre colonne (`head_passed_json`) : `head_run_json` reste léger.
+    const { head, verts } = verify.separerVerts(champs.head);
     db.prepare(`UPDATE verification SET status = ?, verdict = ?, base_run_json = ?, head_run_json = ?,
-      imputable_json = ?, log_excerpt = ?, finished_at = ?, commands_json = ? WHERE id = ?`).run(
+      imputable_json = ?, log_excerpt = ?, finished_at = ?, commands_json = ?, head_passed_json = ? WHERE id = ?`).run(
       champs.status, champs.verdict || null,
       champs.base ? JSON.stringify(champs.base) : null,
-      champs.head ? JSON.stringify(champs.head) : null,
+      head ? JSON.stringify(head) : null,
       champs.imputable ? JSON.stringify(champs.imputable) : null,
-      verify.tronquer(logs, verify.MAX_LOG), nowIso(), Object.keys(traces).length ? JSON.stringify(traces) : null, verificationId);
+      verify.tronquer(logs, verify.MAX_LOG), nowIso(), Object.keys(traces).length ? JSON.stringify(traces) : null,
+      verts ? JSON.stringify(verts) : null, verificationId);
     /* A26 — on note ce que ce run a trouvé rouge, sur CE code. Best-effort : une trace
        d'instabilité ne doit jamais faire échouer une vérification qui a, elle, abouti. */
     try { noterTestsDuRun(verificationId, champs.head); } catch { /* trace non bloquante */ }
@@ -989,7 +1007,9 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     const { bac, envSup } = env;
     const lancer = async (role, reposPrets) => {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup });
+      /* Les noms des tests VERTS de la tête : le verdict des critères d'une session (`session/criteres-faits.js`) ne dit
+         « prouvé par ce test » que s'il l'a vu vert. La base n'en a pas besoin. */
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup, verts: role === 'head' && depotsACriteres(reposPrets) });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({

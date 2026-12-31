@@ -10,7 +10,7 @@ let epreuveAffichee = null;
 /** Le bouton de la barre du rapport : seulement quand le serveur dit que l'épreuve est possible. */
 function epreuveBoutonHtml(d) {
   if (!d || !d.probe || !d.probe.ok) return '';
-  return `<button id="aProbe" role="menuitem" title="${esc(tr('probe.btn.title'))}">${esc(tr('probe.btn'))}</button>`;
+  return `<button id="aProbe" role="menuitem" title="${esc(tr('probe.btn.title'))}">${svgIco('flask')}${esc(tr('probe.btn'))}</button>`;
 }
 
 const epreuveModal = () => $('#probeModal');

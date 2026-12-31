@@ -968,6 +968,47 @@ commits, pushes and opens the MR as usual when a branch is asked for. In both fl
 starts with a **Plan** step: yours while it waits (its **Read the plan** button opens the session), done once
 approved, coding coming after.
 
+**“Criteria first”: what “done” means, validated before the code.** Ticked in the modal (repository coding only), the
+first pass neither codes nor plans: a **read-only** agent, checked out on the **starting branch** (never on the working
+branch: it understands what exists without seeing the work), draws up from the request a short list (twelve at most) of
+checkable **acceptance criteria**, each with where it comes from in the request (“from: …”), its **assumptions**
+marked as such and a **proof mode** — *test* (a named test, seen green), *verifier* (an approved verifier, green) or
+*reading* (a cited line). The card says **criteria to validate**, the strip starts with a **Criteria** step and its
+**Read the criteria** button opens their window: correct a statement, add or remove one, change a mode, ask for
+**another version** with your feedback — or, when the request is too thin, first answer the agent's question; it makes
+nothing up. An unreadable pass is never replaced by a guessed list: the session waits, and a list entered by hand can
+be validated. **Validate the criteria** freezes the version (who, when, fingerprint) and the session resumes: the plan
+(“Plan first”) takes them criterion by criterion, the coding and the chain's written tests receive them. Editing them
+afterwards creates a **new version**; the previous one stays in force until it is validated, and nothing is rerun.
+
+**The verdict, from an agent that did not code.** The **final reading** **never starts on its own** — a convergence
+loop pushes several times, and a verdict per push would be stale at once: **Check the criteria**, in the ⋯ menu of the
+merge request's report or in the criteria window, runs it when the branch is ready. A read-only agent receives the criteria, the diff and the names of the
+verified tests — never the thread, the plan or the session's outputs — and returns **held**, **not held** or
+**unverifiable** for each, with its proof and its reason. Then a **mechanical check**, which only downgrades: a “held”
+by test is **proven** only if a verification saw that test green at this commit; a “held” by reading stays **by
+reading** and its cited line must exist; otherwise the criterion comes out unverifiable, with the reason. A criterion
+not held or unverifiable is **settled** — held, not held, dropped — with a required reason, valid for those heads: a
+new commit makes the verdict stale and reopens the decision. On the merge request the **Decision** header says so and
+never blocks: verdict missing or stale (an unknown), *N criteria to settle* (to decide), or *2 criteria held of 3, 1 of
+them proven* (information). With a ticket, **Post on PROJ-12** posts the criteria or the verdict in one call, on click
+only, and then updates the same comment. With the verifier probe enabled, **Probe the proven criteria** breaks each
+one's anchor line: seen by the cited test, the criterion is **probed**; unseen, it goes back to unverifiable — the
+probe never promotes.
+
+**Criteria from any merge request.** In the ⋯ menu of an open merge request, **Acceptance criteria** opens the same
+window. With no list yet, it shows right away **what goes to the listing agent**: a request made of the title, the Jira
+ticket, the description and the ticket complement — **editable**, and written by hand when there is neither ticket nor
+description — then the **full prompt**, refreshed as you type. The agent reads the current state of the **target
+branch**, never the merge request's branch or its diff. Anyone validates, nothing is rerun; **Check the criteria** then
+appears in the same menu, and also shows its prompt before sending, with an optional **instruction** to narrow the
+reading — kept with the reading, it shows next to the verdict and goes with it to the ticket. If what is read (the base
+for the listing, the head for the check) carries agent rules (`CLAUDE.md`, `.claude/`…) absent from the default branch,
+nothing is sent before you approve. A new commit makes the verdict stale; the ticket itself is not watched. A merge request from a “Criteria first”
+session keeps **the session's criteria**: a new listing started from the merge request carries those already defined
+and makes the next version, without putting the session back on hold. A revision with feedback goes through the same
+preview. These lists stay on the machine, like the sessions' ones.
+
 **“Stop and resume with this instruction.”** While a session runs, the follow-up field no longer
 hides its button: it becomes **Stop and resume with this instruction**. The pass stops, and the
 instruction goes back as a follow-up — into the **same agent session** when its handle is known

@@ -34,7 +34,7 @@ const { startTaskJob, jobEnCoursPour } = require('./ordonnanceur');
 const GARDER_DEFAUT = 10;
 const GARDER_MAX = 100;
 // Ce qui OCCUPE encore une session : elle tourne, elle attend une réponse, ou un plan à approuver.
-const OCCUPEE = ['running', 'needs_input', 'planned'];
+const OCCUPEE = ['running', 'needs_input', 'planned', 'criteria'];
 
 function erreur(cle, status = 400, p = {}) {
   const e = new Error(t(cle, p));

@@ -47,7 +47,7 @@ function texteEcrits(e) {
    la phase a produit (la MR, la courbe des notes vers la note visée, la grille des vérificateurs) et, pour la
    phase active, son étape et depuis quand, avec « Continuer ». Le détail des étapes se déplie au clic, une
    phase à la fois, et le reste malgré le rafraîchissement. */
-const PHASE_DE = { plan: 'plan', code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
+const PHASE_DE = { criteres: 'criteres', plan: 'plan', code: 'code', commit: 'code', push: 'code', mr: 'code', review: 'convergence', fix: 'convergence',
   'converge-fin': 'convergence', verif: 'validation', diag: 'validation', 'scen-ecrire': 'scenario',
   'scen-rejouer': 'scenario', 'scen-corriger': 'scenario', validee: 'fin' };
 const GRAVITE = ['echec', 'a_toi', 'en_cours', 'en_file'];
@@ -283,7 +283,7 @@ function friseHtml(s, { cible = null, commun = false } = {}) {
     <button type="button" class="btn btn-sm frise-continuer" data-frise-continuer="${s.id}" data-kind="code" data-action="chaine"
       title="${esc(tr('task.chaine.relaunch-same-title'))}">${svgIco('refresh')}${esc(tr('task.chaine.relaunch-same'))}</button>` : k ? `<button type="button" class="btn btn-sm btn-primary frise-continuer" data-frise-continuer="${s.id}" data-kind="${esc(s.kind || 'code')}" data-action="${esc(k.action)}"${k.plan ? ' data-plan="1"' : ''}
       data-targets="${esc((k.targets || []).join(','))}" title="${esc(tr(`cockpit.wf.continue.${k.action}`))}">
-      <svg class="ico"><use href="#i-${k.action === 'repondre' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
+      <svg class="ico"><use href="#i-${k.action === 'repondre' || k.action === 'criteres' ? 'inbox' : k.action === 'suivi' ? 'repeat' : 'play'}"/></svg>${esc(tr(k.action === 'criteres' ? 'cockpit.wf.read-criteria' : k.plan ? 'cockpit.wf.read-plan' : k.action === 'repondre' ? 'cockpit.wf.answer' : k.action === 'suivi' ? 'local.btn.replay-followup' : 'cockpit.wf.continue'))}</button>` : '';
   // Avec la mise à jour devant, les autres boutons ne sont plus primaires.
   const continuer = majBtn ? `${majBtn} ${continuerSeul.replaceAll('btn btn-sm btn-primary frise-continuer', 'btn btn-sm frise-continuer')}` : continuerSeul;
   let continuerPose = false;
@@ -385,6 +385,8 @@ document.addEventListener('click', async (e) => {
   const kind = b.dataset.kind === 'local' ? 'local' : 'code';
   // « Corriger avec l'agent » : d'abord le prompt, relu et ajusté dans sa fenêtre.
   if (b.dataset.action === 'chaine-maj') { majBaseChaine(id, b); return; }
+  // « Critères d'abord » : la liste relevée attend sa validation, dans sa fenêtre.
+  if (b.dataset.action === 'criteres') { ouvrirCriteres(id); return; }
   if (b.dataset.action === 'chaine-corriger') { ouvrirCorrectionChaine(id, Number(b.dataset.etape) || 0, b); return; }
   if (b.dataset.action === 'repondre') {
     await ouvrirSession(id, kind);

@@ -393,8 +393,9 @@ function nouvellesLignes(sortieBase, sortieHead, max = 40) {
  * on le SIGNALE : c'est presque toujours un vrai problème dans la commande de test, et le
  * masquer rendrait un mauvais service.
  *
- * `verts` : joindre les noms des tests verts (`passed`, `passed_tronque`). Le seul témoin de l'épreuve le demande ; une
- * vérification ne les range pas, ils pèseraient dans chaque `head_run_json` pour rien.
+ * `verts` : joindre les noms des tests verts (`passed`, `passed_tronque`, bornés à `MAX_VERTS`). Le témoin de l'épreuve
+ * et le run de TÊTE d'une vérification les demandent (un critère « prouvé par ce test » exige de l'avoir vu vert) ; le
+ * run de base, non.
  */
 function composerRunCommandes(resultats, detail, { verts = false } = {}) {
   const echecs = resultats.filter((r) => r.code !== 0);
@@ -456,6 +457,24 @@ function composerRunCommandes(resultats, detail, { verts = false } = {}) {
     incoherence: !!incoherence,
     ...(verts ? { passed: (detail && detail.verts) || [], passed_tronque: !!(detail && detail.verts_tronques) } : {}),
   };
+}
+
+/**
+ * Sépare d'un run de tête les noms de ses tests verts : `{ head, verts }`, `head` sans `passed`/`passed_tronque`, `verts`
+ * `{ passed, tronque }` ou null. Les noms se rangent à part (`verification.head_passed_json`), lus par les seuls critères.
+ */
+function separerVerts(run) {
+  if (!run || !Array.isArray(run.passed)) return { head: run || null, verts: null };
+  const { passed, passed_tronque: tronque, ...head } = run;
+  return { head, verts: { passed, tronque: !!tronque } };
+}
+/** Les noms verts d'une ligne de `verification` : la colonne à part, sinon (ligne d'avant) `head_run_json`. Null : rien de nommé. */
+function vertsDe(v) {
+  const lire = (x) => { try { return x ? JSON.parse(x) : null; } catch { return null; } };
+  const a = lire(v && v.head_passed_json);
+  if (a && Array.isArray(a.passed)) return a;
+  const h = lire(v && v.head_run_json);
+  return h && Array.isArray(h.passed) ? { passed: h.passed, tronque: !!h.passed_tronque } : null;
 }
 
 /* Assemble les détails trouvés dépôt par dépôt. `source` devient « mixte » quand ils ne
@@ -660,6 +679,7 @@ function normaliserCommande(x) {
 }
 
 module.exports = {
+  separerVerts, vertsDe,
   normaliserCommande,
   gabaritCommentaireDefaut, champsCommentaire, exempleCommentaire, composerCommentaire, doitCommenterAuto,
   VERDICTS, MAX_FAILED, MAX_LOG, MAX_REPONSE,

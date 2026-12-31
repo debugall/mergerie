@@ -18,6 +18,16 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Sessions: *Criteria first*.** A read-only pass draws up checkable acceptance criteria from the request; you correct and
+  validate them before any plan or code. On request (*Check the criteria*, on the merge request), an agent that did not
+  code returns a verdict per criterion,
+  checked against the verifications (*proven* only by a test seen green). The merge request's Decision header shows it
+  without ever blocking.
+- **Acceptance criteria from any merge request.** *Acceptance criteria*, in the ⋯ menu of an open merge request, lists
+  them from its title, Jira ticket and description, which you can edit. Anyone can validate them, then *Check the
+  criteria*. Before anything goes to an agent you see the full prompt it will receive. The listing agent reads the
+  target branch, never the merge request's code. A merge request from a *Criteria first* session keeps that session's
+  list, and a new listing from it makes the next version.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
 - **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file

@@ -47,6 +47,8 @@ const DECISION_CIBLES = {
   deps: { clic: '#reportDetail .meta [data-deps]' },
   tests: { clic: '#reportDetail .meta [data-tests]' },
   probe: { ouvrir: (b) => ouvrirDetailEpreuve(b.dataset.probe) },
+  // Les critères d'acceptation (de la session d'origine, ou de la MR) : leur fenêtre, par le geste du menu ⋯.
+  criteres: { clic: '#aCriteres' },
 };
 
 const rdNombre = (n) => ({ n, count: n });
@@ -87,6 +89,18 @@ function phraseBrute(x) {
     };
     // L'épreuve du vérificateur : une information qui mène à son détail, sans couleur de verdict.
     case 'probe': return { texte: tr('report.decision.i.probe', { n: x.detected, detected: x.detected, total: x.total, verifier: x.verifier }), go: 'probe', probe: x.probe };
+    /* LES CRITÈRES D'ACCEPTATION (de la session d'origine, ou de la MR) : « prouvé » (une exécution) et « éprouvé » (une cassure vue)
+       se disent à part de ce qui n'est que tenu. */
+    case 'criteria-unchecked': return { texte: tr('report.decision.u.criteria-unchecked', rdNombre(x.total)), go: 'criteres', task: x.task_id };
+    case 'criteria-stale': return { texte: tr('report.decision.u.criteria-stale', rdNombre(x.total)), go: 'criteres', task: x.task_id };
+    case 'criteria-open': return { texte: tr('report.decision.t.criteria-open', { ...rdNombre(x.n), total: x.total }), go: 'criteres', task: x.task_id };
+    case 'criteria': return {
+      texte: [tr('report.decision.i.criteria', { held: x.held, total: x.total, count: x.total }),
+        x.proven ? tr('report.decision.i.criteria-proven', rdNombre(x.proven)) : '',
+        x.probed ? tr('report.decision.i.criteria-probed', rdNombre(x.probed)) : '',
+        x.dropped ? tr('report.decision.i.criteria-dropped', rdNombre(x.dropped)) : ''].filter(Boolean).join(' · '),
+      go: 'criteres', task: x.task_id,
+    };
     case 'drafts': return { texte: tr('report.decision.i.drafts', rdNombre(x.n)), go: 'drafts' };
     case 'minor-uncertain': return { texte: tr('report.decision.i.minor-uncertain', rdNombre(x.n)), go: 'findings' };
     case 'minor-disappeared': return { texte: tr('report.decision.i.minor-disappeared', rdNombre(x.n)), go: 'findings' };
@@ -98,7 +112,7 @@ const itemDecision = (x, cls = '') => {
   const verif = p.verification ? ` data-verification="${Number(p.verification)}"` : '';
   if (p.html) return `<button type="button" class="rd-item rd-lien" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${verif} title="${esc(p.texte)}">${p.html}</button>`;
   return p.go
-    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${p.probe ? ` data-probe="${Number(p.probe)}"` : ''}${verif}>${esc(p.texte)}</button>`
+    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${p.probe ? ` data-probe="${Number(p.probe)}"` : ''}${p.task ? ` data-task="${Number(p.task)}"` : ''}${verif}>${esc(p.texte)}</button>`
     : `<span class="rd-item ${cls}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</span>`;
 };
 

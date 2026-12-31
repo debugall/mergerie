@@ -44,7 +44,8 @@ flowchart LR
   M --> Y(("Tu merges"))
 ```
 
-Chaque poste est un choix sur la session — *Planifier d'abord*, *…puis converger*, une chaîne de validation,
+Chaque poste est un choix sur la session — *Critères d'abord* (des critères d'acceptation validés avant le code, puis
+un verdict par critère rendu par un agent qui n'a pas codé — aussi depuis n'importe quelle MR), *Planifier d'abord*, *…puis converger*, une chaîne de validation,
 les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**, chacun dans sa propre passe, qui
 sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
 **Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
