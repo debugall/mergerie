@@ -1,5 +1,5 @@
 'use strict';
-/* LE BRIEF DIT CE QUE LA REVIEW A FAIT GAGNER : la section « Corrigé avant le merge » (les merge requests mergées
+/* LE BRIEF DIT CE QUE LA REVIEW A FAIT GAGNER : la section « Résolu avant le merge » (les merge requests mergées
  * depuis sept jours où un défaut bloquant ou majeur relevé par la review a été corrigé), et la nouvelle « Mergée
  * par … » de ma propre merge request, qui le dit aussi.
  *
@@ -142,7 +142,7 @@ describe('Brief · ce que la review a fait corriger avant le merge', { skip: dis
     await ouvrirBrief(page);
     const ligne = page.locator(`#briefBox [data-brief-news="${n.id}"]`);
     await ligne.waitFor();
-    assert.match(await ligne.innerText(), /Mergée par paul — la review a fait corriger 1 défaut bloquant, 1 défaut majeur/);
+    assert.match(await ligne.innerText(), /Mergée par paul — résolu avant le merge : 1 défaut bloquant, 1 défaut majeur/);
   });
 
   test('écartée du brief, la merge request quitte la section ; les libellés existent en anglais', async () => {
@@ -150,7 +150,7 @@ describe('Brief · ce que la review a fait corriger avant le merge', { skip: dis
     assert.deepEqual(await gains(), []);
     await app.api('DELETE', '/api/brief/hidden');
     assert.deepEqual(await page.evaluate(() => ['notes.brief.sec.gains', 'notes.brief.news.gain'].map((k) => I18N.en[k])),
-      ['Fixed before the merge', 'the review got {what} fixed']);
+      ['Resolved before the merge', 'resolved before the merge: {what}']);
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

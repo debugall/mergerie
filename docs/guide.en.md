@@ -714,7 +714,8 @@ overridden at launch**. A
 - **Resolution tracking** between two passes: from the second review on, a banner shows the findings
   **resolved · persistent · new** and how the score moved (`score 6.4 → 7.8`). A finding is only called
   “resolved” if the line concerned **actually changed** between the two versions of the code (checked
-  through git); otherwise it is marked “gone” — the AI may simply not have reported it again. A finding
+  through git); otherwise it is marked “gone” — the AI may simply not have reported it again.
+  “Resolved” does not mean “proven fixed”: git sees that the code changed, no test confirms it. A finding
   without a line number is therefore never “resolved”, unless its file is deleted; a renamed file keeps its
   findings, and their line follows the code from one pass to the next. The findings
   come from a structured block the AI emits alongside the report (invisible when reading); **your review
@@ -767,7 +768,7 @@ overridden at launch**. A
   in this computation, and the **Ready to merge** filter, the filled **Ready** (tick) / **Blocked** (lock) pill on cards and the
   morning brief's number all read it.
 - **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
-  settle it), **Gone** (no longer reported, with no proof that the targeted code changed), **Fixed (code changed)** (git shows the targeted
+  settle it), **Gone** (no longer reported, with no proof that the targeted code changed), **Resolved (code changed)** (git shows the targeted
   code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
   check — shown struck through, at the end of the list). From **six findings** up, chips above the list hide a state, like the
   severity ones (a shorter list reads without filters). To clear an uncertain or gone finding: reject it, or rerun the review.
@@ -2175,13 +2176,13 @@ review rule** (it changes your next reviews), **reviewed your merge request**. O
 “seen” tick; opening the line leads to the session, the report or the rules. The first reading says nothing: it
 is the starting point. A reply that arrives after your tick brings the line back.
 
-**Fixed before the merge.** A section lists the merge requests **merged in the last seven days** on which the
-review found a defect that was then fixed: `!208 — Redis cache on the catalogue · 1 blocking defect, 1 major
+**Resolved before the merge.** A section lists the merge requests **merged in the last seven days** on which the
+review found a defect that was then resolved: `!208 — Redis cache on the catalogue · 1 blocking defect, 1 major
 defect · merged 2 days ago`. A click opens the report, where resolved findings read one by one. When your own
-merge request is merged by someone else, the news says it too: “Merged by Paul — the review got 1 blocking defect
-fixed”. The count is deliberately strict:
-- only **resolved** findings, hence a fix verified in git by the following review — never a finding that is
-  merely “gone”;
+merge request is merged by someone else, the news says it too: “Merged by Paul — resolved before the merge:
+1 blocking defect”. The count is deliberately strict:
+- only **resolved** findings, hence no longer reported by the following review and whose code git shows
+  changed (no test proves the fix) — never a finding that is merely “gone”;
 - only **blocking** and **major** ones;
 - only what a review made **before the merge** established;
 - neither a finding that came back and is still open at the last review, nor one rejected by hand.
@@ -3247,7 +3248,7 @@ link in a new tab, an internal object in its own place.
   Only the *answer* is capped — at twelve rows, which is what a dropdown can show.
 
 ### Stats
-**The team, over seven days** (at the top of the Overview). What the review got fixed before a merge (blocking
+**The team, over seven days** (at the top of the Overview). Defects the review found that were resolved before a merge (blocking
 and major defects, counted as in the brief), the number of team review rules and those added in the last thirty
 days, what the agents know about the code, the merge requests without a first review for longer than the
 stale-MR threshold, and the active coding sessions — **by repository, never by person**: no name appears in it.

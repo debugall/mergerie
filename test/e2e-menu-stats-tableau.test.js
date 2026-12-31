@@ -229,7 +229,7 @@ describe('Menu Statistiques — le tableau de bord', { skip: dispo ? false : MSG
     assert.equal(await lien.getAttribute('href'), 'https://gitlab.test/grp/alpha/-/commit/c0ffee0');
     assert.equal(await lien.getAttribute('target'), '_blank');
     assert.match(alpha[7], /Auteur 1/);
-    assert.match(await c.locator('.stats-res-global').textContent(), /75% — 3 constats corrigés sur 4/);
+    assert.match(await c.locator('.stats-res-global').textContent(), /75% — 3 constats résolus sur 4/);
   });
 
   test('les sessions de dev : tâches, MR créées, MR mergées, commentaires postés', async () => {

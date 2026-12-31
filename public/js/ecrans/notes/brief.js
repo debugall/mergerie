@@ -161,7 +161,7 @@ const BRIEF_LIGNES = {
       </div>
       <button type="button" class="btn btn-icon btn-sm brief-hide" data-brief-team-vu="${esc(x.cle)}" title="${esc(tr('notes.brief.news.seen'))}" aria-label="${esc(tr('notes.brief.news.seen'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg></button>
     </div>`,
-  /* CORRIGÉ AVANT LE MERGE : une merge request mergée cette semaine, et ce que la review y a fait corriger. Clic :
+  /* RÉSOLU AVANT LE MERGE : une merge request mergée cette semaine, et ce que la review y a fait corriger. Clic :
      son rapport, où les constats résolus se lisent un par un. */
   gain: (m) => `<div class="brief-item brief-clickable" data-brief-mr="${m.id}" data-brief-gain="${m.id}">
       <div class="brief-item-main">

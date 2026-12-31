@@ -79,11 +79,14 @@ belongs in the guide (`docs/guide.*.md`).
   undetected lines can be dismissed with a reason. Policy keys `verificateurs.epreuve` and `epreuve_en_place`.
 
 ### Changed
+- **“Resolved” no longer reads as “proven fixed”.** The report, the merge request's decision, the brief and the Stats tab
+  now say what it means: the finding is no longer reported and the code at that place changed. No test proves the fix.
+  In the brief, “Fixed before the merge” becomes “Resolved before the merge”.
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
-- **“Resolved” is no longer given without proof.** A finding without a line number, or in a file that was only renamed,
+- **“Resolved” is no longer given when the code did not change.** A finding without a line number, or in a file that was only renamed,
   becomes “disappeared” instead of “resolved”; a finding carried from one review to the next follows its line. Findings
   whose line is written as a range (`12-15`) are no longer lost.
 - **A finished mapping no longer stays stuck after “answer saved”.** Filing the map fetched every repository again, one by

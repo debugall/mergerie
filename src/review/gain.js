@@ -56,7 +56,7 @@ function corrigesAvantMerge(mrId) {
 }
 
 /* Les merge requests mergées depuis `depuisIso` sur lesquelles la review a fait corriger quelque chose, les plus
-   récemment mergées d'abord : la section « Corrigé avant le merge » du brief. */
+   récemment mergées d'abord : la section « Résolu avant le merge » du brief. */
 function recents(depuisIso, limite = 50) {
   return db.prepare(`SELECT mr.id, mr.iid, mr.title, mr.merged_at, repo.project
     FROM mr JOIN repo ON repo.id = mr.repo_id
