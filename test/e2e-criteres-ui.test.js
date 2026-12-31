@@ -16,14 +16,14 @@ const { ongletSessions } = require('./helpers/devia');
 const { dispo } = navigateurDispo();
 
 describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
-  let app; let nav; let page; let taskId;
+  let app; let nav; let page; let taskId; let r;
   const erreurs = [];
   const vue = async () => (await app.api('GET', `/api/tasks/${taskId}/criteria`)).body;
   const carte = () => `#taskList [data-task="${taskId}"]`;
 
   before(async () => {
     app = await startApp();
-    const r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'app-')));
+    r = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'app-')));
     app.state.branches['grp/app'] = [{ name: 'main', default: true, protected: false, merged: false, commit: { id: r.mainSha } }];
     await app.configure();
     const repoId = (await app.api('POST', '/api/repos', { url: r.url, project: 'grp/app' })).body.id;
@@ -85,7 +85,13 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     assert.equal(await page.locator('#critBody .sessions-crit-lu').count(), 3);
     assert.match(await page.locator('#critBody .sessions-crit-etat').textContent(), /v1/);
 
+    // « Vérifier les critères » montre d'abord ce qui va partir ; la consigne se relit dans le prompt.
     await page.locator('#critBody [data-crit-check]').click();
+    await page.waitForFunction(() => /C1/.test((document.querySelector('#critPanneau #critPrompt') || {}).textContent || ''));
+    await page.locator('#critConsigne').fill('CONSIGNE-UI');
+    await page.waitForFunction(() => /CONSIGNE-UI/.test((document.querySelector('#critPrompt') || {}).textContent || ''));
+    assert.equal((await vue()).lecture, null, 'l’aperçu ne lance rien');
+    await page.locator('#critBody [data-crit-check-go]').click();
     await waitForJobs(app.api);
     await attendreServeur(async () => ((await vue()).lecture || {}).statut === 'done', 'la lecture est finie');
     await page.waitForSelector('#critBody .sessions-crit-verdict[data-cid="C1"]');
@@ -105,7 +111,7 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     assert.deepEqual(erreurs, []);
   });
 
-  test('sur la merge request : « Vérifier les critères » dans le menu du rapport lance la lecture, à la demande seulement', async () => {
+  test('sur la merge request : « Vérifier les critères » du menu montre le prompt, puis lance la lecture', async () => {
     let tg = (await app.api('GET', `/api/tasks/${taskId}`)).body.task.targets[0];
     // Pousser ne lance pas la lecture : un geste, plus loin, la lance.
     assert.equal((await app.api('POST', `/api/tasks/${taskId}/targets/${tg.id}/push`, {})).status, 200);
@@ -116,7 +122,13 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
       iid: 51, title: 'Remise', state: 'opened', source_branch: tg.branch, target_branch: 'main',
       web_url: 'https://gitlab.test/grp/app/-/merge_requests/51', sha: tg.commit_sha, created_at: new Date().toISOString(), author: { name: 'Alice' },
     }];
+    // Une seconde MR, sans session : elle relèvera ses propres critères (test suivant).
+    app.state.mrs['grp/app'].push({
+      iid: 52, title: 'Quantité', state: 'opened', source_branch: r.branch, target_branch: 'main', description: 'DESCRIPTION-UI : au plus 99 articles.',
+      web_url: 'https://gitlab.test/grp/app/-/merge_requests/52', sha: r.branchSha, created_at: new Date().toISOString(), author: { name: 'Bea' },
+    });
     app.state.changes['grp/app!51'] = [{ new_path: 'src/app.js' }];
+    app.state.changes['grp/app!52'] = [{ new_path: 'src/app.js' }];
     await app.api('POST', '/api/discover');
     const mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 51).id;
     await app.api('POST', '/api/jobs/review');
@@ -129,12 +141,39 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     await page.locator(`#reportList .card[data-id="${mrId}"] .title`).click();
     await page.waitForSelector('#reportDecision [data-decision-code^="criteria"]');
     await page.locator('#aMore').click();
-    await page.locator('#aCriteres').click();
-    await page.waitForSelector('#critModal:not([hidden])');
+    await page.locator('#aCriteresCheck').click();
+    await page.waitForSelector('#critModal:not([hidden]) #critPanneau [data-crit-check-go]');
+    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM criteria_check WHERE task_id = ?').get(taskId).n, avant, 'ouvrir ne lance rien');
+    await page.locator('#critBody [data-crit-check-go]').click();
     await attendreServeur(async () => app.db.prepare("SELECT COUNT(*) n FROM criteria_check WHERE task_id = ? AND status = 'done'").get(taskId).n === avant + 1, 'la lecture lancée depuis la MR se termine');
     await waitForJobs(app.api);
     // La fenêtre suit la lecture jusqu'à son verdict.
     await page.waitForSelector('#critBody .sessions-crit-verdict[data-cid="C1"]');
+    assert.deepEqual(erreurs, []);
+  });
+
+  test('une MR sans session : la demande vient de la MR, se modifie, le relevé part, on valide', async () => {
+    const mr52 = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 52).id;
+    await page.locator('#critClose').click();
+    await page.locator(`#reportList .card[data-id="${mr52}"] .title`).click();
+    await page.waitForSelector(`#reportDetail [data-id="${mr52}"], #aMore`);
+    await page.locator('#aMore').click();
+    assert.equal(await page.locator('#aCriteresCheck').count(), 0, 'rien à vérifier sans liste validée');
+    await page.locator('#aCriteres').click();
+    await page.waitForSelector('#critModal:not([hidden]) #critPanneau [data-crit-releve-go]');
+    await page.waitForFunction(() => /DESCRIPTION-UI/.test((document.querySelector('#critDemande') || {}).value || ''));
+    await page.locator('#critDemande').press('End');
+    await page.locator('#critDemande').pressSequentially(' AJOUT-UI');
+    await page.waitForFunction(() => /AJOUT-UI/.test((document.querySelector('#critPrompt') || {}).textContent || ''));
+    assert.equal(app.db.prepare('SELECT COUNT(*) n FROM criteria_set WHERE mr_id = ?').get(mr52).n, 0, 'l’aperçu ne lance rien');
+    await page.locator('#critBody [data-crit-releve-go]').click();
+    await attendreServeur(async () => !!(await app.api('GET', `/api/mrs/${mr52}/criteria`)).body.brouillon, 'le relevé de la MR rend un brouillon', 60000);
+    const brouillon = (await app.api('GET', `/api/mrs/${mr52}/criteria`)).body.brouillon;
+    assert.match(brouillon.demand_text, /AJOUT-UI/);
+    await page.waitForSelector('#critBody [data-crit-validate]:not([disabled])');
+    await page.locator('#critBody [data-crit-validate]').click();
+    await page.waitForSelector('#critBody #critModifier');
+    assert.equal((await app.api('GET', `/api/mrs/${mr52}/criteria`)).body.validee.version, 1);
     assert.deepEqual(erreurs, []);
   });
 });

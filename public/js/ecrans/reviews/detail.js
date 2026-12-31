@@ -600,7 +600,9 @@ async function openReport(id, opts = {}) {
      donne un avis, le vérificateur un fait — les deux se lisent au même endroit. */
   const ver = $('#aVerify'); if (ver) ver.addEventListener('click', () => busy(ver, () => lancerVerification([id])));
   const prb = $('#aProbe'); if (prb) prb.addEventListener('click', () => ouvrirEpreuve(id));
-  const crb = $('#aCriteres'); if (crb) crb.addEventListener('click', () => lancerLectureCriteres(Number(crb.dataset.task), crb));
+  // Les critères de la MR (lot 3) : la fenêtre, ou d'emblée l'aperçu de la lecture finale. Rien ne part sans un second geste.
+  const crb = $('#aCriteres'); if (crb) crb.addEventListener('click', () => ouvrirCriteresMr(Number(crb.dataset.mr)));
+  const crc = $('#aCriteresCheck'); if (crc) crc.addEventListener('click', () => ouvrirCriteresMr(Number(crc.dataset.mr), { check: true }));
   const re = $('#aRe'); if (re) re.addEventListener('click', async () => {
     try { await api(`/mrs/${id}/rereview`, { method: 'POST' }); toast(tr('toast.re-review-lancee')); refreshStatus(); }
     catch (e) { toast(e.message, true); }

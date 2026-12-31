@@ -470,7 +470,7 @@ const REGISTRE = [
   /* « CRITÈRES D'ABORD » : la liste validée, les verdicts de la lecture et les décisions restent sur CE poste dans cette
      version — comme l'épreuve, une information sur la merge request. Les partager demande un format dans le fichier de
      la session (versions, empreinte, décisions et têtes) : pas avant un besoin réel. */
-  { table: 'criteria_set', famille: 'L', note: 'les versions des critères d’acceptation d’une session de ce poste : brouillon, validée (par qui, quand, empreinte), remplacée' },
+  { table: 'criteria_set', famille: 'L', note: 'les versions des critères d’acceptation d’une session ou d’une merge request de ce poste : brouillon, validée (par qui, quand, empreinte), remplacée' },
   { table: 'criterion', famille: 'L', note: 'les critères d’une version : énoncé, origine, mode de preuve, vérificateur, dépôt' },
   { table: 'criteria_check', famille: 'L', note: 'les lectures finales des critères lancées sur ce poste, avec les têtes lues' },
   { table: 'criterion_verdict', famille: 'L', note: 'le verdict du lecteur et le verdict retenu après contrôle, critère par critère' },

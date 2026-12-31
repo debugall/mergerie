@@ -14,22 +14,29 @@ const { t } = require('../core/i18n');
 const criteres = require('./criteres');
 const faits = require('./criteres-faits');
 
-/** La clé du ticket de la session : celle qu'elle porte, sinon celle que nomment son libellé ou sa branche. */
-function cleDe(task) {
+/** La clé du ticket : celle que porte la session (sinon son libellé ou sa branche) ; celle de la MR (sinon sa branche). */
+function cleDe(x) {
+  const p = criteres.P(x);
+  if (p.kind === 'mr') {
+    if (p.mr.ticket_jira_key) return String(p.mr.ticket_jira_key).toUpperCase();
+    return jira.ticketKey(p.mr.title || '', p.mr.source_branch || '') || null;
+  }
+  const task = p.task;
   if (task.jira_key) return String(task.jira_key).toUpperCase();
   const tg = db.prepare('SELECT branch FROM task_target WHERE task_id = ? ORDER BY id LIMIT 1').get(task.id);
   return jira.ticketKey(task.label || task.prompt || '', tg ? tg.branch : '') || null;
 }
 
-/* L'id du commentaire déjà posé pour cette session, toutes versions confondues (le plus récent). */
-function commentaireExistant(taskId, colonne) {
-  const r = db.prepare(`SELECT ${colonne} c FROM criteria_set WHERE task_id = ? AND ${colonne} IS NOT NULL ORDER BY version DESC LIMIT 1`).get(taskId);
+/* L'id du commentaire déjà posé pour ce porteur, toutes versions confondues (le plus récent). */
+function commentaireExistant(p, colonne) {
+  const r = db.prepare(`SELECT ${colonne} c FROM criteria_set WHERE ${criteres.col(p)} = ? AND ${colonne} IS NOT NULL ORDER BY version DESC LIMIT 1`).get(p.id);
   return r ? r.c : null;
 }
 
-function texteCriteres(task, s) {
+function texteCriteres(x, s) {
+  const p = criteres.P(x);
   const liste = criteres.criteresDe(s.id);
-  const depots = criteres.tetesCourantes(task.id);
+  const depots = criteres.tetesCourantes(p);
   return [
     t('task.crit.jira.titre', { version: s.version, who: s.validated_by || '—', at: String(s.validated_at || '').slice(0, 10) }),
     '',
@@ -37,8 +44,8 @@ function texteCriteres(task, s) {
   ].join('\n');
 }
 
-function texteVerdict(task) {
-  const b = faits.bilanSession(task);
+function texteVerdict(porteur) {
+  const b = faits.bilanSession(criteres.P(porteur));
   if (!b || !b.lecture || b.lecture.statut !== 'done') throw criteres.erreur('pas-de-verdict');
   const x = b.bilan;
   const ouverts = x.lignes.filter((l) => l.ouvert || l.final === 'not_held').map((l) => l.cid);
@@ -52,17 +59,18 @@ function texteVerdict(task) {
 
 /** Ce que l'écran annonce : la clé, si Jira est configuré, ce qui est déjà publié, et le coût du geste. */
 /* `demo` : le mode démo, passé par la route (le métier ne lit pas le mode démo lui-même) — aucun appel ne part. */
-function etat(task, { demo = false } = {}) {
-  const cle = cleDe(task);
-  const s = criteres.validee(task.id);
+function etat(x, { demo = false } = {}) {
+  const p = criteres.P(x);
+  const cle = cleDe(p);
+  const s = criteres.validee(p);
   let configure = false;
   try { configure = demo || jira.isConfigured(getConfig()); } catch { configure = false; }
   return {
     key: cle,
     configured: configure,
     criteres_publies: !!(s && s.jira_comment_id),
-    criteres_commentaire: !!commentaireExistant(task.id, 'jira_comment_id'),
-    verdict_commentaire: !!commentaireExistant(task.id, 'jira_verdict_comment_id'),
+    criteres_commentaire: !!commentaireExistant(p, 'jira_comment_id'),
+    verdict_commentaire: !!commentaireExistant(p, 'jira_verdict_comment_id'),
     appels: 1,
   };
 }
@@ -71,17 +79,18 @@ function etat(task, { demo = false } = {}) {
  * Publie (ou met à jour) un commentaire. `quoi` : `criteres` ou `verdict`.
  * @returns {Promise<{ key:string, comment_id:string, mis_a_jour:boolean, appels:number }>}
  */
-async function publier(task, quoi, { demo = false } = {}) {
-  const s = criteres.validee(task.id);
+async function publier(x, quoi, { demo = false } = {}) {
+  const p = criteres.P(x);
+  const s = criteres.validee(p);
   if (!s) throw criteres.erreur('pas-validee');
-  const cle = cleDe(task);
+  const cle = cleDe(p);
   if (!cle) throw criteres.erreur('sans-ticket');
   const colonne = quoi === 'verdict' ? 'jira_verdict_comment_id' : 'jira_comment_id';
-  const texte = quoi === 'verdict' ? texteVerdict(task) : texteCriteres(task, s);
-  const avant = commentaireExistant(task.id, colonne);
+  const texte = quoi === 'verdict' ? texteVerdict(p) : texteCriteres(p, s);
+  const avant = commentaireExistant(p, colonne);
   let id;
   let appels = 1;
-  if (demo) id = avant || `demo-${task.id}-${quoi}`;
+  if (demo) id = avant || `demo-${p.kind}${p.id}-${quoi}`;
   else {
     const cfg = getConfig();
     if (!jira.isConfigured(cfg)) throw new Error(t('err.jira.not-configured'));

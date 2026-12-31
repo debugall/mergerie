@@ -969,7 +969,8 @@ starts with a **Plan** step: yours while it waits (its **Read the plan** button 
 approved, coding coming after.
 
 **“Criteria first”: what “done” means, validated before the code.** Ticked in the modal (repository coding only), the
-first pass neither codes nor plans: a **read-only** agent draws up from the request a short list (twelve at most) of
+first pass neither codes nor plans: a **read-only** agent, checked out on the **starting branch** (never on the working
+branch: it understands what exists without seeing the work), draws up from the request a short list (twelve at most) of
 checkable **acceptance criteria**, each with where it comes from in the request (“from: …”), its **assumptions**
 marked as such and a **proof mode** — *test* (a named test, seen green), *verifier* (an approved verifier, green) or
 *reading* (a cited line). The card says **criteria to validate**, the strip starts with a **Criteria** step and its
@@ -994,6 +995,17 @@ them proven* (information). With a ticket, **Post on PROJ-12** posts the criteri
 only, and then updates the same comment. With the verifier probe enabled, **Probe the proven criteria** breaks each
 one's anchor line: seen by the cited test, the criterion is **probed**; unseen, it goes back to unverifiable — the
 probe never promotes.
+
+**Criteria from any merge request.** In the ⋯ menu of an open merge request, **Acceptance criteria** opens the same
+window. With no list yet, it shows right away **what goes to the listing agent**: a request made of the title, the Jira
+ticket, the description and the ticket complement — **editable**, and written by hand when there is neither ticket nor
+description — then the **full prompt**, refreshed as you type. The agent reads the current state of the **target
+branch**, never the merge request's branch or its diff. Anyone validates, nothing is rerun; **Check the criteria** then
+appears in the same menu, and also shows its prompt before sending, with an optional **instruction** to narrow the
+reading. A new commit makes the verdict stale; the ticket itself is not watched. A merge request from a “Criteria first”
+session keeps **the session's criteria**: a new listing started from the merge request carries those already defined
+and makes the next version, without putting the session back on hold. A revision with feedback goes through the same
+preview. These lists stay on the machine, like the sessions' ones.
 
 **“Stop and resume with this instruction.”** While a session runs, the follow-up field no longer
 hides its button: it becomes **Stop and resume with this instruction**. The pass stops, and the

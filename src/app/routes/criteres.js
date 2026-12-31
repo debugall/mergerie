@@ -1,38 +1,85 @@
 'use strict';
-/* « Critères d'abord » : la liste d'une session, ses versions, la validation, les questions du relevé, la lecture
-   finale, les décisions humaines et la publication sur le ticket. HTTP seulement — la logique vit dans
-   `session/criteres*.js`. Les routes d'écriture passent par le garde du pilote (`middleware/pilote.js`) : seul celui qui
-   pilote la session valide ou tranche. Aucune route ne groupe, ne trie ni ne filtre par personne. */
+/* Les critères d'acceptation : la liste d'un PORTEUR — une session (« Critères d'abord ») ou une merge request (lot 3) —,
+   ses versions, la validation, les questions du relevé, la lecture finale, les décisions humaines, la publication sur le
+   ticket et l'épreuve. HTTP seulement — la logique vit dans `session/criteres*.js`.
+
+   UN SEUL JEU DE ROUTES, MONTÉ DEUX FOIS : `/api/tasks/:id/criteria…` et `/api/mrs/:id/criteria…`. Côté MR, le porteur
+   est la session d'origine si elle vise des critères (`porteurPourMr`), sinon la MR : une MR issue d'une session agit
+   sur la liste de la session (un nouveau relevé en fait une nouvelle version). N'importe qui valide, auteur ou non.
+   Ce qui part à l'agent se montre avant (`…/releve/preview`, `…/check/preview`). Aucune route ne groupe, ne trie ni
+   ne filtre par personne. */
 const { app } = require('../app');
 const db = require('../../db');
-const { gardeConfigAgent, wrap } = require('../http');
+const { gardeConfigAgent, mrById, wrap } = require('../http');
 const jobs = require('../../jobs');
 const { taskById } = require('../lib/sessions');
 const { t } = require('../../core/i18n');
 const criteres = require('../../session/criteres');
 const faits = require('../../session/criteres-faits');
 const lecture = require('../../session/criteres-lecture');
+const releve = require('../../session/criteres-releve');
 const jiraCriteres = require('../../session/criteres-jira');
 const { isDemo } = require('../../demo/mode');
 const pontEpreuve = require('../../session/criteres-epreuve');
 const { startProbeJob } = require('../../jobs');
 const { verificateurApprouve } = require('../../data/approbation');
 
+/* ------------------------------------------------------------------ résoudre le porteur */
+
 const sessionOu404 = (id) => {
   const tache = taskById(Number(id));
   if (!tache) throw Object.assign(new Error(t('err.session-introuvable')), { status: 404 });
-  if (!criteres.actif(tache)) throw criteres.erreur('inactif', 409);
   return tache;
 };
-/* Une passe du relevé ou une lecture déjà en file pour cette session : un second geste ne la double pas. */
-const occupee = (taskId) => !!jobs.jobEnCoursPour(taskId);
-const exigerLibre = (taskId) => { if (occupee(taskId)) throw criteres.erreur('session-occupee'); };
+/* Les deux montages : comment lire le porteur d'une requête, et si elle vient d'une MR (`depuisMr`). */
+const MONTAGES = [
+  {
+    prefixe: '/api/tasks/:id/criteria',
+    porteur: (req) => criteres.porteurTache(sessionOu404(req.params.id)),
+    depuisMr: false,
+  },
+  {
+    prefixe: '/api/mrs/:id/criteria',
+    porteur: (req) => {
+      const mr = mrById(Number(req.params.id));
+      if (!mr) throw Object.assign(new Error(t('err.mr-introuvable')), { status: 404 });
+      return criteres.porteurPourMr(mr.id);
+    },
+    depuisMr: true,
+  },
+];
+/* Le porteur, relu (une session change de statut pendant un geste) et actif. */
+const relu = (p) => (p.kind === 'task' ? criteres.porteurTache(taskById(p.id)) : criteres.porteurMr(p.id));
+function actifOu409(p) {
+  if (!criteres.actif(p)) throw criteres.erreur('inactif', 409);
+  return p;
+}
+
+/* Une passe du relevé ou une lecture déjà en file pour ce porteur : un second geste ne la double pas. */
+const occupe = (p) => (p.kind === 'task' ? !!jobs.jobEnCoursPour(p.id) : jobs.jobCriteresPourMr(p.id));
+const exigerLibre = (p) => { if (occupe(p)) throw criteres.erreur('session-occupee'); };
+
+/* Un relevé, une lecture : le job de la session, ou celui de la MR. */
+function lancer(p, action, opts) {
+  if (p.kind === 'task') return jobs.startTaskJob(p.id, action === 'releve' ? 'criteria-releve' : 'criteria-check', opts);
+  return jobs.startCriteresMrJob(p.id, action, opts);
+}
+
+/* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Pour la LECTURE seulement (elle lit les têtes) : le relevé ne lit
+   que la base. Demandé avant de lancer, pour que l'écran propose l'accord (`avecConfigAgent`) ; le job refait l'examen
+   sur le commit qu'il lit (`criteres-releve.poserWorktrees`). */
+async function gardes(p, body) {
+  for (const tg of criteres.cibles(p)) {
+    await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, body);
+  }
+}
 
 /* Ce que montre l'écran : les versions, la lecture et son bilan, ligne par ligne, et ce qu'il faut pour saisir. */
-function vue(tache) {
-  const e = criteres.etat(tache);
-  const b = faits.bilanSession(tache);
-  const depots = criteres.tetesCourantes(tache.id).map((h) => ({ repo_id: h.repo_id, project: h.project, branch: h.branch, sha: h.sha }));
+function vue(x) {
+  const p = criteres.P(x);
+  const e = criteres.etat(p);
+  const b = faits.bilanSession(p);
+  const depots = criteres.tetesCourantes(p).map((h) => ({ repo_id: h.repo_id, project: h.project, branch: h.branch, sha: h.sha }));
   const verifiers = db.prepare('SELECT id, name FROM verifier ORDER BY name').all()
     .filter((v) => { try { return verificateurApprouve(v.id); } catch { return false; } });
   return {
@@ -45,107 +92,134 @@ function vue(tache) {
       lignes: b.bilan.lignes.map((l) => ({ ...l, critere: b.criteres.find((c) => c.cid === l.cid) || null })),
     } : null,
     lecture_en_cours: e.validee ? lecture.enCours(e.validee.id) : false,
-    occupee: occupee(tache.id),
-    jira: jiraCriteres.etat(tache, { demo: isDemo() }),
-    epreuve: pontEpreuve.etat(tache),
+    occupee: occupe(p),
+    jira: jiraCriteres.etat(p, { demo: isDemo() }),
+    epreuve: pontEpreuve.etat(p),
+    ...(p.kind === 'task' ? { task_id: p.id } : { mr_id: p.id }),
   };
 }
 
-app.get('/api/tasks/:id/criteria', wrap((req, res) => {
-  const tache = taskById(Number(req.params.id));
-  if (!tache) throw Object.assign(new Error(t('err.session-introuvable')), { status: 404 });
-  res.json(criteres.actif(tache) ? vue(tache) : { actif: false });
-}));
-
-// Corriger, ajouter, retirer : un brouillon se corrige en place ; une version validée en donne une nouvelle, à revalider.
-app.put('/api/tasks/:id/criteria/:setId', wrap((req, res) => {
-  const tache = sessionOu404(req.params.id);
-  criteres.modifier(tache, Number(req.params.setId), (req.body || {}).criteres);
-  res.json(vue(taskById(tache.id)));
-}));
-
-/* « VALIDER LES CRITÈRES » : la liste est gelée. Si la session attendait ce geste, elle continue — le plan, ou le code
-   (« …puis converger » : la convergence). Revalider une version suivante, plus tard, ne relance rien. */
-app.post('/api/tasks/:id/criteria/:setId/validate', wrap((req, res) => {
-  const tache = sessionOu404(req.params.id);
-  exigerLibre(tache.id);
-  criteres.valider(tache, Number(req.params.setId));
-  let job = null;
-  if (tache.status === 'criteria') {
-    const fraiche = taskById(tache.id);
-    job = fraiche.converge_after && !fraiche.plan_first ? jobs.startConvergeSessionJob(tache.id, {}) : jobs.startTaskJob(tache.id, 'run', {});
-  }
-  res.json({ ...vue(taskById(tache.id)), job });
-}));
-
-/* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Demandé AVANT de lancer, projet par projet, pour que l'écran
-   propose l'accord (`avecConfigAgent`) ; le job refait l'examen sur le commit qu'il lit (`criteres-releve.poserWorktrees`). */
-async function gardes(tache, body) {
-  for (const tg of db.prepare('SELECT repo_id, branch, base_branch FROM task_target WHERE task_id = ? ORDER BY id').all(tache.id)) {
-    await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, body);
-  }
+/* Les options d'un relevé reçues d'un corps : la demande vue et ajustée, les retours, la version d'où il repart. */
+function optsReleve(body, extra = {}) {
+  const b = body || {};
+  return { ...extra, ...(b.demande != null ? { demande: String(b.demande).slice(0, 20000) } : {}) };
 }
 
-// « Renvoyer mes retours » : une nouvelle version, relevée par l'agent avec ces retours. L'ancienne n'est plus validable.
-app.post('/api/tasks/:id/criteria/:setId/revise', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  const retours = String((req.body || {}).retours || '').trim();
-  if (!retours) throw criteres.erreur('retours-requis', 400);
-  const s = criteres.lireVersion(Number(req.params.setId));
-  if (!s || s.task_id !== tache.id) throw criteres.erreur('introuvable', 404);
-  exigerLibre(tache.id);
-  await gardes(tache, req.body);
-  res.json(jobs.startTaskJob(tache.id, 'criteria-releve', { retours, depuis: s.id }));
-}));
+/* ------------------------------------------------------------------ les routes, montées deux fois */
 
-// Les réponses aux questions du relevé : un nouveau relevé, avec elles.
-app.post('/api/tasks/:id/criteria/:setId/answer', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  exigerLibre(tache.id);
-  await gardes(tache, req.body);
-  criteres.repondre(tache, Number(req.params.setId), (req.body || {}).reponses);
-  res.json(jobs.startTaskJob(tache.id, 'criteria-releve', { depuis: Number(req.params.setId), reponses: true }));
-}));
+for (const m of MONTAGES) {
+  const P = m.prefixe;
+  const lire = (req) => m.porteur(req);
 
-// Un nouveau relevé, à la demande (la demande a changé) : jamais lancé seul.
-app.post('/api/tasks/:id/criteria/releve', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  exigerLibre(tache.id);
-  await gardes(tache, req.body);
-  const depuis = criteres.validee(tache.id) || criteres.brouillon(tache.id);
-  res.json(jobs.startTaskJob(tache.id, 'criteria-releve', depuis ? { depuis: depuis.id } : {}));
-}));
+  app.get(P, wrap((req, res) => {
+    const p = lire(req);
+    res.json(criteres.actif(p) ? vue(p) : { actif: false });
+  }));
 
-// « Vérifier les critères » : la lecture finale, à la main.
-app.post('/api/tasks/:id/criteria/check', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  await gardes(tache, req.body);
-  const checkId = lecture.mettreEnFile(tache);
-  res.json({ ...jobs.startTaskJob(tache.id, 'criteria-check', { checkId }), check_id: checkId });
-}));
+  // Corriger, ajouter, retirer : un brouillon se corrige en place ; une version validée en donne une nouvelle, à revalider.
+  app.put(`${P}/:setId`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    criteres.modifier(p, Number(req.params.setId), (req.body || {}).criteres);
+    res.json(vue(relu(p)));
+  }));
 
-// Trancher un critère : tenu, non tenu ou abandonné, raison obligatoire.
-app.post('/api/tasks/:id/criteria/decide', wrap((req, res) => {
-  const tache = sessionOu404(req.params.id);
-  const b = req.body || {};
-  criteres.trancher(tache, String(b.cid || ''), String(b.decision || ''), b.reason);
-  res.json(vue(taskById(tache.id)));
-}));
+  /* « VALIDER LES CRITÈRES » : la liste est gelée. Une session qui attendait ce geste (son premier relevé) continue — le
+     plan, ou le code (« …puis converger » : la convergence). Revalider une version suivante, plus tard, ne relance rien. */
+  app.post(`${P}/:setId/validate`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    exigerLibre(p);
+    criteres.valider(p, Number(req.params.setId));
+    let job = null;
+    if (p.kind === 'task' && p.task.status === 'criteria') {
+      const fraiche = taskById(p.id);
+      job = fraiche.converge_after && !fraiche.plan_first ? jobs.startConvergeSessionJob(p.id, {}) : jobs.startTaskJob(p.id, 'run', {});
+    }
+    res.json({ ...vue(relu(p)), job });
+  }));
 
-// Publier sur le ticket : les critères validés, ou le verdict. Toujours un geste ; un commentaire mis à jour, pas deux.
-app.post('/api/tasks/:id/criteria/jira', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  const quoi = (req.body || {}).quoi === 'verdict' ? 'verdict' : 'criteres';
-  const r = await jiraCriteres.publier(tache, quoi, { demo: isDemo() });
-  res.json({ ...vue(taskById(tache.id)), publie: r });
-}));
+  // « Renvoyer mes retours » : une nouvelle version, relevée par l'agent avec ces retours. L'ancienne n'est plus validable.
+  app.post(`${P}/:setId/revise`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    const retours = String((req.body || {}).retours || '').trim();
+    if (!retours) throw criteres.erreur('retours-requis', 400);
+    const s = criteres.lireVersion(Number(req.params.setId));
+    if (!criteres.aLui(p, s)) throw criteres.erreur('introuvable', 404);
+    exigerLibre(p);
+    res.json(lancer(p, 'releve', optsReleve(req.body, { retours, depuis: s.id })));
+  }));
 
-// « Éprouver les critères » (second lot) : une épreuve ciblée sur les lignes d'appui des critères prouvés par un test.
-app.post('/api/tasks/:id/criteria/probe', wrap(async (req, res) => {
-  const tache = sessionOu404(req.params.id);
-  const r = await pontEpreuve.preparer(tache, (req.body || {}).verifier_id);
-  const jobsLances = r.probes.map((p) => startProbeJob(p.id).id);
-  res.json({ ...vue(taskById(tache.id)), probes: r.probes.map((p) => p.id), job_ids: jobsLances });
-}));
+  // Les réponses aux questions du relevé : un nouveau relevé, avec elles.
+  app.post(`${P}/:setId/answer`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    exigerLibre(p);
+    criteres.repondre(p, Number(req.params.setId), (req.body || {}).reponses);
+    res.json(lancer(p, 'releve', { depuis: Number(req.params.setId), reponses: true }));
+  }));
+
+  /* CE QUI VA PARTIR À L'AGENT DU RELEVÉ : la demande (modifiable) et le prompt entier. `POST` pour l'aperçu d'une
+     demande ajustée, `GET` pour celle par défaut. Rien n'est lancé, rien n'est écrit. */
+  const apercuReleve = (req, res) => {
+    const p = actifOu409(lire(req));
+    const b = req.method === 'POST' ? (req.body || {}) : req.query;
+    res.json(releve.apercu(p, {
+      demande: b.demande != null ? String(b.demande) : null,
+      retours: b.retours ? String(b.retours) : '',
+      depuis: Number(b.depuis) || null,
+      nouveau: !b.depuis,
+    }));
+  };
+  app.get(`${P}/releve/preview`, wrap(apercuReleve));
+  app.post(`${P}/releve/preview`, wrap(apercuReleve));
+
+  /* UN NOUVEAU RELEVÉ, à la demande : jamais lancé seul. Il embarque les critères déjà définis (la version validée ou le
+     brouillon en cours) et la demande vue et ajustée. Il ne lit que la base : aucune garde des règles de la branche. */
+  app.post(`${P}/releve`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    exigerLibre(p);
+    res.json(lancer(p, 'releve', optsReleve(req.body, { nouveau: true })));
+  }));
+
+  // Le prompt de la lecture finale tel qu'il partira, avec la consigne facultative de l'humain.
+  const apercuLecture = (req, res) => {
+    const p = actifOu409(lire(req));
+    const b = req.method === 'POST' ? (req.body || {}) : req.query;
+    res.json(lecture.apercu(p, { consigne: b.consigne ? String(b.consigne) : '' }));
+  };
+  app.get(`${P}/check/preview`, wrap(apercuLecture));
+  app.post(`${P}/check/preview`, wrap(apercuLecture));
+
+  // « Vérifier les critères » : la lecture finale, à la main.
+  app.post(`${P}/check`, wrap(async (req, res) => {
+    const p = actifOu409(lire(req));
+    await gardes(p, req.body);
+    const checkId = lecture.mettreEnFile(p);
+    const consigne = String((req.body || {}).consigne || '').trim().slice(0, 4000);
+    res.json({ ...lancer(p, 'check', { checkId, ...(consigne ? { consigne } : {}) }), check_id: checkId });
+  }));
+
+  // Trancher un critère : tenu, non tenu ou abandonné, raison obligatoire.
+  app.post(`${P}/decide`, wrap((req, res) => {
+    const p = actifOu409(lire(req));
+    const b = req.body || {};
+    criteres.trancher(p, String(b.cid || ''), String(b.decision || ''), b.reason);
+    res.json(vue(relu(p)));
+  }));
+
+  // Publier sur le ticket : les critères validés, ou le verdict. Toujours un geste ; un commentaire mis à jour, pas deux.
+  app.post(`${P}/jira`, wrap(async (req, res) => {
+    const p = actifOu409(lire(req));
+    const quoi = (req.body || {}).quoi === 'verdict' ? 'verdict' : 'criteres';
+    const r = await jiraCriteres.publier(p, quoi, { demo: isDemo() });
+    res.json({ ...vue(relu(p)), publie: r });
+  }));
+
+  // « Éprouver les critères » (second lot) : une épreuve ciblée sur les lignes d'appui des critères prouvés par un test.
+  app.post(`${P}/probe`, wrap(async (req, res) => {
+    const p = actifOu409(lire(req));
+    const r = await pontEpreuve.preparer(p, (req.body || {}).verifier_id);
+    const jobsLances = r.probes.map((x) => startProbeJob(x.id).id);
+    res.json({ ...vue(relu(p)), probes: r.probes.map((x) => x.id), job_ids: jobsLances });
+  }));
+}
 
 module.exports = { vue };

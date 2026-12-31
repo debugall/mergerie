@@ -47,8 +47,8 @@ const DECISION_CIBLES = {
   deps: { clic: '#reportDetail .meta [data-deps]' },
   tests: { clic: '#reportDetail .meta [data-tests]' },
   probe: { ouvrir: (b) => ouvrirDetailEpreuve(b.dataset.probe) },
-  // Les critères d'acceptation de la session d'origine : leur fenêtre, ouverte depuis la MR.
-  criteres: { ouvrir: (b) => ouvrirCriteres(Number(b.dataset.task)) },
+  // Les critères d'acceptation (de la session d'origine, ou de la MR) : leur fenêtre, par le geste du menu ⋯.
+  criteres: { clic: '#aCriteres' },
 };
 
 const rdNombre = (n) => ({ n, count: n });
@@ -89,7 +89,7 @@ function phraseBrute(x) {
     };
     // L'épreuve du vérificateur : une information qui mène à son détail, sans couleur de verdict.
     case 'probe': return { texte: tr('report.decision.i.probe', { n: x.detected, detected: x.detected, total: x.total, verifier: x.verifier }), go: 'probe', probe: x.probe };
-    /* LES CRITÈRES D'ACCEPTATION de la session d'origine : « prouvé » (une exécution) et « éprouvé » (une cassure vue)
+    /* LES CRITÈRES D'ACCEPTATION (de la session d'origine, ou de la MR) : « prouvé » (une exécution) et « éprouvé » (une cassure vue)
        se disent à part de ce qui n'est que tenu. */
     case 'criteria-unchecked': return { texte: tr('report.decision.u.criteria-unchecked', rdNombre(x.total)), go: 'criteres', task: x.task_id };
     case 'criteria-stale': return { texte: tr('report.decision.u.criteria-stale', rdNombre(x.total)), go: 'criteres', task: x.task_id };

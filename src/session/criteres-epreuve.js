@@ -22,10 +22,11 @@ const parse = (j, d) => { try { return j ? JSON.parse(j) : d; } catch { return d
 /* Les critères concernés d'une lecture : « tenu, prouvé » en mode `test`, avec une ligne d'appui, rangés par dépôt. Un
    critère sans dépôt, dans une session à un seul projet, appartient à ce projet ; à plusieurs, il n'est pas éprouvable
    (sa ligne d'appui ne dit pas où chercher). */
-function concernes(task) {
-  const b = faits.bilanSession(task);
+function concernes(x) {
+  const p = criteres.P(x);
+  const b = faits.bilanSession(p);
   if (!b || !b.lecture || b.lecture.statut !== 'done' || b.lecture.stale || !b.retenus) return { b, parDepot: new Map(), sansAppui: [] };
-  const projets = criteres.tetesCourantes(task.id);
+  const projets = criteres.tetesCourantes(p);
   const parDepot = new Map();
   const sansAppui = [];
   for (const c of b.criteres) {
@@ -44,19 +45,22 @@ function concernes(task) {
 }
 
 /** Ce que l'écran montre : le bouton (épreuve active sur le poste et au moins un critère concerné), et les épreuves lancées. */
-function etat(task) {
+function etat(x) {
+  const p = criteres.P(x);
   let actif = false;
   try { actif = String(getConfig().probe_enabled) === '1'; } catch { actif = false; }
   if (!actif) return { disponible: false, probes: [] };
-  const { b, parDepot } = concernes(task);
+  const { b, parDepot } = concernes(p);
   const ids = b && b.lecture ? parse((db.prepare('SELECT probe_ids_json FROM criteria_check WHERE id = ?').get(b.lecture.id) || {}).probe_ids_json, []) : [];
   const probes = ids.map((id) => db.prepare('SELECT id, mr_id, status, detected, undetected, invalid, refused, error FROM verifier_probe WHERE id = ?').get(id)).filter(Boolean);
   return { disponible: [...parDepot.values()].some((l) => l.length > 0), n: [...parDepot.values()].reduce((a, l) => a + l.length, 0), probes };
 }
 
-/* La merge request ouverte de la branche d'un projet de la session : l'épreuve en a besoin (son vérificateur vert). */
-function mrDe(taskId, repoId) {
-  const tg = db.prepare('SELECT branch FROM task_target WHERE task_id = ? AND repo_id = ? ORDER BY id LIMIT 1').get(taskId, repoId);
+/* La merge request ouverte de la branche d'un projet du porteur : l'épreuve en a besoin (son vérificateur vert). Une MR
+   porteuse : elle-même. */
+function mrDe(p, repoId) {
+  if (p.kind === 'mr') return p.mr;
+  const tg = db.prepare('SELECT branch FROM task_target WHERE task_id = ? AND repo_id = ? ORDER BY id LIMIT 1').get(p.id, repoId);
   if (!tg) return null;
   return db.prepare(`SELECT * FROM mr WHERE repo_id = ? AND source_branch = ? AND COALESCE(is_fork, 0) = 0 AND COALESCE(closed_seen, 0) = 0
     AND merged_at IS NULL ORDER BY id DESC LIMIT 1`).get(repoId, tg.branch) || null;
@@ -81,14 +85,15 @@ async function marquerEcartees(cfg, repoId, sha, cibles) {
  * Crée une épreuve ciblée par merge request concernée ; le job part de la route (`startProbeJob`).
  * @returns {Promise<{ probes: any[] }>}
  */
-async function preparer(task, verifierId) {
+async function preparer(x, verifierId) {
+  const p = criteres.P(x);
   const cfg = getConfig();
   if (String(cfg.probe_enabled) !== '1') throw criteres.erreur('epreuve-coupee');
-  const { b, parDepot } = concernes(task);
+  const { b, parDepot } = concernes(p);
   if (!parDepot.size) throw criteres.erreur('rien-a-eprouver');
   const probes = [];
   for (const [repoId, cibles] of parDepot) {
-    const mr = mrDe(task.id, repoId);
+    const mr = mrDe(p, repoId);
     if (!mr) throw criteres.erreur('epreuve-sans-mr');
     const tete = (b.lecture.heads || []).find((h) => Number(h.repo_id) === Number(repoId));
     const marquees = await marquerEcartees(cfg, repoId, tete ? tete.sha : mr.current_sha, cibles);

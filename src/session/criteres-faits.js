@@ -149,12 +149,13 @@ const statutLecture = (c) => (c.status === 'done' ? 'done' : (c.status === 'queu
  * et ceux qui n'en nomment aucun (l'en-tête d'une MR d'une session à plusieurs dépôts).
  * @returns {null | { set:any, criteres:any[], lecture:any, tetes:any[], bilan:any, retenus:Map<string,any>|null, decisions:any[] }}
  */
-function bilanSession(task, { depot = null } = {}) {
-  if (!criteres.actif(task)) return null;
-  const s = criteres.validee(task.id);
+function bilanSession(x, { depot = null } = {}) {
+  const p = criteres.P(x);
+  if (!criteres.actif(p)) return null;
+  const s = criteres.validee(p);
   if (!s) return null;
   const liste = criteres.criteresDe(s.id).filter((c) => !depot || !c.repo_id || Number(c.repo_id) === Number(depot));
-  const tetes = criteres.tetesCourtes(criteres.tetesCourantes(task.id));
+  const tetes = criteres.tetesCourtes(criteres.tetesCourantes(p));
   const check = derniereLecture(s.id);
   const lecture = check ? { id: check.id, statut: statutLecture(check), stale: !pur.memesTetes(check.heads, tetes), heads: check.heads,
     error: check.error, finished_at: check.finished_at, agent: check.agent, tokens_est: check.tokens_est, probe_ids: parse(check.probe_ids_json, []) } : null;
@@ -163,13 +164,12 @@ function bilanSession(task, { depot = null } = {}) {
   return { set: s, criteres: liste, lecture, tetes, retenus, decisions, bilan: pur.bilan({ criteres: liste, retenus, decisions, tetes, lecture }) };
 }
 
-/* L'ORIGINE D'UNE MR : la dernière session qui code sur sa branche, la jointure de `originTask` (routes/mrs.js). */
-const SQL_ORIGINE = `SELECT t.* FROM task_target tt JOIN task t ON t.id = tt.task_id
-  WHERE tt.repo_id = ? AND tt.branch = ? ORDER BY tt.id DESC LIMIT 1`;
+const { SQL_ORIGINE } = criteres;
 
 /**
- * Pour l'en-tête de décision : `Map<mrId, { liste, item, task_id }>` des MR dont la session d'origine a des critères
- * validés. Une MR sans session, une session sans critères : absente.
+ * Pour l'en-tête de décision : `Map<mrId, { liste, item }>` des MR qui ont des critères validés — ceux de leur session
+ * d'origine (si elle vise des critères), sinon les leurs (lot 3). L'item nomme le porteur (`porteur`, et `task_id`
+ * pour une session).
  * @param {{ id:number, repo_id:number, source_branch:string }[]} mrs
  */
 function resumeParMr(mrs) {
@@ -181,17 +181,18 @@ function resumeParMr(mrs) {
   for (const m of mrs) {
     /* UNE MR D'UN FORK n'est pas celle de la session, même si sa branche porte le même nom : le verdict d'une autre
        tête ne s'y affiche pas (la règle de `verifs-mr` et de `tetesCourantes`). */
-    if (!m || !m.source_branch || Number(m.is_fork || 0) !== 0) continue;
-    const task = origine.get(m.repo_id, m.source_branch);
-    if (!task) continue;
-    const b = bilanSession(task, { depot: m.repo_id });
+    if (!m) continue;
+    const task = m.source_branch && Number(m.is_fork || 0) === 0 ? origine.get(m.repo_id, m.source_branch) : null;
+    const p = task && criteres.actif(task) ? criteres.porteurTache(task) : criteres.porteurMr(m.id);
+    if (!p) continue;
+    const b = bilanSession(p, { depot: m.repo_id });
     let d = b ? pur.pourDecision(b.bilan) : null;
     // La tête lue pour ce dépôt n'est pas celle de cette MR : le verdict ne la concerne pas encore — périmé.
     const tete = b && (b.tetes || []).find((h) => Number(h.repo_id) === Number(m.repo_id));
     if (d && d.liste !== 'unknowns' && m.current_sha && tete && tete.sha && tete.sha !== m.current_sha) {
       d = { liste: 'unknowns', item: { code: 'criteria-stale', total: b.bilan.total } };
     }
-    if (d) out.set(m.id, { ...d, item: { ...d.item, task_id: task.id } });
+    if (d) out.set(m.id, { ...d, item: { ...d.item, porteur: p.kind, ...(p.kind === 'task' ? { task_id: p.id } : {}) } });
   }
   return out;
 }

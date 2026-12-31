@@ -1009,7 +1009,8 @@ déroulé** commence par une étape **Plan** : à toi tant qu'il attend (son bou
 session), faite une fois approuvé, le codage venant après.
 
 **« Critères d'abord » : ce que « fini » veut dire, validé avant le code.** Cochée dans la modale (codage sur dépôt
-seulement), la première passe ne code rien et ne planifie rien : un agent en **lecture seule** relève de la demande
+seulement), la première passe ne code rien et ne planifie rien : un agent en **lecture seule**, posé sur la **branche
+de départ** (jamais sur la branche de travail : il comprend l'existant sans voir le travail), relève de la demande
 une liste courte (douze au plus) de **critères d'acceptation** vérifiables, chacun avec son origine dans la demande
 (« tiré de : … »), ses **hypothèses** marquées comme telles et un **mode de preuve** — *test* (un test nommé, vu vert),
 *vérificateur* (un vérificateur approuvé, vert) ou *lecture* (une ligne citée). La carte dit **critères à valider**, la
@@ -1035,6 +1036,17 @@ tenus sur 3, dont 1 prouvé* (une information). Avec un ticket, **Publier sur PR
 en un appel, au clic seulement, et met ensuite à jour le même commentaire. Avec l'épreuve du vérificateur activée,
 **Éprouver les critères prouvés** casse la ligne d'appui de chacun : vue par le test cité, le critère est **éprouvé** ;
 non vue, il redevient non vérifiable — l'épreuve ne promeut jamais.
+
+**Des critères depuis n'importe quelle merge request.** Dans le menu ⋯ d'une MR ouverte, **Critères d'acceptation**
+ouvre la même fenêtre. Sans liste, elle montre d'emblée **ce qui part à l'agent du relevé** : une demande composée du
+titre, du ticket Jira, de la description et du complément de ticket — **modifiable**, et à écrire à la main quand il
+n'y a ni ticket ni description — puis le **prompt complet**, relu à chaque frappe. L'agent lit l'état actuel de la
+**branche cible**, jamais la branche de la MR ni son diff. N'importe qui valide, rien n'est relancé ; **Vérifier les
+critères** apparaît alors dans le même menu, et montre aussi son prompt avant l'envoi, avec une **consigne**
+facultative pour préciser la lecture. Un nouveau commit périme le verdict ; le ticket, lui, n'est pas surveillé. Une MR
+issue d'une session « Critères d'abord » garde **les critères de la session** : un nouveau relevé lancé depuis la MR
+emporte ceux déjà définis et en fait la version suivante, sans remettre la session en attente. Une révision avec retours
+passe par le même aperçu. Ces listes restent sur le poste, comme celles des sessions.
 
 **« Stopper et reprendre avec cette consigne ».** Pendant qu'une session tourne, le champ de suivi
 ne cache plus son bouton : il devient **Stopper et reprendre avec cette consigne**. La passe

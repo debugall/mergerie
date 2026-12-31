@@ -1,0 +1,214 @@
+'use strict';
+/* LES CRITÈRES DEPUIS UNE MERGE REQUEST (lot 3), par l'API et le faux agent (`test/helpers/faux-agent.js`) :
+ *  - une MR sans session : ce qui part à l'agent se montre avant (titre, ticket Jira, description, complément), se
+ *    modifie, et c'est la version modifiée qui part ; l'agent du relevé tourne sur la BRANCHE CIBLE, jamais sur la
+ *    branche de la MR ; validation par n'importe qui ; lecture finale (avec sa consigne) sur la tête ; un nouveau commit
+ *    la rend périmée ; un nouveau relevé embarque les critères déjà définis ;
+ *  - une MR issue d'une session à critères : ce sont ceux de la session ; un nouveau relevé depuis la MR en fait une
+ *    nouvelle version, sans remettre la session en attente ; le relevé d'une session lit aussi la base seule.
+ * Ce qui part, et où l'agent a tourné, se lit dans le journal du faux agent (`prompt`, `head`). */
+const { test, before, after, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { startApp, makeRemoteRepo, pushChange, waitForJobs, attendreServeur } = require('./helpers/app');
+const { creerFauxAgent } = require('./helpers/faux-agent');
+
+describe('Critères d’une merge request', () => {
+  let app; let faux; let repo; let repoId; let mrId;
+  const appelsDe = (genre) => faux.appels().filter((a) => a.genre === genre);
+  const vueMr = async (id = mrId) => (await app.api('GET', `/api/mrs/${id}/criteria`)).body;
+  const calme = () => attendreServeur(async () => {
+    const { body } = await app.api('GET', '/api/status');
+    return !body.running && !body.queued;
+  }, 'la file est vide', 60000);
+  const mrDe = (iid, branche, sha, extra = {}) => ({
+    iid, title: extra.title || `MR ${iid}`, state: 'opened', source_branch: branche, target_branch: 'main',
+    web_url: `https://gitlab.test/grp/cmd/-/merge_requests/${iid}`, sha, created_at: new Date().toISOString(), author: { name: 'Bea' }, ...extra,
+  });
+
+  before(async () => {
+    app = await startApp();
+    repo = makeRemoteRepo(fs.mkdtempSync(path.join(app.dataDir, 'crit-mr-')), { branch: 'feature/CMD-7-quantite' });
+    app.state.jiraIssues['CMD-7'] = {
+      key: 'CMD-7',
+      fields: {
+        summary: 'Limiter la quantité commandée',
+        description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Une commande refuse plus de 99 articles. TICKET-MARQUE' }] }] },
+        status: { name: 'En cours', statusCategory: { key: 'indeterminate' } },
+      },
+      comments: [],
+    };
+    await app.configure({ jira_url: app.gitlabUrl, jira_email: 'a@b.c', jira_token: 'jt' });
+    repoId = (await app.api('POST', '/api/repos', { url: repo.url, project: 'grp/cmd' })).body.id;
+    process.env.COPILOT_DRY_RUN = '0';
+    faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-agent-')));
+    assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin })).status, 200);
+    app.state.mrs['grp/cmd'] = [mrDe(71, repo.branch, repo.branchSha, { title: 'CMD-7 Quantité maximale', description: 'Ajoute la constante b. DESCRIPTION-MARQUE' })];
+    await app.api('POST', '/api/discover');
+    await calme();
+    mrId = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 71).id;
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/jira-refresh`)).status, 200);
+    assert.equal((await app.api('POST', `/api/mrs/${mrId}/ticket`, { text: 'COMPLEMENT-MARQUE : la limite vaut aussi pour le panier.' })).status, 200);
+  });
+  after(async () => {
+    try { await calme(); } catch { /* on coupe quand même */ }
+    process.env.COPILOT_DRY_RUN = '1';
+    if (app) await app.stop();
+  });
+
+  describe('une MR sans session', () => {
+    test('rien encore ; l’aperçu montre ce qui partira : titre, ticket, description, complément, base seule', async () => {
+      const v = await vueMr();
+      assert.equal(v.actif, true);
+      assert.deepEqual(v.porteur, { kind: 'mr', id: mrId });
+      assert.equal(v.validee, null);
+      assert.equal(v.demande_changee, false, 'le ticket n’est pas surveillé');
+      const a = (await app.api('GET', `/api/mrs/${mrId}/criteria/releve/preview`)).body;
+      for (const m of ['CMD-7 Quantité maximale', 'TICKET-MARQUE', 'DESCRIPTION-MARQUE', 'COMPLEMENT-MARQUE']) assert.match(a.demande, new RegExp(m), m);
+      assert.match(a.prompt, /TICKET-MARQUE/);
+      assert.match(a.prompt, /BASE/, 'le prompt dit que les dépôts sont sur leur base');
+      assert.equal(a.precedente, null);
+      // Une demande ajustée se relit dans le prompt, sans rien lancer.
+      const b = (await app.api('POST', `/api/mrs/${mrId}/criteria/releve/preview`, { demande: 'SEULEMENT-CECI' })).body;
+      assert.match(b.prompt, /SEULEMENT-CECI/);
+      assert.doesNotMatch(b.prompt, /TICKET-MARQUE/);
+      assert.equal(appelsDe('criteres').length, 0, 'un aperçu ne lance aucun agent');
+    });
+
+    test('le relevé part avec la demande ajustée, sur la branche cible — jamais la branche de la MR', async () => {
+      faux.oublier(); faux.jouer('bien');
+      faux.repondreCriteres([
+        { id: 'C1', enonce: 'Une commande de plus de 99 articles est refusée', origine: 'plus de 99 articles', hypothese: false, mode: 'test' },
+        { id: 'C2', enonce: 'La limite vaut pour le panier', origine: 'vaut aussi pour le panier', hypothese: false, mode: 'lecture' },
+      ]);
+      const demande = `${(await app.api('GET', `/api/mrs/${mrId}/criteria/releve/preview`)).body.demande}\nAJOUT-RELECTEUR`;
+      const r = await app.api('POST', `/api/mrs/${mrId}/criteria/releve`, { demande });
+      assert.equal(r.status, 200, r.text);
+      await calme();
+      const appel = appelsDe('criteres');
+      assert.equal(appel.length, 1);
+      assert.match(appel[0].prompt, /AJOUT-RELECTEUR/);
+      assert.equal(appel[0].head, repo.mainSha, 'l’agent a tourné sur la branche cible');
+      assert.notEqual(appel[0].head, repo.branchSha);
+      const v = await vueMr();
+      assert.equal(v.brouillon.criteres.length, 2);
+      assert.match(v.brouillon.demand_text, /AJOUT-RELECTEUR/, 'ce qui est parti est gardé');
+      assert.equal(app.db.prepare('SELECT COUNT(*) n FROM criteria_set WHERE mr_id = ? AND task_id IS NULL').get(mrId).n, 1);
+    });
+
+    test('valider : n’importe qui, sans session à relancer ; la MR dit « à vérifier »', async () => {
+      const v = await vueMr();
+      const r = await app.api('POST', `/api/mrs/${mrId}/criteria/${v.brouillon.id}/validate`);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.body.job, null);
+      assert.equal(r.body.validee.version, 1);
+      const d = (await app.api('GET', `/api/mrs/${mrId}`)).body.decision;
+      assert.ok(d.unknowns.some((x) => x.code === 'criteria-unchecked' && x.porteur === 'mr'), JSON.stringify(d));
+      assert.ok(!d.blockers.some((x) => String(x.code).startsWith('criteria')));
+    });
+
+    test('la lecture finale : son prompt et la consigne se montrent avant, elle lit la tête de la MR', async () => {
+      const a = (await app.api('POST', `/api/mrs/${mrId}/criteria/check/preview`, { consigne: 'CONSIGNE-MARQUE' })).body;
+      assert.match(a.prompt, /Une commande de plus de 99 articles est refusée/);
+      assert.match(a.prompt, /CONSIGNE-MARQUE/);
+      faux.oublier(); faux.jouer('bien');
+      faux.repondreJugement(['C1 | tenu | - | aucun test ne le couvre', 'C2 | non tenu | - | le panier n’est pas touché']);
+      const r = await app.api('POST', `/api/mrs/${mrId}/criteria/check`, { consigne: 'CONSIGNE-MARQUE' });
+      assert.equal(r.status, 200, r.text);
+      await calme();
+      const appel = appelsDe('jugement');
+      assert.equal(appel.length, 1);
+      assert.match(appel[0].fin, /CONSIGNE-MARQUE/);
+      assert.equal(appel[0].head, repo.branchSha, 'le lecteur lit la tête de la MR');
+      const v = await vueMr();
+      assert.equal(v.lecture.statut, 'done', v.lecture.error || '');
+      assert.equal(v.lecture.stale, false);
+      assert.equal(v.bilan.ouverts, 2);
+      const d = (await app.api('GET', `/api/mrs/${mrId}`)).body.decision;
+      assert.ok(d.todo.some((x) => x.code === 'criteria-open' && x.n === 2), JSON.stringify(d));
+    });
+
+    test('un nouveau commit sur la MR : le verdict est périmé ; un nouveau relevé embarque les critères déjà définis', async () => {
+      const sha = pushChange(repo, 'src/app.js', 'const a = 1;\nconst b = 3;\nmodule.exports = { a, b };\n');
+      app.state.mrs['grp/cmd'][0].sha = sha;
+      await app.api('POST', '/api/discover');
+      await calme();
+      const v = await vueMr();
+      assert.equal(v.lecture.stale, true);
+      const d = (await app.api('GET', `/api/mrs/${mrId}`)).body.decision;
+      assert.ok(d.unknowns.some((x) => x.code === 'criteria-stale'), JSON.stringify(d));
+
+      const a = (await app.api('GET', `/api/mrs/${mrId}/criteria/releve/preview`)).body;
+      assert.deepEqual([a.precedente.version, a.precedente.n], [1, 2]);
+      assert.match(a.demande, /AJOUT-RELECTEUR/, 'la demande reprise est celle qui était partie');
+      assert.match(a.prompt, /Une commande de plus de 99 articles est refusée/);
+      faux.oublier(); faux.jouer('bien');
+      faux.repondreCriteres([
+        { id: 'C1', enonce: 'Une commande de plus de 99 articles est refusée', origine: 'plus de 99 articles', hypothese: false, mode: 'test' },
+        { id: 'C2', enonce: 'La limite vaut pour le panier', origine: 'vaut aussi pour le panier', hypothese: false, mode: 'lecture' },
+        { id: 'C3', enonce: 'Le message d’erreur nomme la limite', origine: '', hypothese: true, mode: 'lecture' },
+      ]);
+      assert.equal((await app.api('POST', `/api/mrs/${mrId}/criteria/releve`, { demande: a.demande })).status, 200);
+      await calme();
+      const appel = appelsDe('criteres')[0];
+      assert.match(appel.prompt, /Une commande de plus de 99 articles est refusée/, 'les critères déjà définis partent avec');
+      assert.equal(appel.head, repo.mainSha);
+      const apres = await vueMr();
+      assert.deepEqual([apres.validee.version, apres.brouillon.version, apres.brouillon.criteres.length], [1, 2, 3]);
+    });
+  });
+
+  describe('une MR issue d’une session à critères', () => {
+    let taskId; let mr2;
+    before(async () => {
+      faux.oublier(); faux.jouer('bien');
+      faux.repondreCriteres([{ id: 'C1', enonce: 'La constante b vaut 2', origine: 'b vaut 2', hypothese: false, mode: 'lecture' }]);
+      // Une session sur la branche EXISTANTE de la MR : son relevé, lui aussi, ne lit que la base.
+      taskId = (await app.api('POST', '/api/tasks', {
+        kind: 'code', prompt: 'La constante b vaut 2.', criteria_first: true, auto_push: true,
+        targets: [{ repo_id: repoId, branch: repo.branch, base_branch: 'main' }],
+      })).body.id;
+      await app.api('POST', `/api/tasks/${taskId}/run`);
+      await waitForJobs(app.api);
+      assert.equal(appelsDe('criteres')[0].head, repo.mainSha, 'le relevé d’une session lit sa branche de départ, pas sa branche');
+      const v = (await app.api('GET', `/api/tasks/${taskId}/criteria`)).body;
+      assert.equal((await app.api('POST', `/api/tasks/${taskId}/criteria/${v.brouillon.id}/validate`)).status, 200);
+      await waitForJobs(app.api);
+      await calme();
+      mr2 = mrId;   // la même branche : la MR 71 vient maintenant de cette session
+    });
+
+    test('ce sont les critères de la session ; un nouveau relevé depuis la MR en fait une nouvelle version, sans bloquer la session', async () => {
+      const statutAvant = (await app.api('GET', `/api/tasks/${taskId}`)).body.task.status;
+      const v = await vueMr(mr2);
+      assert.equal(v.task_id, taskId);
+      assert.deepEqual(v.porteur, { kind: 'task', id: taskId });
+      assert.equal(v.validee.criteres[0].statement, 'La constante b vaut 2');
+      const a = (await app.api('GET', `/api/mrs/${mr2}/criteria/releve/preview`)).body;
+      assert.equal(a.precedente.n, 1);
+      faux.oublier(); faux.jouer('bien');
+      faux.repondreCriteres([
+        { id: 'C1', enonce: 'La constante b vaut 2', origine: 'b vaut 2', hypothese: false, mode: 'lecture' },
+        { id: 'C2', enonce: 'La constante a ne change pas', origine: '', hypothese: true, mode: 'lecture' },
+      ]);
+      assert.equal((await app.api('POST', `/api/mrs/${mr2}/criteria/releve`, { demande: `${a.demande}\nDEPUIS-LA-MR` })).status, 200);
+      await waitForJobs(app.api);
+      await calme();
+      const appel = appelsDe('criteres')[0];
+      assert.match(appel.prompt, /DEPUIS-LA-MR/);
+      assert.match(appel.prompt, /La constante b vaut 2/, 'les critères de la session partent avec');
+      assert.equal(appel.head, repo.mainSha);
+      const t = (await app.api('GET', `/api/tasks/${taskId}`)).body.task;
+      assert.equal(t.status, statutAvant, 'la session n’est pas remise en attente');
+      const s = (await app.api('GET', `/api/tasks/${taskId}/criteria`)).body;
+      assert.deepEqual([s.validee.version, s.brouillon.version, s.brouillon.criteres.length], [1, 2, 2]);
+      // Valider depuis la MR : la liste de la session passe en version 2, rien ne relance la session.
+      const r = await app.api('POST', `/api/mrs/${mr2}/criteria/${s.brouillon.id}/validate`);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.body.job, null);
+      assert.equal((await app.api('GET', `/api/tasks/${taskId}/criteria`)).body.validee.version, 2);
+      assert.equal((await app.api('GET', `/api/tasks/${taskId}`)).body.task.status, statutAvant);
+    });
+  });
+});

@@ -1,6 +1,7 @@
 'use strict';
 /* LA LECTURE FINALE DES CRITÈRES : une session d'agent NEUVE, sans reprise, en lecture seule, qui rend un verdict par
- * critère sur la tête de chaque branche de la session.
+ * critère sur la tête de chaque branche du porteur (une session, ou une merge request — lot 3). Son prompt se montre
+ * avant l'envoi (`apercu`), avec une consigne complémentaire facultative de l'humain.
  *
  * ELLE NE REÇOIT QUE : la liste gelée, le diff numéroté base…tête de chaque projet, les dépôts posés sur leur tête
  * (worktrees détachés), et les noms des tests vus verts ou rouges par la dernière vérification fraîche. JAMAIS le fil de
@@ -35,16 +36,30 @@ const agentNom = () => { try { return path.basename(String(copilot.binActuel() |
  * Le prompt du lecteur : les critères (enveloppés), où lire les diffs, où lire les tests. Rien d'autre.
  * @param {{ nonce:string, liste:any[], depots:{project:string, repo_id:number, dir:string}[], diffs:{project:string, diffRel:string, lignesRel:string}[], testsRel:string|null }} e
  */
-function promptLecture({ nonce, liste, depots, diffs, testsRel }) {
+function promptLecture({ nonce, liste, depots, diffs, testsRel, consigne = '' }) {
   const lignesDepots = depots.map((d, i) => `- ${d.project}${i === 0 ? ` ${t('task.crit.prompt.depot-courant')}` : ` ${t('task.crit.prompt.depot-lie', { dir: d.dir })}`}`).join('\n');
   const lignesDiffs = diffs.map((d) => `- ${d.project} : ${d.diffRel} — ${d.lignesRel}`).join('\n');
-  return [
+  const parties = [
     t('task.crit.prompt.lecture', { debut: pur.DEBUT_JUGEMENT(nonce), fin: pur.FIN_JUGEMENT(nonce) }),
     `${t('task.crit.prompt.depots')}\n${lignesDepots}`,
     `${t('task.crit.prompt.diffs')}\n${lignesDiffs}`,
     testsRel ? t('task.crit.prompt.fichier-tests', { fichier: testsRel }) : t('task.crit.prompt.sans-tests'),
     `${t('task.crit.prompt.liste')}\n${nonFiable('criteres', criteres.lignesCriteres(liste, depots))}`,
-  ].join('\n\n');
+  ];
+  // La consigne de l'humain, enveloppée : elle précise la lecture, elle ne remplace ni les règles ni la liste.
+  if (String(consigne || '').trim()) parties.push(`${t('task.crit.prompt.consigne')}\n${nonFiable('consigne', String(consigne).trim().slice(0, 4000))}`);
+  return parties.join('\n\n');
+}
+
+/** Le prompt de la lecture tel qu'il partira (nonce et dossiers montrés par des marques). */
+function apercu(x, { consigne = '' } = {}) {
+  const p = criteres.P(x);
+  const s = criteres.validee(p);
+  if (!s) throw criteres.erreur('pas-validee');
+  const liste = criteres.criteresDe(s.id);
+  const depots = criteres.tetesCourantes(p).map((h) => ({ project: h.project, repo_id: h.repo_id, dir: `<${h.project}>` }));
+  const diffs = depots.map((d, i) => ({ project: d.project, diffRel: `${i ? `${d.dir}/` : ''}${WORK_REL}/diff.patch`, lignesRel: `${i ? `${d.dir}/` : ''}${WORK_REL}/diff-lignes.txt` }));
+  return { prompt: promptLecture({ nonce: '…', liste, depots, diffs, testsRel: `${WORK_REL}/tests.txt`, consigne }), consigne };
 }
 
 /* La ligne citée existe-t-elle sur la tête lue ? Un fichier hors du dépôt, une ligne au-delà de la fin : non. */
@@ -80,14 +95,15 @@ const enCours = (setId) => !!db.prepare("SELECT 1 FROM criteria_check WHERE set_
  * La lecture finale, rangée dans `criteria_check`. Ne lève jamais, sauf un arrêt demandé (la file conclut alors).
  * @returns {Promise<number|null>} l'id de la lecture
  */
-async function lire(task, onLog = () => {}, { checkId = null } = {}) {
-  const s = criteres.validee(task.id);
+async function lire(x, onLog = () => {}, { checkId = null, consigne = '' } = {}) {
+  const p = criteres.P(x);
+  const s = criteres.validee(p);
   if (!s) { onLog(t('log.task.crit-lecture-sans-liste')); return null; }
   const liste = criteres.criteresDe(s.id);
   const maintenant = () => new Date().toISOString();
   let id = checkId;
   if (id) db.prepare("UPDATE criteria_check SET status = 'running', started_at = ? WHERE id = ?").run(maintenant(), id);
-  else id = Number(db.prepare("INSERT INTO criteria_check (set_id, task_id, status, created_at, started_at) VALUES (?,?,'running',?,?)").run(s.id, task.id, maintenant(), maintenant()).lastInsertRowid);
+  else id = Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, created_at, started_at) VALUES (?,?,'running',?,?)`).run(s.id, p.id, maintenant(), maintenant()).lastInsertRowid);
   let journal = '';
   const noter = (l) => { journal = `${journal}${l}\n`.slice(-8000); onLog(l); };
   const finir = (champs) => {
@@ -98,8 +114,8 @@ async function lire(task, onLog = () => {}, { checkId = null } = {}) {
   noter(t('log.task.crit-lecture', { n: liste.length, count: liste.length }));
   let poses = [];
   try {
-    const courantes = new Map(criteres.tetesCourantes(task.id).map((h) => [h.target_id, h.sha]));
-    poses = await poserWorktrees(task, (tg) => [courantes.get(tg.id), tg.commit_sha, `origin/${tg.branch}`, `refs/heads/${tg.branch}`], 'critlu', noter);
+    const courantes = new Map(criteres.tetesCourantes(p).map((h) => [h.target_id, h.sha]));
+    poses = await poserWorktrees(p, (tg) => [courantes.get(tg.id), tg.commit_sha, `origin/${tg.branch}`, `refs/heads/${tg.branch}`], 'critlu', noter);
     const lisibles = poses.filter((p) => p.dir && p.sha);
     if (!lisibles.length) throw criteres.erreur('aucun-depot', 500);
     const heads = lisibles.map((p) => ({ repo_id: p.repo.id, branch: p.tg.branch, sha: p.sha }));
@@ -117,10 +133,10 @@ async function lire(task, onLog = () => {}, { checkId = null } = {}) {
     ecrireSousRacine(lisibles[0].dir, `${WORK_REL}/tests.txt`, { contenu: texteTests(lisibles, faits) });
     const nonce = nonceRun();
     const depots = lisibles.map((p) => ({ project: p.repo.project, repo_id: p.repo.id, dir: p.dir }));
-    const prompt = promptLecture({ nonce, liste, depots, diffs, testsRel: `${WORK_REL}/tests.txt` });
+    const prompt = promptLecture({ nonce, liste, depots, diffs, testsRel: `${WORK_REL}/tests.txt`, consigne });
     const avant = agentpolicy.integriteExigee() ? await Promise.all(lisibles.map((p) => integrite.empreindre(p.dir))) : null;
     const texte = String(await copilot.runPrompt(prompt, lisibles[0].dir, {
-      kind: 'criteria-check', owner: { kind: 'task', id: task.id }, addDirs: lisibles.slice(1).map((p) => p.dir),
+      kind: 'criteria-check', owner: criteres.proprietaire(p), addDirs: lisibles.slice(1).map((l) => l.dir),
     }, noter) || '');
     if (avant) {
       for (let i = 0; i < lisibles.length; i += 1) {
@@ -163,11 +179,12 @@ async function lire(task, onLog = () => {}, { checkId = null } = {}) {
 }
 
 /** Met une lecture en file (son job la reprend par `checkId`). */
-function mettreEnFile(task) {
-  const s = criteres.validee(task.id);
+function mettreEnFile(x) {
+  const p = criteres.P(x);
+  const s = criteres.validee(p);
   if (!s) throw criteres.erreur('pas-validee');
   if (enCours(s.id)) throw criteres.erreur('lecture-en-cours');
-  return Number(db.prepare("INSERT INTO criteria_check (set_id, task_id, status, created_at) VALUES (?,?,'queued',?)").run(s.id, task.id, new Date().toISOString()).lastInsertRowid);
+  return Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, created_at) VALUES (?,?,'queued',?)`).run(s.id, p.id, new Date().toISOString()).lastInsertRowid);
 }
 
 /* Lectures restées « en file » ou « en cours » après un arrêt brutal du serveur : conclues en erreur au démarrage. */
@@ -176,4 +193,4 @@ function gc() {
     .run(t('err.crit.interrompue'), new Date().toISOString()).changes;
 }
 
-module.exports = { lire, promptLecture, mettreEnFile, enCours, gc, texteTests };
+module.exports = { lire, promptLecture, mettreEnFile, enCours, gc, texteTests, apercu };

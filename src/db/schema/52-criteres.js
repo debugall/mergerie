@@ -19,9 +19,12 @@ try { db.exec('ALTER TABLE task ADD COLUMN criteria_first INTEGER DEFAULT 0'); }
    immuable : on ne le réécrit pas) ; leurs lecteurs s'y rabattent. */
 try { db.exec('ALTER TABLE verification ADD COLUMN head_passed_json TEXT'); } catch { /* déjà présente */ }
 
+/* LE PROPRIÉTAIRE D'UNE LISTE (lot 3) : une session (`task_id`) OU une merge request (`mr_id`), jamais les deux. Une MR
+   issue d'une session à critères n'a pas de liste à elle : elle lit celle de la session. */
 db.exec(`CREATE TABLE IF NOT EXISTS criteria_set (
   id INTEGER PRIMARY KEY,
-  task_id INTEGER NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+  task_id INTEGER REFERENCES task(id) ON DELETE CASCADE,
+  mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE,
   version INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('draft','validated','replaced')),
   list_hash TEXT,
@@ -34,10 +37,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS criteria_set (
   jira_key TEXT,
   jira_comment_id TEXT,
   jira_verdict_comment_id TEXT,
+  demand_text TEXT,
   created_at TEXT NOT NULL,
-  UNIQUE (task_id, version)
+  UNIQUE (task_id, version),
+  CHECK ((task_id IS NULL) <> (mr_id IS NULL))
 )`);
+/* Une base créée avant le lot 3 : les colonnes s'ajoutent (la contrainte « l'un ou l'autre » n'y est pas). */
+try { db.exec('ALTER TABLE criteria_set ADD COLUMN mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE criteria_set ADD COLUMN demand_text TEXT'); } catch { /* déjà présente */ }
 db.exec('CREATE INDEX IF NOT EXISTS idx_criteria_set_task ON criteria_set(task_id, version)');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_criteria_set_mr ON criteria_set(mr_id, version) WHERE mr_id IS NOT NULL');
 
 db.exec(`CREATE TABLE IF NOT EXISTS criterion (
   id INTEGER PRIMARY KEY,
@@ -56,7 +65,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS criterion (
 db.exec(`CREATE TABLE IF NOT EXISTS criteria_check (
   id INTEGER PRIMARY KEY,
   set_id INTEGER NOT NULL REFERENCES criteria_set(id) ON DELETE CASCADE,
-  task_id INTEGER NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+  task_id INTEGER REFERENCES task(id) ON DELETE CASCADE,
+  mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE,
   heads_json TEXT,
   status TEXT NOT NULL CHECK (status IN ('queued','running','done','error','stopped')),
   agent TEXT,
@@ -66,6 +76,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS criteria_check (
   probe_ids_json TEXT,
   created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
 )`);
+try { db.exec('ALTER TABLE criteria_check ADD COLUMN mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE'); } catch { /* déjà présente */ }
 db.exec('CREATE INDEX IF NOT EXISTS idx_criteria_check_task ON criteria_check(task_id, id)');
 
 db.exec(`CREATE TABLE IF NOT EXISTS criterion_verdict (

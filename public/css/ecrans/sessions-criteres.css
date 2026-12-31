@@ -35,3 +35,10 @@
 .sessions-crit-decision { color: var(--muted-text); }
 .sessions-crit-trancher-corps { display: grid; gap: var(--s-2); margin-top: var(--s-2); }
 .sessions-crit-trancher-corps select, .sessions-crit-trancher-corps button { justify-self: start; }
+/* Le panneau « ce qui va partir » (lot 3) : la demande ou la consigne, modifiables, et le prompt entier en lecture. */
+.sessions-crit-panneau { margin: var(--s-3) 0; padding: var(--s-3); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--panel2); }
+.sessions-crit-panneau h4 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); }
+.sessions-crit-champ { display: grid; gap: 4px; margin: var(--s-2) 0; font-size: var(--fs-sm); }
+.sessions-crit-champ textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font: inherit; resize: vertical; }
+.sessions-crit-prompt { margin-top: var(--s-2); font-size: var(--fs-sm); }
+.sessions-crit-prompt-texte { max-height: 260px; overflow: auto; margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }

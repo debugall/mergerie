@@ -144,6 +144,13 @@ function jobKeys(entry) {
       if (p.mode === 'in_place' && p.workdir) keys.add(`dir:${p.workdir}`);
       return keys;
     }
+    /* LES CRITÈRES D'UNE MR : un worktree dans le clone de son dépôt (la branche cible pour le relevé, la tête pour la
+       lecture), comme une review. */
+    case 'criteria': {
+      const mr = db.prepare('SELECT repo_id FROM mr WHERE id = ?').get(entry.mrId);
+      repo(mr && mr.repo_id);
+      return keys;
+    }
     case 'periode-resume':                            // un appel IA sur la base : aucun clone, aucun dossier
       return keys;
     /* L'avis de l'IA RAFRAÎCHIT les clones de la session (fetch, sous-modules) avant d'en sortir un worktree à lire
@@ -240,7 +247,7 @@ function jobTargets(entry, jobRow) {
   if (entry.kind === 'local') { if (entry.taskId) cibles.locals.push(entry.taskId); return cibles; }
   if (entry.kind === 'ask') { if (entry.taskId) cibles.questions.push(entry.taskId); return cibles; }
   if (entry.kind === 'task' || entry.kind === 'converge-session') { if (entry.taskId) cibles.tasks.push(entry.taskId); return cibles; }
-  if (entry.kind === 'converge') { if (entry.mrId) cibles.mrs.push(entry.mrId); return cibles; }
+  if (entry.kind === 'converge' || entry.kind === 'criteria') { if (entry.mrId) cibles.mrs.push(entry.mrId); return cibles; }
   /* Un job de review porte sur un LOT de MR, mais n'en traite qu'une à la fois : on
      renvoie celle-là, pas les dix du lot. Marquer tout le lot ferait clignoter la moitié
      de la liste, ce qui est précisément le contraire de l'effet recherché. */

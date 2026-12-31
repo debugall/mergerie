@@ -8,7 +8,7 @@
    — `runners/<sorte>.js` : l'exécutant d'une sorte de job, inscrit dans le registre au chargement.
    Charger les exécutants ICI est ce qui les inscrit : un exécutant absent de cette liste ne
    tournerait jamais, et `startJob` échouerait sur « RUNNERS[kind] is not a function ». */
-const { startVerifyJob, startProbeJob, startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob, startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, isRunning, retryJob, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile } = require('./ordonnanceur');
+const { startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob, startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, isRunning, retryJob, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile } = require('./ordonnanceur');
 const { verifyBloquePar, currentJob, activeJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, canRetry, jobTargets, runningTargets } = require('./file');
 const { preparerVerificationApres } = require('./apres-session');
 const { verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, origineDe } = require('./verifications');
@@ -28,6 +28,7 @@ require('./runners/plugin');
 require('./runners/reconcile');
 require('./runners/verify');
 require('./runners/epreuve');
+require('./runners/criteres');
 require('./runners/merge-ai');
 require('./runners/periode');
 require('./runners/fil-avis');
@@ -36,7 +37,7 @@ const { envoyerSuivisUnites, rejouerSuivisEchoues } = require('./suivis-unites')
 
 module.exports = {
   envoyerSuivisUnites, rejouerSuivisEchoues,
-  startVerifyJob, startProbeJob, verifyBloquePar, preparerVerificationApres,
+  startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, verifyBloquePar, preparerVerificationApres,
   verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, origineDe, planVerif,
   startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob,
   startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, currentJob, activeJob, runningJobs, queuedJobs, isRunning,

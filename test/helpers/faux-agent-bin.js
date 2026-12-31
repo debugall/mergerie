@@ -86,7 +86,10 @@ const cause = regles.cause || 'branche';
 
 if (DIR) {
   try {
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), env: Object.keys(process.env).sort() })}\n`);
+    // `head` : le commit du dossier où l'agent tourne — ce qu'il a pu lire (le relevé des critères lit la base, jamais la branche).
+    let head = null;
+    try { head = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim(); } catch { head = null; }
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, head, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 

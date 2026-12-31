@@ -19,6 +19,7 @@ const chaineLocale = require('../chaine-locale');
 const { enregistrer, logLine, marquerFinExecution, setJob } = require('../file');
 const cli = require('../../agent/cli');
 const { startConvergeSessionJob } = require('../ordonnanceur');
+const criteresMod = require('../../session/criteres');
 const criteresReleve = require('../../session/criteres-releve');
 const criteresLecture = require('../../session/criteres-lecture');
 const { aConverge } = require('../workflow');
@@ -31,8 +32,10 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
   if (!task) { setJob(jobId, { status: 'error', finished_at: new Date().toISOString(), message: t('err.tache-introuvable') }); return; }
   const onLog = (msg, annexe) => { logLine(jobId, null, msg, annexe); setJob(jobId, { message: String(msg).slice(0, 180) }); };
   /* LA LECTURE FINALE DES CRITÈRES ne fait pas tourner la session : elle lit sa branche. Ni statut « en cours », ni
-     événement de session, ni suite : son échec laisse la session telle quelle (`session/criteres-lecture.js`). */
-  const lecture = action === 'criteria-check';
+     événement de session, ni suite : son échec laisse la session telle quelle (`session/criteres-lecture.js`). Un
+     relevé SUIVANT (la liste est déjà validée — un nouveau relevé depuis la session ou sa merge request) non plus : seul
+     le premier relevé fait partie du déroulé de la session. */
+  const lecture = action === 'criteria-check' || (action === 'criteria-releve' && !!criteresMod.validee(task ? task.id : 0));
   if (action !== 'push' && !lecture) db.prepare("UPDATE task SET status='running', last_error=NULL, updated_at=? WHERE id=?").run(new Date().toISOString(), task.id);
   /* Le bus : un plugin peut réagir au départ et à la fin d'une session, sans rien savoir des runners. */
   const estSession = action !== 'push' && action !== 'push-all' && !lecture;
@@ -62,8 +65,8 @@ async function runTaskJob(jobId, taskId, action, opts = {}) {
       // Récupérer la branche de départ par un MERGE, puis pousser sans forçage (`session/retard-base.js`).
       else if (action === 'merge-base') await retardBase.recuperer(task, opts.targetId, onLog, taskrunner);
       // « Critères d'abord » : un nouveau relevé (retours, réponses aux questions, demande changée), ou la lecture finale.
-      else if (action === 'criteria-releve') await criteresReleve.relever(task, onLog, { retours: opts.retours, depuis: opts.depuis, reponses: opts.reponses });
-      else if (lecture) await criteresLecture.lire(task, onLog, { checkId: opts.checkId || null });
+      else if (action === 'criteria-releve') await criteresReleve.relever(task, onLog, { retours: opts.retours, depuis: opts.depuis, reponses: opts.reponses, nouveau: opts.nouveau, demande: opts.demande });
+      else if (lecture) await criteresLecture.lire(task, onLog, { checkId: opts.checkId || null, consigne: opts.consigne || '' });
       else await taskrunner.runTask(task, onLog, { targetIds: opts.targetIds });
     });
     setJob(jobId, { status: 'done', done_count: 1, current_mr_id: null, finished_at: new Date().toISOString(), message: '' });

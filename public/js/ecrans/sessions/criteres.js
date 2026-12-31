@@ -3,13 +3,19 @@
    fenêtre qui les montre — le brouillon à corriger (ajouter, retirer, mode de preuve, vérificateur, dépôt), les
    questions du relevé, la validation, la version gelée, puis le verdict de la lecture finale, critère par critère,
    avec ce qu'un humain a tranché. « Prouvé » (une exécution l'a vu) et « selon lecture » (l'avis d'un agent) ne se
-   confondent nulle part. La logique vit dans `session/criteres*.js` ; ici, on montre et on envoie. */
-// @expose ouvrirCriteres, criteresBoutonMrHtml, lancerLectureCriteres
+   confondent nulle part. La logique vit dans `session/criteres*.js` ; ici, on montre et on envoie.
 
-let critTache = null;
+   LE PORTEUR (lot 3) : la fenêtre sert une session (`/tasks/:id/criteria`) ou une merge request (`/mrs/:id/criteria` —
+   le serveur y lit la liste de la session d'origine si elle en a une). AVANT CHAQUE ENVOI À UN AGENT, un panneau montre
+   ce qui va partir : la demande du relevé, modifiable, et le prompt entier ; la consigne facultative de la lecture. */
+// @expose ouvrirCriteres, ouvrirCriteresMr, criteresBoutonMrHtml
+
+let critBase = null;            // `/tasks/12/criteria` ou `/mrs/5/criteria`
 let critVue = null;
 let critEdition = false;        // modifier la liste validée : la saisie part dans une nouvelle version
 let critSuivi = null;
+let critPanneau = null;         // null | { quoi: 'releve'|'check', retours?, depuis? } : l'aperçu avant l'envoi
+let critApercuMinuteur = null;
 
 const critModal = () => $('#critModal');
 const critCourt = (s) => String(s || '').slice(0, 8);
@@ -32,47 +38,43 @@ function criteresCarte(t) {
   return `<div class="sessions-crit-carte">${ouvrir('', tr('task.crit.btn.validated', { n: c.n, count: c.n }))} ${verdict}</div>`;
 }
 
-/* LE BOUTON DE LA MERGE REQUEST (menu ⋯ du rapport) : la lecture finale ne part JAMAIS d'elle-même — une boucle de
-   convergence pousse plusieurs fois, un verdict par push serait aussitôt périmé. Présent quand la session d'origine a
-   des critères validés (l'en-tête de décision en porte la ligne). */
+/* LES GESTES DE LA MERGE REQUEST (menu ⋯ du rapport), sur toute MR ouverte : « Critères d'acceptation » (relever,
+   valider, trancher) et, une liste validée, « Vérifier les critères ». Aucun ne part seul — une boucle de convergence
+   pousse plusieurs fois, un verdict par push serait aussitôt périmé — et chacun montre d'abord ce qui va partir. */
 function criteresBoutonMrHtml(d) {
+  const m = d && d.mr;
+  if (!m || m.merged_at || m.closed_seen) return '';
   const dec = (d && d.decision) || {};
-  const x = [...(dec.unknowns || []), ...(dec.todo || []), ...(dec.info || [])].find((i) => String(i.code).startsWith('criteria') && i.task_id);
-  if (!x) return '';
-  return `<button id="aCriteres" role="menuitem" data-task="${Number(x.task_id)}" title="${esc(tr('task.crit.btn.check-mr-title'))}">${esc(tr('task.crit.btn.check'))}</button>`;
-}
-/** Lance la lecture finale, puis ouvre la fenêtre des critères qui la suit jusqu'au verdict. */
-async function lancerLectureCriteres(taskId, bouton = null) {
-  const go = async () => {
-    try {
-      await avecConfigAgent((accord) => api(`/tasks/${taskId}/criteria/check`, { method: 'POST', body: accord }));
-      toast(tr('task.crit.toast.check'));
-      if (typeof refreshStatus === 'function') refreshStatus();
-      ouvrirCriteres(taskId);
-    } catch (e) { if (!e.annule) toast(explainError(e.message), true); }
-  };
-  return bouton ? busy(bouton, go) : go();
+  const valide = [...(dec.unknowns || []), ...(dec.todo || []), ...(dec.info || [])].some((i) => String(i.code).startsWith('criteria'));
+  return `<button id="aCriteres" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.mr-title'))}">${esc(tr('task.crit.btn.mr'))}</button>`
+    + (valide ? `<button id="aCriteresCheck" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.check-mr-title'))}">${esc(tr('task.crit.btn.check'))}</button>` : '');
 }
 
 function fermerCriteres() {
   if (critSuivi) { clearTimeout(critSuivi); critSuivi = null; }
   critModal().hidden = true;
-  critTache = null; critVue = null; critEdition = false;
+  critBase = null; critVue = null; critEdition = false; critPanneau = null;
   if (typeof renderTasks === 'function') renderTasks();
 }
 
-/** Ouvre la fenêtre des critères d'une session (depuis sa carte, sa frise, ou l'en-tête de décision d'une MR). */
-async function ouvrirCriteres(taskId) {
-  critTache = Number(taskId); critEdition = false;
+/* Ouvre la fenêtre sur un porteur. `panneau` : un aperçu à ouvrir d'emblée (« Vérifier les critères » du menu). */
+async function ouvrirCriteresSur(base, { panneau = null } = {}) {
+  critBase = base; critEdition = false; critPanneau = panneau;
   $('#critBody').innerHTML = skeleton(4);
   critModal().hidden = false;
   await rechargerCriteres();
 }
+/** Ouvre la fenêtre des critères d'une session (depuis sa carte ou sa frise). */
+function ouvrirCriteres(taskId) { return ouvrirCriteresSur(`/tasks/${Number(taskId)}/criteria`); }
+/** Ouvre la fenêtre des critères d'une merge request (menu ⋯ du rapport) ; `check` : l'aperçu de la lecture d'emblée. */
+function ouvrirCriteresMr(mrId, { check = false } = {}) {
+  return ouvrirCriteresSur(`/mrs/${Number(mrId)}/criteria`, { panneau: check ? { quoi: 'check' } : null });
+}
 
 async function rechargerCriteres() {
   if (critSuivi) { clearTimeout(critSuivi); critSuivi = null; }
-  if (!critTache) return;
-  try { critVue = await api(`/tasks/${critTache}/criteria`); } catch (e) { toast(explainError(e.message), true); return; }
+  if (!critBase) return;
+  try { critVue = await api(critBase); } catch (e) { toast(explainError(e.message), true); return; }
   if (!critVue.actif) { $('#critBody').innerHTML = `<p class="muted">${esc(tr('err.crit.inactif'))}</p>`; return; }
   rendreCriteres();
   // Un relevé ou une lecture en cours : on relit jusqu'à ce qu'il rende la main.
@@ -203,13 +205,69 @@ function blocVerdict(v) {
     <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('play')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
 }
 
+/* LE PANNEAU « CE QUI VA PARTIR » : avant un relevé, la demande (modifiable) — et les retours d'une révision — ; avant
+   une lecture, la consigne facultative ; dans les deux cas, le prompt entier, relu à chaque frappe. Ce que l'humain
+   tape vit dans `critPanneau` : une relecture de la fenêtre (le suivi toutes les 2 s) ne l'efface pas. */
+function blocPanneau(v) {
+  const x = critPanneau;
+  if (!x) return '';
+  const pied = (go, libelle) => `<div class="sessions-crit-actions"><button type="button" class="btn" data-crit-panel-cancel="1">${esc(tr('ui.cancel'))}</button>
+    <button type="button" class="btn btn-primary" ${go}="1"${v.occupee ? ' disabled' : ''}>${svgIco('play')}${esc(tr(libelle))}</button></div>`;
+  const prompt = `<details class="sessions-crit-prompt" open><summary>${esc(tr('task.crit.panel.prompt'))}</summary><pre id="critPrompt" class="sessions-crit-prompt-texte">${esc(x.prompt || '…')}</pre></details>`;
+  if (x.quoi === 'check') {
+    return `<section class="sessions-crit-panneau" id="critPanneau"><h4>${esc(tr('task.crit.panel.check-title'))}</h4>
+      <p class="field-note">${esc(tr('task.crit.panel.check-note'))}</p>
+      <label class="sessions-crit-champ"><span>${esc(tr('task.crit.panel.consigne'))}</span>
+        <textarea id="critConsigne" rows="2" maxlength="4000" placeholder="${esc(tr('task.crit.panel.consigne-ph'))}">${esc(x.consigne || '')}</textarea></label>
+      ${prompt}${pied('data-crit-check-go', 'task.crit.panel.check-go')}</section>`;
+  }
+  const precedente = x.precedente ? `<p class="field-note">${esc(tr('task.crit.panel.precedente', { n: x.precedente.n, count: x.precedente.n, version: x.precedente.version }))}</p>` : '';
+  return `<section class="sessions-crit-panneau" id="critPanneau"><h4>${esc(tr('task.crit.panel.releve-title'))}</h4>
+    <p class="field-note">${esc(tr('task.crit.panel.base-note'))}</p>${precedente}
+    <label class="sessions-crit-champ"><span>${esc(tr('task.crit.panel.demande'))}</span>
+      <textarea id="critDemande" rows="8" maxlength="20000" placeholder="${esc(tr('task.crit.panel.demande-ph'))}">${esc(x.demande != null ? x.demande : '')}</textarea></label>
+    ${x.retours != null ? `<label class="sessions-crit-champ"><span>${esc(tr('task.crit.feedback.title'))}</span>
+      <textarea id="critPanelRetours" rows="3">${esc(x.retours)}</textarea></label>` : ''}
+    ${prompt}${pied('data-crit-releve-go', 'task.crit.panel.releve-go')}</section>`;
+}
+
+/* L'aperçu, relu au serveur : la première fois, il donne aussi la demande par défaut (ticket, description…). */
+async function chargerApercu() {
+  const x = critPanneau;
+  if (!x || !critBase) return;
+  try {
+    if (x.quoi === 'check') {
+      const r = await api(`${critBase}/check/preview`, { method: 'POST', body: { consigne: x.consigne || '' } });
+      if (critPanneau !== x) return;
+      x.prompt = r.prompt;
+    } else {
+      const r = await api(`${critBase}/releve/preview`, { method: 'POST', body: { ...(x.demande != null ? { demande: x.demande } : {}), retours: x.retours || '', ...(x.depuis ? { depuis: x.depuis } : {}) } });
+      if (critPanneau !== x) return;
+      if (x.demande == null) { x.demande = r.demande; const d = $('#critDemande'); if (d) d.value = r.demande; }
+      x.prompt = r.prompt; x.precedente = r.precedente;
+    }
+    const pre = $('#critPrompt'); if (pre) pre.textContent = x.prompt;
+  } catch (e) { toast(explainError(e.message), true); }
+}
+const apercuPlusTard = () => { clearTimeout(critApercuMinuteur); critApercuMinuteur = setTimeout(chargerApercu, 350); };
+
 function rendreCriteres() {
   const v = critVue;
   const b = v.brouillon;
   const s = v.validee;
-  $('#critTitle').textContent = tr('task.crit.title');
+  const surMr = !!(critBase && critBase.startsWith('/mrs/'));
+  $('#critTitle').textContent = tr(v.mr_id ? 'task.crit.title-mr' : 'task.crit.title');
   const parts = [];
+  // Ouverte depuis une MR issue d'une session : c'est la liste de la session (un nouveau relevé en fait une version).
+  if (surMr && v.task_id) parts.push(`<p class="field-note">${esc(tr('task.crit.from-session', { id: v.task_id }))}</p>`);
   if (v.occupee && !s && !b) parts.push(`<p class="muted">${esc(tr('task.crit.releve-running'))}</p>`);
+  // Une MR sans liste : le relevé, d'emblée, avec ce qui va partir.
+  if (!s && !b && !v.occupee && v.mr_id) {
+    parts.push(`<p class="muted">${esc(tr('task.crit.mr-empty'))}</p>`);
+    if (!critPanneau) critPanneau = { quoi: 'releve' };
+  }
+  const panneau = blocPanneau(v);
+  if (panneau) parts.push(panneau);
   if (v.demande_changee) {
     parts.push(`<p class="sessions-crit-alerte">${svgIco('alert')} ${esc(tr('task.crit.demand-changed'))} <button type="button" class="btn btn-sm" data-crit-releve="1">${esc(tr('task.crit.btn.releve'))}</button></p>`);
   }
@@ -229,6 +287,7 @@ function rendreCriteres() {
   if (s) parts.push(blocVerdict(v));
   $('#critBody').innerHTML = parts.join('');
   cablerCriteres();
+  if (critPanneau && !critPanneau.prompt) chargerApercu();
 }
 
 function cablerCriteres() {
@@ -254,6 +313,9 @@ function cablerCriteres() {
   });
   const modifier = $('#critModifier'); if (modifier) modifier.addEventListener('click', () => { critEdition = true; rendreCriteres(); });
   const annuler = $('#critAnnuler'); if (annuler) annuler.addEventListener('click', () => { critEdition = false; rendreCriteres(); });
+  // Le panneau : ce qui est tapé reste dans `critPanneau`, et l'aperçu du prompt suit.
+  const suivre = (sel, cle) => { const el = $(sel); if (el) el.addEventListener('input', () => { if (critPanneau) { critPanneau[cle] = el.value; apercuPlusTard(); } }); };
+  suivre('#critDemande', 'demande'); suivre('#critPanelRetours', 'retours'); suivre('#critConsigne', 'consigne');
   corps.querySelectorAll('[data-crit-decide]').forEach((bloc) => {
     const raison = bloc.querySelector('.sessions-crit-raison');
     const go = bloc.querySelector('[data-crit-decide-go]');
@@ -267,11 +329,12 @@ const critEnvoyer = (bouton, fn) => busy(bouton, async () => {
 document.addEventListener('click', (e) => {
   const cible = e.target.closest && e.target.closest('[data-crit-open]');
   if (cible) { ouvrirCriteres(Number(cible.dataset.critOpen)); return; }
-  if (!critTache || !e.target.closest || !e.target.closest('#critModal')) return;
+  if (!critBase || !e.target.closest || !e.target.closest('#critModal')) return;
   if (e.target.closest('#critClose')) { fermerCriteres(); return; }
   const b = e.target.closest('button');
   if (!b) return;
-  const base = `/tasks/${critTache}/criteria`;
+  const base = critBase;
+  const ouvrirPanneau = (x) => { critPanneau = x; rendreCriteres(); const el = $('#critPanneau'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); };
   if (b.dataset.critSave) {
     critEnvoyer(b, async () => {
       critVue = await api(`${base}/${b.dataset.critSave}`, { method: 'PUT', body: { criteres: lireSaisie() } });
@@ -287,14 +350,32 @@ document.addEventListener('click', (e) => {
       await rechargerCriteres();
     });
   } else if (b.dataset.critRevise) {
+    // Les retours partent avec un relevé : on montre d'abord ce qui va partir.
     const retours = ($('#critRetours') || {}).value || '';
     if (!retours.trim()) { toast(tr('err.crit.retours-requis'), true); return; }
-    critEnvoyer(b, async () => {
-      await avecConfigAgent((accord) => api(`${base}/${b.dataset.critRevise}/revise`, { method: 'POST', body: { retours, ...accord } }));
-      toast(tr('task.crit.toast.revise')); if (typeof refreshStatus === 'function') refreshStatus(); await rechargerCriteres();
-    });
+    ouvrirPanneau({ quoi: 'releve', retours, depuis: Number(b.dataset.critRevise) });
   } else if (b.dataset.critReleve) {
-    critEnvoyer(b, async () => { await avecConfigAgent((accord) => api(`${base}/releve`, { method: 'POST', body: accord })); toast(tr('task.crit.toast.releve')); await rechargerCriteres(); });
+    ouvrirPanneau({ quoi: 'releve' });
+  } else if (b.dataset.critPanelCancel) {
+    critPanneau = null; rendreCriteres();
+  } else if (b.dataset.critReleveGo) {
+    const x = critPanneau || {};
+    const demande = ($('#critDemande') || {}).value || '';
+    if (!demande.trim()) { toast(tr('err.crit.demande-requise'), true); return; }
+    critEnvoyer(b, async () => {
+      if (x.retours != null) {
+        const retours = ($('#critPanelRetours') || {}).value || '';
+        if (!retours.trim()) { toast(tr('err.crit.retours-requis'), true); return; }
+        await api(`${base}/${x.depuis}/revise`, { method: 'POST', body: { retours, demande } });
+        toast(tr('task.crit.toast.revise'));
+      } else {
+        await api(`${base}/releve`, { method: 'POST', body: { demande } });
+        toast(tr('task.crit.toast.releve'));
+      }
+      critPanneau = null;
+      if (typeof refreshStatus === 'function') refreshStatus();
+      await rechargerCriteres();
+    });
   } else if (b.dataset.critAnswer) {
     const reponses = $$('#critBody .sessions-crit-question').map((q) => ({ id: q.dataset.qid, answer: q.querySelector('.sessions-crit-reponse').value }));
     critEnvoyer(b, async () => {
@@ -302,7 +383,16 @@ document.addEventListener('click', (e) => {
       toast(tr('task.crit.toast.answered')); await rechargerCriteres();
     });
   } else if (b.dataset.critCheck) {
-    critEnvoyer(b, async () => { await avecConfigAgent((accord) => api(`${base}/check`, { method: 'POST', body: accord })); toast(tr('task.crit.toast.check')); await rechargerCriteres(); });
+    ouvrirPanneau({ quoi: 'check' });
+  } else if (b.dataset.critCheckGo) {
+    const consigne = ($('#critConsigne') || {}).value || '';
+    critEnvoyer(b, async () => {
+      await avecConfigAgent((accord) => api(`${base}/check`, { method: 'POST', body: { consigne, ...accord } }));
+      critPanneau = null;
+      toast(tr('task.crit.toast.check'));
+      if (typeof refreshStatus === 'function') refreshStatus();
+      await rechargerCriteres();
+    });
   } else if (b.dataset.critDecideGo) {
     const bloc = b.closest('[data-crit-decide]');
     critEnvoyer(b, async () => {

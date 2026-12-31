@@ -1784,6 +1784,26 @@ db.prepare(`INSERT INTO verification
       L('la facture n’affiche que le total ; la remise n’y figure nulle part', 'the invoice only shows the total; the discount appears nowhere'), null, null);
     insV.run(check, 'C3', 'held', 'held', 'reading', 'src/panier/prix.js:57', L('le taux de TVA et son calcul ne sont pas touchés par le diff', 'the VAT rate and its calculation are untouched by the diff'), null, null);
   }
+
+  /* DES CRITÈRES PORTÉS PAR UNE MR SANS SESSION (lot 3) : relevés depuis la MR (la demande partie est gardée), validés,
+     pas encore vérifiés — l'en-tête de décision dit « critères à vérifier », le menu ⋯ propose « Vérifier les critères ». */
+  const mrSeule = db.prepare(`SELECT mr.id, mr.title FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE mr.merged_at IS NULL AND mr.status <> 'done' AND mr.id NOT IN (?, ?) AND EXISTS (SELECT 1 FROM review r WHERE r.mr_id = mr.id)
+      AND NOT EXISTS (SELECT 1 FROM task_target tt WHERE tt.repo_id = mr.repo_id AND tt.mr_iid = mr.iid)
+      AND mr.id NOT IN (${membresLot.map((x) => Number(x.id)).join(',') || 0}) ORDER BY mr.id DESC LIMIT 1`).get(mrEp.id, mrCr ? mrCr.id : 0);
+  if (mrSeule) {
+    const critPur = require('../src/session/criteres-pur');
+    const texte = `${L('Merge request :', 'Merge request:')} ${mrSeule.title}\n\n${L('Complément du relecteur', 'Reviewer\'s additions')} :\n${L('Le changement ne doit rien casser pour les clients déjà connectés.', 'The change must break nothing for clients already connected.')}`;
+    const liste = [
+      ['C1', L('Le comportement décrit par le titre de la merge request est en place', 'The behaviour described by the merge request title is in place'), mrSeule.title, 0, 'lecture'],
+      ['C2', L('Un client déjà connecté garde sa session après le déploiement', 'A client already connected keeps its session after the deployment'), L('ne doit rien casser pour les clients déjà connectés', 'must break nothing for clients already connected'), 0, 'test'],
+    ];
+    const hash = critPur.empreinteListe(liste.map(([cid, statement, origin, hypothesis, proof_mode]) => ({ cid, statement, origin, hypothesis, proof_mode })));
+    const setId = db.prepare(`INSERT INTO criteria_set (mr_id, version, status, list_hash, demand_hash, validated_by, validated_at, pass_n, demand_text, created_at)
+      VALUES (?,1,'validated',?,?,?,?,1,?,?)`).run(mrSeule.id, hash, critPur.empreinteDemande({ prompt: texte }), 'Lina Roux', at(0.5), texte, at(0.55)).lastInsertRowid;
+    const insC = db.prepare('INSERT INTO criterion (set_id, cid, position, statement, origin, hypothesis, proof_mode, verifier_id, repo_id) VALUES (?,?,?,?,?,?,?,NULL,NULL)');
+    liste.forEach(([cid, enonce, origine, hyp, mode], i) => insC.run(setId, cid, i + 1, enonce, origine, hyp, mode));
+  }
 }
 
 /* A26 — UN TEST INSTABLE, pour que la démo le montre. Deux runs sur le MÊME code : le premier
