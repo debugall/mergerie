@@ -76,19 +76,24 @@ describe('Politique — isolation des vérificateurs', () => {
        un autre clone, et l'API de Mergerie elle-même. */
     /* SON NUMÉRO DE PORT NE DOIT ÊTRE PRIS PAR PERSONNE SUR 127.0.0.1. Les deux familles ont chacune leurs ports, et
        sous Linux le relais de la sandbox essaie 127.0.0.1 PUIS ::1 pour un même numéro : un autre serveur du test
-       tombé sur ce numéro en IPv4 répondait à sa place (« 404:{} » en CI, une fois). On retire au sort jusqu'à un
-       numéro libre des deux côtés. */
+       tombé sur ce numéro en IPv4 répondait à sa place (« 404:{} » en CI, une fois). Vérifier qu'il est libre ne
+       suffit pas : le proxy du run, ouvert PLUS TARD sur un port éphémère, est tombé dessus (« 407 » en CI). On tire
+       donc sous les plages éphémères (32768+ sous Linux, 49152+ sous macOS), où aucun `listen(0)` ne va. */
     const libreEnV4 = (port) => new Promise((r) => {
       const c = require('node:net').connect(port, '127.0.0.1');
       c.once('connect', () => { c.destroy(); r(false); });
       c.once('error', () => r(true));
     });
     for (let essai = 0; essai < 20; essai += 1) {
-      sensible6 = http.createServer((q, r) => r.end('v6-ok')).listen(0, '::1');
-      await new Promise((r) => sensible6.once('listening', r));
-      port6 = sensible6.address().port;
-      if (await libreEnV4(port6)) break;
-      await new Promise((r) => sensible6.close(r));
+      port6 = 20000 + Math.floor(Math.random() * 10000);
+      sensible6 = http.createServer((q, r) => r.end('v6-ok'));
+      const ouvert = await new Promise((r) => {
+        sensible6.once('error', () => r(false));
+        sensible6.listen(port6, '::1', () => r(true));
+      });
+      if (ouvert && await libreEnV4(port6)) break;
+      if (ouvert) await new Promise((r) => sensible6.close(r));
+      assert.ok(essai < 19, 'aucun port libre des deux côtés');
     }
     cheminSockDehors = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pol-iso-sock-')), 's.sock');
     sockDehors = require('node:net').createServer((c) => c.end('sock-ok')).listen(cheminSockDehors);

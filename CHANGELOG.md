@@ -69,6 +69,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **A repository no longer stays stuck after a Stop.** Interrupting git at the wrong moment could leave a lock in the
+  clone, and every later run failed on “could not lock config file”. The abandoned lock is now removed at the next run.
 - **A red verifier is no longer hidden by another that passed after it.** A merge request with two verifiers showed
   only the last verification to finish, so a red one could read “ready”. Each verifier now counts, each reason names its
   verifier, and the badge shows the most serious up-to-date verification.
