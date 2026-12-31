@@ -388,6 +388,52 @@ describe('Menu Notes · Pages', { skip: dispo ? false : MSG_NAVIGATEUR }, () => 
     assert.equal(await page.locator('#tab-notes .subnav button[data-nsub="pages"]').getAttribute('class'), 'active');
   });
 
+  /* CE QU'UN AGENT ÉCRIT A SON ONGLET : page de sortie et sous-pages, connaissance publiée ; le reste demeure dans Pages. */
+  test('« Pages des agents » : chaque page dans son onglet, liens et recherche compris', async () => {
+    const { versPageDeNotes } = require('../src/agent/profile/apres'); // eslint-disable-line global-require
+    const agent = app.db.prepare("SELECT * FROM agent WHERE builtin_key = 'librarian'").get();
+    const { page_id: racine } = versPageDeNotes(agent, null, '# Carte zorglub', () => {});
+    await app.api('POST', '/api/notes', { title: 'Détail à la main', content: 'x', parent_id: racine });
+    const mienne = (await app.api('POST', '/api/notes', { title: 'Mon zorglub', content: 'à moi', by_agent: 1 })).body;
+    assert.equal(mienne.from_agent, false, 'l’origine ne vient jamais de la requête');
+    const liste = await pages();
+    assert.equal(liste.find((p) => p.id === racine).from_agent, true);
+    assert.equal(liste.find((p) => p.title === 'Détail à la main').from_agent, true, 'une sous-page suit sa page générale');
+
+    const titres = () => page.$$eval('#pageList .note-item-title', (l) => l.map((x) => x.textContent.trim()));
+    const sous = (n) => page.locator(`#tab-notes .subnav button[data-nsub="${n}"]`);
+    const listeAvec = (oui, non) => page.waitForFunction(([o, n]) => {
+      const l = [...document.querySelectorAll('#pageList .note-item')].map((x) => Number(x.dataset.page));
+      return l.includes(o) && !l.includes(n);
+    }, [oui, non]);
+    await allerPages();
+    await rechargerListe('');
+    await listeAvec(mienne.id, racine);
+    await ouvrir('Mon zorglub');
+    await sous('agents').click();
+    await listeAvec(racine, mienne.id);
+    assert.equal(await page.locator('#pageTitle').count(), 0, 'la page de l’autre onglet s’est fermée');
+    assert.equal(await page.locator('#pageNew').isVisible(), false);
+    assert.equal((await titres()).length, 1);
+
+    // La recherche dit ce qu'elle trouve de l'autre côté, et y mène.
+    await page.locator('#pageSearch').fill('zorglub');
+    await page.locator('#pageList [data-notes-ailleurs="pages"]').click();
+    await listeAvec(mienne.id, racine);
+    assert.match(await sous('pages').getAttribute('class'), /active/);
+    await page.locator('#pageSearch').fill('');
+
+    // Un lien ouvre la page dans SON onglet.
+    await page.evaluate((id) => { window.location.hash = `#/notes/${id}`; }, racine);
+    await page.waitForFunction(() => document.querySelector('#tab-notes .subnav button[data-nsub="agents"]').classList.contains('active') && document.querySelector('#pageTitle'));
+    await listeAvec(racine, mienne.id);
+
+    // L'agent supprimé, sa page garde son origine.
+    app.db.prepare('UPDATE agent SET output_ref = NULL WHERE id = ?').run(agent.id);
+    assert.equal((await app.api('GET', `/api/notes/${racine}`)).body.from_agent, true);
+    await allerPages();
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

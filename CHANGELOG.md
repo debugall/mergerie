@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Notes: pages written by agents have their own tab, Agent pages.** Those already written move there; the search says
+  when it finds something in the other tab.
 - **Set the same branch on all repositories at once**, in agents and in coding and exploration sessions. Type it once;
   it is set wherever it exists, and the repositories that do not have it are named. In coding, the working branch can be
   set everywhere too.

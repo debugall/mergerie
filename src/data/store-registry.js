@@ -1695,6 +1695,7 @@ const REGISTRE = [
       parent: r.parent_id ? ctx.slug('note_page', r.parent_id) : null,
       // La clé posée par l'agent qui a écrit la sous-page : chez le collègue, son documentaliste la retrouve aussi.
       agent_key: r.agent_key || null,
+      by_agent: r.by_agent ? 1 : 0,
       created_at: r.created_at,
       updated_at: r.updated_at,
       /* Les captures vivent dans le fichier de LEUR PAGE : elles ne changent qu'avec elle, et un
@@ -1711,6 +1712,8 @@ const REGISTRE = [
       pinned: doc.pinned ? 1 : 0,
       parent_id: doc.parent ? ctx.idParSlug('note_page', doc.parent) : null,
       agent_key: doc.agent_key || null,
+      // Un fichier d'avant la colonne : la clé d'agent le dit encore pour une sous-page.
+      by_agent: doc.by_agent || doc.agent_key ? 1 : 0,
       /* ELLE EST DANS LE DÉPÔT, DONC ELLE EST PARTAGÉE. Arriver avec `shared = 0` ferait
          retirer le fichier au premier écoulement : le poste qui reçoit effacerait chez tout le
          monde la page qu'on vient de lui envoyer. */

@@ -2246,8 +2246,8 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
 
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a
      produite : c'est ce que le brief du matin annonce, et l'état qu'aucun clic ne fabrique. */
-  const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
-    VALUES (?,?,0,?,?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'),
+  const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, by_agent, created_at, updated_at)
+    VALUES (?,?,0,1,?,?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'),
     [L('> Écrit par l’agent « Documentaliste ».', '> Written by agent “Librarian”.'), '', L('# Carte des services', '# Service map'), '',
       '## groupe/api-core', L('- **Rôle** : l’API métier.', '- **Role**: the business API.'), L('- **Expose** : HTTP + événements.', '- **Exposes**: HTTP + events.'),
       '', '## groupe/webapp-front', L('- **Rôle** : l’interface web.', '- **Role**: the web interface.'), '',

@@ -62,10 +62,15 @@ async function loadPages() {
 
 function renderPageList(q) {
   const box = $('#pageList');
-  if (!NOTES.pages.length) {
+  const agents = NOTES.sub === 'agents';
+  const pages = NOTES.pages.filter((p) => Boolean(p.from_agent) === agents);
+  /* LA RECHERCHE DIT CE QU'ELLE A TROUVÉ DANS L'AUTRE ONGLET : on ne se rappelle pas toujours qui a écrit la page. */
+  const ailleurs = q ? NOTES.pages.filter((p) => Boolean(p.from_agent) !== agents && !p.contexte).length : 0;
+  const lienAilleurs = ailleurs ? `<button type="button" class="lien-page note-ailleurs" data-notes-ailleurs="${agents ? 'pages' : 'agents'}">${esc(tr(agents ? 'notes.page.found-pages' : 'notes.page.found-agents', { n: ailleurs, count: ailleurs }))}</button>` : '';
+  if (!pages.length) {
     box.innerHTML = q
-      ? `<p class="muted">${esc(tr('notes.page.no-match', { q }))}</p>`
-      : emptyState({ icon: 'doc', title: esc(tr('notes.page.empty.title')), text: esc(tr('notes.page.empty.text')) });
+      ? `<p class="muted">${esc(tr('notes.page.no-match', { q }))}</p>${lienAilleurs}`
+      : emptyState({ icon: agents ? 'bot' : 'doc', title: esc(tr(agents ? 'notes.page.empty-agents.title' : 'notes.page.empty.title')), text: esc(tr(agents ? 'notes.page.empty-agents.text' : 'notes.page.empty.text')) });
     return;
   }
   /* LA COLONNE EST UN ARBRE D'UN SEUL ÉTAGE. Une sous-page listée à plat, entre deux pages
@@ -75,7 +80,7 @@ function renderPageList(q) {
      dernière frappe. Une page ramenée seulement pour porter ses enfants trouvés par la
      recherche est grisée : c'est le rayon, pas le livre. */
   const enfantsDe = new Map();
-  for (const p of NOTES.pages) {
+  for (const p of pages) {
     if (!p.parent_id) continue;
     if (!enfantsDe.has(p.parent_id)) enfantsDe.set(p.parent_id, []);
     enfantsDe.get(p.parent_id).push(p);
@@ -86,7 +91,7 @@ function renderPageList(q) {
        — le parent de la page OUVERTE (sinon ouvrir une sous-page par un lien la ferait
          disparaître de la colonne, active et invisible) ;
        — pendant une RECHERCHE (une sous-page trouvée qui reste pliée n'est pas trouvée). */
-  const ouverte = NOTES.pages.find((x) => x.id === NOTES.pageId);
+  const ouverte = pages.find((x) => x.id === NOTES.pageId);
   /* Le parent de la page ouverte est déplié SANS être marqué comme tel : le marquer le
      laisserait déplié après qu'on a quitté la sous-page, et « replié par défaut » ne tiendrait
      plus dès la première visite. Le pli revient tout seul quand on s'en va. */
@@ -114,7 +119,7 @@ function renderPageList(q) {
       </button></div>`;
   };
   const out = [];
-  for (const p of NOTES.pages) {
+  for (const p of pages) {
     if (p.parent_id) continue;
     out.push(item(p, false));
     if (!estDeplie(p.id)) continue;
@@ -126,10 +131,10 @@ function renderPageList(q) {
   }
   /* Une sous-page dont le parent n'est nulle part (parent supprimé entre deux rendus) reste
      visible : la perdre de la colonne la rendrait introuvable sans rien réparer. */
-  for (const p of NOTES.pages) {
-    if (p.parent_id && !NOTES.pages.some((x) => x.id === p.parent_id)) out.push(item(p, true));
+  for (const p of pages) {
+    if (p.parent_id && !pages.some((x) => x.id === p.parent_id)) out.push(item(p, true));
   }
-  box.innerHTML = out.join('');
+  box.innerHTML = out.join('') + lienAilleurs;
 }
 
 $('#pageList') && $('#pageList').addEventListener('click', (e) => {
@@ -142,6 +147,8 @@ $('#pageList') && $('#pageList').addEventListener('click', (e) => {
     renderPageList(($('#pageSearch') && $('#pageSearch').value) || '');
     return;
   }
+  const ailleurs = e.target.closest('[data-notes-ailleurs]');
+  if (ailleurs) { showNotesSub(ailleurs.dataset.notesAilleurs); return; }
   const b = e.target.closest('[data-page]');
   if (b) openNotePage(Number(b.dataset.page));
 });
@@ -165,6 +172,8 @@ async function openNotePage(id) {
   if (mon !== notesOuverture) return;
   NOTES.page = page;
   NOTES.pageId = id;
+  // D'où qu'on l'ouvre (adresse, palette, brief), elle s'affiche dans SON onglet.
+  if (NOTES.sub !== 'todos') marquerNotesSub(page.from_agent ? 'agents' : 'pages');
   // après le chargement : la page existe, l'adresse mène quelque part — si l'on n'est pas parti ailleurs entre-temps
   if (window.location.hash === adresse) poserAdresse(`#/notes/${id}`);
   renderPageList(($('#pageSearch') && $('#pageSearch').value) || '');
@@ -263,7 +272,7 @@ function renderPageEditor() {
     // la fenêtre avec pour seul contenu « Aucune page sélectionnée », sans rien pour en sortir.
     notePleinEcran = false;
     appliquerPleinEcran();
-    box.innerHTML = `<p class="muted note-none">${esc(tr('notes.page.none-selected'))}</p>`;
+    box.innerHTML = `<p class="muted note-none">${esc(tr(NOTES.sub === 'agents' ? 'notes.page.none-agents' : 'notes.page.none-selected'))}</p>`;
     return;
   }
   /* UNE PAGE VIDE N'A RIEN À MONTRER. Le mode par défaut est la lecture — on ouvre ses notes

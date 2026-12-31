@@ -187,7 +187,7 @@ describe('Socle visuel', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
 
   test('Notes n’a plus de sous-onglet « Aujourd’hui » ni « Période », et s’ouvre sur les todos', async () => {
     await onglet('notes');
-    assert.deepEqual(await page.$$eval('#tab-notes .subnav > button', (bs) => bs.map((b) => b.dataset.nsub)), ['todos', 'pages']);
+    assert.deepEqual(await page.$$eval('#tab-notes .subnav > button', (bs) => bs.map((b) => b.dataset.nsub)), ['todos', 'pages', 'agents']);
     assert.equal(await page.locator('#notesSubTodos').isVisible(), true);
   });
 

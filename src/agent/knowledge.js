@@ -613,8 +613,8 @@ function publierDansNotes(agent) {
   const titre = `${agent.name} — ${t('agents.knowledge.note-suffix')}`;
   const contenu = contenuActif(agent);
   const existante = notes.listerPages(titre).find((p) => p.title === titre);
-  if (existante) { notes.majPage(existante.id, { content: contenu }, msgs); return { page_id: existante.id }; }
-  const cree = notes.creerPage({ title: titre, content: contenu }, msgs);
+  if (existante) { notes.majPage(existante.id, { content: contenu }, msgs, { parAgent: true }); return { page_id: existante.id }; }
+  const cree = notes.creerPage({ title: titre, content: contenu }, msgs, { parAgent: true });
   return { page_id: cree.id };
 }
 

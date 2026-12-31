@@ -2261,6 +2261,10 @@ the content** — the word you are after is often in the
 body. On the right the editable title, then **the editor and the Markdown preview side by side** (the same
 renderer as the review reports, hence the same escaping).
 
+**Agent pages**, a separate tab: the page an agent writes and its sub-pages, the published knowledge of a domain agent,
+the page a pipeline creates. A sub-page always follows its general page. The search points out what it finds in the
+other tab, and a link to a page opens it in its own.
+
 - **Autosave** as you type, with a one-second delay and a discreet “Saved” indicator. Saving on every
   character would mean one request per letter; saving only on close would lose the work of a page left
   open.

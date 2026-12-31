@@ -233,7 +233,7 @@ async function rafraichirApresSynchro() {
   if (briefOuvert()) loadBrief();
   if (actif('notes')) {
     if (NOTES.sub === 'todos') loadTodos();
-    if (NOTES.sub === 'pages') await rafraichirPagesApresSynchro();
+    if (NOTES.sub !== 'todos') await rafraichirPagesApresSynchro();
   }
   if (actif('agents')) loadAgentList();
   if (actif('dashboard')) loadDashboard();

@@ -2369,6 +2369,10 @@ les plus récemment modifiées, chaque titre **en entier**, sur plusieurs lignes
 dans le corps que se trouve le mot cherché. À droite le titre éditable, puis **la saisie et l'aperçu
 Markdown côte à côte** (le même rendu que les rapports de review, donc le même échappement).
 
+**Pages des agents**, un onglet à part : la page qu'écrit un agent et ses sous-pages, la connaissance publiée d'un agent
+de domaine, la page créée par un pipeline. Une sous-page suit toujours sa page générale. La recherche signale ce qu'elle
+trouve dans l'autre onglet, et un lien vers une page l'ouvre dans le sien.
+
 - **Autosauvegarde** à la frappe, avec un délai d'une seconde et un indicateur discret « Enregistré ».
   Enregistrer à chaque caractère ferait une requête par lettre ; n'enregistrer qu'à la fermeture perdrait
   le travail d'une page restée ouverte.
