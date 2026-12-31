@@ -10,7 +10,7 @@
  *
  * Sa réponse est une donnée non fiable : le contrôle mécanique (`criteres-pur.controler`) ne fait que rétrograder. Un
  * échec (bloc absent, agent en erreur, dérive d'un worktree) laisse la session et la MR intactes : une ligne au
- * journal, et le verdict reste « absent ». */
+ * journal, et le verdict reste « absent ». Sa cause est typée (`error_kind`) : faute du lecteur ou panne. */
 
 const db = require('../db');
 const git = require('../git/git');
@@ -148,12 +148,12 @@ async function lire(x, onLog = () => {}, { checkId = null, consigne = '' } = {})
     if (avant) {
       for (let i = 0; i < lisibles.length; i += 1) {
         const d = integrite.comparer(avant[i], await integrite.empreindre(lisibles[i].dir));
-        if (d) { noter(t('log.task.crit-derive', { detail: d.join(', ') })); finir({ status: 'error', error: t('err.crit.agent-derive'), agent: agentNom() }); return id; }
+        if (d) { noter(t('log.task.crit-derive', { detail: d.join(', ') })); finir({ status: 'error', error: t('err.crit.agent-derive'), error_kind: 'drift', agent: agentNom() }); return id; }
       }
     }
     const tokens = Math.round((prompt.length + texte.length) / 4);
     const lus = pur.lireJugement(texte, nonce, liste.map((c) => c.cid));
-    if (!lus) { noter(t('log.task.crit-sans-bloc')); finir({ status: 'error', error: t('err.crit.sans-bloc'), agent: agentNom(), tokens_est: tokens }); return id; }
+    if (!lus) { noter(t('log.task.crit-sans-bloc')); finir({ status: 'error', error: t('err.crit.sans-bloc'), error_kind: 'unreadable', agent: agentNom(), tokens_est: tokens }); return id; }
     const ins = db.prepare(`INSERT INTO criterion_verdict (check_id, cid, reader_verdict, retained_verdict, strength, proof, reason, downgrade_reason, anchor_file, anchor_line)
       VALUES (?,?,?,?,?,?,?,?,?,?)`);
     const lignesOk = new Map();
@@ -172,13 +172,13 @@ async function lire(x, onLog = () => {}, { checkId = null, consigne = '' } = {})
           l && l.appui ? l.appui.file : null, l && l.appui ? l.appui.line : null);
       }
     })();
-    finir({ status: 'done', error: null, agent: agentNom(), tokens_est: tokens });
+    finir({ status: 'done', error: null, error_kind: null, agent: agentNom(), tokens_est: tokens });
     noter(t('log.task.crit-lecture-faite'));
     return id;
   } catch (e) {
     if (proc.isCancelled()) { finir({ status: 'stopped', error: null }); throw e; }
     noter(t('log.task.crit-lecture-echec', { message: String(e && e.message).split('\n')[0] }));
-    finir({ status: 'error', error: String(e && e.message).slice(0, 1000) });
+    finir({ status: 'error', error: String(e && e.message).slice(0, 1000), error_kind: 'outage' });
     return id;
   } finally {
     await retirerWorktrees(poses);
@@ -200,7 +200,7 @@ function mettreEnFile(x, { consigne = '' } = {}) {
 
 /* Lectures restées « en file » ou « en cours » après un arrêt brutal du serveur : conclues en erreur au démarrage. */
 function gc() {
-  return db.prepare("UPDATE criteria_check SET status = 'error', error = ?, finished_at = ? WHERE status IN ('queued','running')")
+  return db.prepare("UPDATE criteria_check SET status = 'error', error = ?, error_kind = 'outage', finished_at = ? WHERE status IN ('queued','running')")
     .run(t('err.crit.interrompue'), new Date().toISOString()).changes;
 }
 

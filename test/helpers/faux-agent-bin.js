@@ -28,6 +28,8 @@
      code-1        un message sur stderr, code de sortie 1
      derive        écrit dans le dossier (qu'il devait seulement lire), puis répond comme `bien`
      syntaxe       en épreuve, des cassures qui ne compilent pas : une parenthèse en trop au bout de chaque ligne
+     tout-tenu     en lecture finale, « tenu » pour chaque critère du prompt, sans rien citer (le témoin qui dit oui à tout)
+     tout-non-tenu en lecture finale, « non tenu » pour chaque critère, avec une raison (le témoin qui dit non à tout)
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -89,7 +91,7 @@ if (DIR) {
     // `head` : le commit du dossier où l'agent tourne — ce qu'il a pu lire (le relevé des critères lit la base, jamais la branche).
     let head = null;
     try { head = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim(); } catch { head = null; }
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, head, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), env: Object.keys(process.env).sort() })}\n`);
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, head, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), ...(genre === 'jugement' ? { complet: prompt } : {}), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 
@@ -220,6 +222,13 @@ function sortie() {
     // Écrit dans le dossier qu'il devait seulement lire, puis répond bien : la garde d'intégrité doit l'arrêter.
     case 'derive': coder(); return sortieBien();
     case 'vide': return '';
+    case 'tout-tenu':
+    case 'tout-non-tenu': {
+      if (genre !== 'jugement') return sortieBien();
+      const ids = [...new Set([...prompt.matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]))];
+      const ligne = mode === 'tout-tenu' ? (id) => `${id} | tenu | - | toujours tenu` : (id) => `${id} | non tenu | - | toujours non tenu`;
+      return `# Rapport (faux agent)\n\n${bloc(nonce, ids.map(ligne))}`;
+    }
     default: return sortieBien();
   }
 }

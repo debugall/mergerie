@@ -1,12 +1,12 @@
 'use strict';
-/* OpenAI Codex CLI — ÉCRIT SANS LE BINAIRE SOUS LA MAIN (d'après la documentation du CLI, à
-   confirmer contre un vrai `codex`) : `codex exec <prompt>` en non-interactif, une sandbox
+/* OpenAI Codex CLI — écrit d'après la documentation du CLI, puis essayé contre un vrai `codex` (0.180.0, lectures en
+   mode sécurisé : `evals/lecteur-criteres`) : `codex exec <prompt>` en non-interactif, une sandbox
    NATIVE (`--sandbox read-only` pour lire, `--sandbox workspace-write` + `--full-auto` pour
    écrire), le modèle par `-m`. Pas de reprise de session câblée ici (`codex exec resume` est
    récent et pas prouvé) : chaque passe repart à froid, comme le repli one-shot des autres.
    Le mode large de codex (`--dangerously-bypass-approvals-and-sandbox`) est dans `LARGES`
-   (policy.js) : il est retiré comme les autres. Tant qu'aucun run réel n'a tourné ici, les
-   Réglages le disent « non vérifié ». */
+   (policy.js) : il est retiré comme les autres. Sa sandbox reste « déclarée » (niveau `declare`) : la prouver demanderait le test
+   du sandbox de Mergerie, qui ne la couvre pas. */
 const { sansModeLarge } = require('../../core/modelarge');
 
 module.exports = {

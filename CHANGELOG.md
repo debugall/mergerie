@@ -32,6 +32,9 @@ belongs in the guide (`docs/guide.*.md`).
   criteria*. Before anything goes to an agent you see the full prompt it will receive. The listing agent reads the
   target branch, never the merge request's code. A merge request from a *Criteria first* session keeps that session's
   list, and a new listing from it makes the next version.
+- **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
+  model, on eight fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
+  recorded for that agent and model. Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
 - **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file

@@ -5666,8 +5666,8 @@ rapports sont **simulés** et dits tels. Ce que l'agent a le droit de faire ne s
 `.env` : voir *Sécurisé ou yolo* dans la section Sécurité, et le même sous-onglet.
 
 **Quatre backends, et un niveau de garantie dit en clair.** Claude Code et Copilot CLI sont
-éprouvés ; **Codex CLI** et **Gemini CLI** sont écrits d'après leur documentation, sans avoir été
-essayés par le mainteneur (les Réglages les disent « non vérifiés » : le premier run réel dira) ;
+éprouvés ; **Codex CLI** a fait de vraies passes par Mergerie ; **Gemini CLI** est écrit d'après sa documentation, sans
+avoir été essayé par le mainteneur (le premier run réel dira) ;
 un CLI inconnu est **lancé tel quel**. Le backend se détecte à ce que le binaire répond à
 `--version`, puis à son nom, et se **choisit** dans Réglages → Session IA (ou `AGENT_BACKEND`)
 quand la détection se trompe. À côté du nom, le niveau de ce que ce backend peut promettre :

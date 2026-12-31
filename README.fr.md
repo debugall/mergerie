@@ -24,7 +24,7 @@ La session d'un collègue se reprend là où elle s'est arrêtée.
 
 Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
 ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot
-existant** par leur propre CLI (`claude` / `copilot` — Codex CLI et Gemini CLI sont câblés d'après leur
+existant** par leur propre CLI (`claude` / `copilot` — Codex CLI aussi, Gemini CLI est câblé d'après sa
 documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie dit en clair) : aucune clé
 d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
 **[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.

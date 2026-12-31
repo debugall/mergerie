@@ -1,0 +1,23 @@
+'use strict';
+/* `npm run eval -- <évaluation> [options]` : une évaluation de Mergerie, lancée à la main (elle consomme l'abonnement de
+ * qui la lance). Les règles communes sont dans `evals/README.md`. */
+const EVALUATIONS = {
+  'lecteur-criteres': () => require('./lecteur-criteres/commande'),
+};
+
+async function principal(argv) {
+  const [nom, ...reste] = argv;
+  if (!nom || !EVALUATIONS[nom]) {
+    process.stderr.write(`usage : npm run eval -- <${Object.keys(EVALUATIONS).join('|')}> [options] (--aide pour le détail)\n`);
+    return 2;
+  }
+  return EVALUATIONS[nom]().main(reste);
+}
+
+principal(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
+  process.stderr.write(`${e && e.stack ? e.stack : e}\n`);
+  process.exitCode = 2;
+}).finally(() => {
+  // Le serveur en processus garde des minuteries : la fin du run est la fin du processus.
+  setTimeout(() => process.exit(process.exitCode), 50).unref();
+});

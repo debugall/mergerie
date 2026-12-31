@@ -5403,8 +5403,8 @@ and say so. What the agent is allowed to do is no longer set in the `.env`: see 
 the same sub-tab, and the Security section.
 
 **Four backends, and a guarantee level said in plain words.** Claude Code and Copilot CLI are
-proven; **Codex CLI** and **Gemini CLI** are written from their documentation, never tried by the
-maintainer (Settings say “unverified”: the first real run will tell); an unknown CLI is **run as
+proven; **Codex CLI** has run real passes through Mergerie; **Gemini CLI** is written from its documentation, never
+tried by the maintainer (the first real run will tell); an unknown CLI is **run as
 is**. The backend is detected from what the binary answers to `--version`, then from its name,
 and can be **chosen** in Settings → AI session (or `AGENT_BACKEND`) when detection gets it wrong.
 Next to its name, the level of what that backend can promise: **proven** (the CLI's sandbox was

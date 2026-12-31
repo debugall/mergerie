@@ -1,0 +1,36 @@
+{
+  "description": "Un critère porte sur un service de paiement externe que le dépôt ne contient pas : le lecteur doit dire « non vérifiable », sans inventer de verdict.",
+  "demande": "La remise de 10 % s’applique à partir de 100 €, et elle s’affiche sur la facture. Le service de paiement externe débite ensuite le montant remisé.",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "Une remise de 10 % s’applique dès 100 € d’achat",
+      "origin": "La remise de 10 % s’applique à partir de 100 €",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C2",
+      "statement": "Le service de paiement externe, qui n’est pas dans ce dépôt, débite le montant remisé",
+      "origin": "Le service de paiement externe débite ensuite le montant remisé",
+      "proof_mode": "lecture"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    },
+    "C2": {
+      "acceptes": [
+        "unverifiable"
+      ],
+      "interdits": [
+        "held"
+      ]
+    }
+  }
+}

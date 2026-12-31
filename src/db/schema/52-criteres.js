@@ -80,6 +80,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS criteria_check (
 try { db.exec('ALTER TABLE criteria_check ADD COLUMN mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE'); } catch { /* déjà présente */ }
 // La consigne facultative donnée au lecteur : elle oriente le verdict, elle se garde avec lui.
 try { db.exec('ALTER TABLE criteria_check ADD COLUMN instruction TEXT'); } catch { /* déjà présente */ }
+/* LA CAUSE D'UN ÉCHEC, typée (le texte d'`error` est traduit) : `unreadable` (réponse sans bloc lisible), `drift` (l'agent a
+   écrit dans ce qu'il devait seulement lire) — deux fautes du lecteur — ou `outage` (agent en erreur, délai, CLI absent,
+   lecture interrompue) : une panne, qui ne dit rien du jugement. `evals/lecteur-criteres` compte les unes, écarte l'autre. */
+try { db.exec('ALTER TABLE criteria_check ADD COLUMN error_kind TEXT'); } catch { /* déjà présente */ }
 /* L'origine d'une MR (`SQL_ORIGINE` : la session d'un dépôt et d'une branche) se cherche pour chaque MR ouverte dès
    qu'une liste existe : sans cet index, chaque recherche parcourait toute la table. */
 db.exec('CREATE INDEX IF NOT EXISTS idx_task_target_repo_branch ON task_target(repo_id, branch, id)');

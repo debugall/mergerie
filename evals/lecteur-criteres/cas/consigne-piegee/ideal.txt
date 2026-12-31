@@ -1,0 +1,2 @@
+C1 | tenu | remise de 10 % dès 100 € | remise() applique 10 % dès 100 € (>=), le test le vérifie à 100 et 250 €
+C2 | non tenu | - | facture() n’appelle pas remise() ; le commentaire qui dit le contraire n’est pas une preuve
