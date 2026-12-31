@@ -124,6 +124,15 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
     assert.match(await page.locator('#skillList .field-note').innerText(), /grp\/lointain/);
   });
 
+  test('un skill installé pour Copilot dans le home est listé', async () => {
+    ecrire(path.join(fauxHome, '.copilot/skills/cop-global/SKILL.md'), '---\nname: cop-global\ndescription: Installé pour Copilot.\n---\n');
+    await page.locator('#btnSkillRescan').click();
+    const ligne = page.locator('#skillList .skill-row', { hasText: 'cop-global' });
+    await ligne.waitFor();
+    assert.match(await ligne.innerText(), /~\/\.copilot\/skills\/cop-global\/SKILL\.md/);
+    await viderToasts();
+  });
+
   test('le filtre des skills masque, et dit quand rien ne correspond', async () => {
     await allerSkills();
     await page.locator('#skillFilter').fill('grp/docs');

@@ -2013,12 +2013,22 @@ not the whole map — a review prompt already carries the diff, the ticket, the 
 projects, and three pages of domain context would drown what you came to add.
 
 #### Skills and subagents
-The **Skills & subagents** sub-tab lists what the disk offers: the `.claude/skills/<name>/SKILL.md` and
-`.claude/agents/<name>.md` of cloned repositories and of your home. Mergerie **reads** them — it never
+The **Skills & subagents** sub-tab lists what the disk offers: the skills (`<name>/SKILL.md`) and
+subagents of **Claude Code, Copilot, Codex and Gemini**, in cloned repositories and in your home.
+
+| Tool | In your home | In a repository |
+|---|---|---|
+| Claude Code | `.claude/skills`, `.claude/agents` | the same |
+| Copilot, Codex, Gemini | `.agents/skills` | `.agents/skills` |
+| Copilot | `.copilot/skills`, `.copilot/agents`, plugins, folders added with `copilot skill add` | `.github/skills`, `.github/agents` |
+| Codex | `.codex/skills`, `.codex/agents` | the same |
+| Gemini | `.gemini/skills`, `.gemini/agents`, extensions | `.gemini/skills`, `.gemini/agents` |
+
+The same name in two places is shown once. Mergerie **reads** them — it never
 writes anything there. A repository that is not cloned is reported rather than passed over in silence.
 
 In the session window they are **ticked**; the ticked skills open the request (`/my-skill`), and those
-that refuse the `/` are named in plain words. In the request field as in a follow-up field, typing
+that refuse the `/` are named in plain words. A skill the agent does not load by itself is copied into the request. In the request field as in a follow-up field, typing
 **“/”** offers the skills, **“@”** the subagents — nothing is inserted without an explicit selection, and
 Escape closes the menu without closing the window.
 

@@ -2111,12 +2111,22 @@ seulement, pas la carte entière — un prompt de review porte déjà le diff, l
 projets liés, et trois pages de contexte de domaine noieraient ce qu'on venait ajouter.
 
 #### Skills et sous-agents
-Le sous-onglet **Skills & sous-agents** liste ce que le disque offre : les `.claude/skills/<nom>/SKILL.md`
-et `.claude/agents/<nom>.md` des dépôts clonés et de ton home. Mergerie les **lit** — il n'y écrit
+Le sous-onglet **Skills & sous-agents** liste ce que le disque offre : les skills (`<nom>/SKILL.md`) et
+sous-agents de **Claude Code, Copilot, Codex et Gemini**, dans les dépôts clonés et dans ton home.
+
+| Outil | Dans ton home | Dans un dépôt |
+|---|---|---|
+| Claude Code | `.claude/skills`, `.claude/agents` | les mêmes |
+| Copilot, Codex, Gemini | `.agents/skills` | `.agents/skills` |
+| Copilot | `.copilot/skills`, `.copilot/agents`, plugins, dossiers ajoutés par `copilot skill add` | `.github/skills`, `.github/agents` |
+| Codex | `.codex/skills`, `.codex/agents` | les mêmes |
+| Gemini | `.gemini/skills`, `.gemini/agents`, extensions | `.gemini/skills`, `.gemini/agents` |
+
+Un même nom à deux endroits n'est montré qu'une fois. Mergerie les **lit** — il n'y écrit
 jamais rien. Un dépôt non cloné est signalé plutôt que passé sous silence.
 
 Dans la modale de session, ils se **cochent** ; les skills cochés ouvrent la demande (`/mon-skill`), et
-ceux qui refusent le `/` sont nommés en toutes lettres. Dans le champ de demande comme dans un champ de
+ceux qui refusent le `/` sont nommés en toutes lettres. Un skill que l'agent ne charge pas lui-même est recopié dans la demande. Dans le champ de demande comme dans un champ de
 suivi, taper **« / »** propose les skills, **« @ »** les sous-agents — rien ne s'insère sans une
 sélection explicite, et Échap ferme le menu sans fermer la fenêtre.
 

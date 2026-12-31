@@ -121,7 +121,7 @@ function majOmbreSousAgents(defs) {
   const el = $('#agentSubagentShadow');
   if (!el) return;
   const noms = defs ? Object.keys(defs) : [];
-  const fichiers = (skillsCache.items || []).filter((x) => x.kind === 'agent').map((x) => x.name);
+  const fichiers = (skillsCache.items || []).filter((x) => x.kind === 'agent' && (!x.cli || x.cli === 'claude')).map((x) => x.name);
   const collision = noms.filter((n) => fichiers.includes(n));
   el.hidden = !collision.length;
   el.textContent = collision.length ? tr('agents.warn.subagent-shadow', { list: collision.join(', ') }) : '';

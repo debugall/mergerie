@@ -2,7 +2,7 @@
 /* Découverte des skills et des sous-agents de fichier (spec agents §8.4).
  *
  * Un skill est un DOSSIER sur le disque (`<nom>/SKILL.md`), un sous-agent de fichier un
- * `.claude/agents/<nom>.md` : ni l'un ni l'autre n'a de place en base, parce que la vérité
+ * `agents/<nom>.md`, dans le dossier de chaque outil (`.claude`, `.copilot`, `.codex`, `.gemini`, `.agents`) : ni l'un ni l'autre n'a de place en base, parce que la vérité
  * est le disque et que la recopier ferait diverger les deux. Mergerie les LIT, les liste, et
  * ne les écrit jamais — écrire dans le `.claude/` d'un dépôt ou de l'utilisateur est un
  * interdit de la spécification (§18).
@@ -34,13 +34,21 @@ function homeDir() {
    fichier plus exotique doit dégrader vers « pas de frontmatter » plutôt que faire échouer un
    scan qui liste vingt autres skills corrects. */
 function lireFrontmatter(texte) {
-  const s = String(texte || '');
+  const s = String(texte || '').replace(/^\uFEFF/, '');      // un fichier enregistré sous Windows
   const m = s.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!m) return { data: {}, corps: s };
   const data = {};
-  for (const ligne of m[1].split(/\r?\n/)) {
-    const mm = ligne.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+  const lignes = m[1].split(/\r?\n/);
+  for (let i = 0; i < lignes.length; i += 1) {
+    const mm = lignes[i].match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
     if (!mm) continue;
+    // `description: >-` puis des lignes en retrait : le texte est dessous.
+    if (/^[>|][+-]?\d?$/.test(mm[2].trim())) {
+      const suite = [];
+      while (i + 1 < lignes.length && (/^\s+\S/.test(lignes[i + 1]) || !lignes[i + 1].trim())) { i += 1; suite.push(lignes[i].trim()); }
+      data[mm[1]] = suite.filter(Boolean).join(' ');
+      continue;
+    }
     data[mm[1]] = mm[2].trim().replace(/^["']|["']$/g, '');
   }
   return { data, corps: s.slice(m[0].length) };
@@ -54,11 +62,21 @@ function outilsDe(v) {
   return String(v).replace(/^\[|\]$/g, '').split(/[,\s]+/).map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
-function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, kind }) {
+/* Un sous-agent Codex est un TOML : ses clés simples du premier niveau (nom, description), rien d'autre. */
+function lireToml(texte) {
+  const data = {};
+  const tete = String(texte || '').replace(/^\uFEFF/, '').split(/^\s*\[/m)[0];
+  for (const m of tete.matchAll(/^\s*(name|description)\s*=\s*(?:"""([\s\S]*?)"""|'''([\s\S]*?)'''|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')/gm)) {
+    data[m[1]] = (m[2] ?? m[3] ?? (m[4] !== undefined ? m[4].replace(/\\(["\\])/g, '$1') : m[5])).replace(/\s+/g, ' ').trim();
+  }
+  return { data, corps: '' };
+}
+
+function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, kind, cli }) {
   let texte = '';
   try { texte = fs.readFileSync(fichier, 'utf8'); } catch { return null; }
-  const { data, corps } = lireFrontmatter(texte);
-  return {
+  const { data, corps } = fichier.endsWith('.toml') ? lireToml(texte) : lireFrontmatter(texte);
+  const item = {
     name: String(data.name || nomDefaut).trim(),
     description: String(data.description || premiereLigne(corps) || '').slice(0, 300),
     source,
@@ -66,6 +84,7 @@ function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, ki
     project: project || null,
     path: cheminAffiche,
     kind,
+    cli,
     /* Deux drapeaux qui changent la façon dont on s'en sert : `user-invocable: false` interdit
        le `/nom` dans la demande (il faut alors le nommer en toutes lettres), et
        `disable-model-invocation: true` dit que l'agent ne le choisira jamais de lui-même. */
@@ -73,39 +92,108 @@ function lireUn(fichier, { nomDefaut, source, repoId, project, cheminAffiche, ki
     modelInvocable: String(data['disable-model-invocation'] ?? '') !== 'true',
     tools: outilsDe(data['allowed-tools'] != null ? data['allowed-tools'] : data.tools),
   };
+  // Le chemin réel, pour en recopier le texte : non énumérable, il ne part jamais à l'écran.
+  return Object.defineProperty(item, 'fichier', { value: fichier });
 }
 
 function listerDossier(dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
 }
 
-// Les skills d'une racine `.claude` : `<racine>/skills/<nom>/SKILL.md`.
-function skillsDe(racine, meta) {
-  const out = [];
-  for (const e of listerDossier(path.join(racine, 'skills'))) {
-    if (!e.isDirectory()) continue;
-    const f = path.join(racine, 'skills', e.name, 'SKILL.md');
-    if (!fs.existsSync(f)) continue;
-    const x = lireUn(f, { ...meta, nomDefaut: e.name, kind: 'skill', cheminAffiche: `${meta.prefixe}/.claude/skills/${e.name}/SKILL.md` });
-    // Le dossier, pas le `name:` du frontmatter : c'est lui qui retrouve le fichier pour en recopier le texte.
-    if (x) out.push({ ...x, dossier: e.name });
-  }
-  return out;
+/* OÙ CHAQUE OUTIL RANGE LES SIENS. Vérifié dans l'aide de Copilot CLI (`copilot skill --help`), le code de Gemini CLI et la
+   documentation de Codex. `.agents/skills` est l'emplacement commun aux trois. `.codex/skills` est l'ancien de Codex.
+   L'ORDRE COMPTE : un même nom à deux endroits n'est montré qu'une fois, le premier — `.claude` d'abord, le seul que
+   Mergerie sait faire charger par son `/nom`. */
+const LIEUX = [
+  { cli: 'claude', depot: '.claude', home: '.claude', agents: /\.md$/ },
+  { cli: 'commun', depot: '.agents', home: '.agents' },
+  { cli: 'copilot', depot: '.github', home: '.copilot', env: 'COPILOT_HOME', agents: /(?:\.agent)?\.md$/ },
+  { cli: 'codex', depot: '.codex', home: '.codex', env: 'CODEX_HOME', agents: /\.toml$/ },
+  { cli: 'gemini', depot: '.gemini', home: '.gemini', env: 'GEMINI_CLI_HOME', sousEnv: '.gemini', agents: /\.md$/ },
+];
+
+/* UN LIEN SYMBOLIQUE COMPTE : partager un skill entre deux outils se fait souvent par un lien. Dans un DÉPÔT, il ne doit
+   pas sortir du clone : le texte d'un skill part dans une demande, et un lien vers `~/.ssh` y mettrait une clé. */
+function lisible(fichier, borne) {
+  try {
+    const vrai = fs.realpathSync(fichier);
+    if (!fs.statSync(vrai).isFile()) return false;
+    return !borne || vrai.startsWith(fs.realpathSync(borne) + path.sep);
+  } catch { return false; }
 }
 
-// Les sous-agents de fichier : `<racine>/agents/<nom>.md`.
-function sousAgentsDe(racine, meta) {
+// Les skills d'un dossier : `<dossier>/<nom>/SKILL.md`. `affiche` : ce dossier, tel qu'on le montre.
+function skillsDans(dossier, affiche, meta) {
   const out = [];
-  for (const e of listerDossier(path.join(racine, 'agents'))) {
-    if (!e.isFile() || !e.name.endsWith('.md')) continue;
-    const nom = e.name.replace(/\.md$/, '');
-    const x = lireUn(path.join(racine, 'agents', e.name), {
-      ...meta, nomDefaut: nom, kind: 'agent', cheminAffiche: `${meta.prefixe}/.claude/agents/${e.name}`,
-    });
+  for (const e of listerDossier(dossier)) {
+    const f = path.join(dossier, e.name, 'SKILL.md');
+    if (!lisible(f, meta.borne)) continue;
+    const x = lireUn(f, { ...meta, nomDefaut: e.name, kind: 'skill', cheminAffiche: `${affiche}/${e.name}/SKILL.md` });
     if (x) out.push(x);
   }
   return out;
 }
+
+// Les sous-agents de fichier d'un dossier : `<dossier>/<nom>.md` (ou l'extension de l'outil).
+function sousAgentsDans(dossier, affiche, meta, motif) {
+  const out = [];
+  for (const e of listerDossier(dossier)) {
+    const f = path.join(dossier, e.name);
+    if (!motif.test(e.name) || !lisible(f, meta.borne)) continue;
+    const x = lireUn(f, { ...meta, nomDefaut: e.name.replace(motif, ''), kind: 'agent', cheminAffiche: `${affiche}/${e.name}` });
+    if (x) out.push(x);
+  }
+  return out;
+}
+
+const jsonDe = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
+
+/* Ce que le HOME porte en plus : les dossiers ajoutés par `copilot skill add <dossier>`, les plugins de Copilot
+   (`installed-plugins/<source>/<plugin>/skills`) et les extensions de Gemini (`extensions/<nom>/skills`). */
+function enPlus(cli, racine, affiche, meta) {
+  if (cli === 'gemini') {
+    return listerDossier(path.join(racine, 'extensions'))
+      .flatMap((e) => skillsDans(path.join(racine, 'extensions', e.name, 'skills'), `${affiche}/extensions/${e.name}/skills`, meta));
+  }
+  if (cli !== 'copilot') return [];
+  const ajoutes = jsonDe(path.join(racine, 'settings.json')).skillDirectories;
+  const home = homeDir();
+  const out = (Array.isArray(ajoutes) ? ajoutes : []).filter((d) => typeof d === 'string' && d).flatMap((d) => {
+    const abs = d.startsWith('~') ? path.join(home, d.slice(1)) : d;
+    return path.isAbsolute(abs) ? skillsDans(abs, abs.startsWith(home + path.sep) ? `~${abs.slice(home.length)}` : abs, meta) : [];
+  });
+  const plugins = path.join(racine, 'installed-plugins');
+  for (const a of listerDossier(plugins)) {
+    for (const b of listerDossier(path.join(plugins, a.name))) {
+      out.push(...skillsDans(path.join(plugins, a.name, b.name, 'skills'), `${affiche}/installed-plugins/${a.name}/${b.name}/skills`, meta));
+    }
+  }
+  return out;
+}
+
+const sansDoublon = (items) => {
+  const vus = new Set();
+  return items.filter((x) => { const k = `${x.kind}|${x.name}`; if (vus.has(k)) return false; vus.add(k); return true; });
+};
+
+// Tout ce qu'un dossier de dépôt porte, outil par outil.
+const duDepot = (dir, meta) => sansDoublon(LIEUX.flatMap((l) => {
+  const m = { ...meta, cli: l.cli, borne: dir };
+  const [racine, affiche] = [path.join(dir, l.depot), `${meta.prefixe}/${l.depot}`];
+  return [...skillsDans(path.join(racine, 'skills'), `${affiche}/skills`, m),
+    ...(l.agents ? sousAgentsDans(path.join(racine, 'agents'), `${affiche}/agents`, m, l.agents) : [])];
+}));
+
+/* Tout ce que le home porte. Un outil dont le dossier est déplacé par sa variable (`COPILOT_HOME`…) est suivi, sauf en test. */
+const duHome = (meta) => sansDoublon(LIEUX.flatMap((l) => {
+  const m = { ...meta, cli: l.cli };
+  const ailleurs = !process.env.MERGERIE_CLAUDE_HOME && l.env && process.env[l.env];
+  const racine = ailleurs ? path.join(ailleurs, l.sousEnv || '') : path.join(homeDir(), l.home);
+  const affiche = ailleurs ? `$${l.env}${l.sousEnv ? `/${l.sousEnv}` : ''}` : `~/${l.home}`;
+  return [...skillsDans(path.join(racine, 'skills'), `${affiche}/skills`, m),
+    ...(l.agents ? sousAgentsDans(path.join(racine, 'agents'), `${affiche}/agents`, m, l.agents) : []),
+    ...enPlus(l.cli, racine, affiche, m)];
+}));
 
 /* Scan complet. `repos` : les dépôts à regarder (déjà filtrés par l'appelant). Rend aussi les
    projets NON CLONÉS : c'est la seule façon d'expliquer une liste courte. */
@@ -117,14 +205,11 @@ function scanBrut({ repos, cfg }) {
     try { dir = git.cloneDirFor(cfg, repo); } catch { dir = null; }
     if (!dir || !fs.existsSync(dir)) { uncloned.push(repo.project); continue; }
     const meta = { source: 'repo', repoId: repo.id, project: repo.project, prefixe: repo.project };
-    items.push(...skillsDe(path.join(dir, '.claude'), meta));
-    items.push(...sousAgentsDe(path.join(dir, '.claude'), meta));
+    items.push(...duDepot(dir, meta));
   }
   // Le home de l'utilisateur. Chemins affichés relatifs au home : un chemin absolu n'apprend
   // rien de plus et met le nom du compte à l'écran.
-  const home = { source: 'user', repoId: null, project: null, prefixe: '~' };
-  items.push(...skillsDe(path.join(homeDir(), '.claude'), home));
-  items.push(...sousAgentsDe(path.join(homeDir(), '.claude'), home));
+  items.push(...duHome({ source: 'user', repoId: null, project: null }));
   return { items, uncloned };
 }
 
@@ -155,22 +240,13 @@ git.surClone(invalidate);
  * `/nom` ne marche que là où le CLI CHARGE le skill : Claude Code (`backend === 'claude'`), et
  * seulement s'il le trouve — le home de l'utilisateur, ou le dépôt où l'agent travaille
  * (`natifs` : les dépôts dont l'agent a la copie de travail pour dossier). Une session à deux
- * dépôts lançait le `/nom` d'un skill de A chez l'agent de B, et Copilot, Codex ou Gemini ne
- * lisent pas `.claude/skills` : la demande commençait par une commande qui ne menait à rien.
+ * dépôts lançait le `/nom` d'un skill de A chez l'agent de B, et Claude Code ne lit ni `.copilot`
+ * ni `.agents` : la demande commençait par une commande qui ne menait à rien.
  * Hors de ces cas, le skill est RECOPIÉ dans la demande, borné — c'est ce que fait déjà le
  * diagnostic de la chaîne, et ça vaut pour n'importe quel CLI et n'importe quel dossier.
  * Un skill qui refuse le `/nom` est nommé en toutes lettres quand il est chargé. */
-function texteDuSkill(s, { repos, cfg }) {
-  let base = null;
-  if (s.source === 'user') base = homeDir();
-  else {
-    const repo = (repos || []).find((r) => r.id === s.repo_id);
-    try { base = repo ? git.cloneDirFor(cfg, repo) : null; } catch { base = null; }
-  }
-  if (!base || !s.dossier) return null;
-  try {
-    return lireFrontmatter(fs.readFileSync(path.join(base, '.claude', 'skills', s.dossier, 'SKILL.md'), 'utf8')).corps.trim();
-  } catch { return null; }
+function texteDuSkill(s) {
+  try { return lireFrontmatter(fs.readFileSync(s.fichier, 'utf8')).corps.trim(); } catch { return null; }
 }
 
 function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
@@ -184,9 +260,9 @@ function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
       && (x.repo_id || null) === ((c && c.repo_id) || null)
       && x.kind === 'skill');
     if (!s) continue;
-    const natif = backend === 'claude' && (s.source === 'user' || (natifs || []).includes(s.repo_id));
+    const natif = backend === 'claude' && s.cli === 'claude' && (s.source === 'user' || (natifs || []).includes(s.repo_id));
     if (natif) { charges.push(s.userInvocable ? `/${s.name}` : t('agents.prompt.use-skill', { name: s.name })); continue; }
-    const corps = texteDuSkill(s, { repos, cfg });
+    const corps = texteDuSkill(s);
     recopies.push(corps
       ? [t('agents.prompt.skill-inline', { name: s.name, path: s.path }), '<<<', corps, '>>>'].join('\n')
       : t('agents.prompt.use-skill', { name: s.name }));
@@ -199,8 +275,15 @@ function ligneSkills(choisis, { repos, cfg, backend = null, natifs = [] }) {
    corps recopié. */
 function skillsDuDossier(dir, project) {
   if (!dir) return [];
-  return skillsDe(path.join(dir, '.claude'), { source: 'repo', repoId: null, project, prefixe: dir })
+  return duDepot(dir, { source: 'repo', repoId: null, project, prefixe: dir }).filter((x) => x.kind === 'skill')
     .map((x) => ({ name: x.name, description: x.description, path: x.path, project }));
 }
 
-module.exports = { scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };
+/* Le texte d'un skill d'un dépôt, par son nom — où que ce dépôt le range. */
+function texteSkillDepot(dir, nom) {
+  const s = dir ? duDepot(dir, { source: 'repo', repoId: null, project: null, prefixe: '' })
+    .find((x) => x.kind === 'skill' && (x.name === nom || path.basename(path.dirname(x.fichier)) === nom)) : null;
+  return s ? texteDuSkill(s) : null;
+}
+
+module.exports = { texteSkillDepot, scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };

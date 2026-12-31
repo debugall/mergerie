@@ -77,7 +77,8 @@ function acMaj(el) {
     acRendre();
     return;
   }
-  const items = skillsCache.items || [];
+  // `/nom` et `@nom` sont chargés par Claude Code, depuis `.claude` : ceux des autres outils se cochent, ils sont recopiés.
+  const items = (skillsCache.items || []).filter((x) => !x.cli || x.cli === 'claude');
   const source = j.signe === '/'
     // `user-invocable: false` interdit le `/nom` : le proposer serait proposer une commande
     // que le CLI refusera.

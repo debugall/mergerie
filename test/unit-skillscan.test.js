@@ -194,6 +194,83 @@ describe('skillscan : la ligne de skills du prompt', () => {
   });
 });
 
+describe('skillscan : Copilot, Codex et Gemini', () => {
+  const home = path.join(tmp, 'home');
+  const sk = (p, nom, corps = '') => ecrire(path.join(p, nom, 'SKILL.md'), `---\nname: ${nom}\ndescription: d de ${nom}\n---\n${corps}`);
+  const r = () => { skillscan.invalidate(); return skillscan.scan({ repos: [repoApi], cfg }); };
+  const depot2 = path.join(tmp, 'depot2');
+
+  test('les skills du home de chaque outil, ses dossiers ajoutés, ses plugins et ses extensions', () => {
+    const ajoute = path.join(tmp, 'mes-skills');
+    sk(path.join(home, '.agents/skills'), 'commun-1');
+    sk(path.join(home, '.copilot/skills'), 'cop-1', 'Corps de cop-1.');
+    sk(ajoute, 'cop-ajoute');
+    ecrire(path.join(home, '.copilot/settings.json'), JSON.stringify({ skillDirectories: [ajoute, 42, 'relatif'] }));
+    sk(path.join(home, '.copilot/installed-plugins/marche/plug/skills'), 'cop-plugin');
+    sk(path.join(home, '.codex/skills'), 'codex-1');
+    sk(path.join(home, '.gemini/skills'), 'gem-1');
+    sk(path.join(home, '.gemini/extensions/ext/skills'), 'gem-ext');
+    const x = r();
+    const chemin = (n) => (parNom(x, n) || {}).path;
+    assert.equal(chemin('commun-1'), '~/.agents/skills/commun-1/SKILL.md');
+    assert.equal(chemin('cop-1'), '~/.copilot/skills/cop-1/SKILL.md');
+    assert.ok(chemin('cop-ajoute'));
+    assert.equal(chemin('cop-plugin'), '~/.copilot/installed-plugins/marche/plug/skills/cop-plugin/SKILL.md');
+    assert.equal(chemin('codex-1'), '~/.codex/skills/codex-1/SKILL.md');
+    assert.equal(chemin('gem-1'), '~/.gemini/skills/gem-1/SKILL.md');
+    assert.equal(chemin('gem-ext'), '~/.gemini/extensions/ext/skills/gem-ext/SKILL.md');
+    assert.ok(!JSON.stringify(x).includes('"fichier"'), 'le chemin réel ne part pas à l’écran');
+  });
+
+  test('leurs sous-agents, dans le format de chacun', () => {
+    ecrire(path.join(home, '.copilot/agents/relecteur-cop.agent.md'), '---\ndescription: Relit.\n---\n');
+    ecrire(path.join(home, '.codex/agents/cx.toml'), 'name = "explorateur-cx"\ndescription = "Lit \\"tout\\"."\ndeveloper_instructions = """\nx\n"""\n[mcp]\nname = "autre"\n');
+    ecrire(path.join(home, '.gemini/agents/gm.md'), '---\nname: testeur-gm\ndescription: Teste.\n---\n');
+    const x = r();
+    assert.equal(parNom(x, 'relecteur-cop').kind, 'agent');
+    assert.equal(parNom(x, 'explorateur-cx').description, 'Lit "tout".');
+    assert.equal(parNom(x, 'testeur-gm').kind, 'agent');
+  });
+
+  test('dans un dépôt : .github, .agents, .codex, .gemini — et le texte se retrouve par le nom', () => {
+    sk(path.join(depot2, '.github/skills'), 'd-cop', 'Texte de d-cop.');
+    sk(path.join(depot2, '.agents/skills'), 'd-commun');
+    sk(path.join(depot2, '.gemini/skills'), 'd-gem');
+    assert.deepEqual(skillscan.skillsDuDossier(depot2, 'g/d').map((s) => s.name).sort(), ['d-commun', 'd-cop', 'd-gem']);
+    assert.equal(skillscan.texteSkillDepot(depot2, 'd-cop'), 'Texte de d-cop.');
+    assert.equal(skillscan.texteSkillDepot(depot2, '../d-cop'), null);
+  });
+
+  test('un même nom n’est montré qu’une fois, .claude d’abord', () => {
+    sk(path.join(home, '.copilot/skills'), 'perso');
+    const tous = r().items.filter((s) => s.name === 'perso');
+    assert.deepEqual(tous.map((s) => s.path), ['~/.claude/skills/perso/SKILL.md']);
+  });
+
+  test('un skill lié compte ; dans un dépôt, un lien qui sort du clone est ignoré', () => {
+    sk(path.join(tmp, 'ailleurs'), 'lie');
+    fs.symlinkSync(path.join(tmp, 'ailleurs/lie'), path.join(home, '.copilot/skills/lie'), 'junction');
+    assert.ok(parNom(r(), 'lie'));
+    fs.symlinkSync(path.join(tmp, 'ailleurs/lie'), path.join(depot2, '.github/skills/fuite'), 'junction');
+    sk(path.join(depot2, 'partage'), 'interne-lie');
+    fs.symlinkSync(path.join(depot2, 'partage/interne-lie'), path.join(depot2, '.github/skills/interne'), 'junction');
+    assert.equal(skillscan.texteSkillDepot(depot2, 'fuite'), null);
+    assert.notEqual(skillscan.texteSkillDepot(depot2, 'interne'), null);
+  });
+
+  test('Claude Code ne charge pas le skill d’un autre outil : il est recopié', () => {
+    skillscan.invalidate();
+    const ligne = skillscan.ligneSkills([{ name: 'cop-1', source: 'user', repo_id: null }], { repos: [repoApi], cfg, backend: 'claude' });
+    assert.ok(!ligne.startsWith('/cop-1'), ligne);
+    assert.match(ligne, /Corps de cop-1\./);
+  });
+
+  test('une description sur plusieurs lignes, un fichier Windows', () => {
+    const { data } = skillscan.lireFrontmatter('\uFEFF---\r\nname: w\r\ndescription: >-\r\n  Première ligne\r\n  et la suite.\r\ntools: Read\r\n---\r\n');
+    assert.deepEqual(data, { name: 'w', description: 'Première ligne et la suite.', tools: 'Read' });
+  });
+});
+
 describe('skillscan : lecture seule', () => {
   test('scanner n’écrit rien dans les .claude', () => {
     // L'interdit le plus net de la spécification : Mergerie lit ces dossiers, il ne les touche pas.

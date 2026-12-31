@@ -18,7 +18,6 @@
    ses tours et la chaîne en enchaînerait 2 × N. Au-delà, c'est à l'utilisateur. Une correction demandée à la main
    (« Corriger avec l'agent ») ne compte pas dans le plafond de la chaîne : c'est l'utilisateur qui la veut. */
 const fs = require('node:fs');
-const path = require('node:path');
 const db = require('../db');
 const git = require('../git/git');
 const skillscan = require('../agent/skillscan');
@@ -67,8 +66,8 @@ function texteSkill(skill) {
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(skill.repo_id);
   if (!repo) return null;
   try {
-    const f = path.join(git.cloneDirFor(getConfig(), repo), '.claude', 'skills', skill.name, 'SKILL.md');
-    return { project: repo.project, corps: skillscan.lireFrontmatter(fs.readFileSync(f, 'utf8')).corps.trim() };
+    const corps = skillscan.texteSkillDepot(git.cloneDirFor(getConfig(), repo), skill.name);
+    return corps === null ? null : { project: repo.project, corps };
   } catch { return null; }
 }
 
