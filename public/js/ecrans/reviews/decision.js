@@ -33,6 +33,8 @@ const ORDRE_ETATS = ['open', 'uncertain', 'disappeared', 'fixed', 'rejected', 'r
 /* Où mène chaque lien : un élément DÉJÀ présent dans le rapport, cliqué (`clic`) ou rejoint (`vers`). */
 const DECISION_CIBLES = {
   verif: { clic: '#reportDetail .meta [data-vreport]' },
+  // Une raison qui nomme SA vérification l'ouvre, elle — la pastille, elle, ne montre que la plus grave.
+  verifid: { ouvrir: (b) => openVerifyReport(Number(b.dataset.verification)) },
   conflict: { clic: '#reportDetail [data-mr-conflit]' },
   stale: { clic: '#aStaleRe' },
   verify: { clic: '#aVerify' },
@@ -51,6 +53,11 @@ const rdNombre = (n) => ({ n, count: n });
 
 /** La phrase d'une raison (blocage, inconnue, décision, information) et où elle mène. */
 function phraseDecision(x) {
+  const p = phraseBrute(x);
+  // Une raison de vérification qui porte son identifiant mène à elle, plus à la pastille.
+  return p.go === 'verif' && x.verification ? { ...p, go: 'verifid', verification: x.verification } : p;
+}
+function phraseBrute(x) {
   switch (x.code) {
     case 'conflict': return { texte: tr('report.decision.b.conflict'), go: 'conflict' };
     case 'verifier-red': return {
@@ -66,8 +73,8 @@ function phraseDecision(x) {
     case 'compromised': return { texte: tr('report.decision.u.compromised') };
     case 'no-verifier': return { texte: tr('report.decision.u.no-verifier') };
     case 'no-verification': return { texte: tr('report.decision.u.no-verification'), go: 'verify' };
-    case 'verification-stale': return { texte: tr('report.decision.u.verification-stale'), go: 'verif' };
-    case 'verify-error': return { texte: tr('report.decision.u.verify-error'), go: 'verif' };
+    case 'verification-stale': return { texte: x.verifier ? tr('report.decision.u.verification-stale-v', { verifier: x.verifier }) : tr('report.decision.u.verification-stale'), go: 'verif' };
+    case 'verify-error': return { texte: x.verifier ? tr('report.decision.u.verify-error-v', { verifier: x.verifier }) : tr('report.decision.u.verify-error'), go: 'verif' };
     // Les mots du rapport : « bloquant », « majeur » — chacun avec son nombre.
     case 'uncertain': return { texte: [x.blocker ? tr('report.decision.t.uncertain-blocker', rdNombre(x.blocker)) : '', x.major ? tr('report.decision.t.uncertain-major', rdNombre(x.major)) : ''].filter(Boolean).join(' · '), go: 'findings' };
     case 'disappeared': return { texte: [x.blocker ? tr('report.decision.t.disappeared-blocker', rdNombre(x.blocker)) : '', x.major ? tr('report.decision.t.disappeared-major', rdNombre(x.major)) : ''].filter(Boolean).join(' · '), go: 'findings' };
@@ -88,9 +95,10 @@ function phraseDecision(x) {
 }
 const itemDecision = (x, cls = '') => {
   const p = phraseDecision(x);
-  if (p.html) return `<button type="button" class="rd-item rd-lien" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}" title="${esc(p.texte)}">${p.html}</button>`;
+  const verif = p.verification ? ` data-verification="${Number(p.verification)}"` : '';
+  if (p.html) return `<button type="button" class="rd-item rd-lien" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${verif} title="${esc(p.texte)}">${p.html}</button>`;
   return p.go
-    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${p.probe ? ` data-probe="${Number(p.probe)}"` : ''}>${esc(p.texte)}</button>`
+    ? `<button type="button" class="rd-item rd-lien ${cls}" data-decision-go="${p.go}" data-decision-code="${esc(x.code)}"${p.probe ? ` data-probe="${Number(p.probe)}"` : ''}${verif}>${esc(p.texte)}</button>`
     : `<span class="rd-item ${cls}" data-decision-code="${esc(x.code)}">${esc(p.texte)}</span>`;
 };
 

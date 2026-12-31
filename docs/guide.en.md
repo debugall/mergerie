@@ -731,7 +731,7 @@ overridden at launch**. A
 - **The decision, at the top of the report.** In the first zone, the **Decision** block
   answers four questions, always in the same order: *can it be merged?*, *what blocks?*, *what does it touch
   beyond the diff?*, *what is left to decide?*. The verdict takes one of four values, the first that applies:
-  - **Blocked** — a fact prevents the merge: conflict with the target branch; last verification red on the
+  - **Blocked** — a fact prevents the merge: conflict with the target branch; a verifier red on the
     current commit; broken base **with a branch that is red too** (nothing is attributable to it, but it cannot be called
     sound) — a **green** branch on a red base does not block, the block only mentions it; a blocker finding still
     open; score below the threshold (the convergence one, 8 by default); ticket that is not “in progress”.
@@ -741,6 +741,16 @@ overridden at launch**. A
   - **To decide** — a human judgement remains: a blocker or major finding that is **uncertain**, or **gone**
     while the code did not change; findings check not finished; convergence waiting for an answer.
   - **Ready** — none of the above.
+
+  **Every verifier counts.** The decision reads the last verification of *each* verifier that ran on the
+  merge request, not the last one across all verifiers: a verifier red on the current commit blocks even if
+  another one passed green after it, and a stale verifier makes the merge request unknown even if another is
+  green. “Ready” needs all of them up to date and green. Each reason names its verifier and opens **its**
+  verification; the badge in the list and the detail shows the most serious up-to-date verification. A
+  **branch** verification counts too when it saw the merge request's current commit: the one from a session's
+  validation chain (which usually runs before the merge request is opened), or a branch verification started
+  by hand. The chain's base side never counts; and as soon as the merge request gets a commit, these branch
+  verifications stop counting.
 
   Each reason is a link to what already exists: the verification report, the findings list, *Rerun
   (delta)*. The *Beyond the diff* line sums up in one sentence the overlaps, stacked merge requests,

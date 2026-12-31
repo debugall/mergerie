@@ -22,7 +22,7 @@
  * chargement des faits est en dessous. Rien n'est groupé par personne. L'outil ne merge rien : il informe. */
 const fs = require('fs');
 const db = require('../db');
-const verifyLib = require('../verify/verify');
+const { verificationsParMr } = require('../verify/verifs-mr');
 const { resumeParMr } = require('../verify/epreuve-resume');
 const jira = require('../integrations/jira');
 const { extractNote } = require('./note');
@@ -58,14 +58,20 @@ function decider(f) {
 
   // --- ce qui bloque : des faits
   if (f.hasConflicts) blockers.push({ code: 'conflict' });
-  const v = f.verification;
-  if (v && !v.stale && v.verdict === 'verified_fail') blockers.push({ code: 'verifier-red', verification: v.id, verifier: v.verifier_name || '', n: v.failed_count || 0 });
-  /* BASE ROUGE : la branche n'en est pas comptable. Si ELLE passe, rien ne bloque — elle est verte, et c'est la base
-     qu'il faut réparer : on le dit (`info`) sans toucher au verdict. Si elle est rouge aussi, sans rien qui lui soit
-     imputable, on ne peut pas la dire saine : la fusion attend que la base soit réparée. */
-  const baseRouge = v && !v.stale && v.verdict === 'broken_base';
-  if (baseRouge && !v.head_pass) blockers.push({ code: 'broken-base', verification: v.id, verifier: v.verifier_name || '' });
-  if (baseRouge && v.head_pass) info.push({ code: 'base-red-branch-green', verification: v.id, verifier: v.verifier_name || '' });
+  /* UNE VÉRIFICATION PAR VÉRIFICATEUR (`verifs-mr`) : chacune compte. Un rouge frais bloque même si un autre
+     vérificateur est passé vert après lui — « prête » exige que toutes soient fraîches et vertes. `verification`
+     (une seule) reste lue : c'est la forme des faits d'avant, et celle des tests à un vérificateur. */
+  const verifs = f.verifications || (f.verification ? [f.verification] : []);
+  const qui = (v) => ({ verification: v.id, verifier: v.verifier_name || '' });
+  for (const v of verifs) {
+    if (v.stale) continue;
+    if (v.verdict === 'verified_fail') blockers.push({ code: 'verifier-red', ...qui(v), n: v.failed_count || 0 });
+    /* BASE ROUGE : la branche n'en est pas comptable. Si ELLE passe, rien ne bloque — elle est verte, et c'est la base
+       qu'il faut réparer : on le dit (`info`) sans toucher au verdict. Si elle est rouge aussi, sans rien qui lui soit
+       imputable, on ne peut pas la dire saine : la fusion attend que la base soit réparée. */
+    if (v.verdict === 'broken_base' && !v.head_pass) blockers.push({ code: 'broken-base', ...qui(v) });
+    if (v.verdict === 'broken_base' && v.head_pass) info.push({ code: 'base-red-branch-green', ...qui(v) });
+  }
   const bloquants = (f.findings || []).filter((c) => c.etat === 'open' && c.severity === 'blocker').length;
   if (f.hasReview && bloquants) blockers.push({ code: 'blocker-open', n: bloquants });
   if (f.hasReview && f.note10 != null && f.note10 < base.threshold) blockers.push({ code: 'note-low', note: f.note10, seuil: base.threshold });
@@ -78,9 +84,11 @@ function decider(f) {
     if (f.reviewStale) unknowns.push({ code: 'review-stale' });
     if (f.compromised) unknowns.push({ code: 'compromised' });
   }
-  if (!v) unknowns.push({ code: f.verifiable ? 'no-verification' : 'no-verifier' });
-  else if (v.stale) unknowns.push({ code: 'verification-stale', verification: v.id });
-  else if (v.verdict !== 'verified_pass' && v.verdict !== 'verified_fail' && v.verdict !== 'broken_base') unknowns.push({ code: 'verify-error', verification: v.id });
+  if (!verifs.length) unknowns.push({ code: f.verifiable ? 'no-verification' : 'no-verifier' });
+  for (const v of verifs) {
+    if (v.stale) unknowns.push({ code: 'verification-stale', ...qui(v) });
+    else if (v.verdict !== 'verified_pass' && v.verdict !== 'verified_fail' && v.verdict !== 'broken_base') unknowns.push({ code: 'verify-error', ...qui(v) });
+  }
 
   // --- ce qui reste à décider : seuls les constats GRAVES changent le verdict
   if (f.hasReview) {
@@ -108,27 +116,6 @@ function decider(f) {
 /* ------------------------------------------------------------------ les faits, lus en base */
 
 const lireJson = (j, defaut) => { try { return j ? JSON.parse(j) : defaut; } catch { return defaut; } };
-
-/** La dernière vérification finie de chaque MR, avec sa péremption — la règle de l'écran (`estPerime`),
- *  qui regarde TOUTES les cibles : un lot dont une branche a bougé est périmé pour toutes. */
-function verificationsParMr(shaParMr) {
-  const par = new Map();
-  for (const v of db.prepare(`SELECT id, verdict, status, targets_json, imputable_json, head_run_json, verifier_id, verifier_name
-      FROM verification WHERE status IN ('done','error') ORDER BY id DESC LIMIT 300`).all()) {
-    const cibles = lireJson(v.targets_json, []);
-    for (const c of cibles) {
-      if (!c.mr_id || par.has(c.mr_id)) continue;
-      const nom = (v.verifier_id && (db.prepare('SELECT name FROM verifier WHERE id = ?').get(v.verifier_id) || {}).name) || v.verifier_name || '';
-      par.set(c.mr_id, {
-        id: v.id, verdict: v.status === 'error' ? 'verify_error' : v.verdict, stale: verifyLib.estPerime(cibles, shaParMr),
-        verifier_name: nom, failed_count: (lireJson(v.imputable_json, []) || []).length,
-        // `broken_base` couvre deux cas : la branche passe malgré une base rouge, ou les deux sont rouges sans rien d'imputable.
-        head_pass: (lireJson(v.head_run_json, null) || {}).status === 'pass',
-      });
-    }
-  }
-  return par;
-}
 
 /* LE DÉTAIL DU CONTRÔLE EST UNE DONNÉE NON FIABLE : il vient d'un agent, et voyage par le dépôt d'équipe. On n'en
    garde que la forme attendue — un objet, un verdict connu, des chaînes bornées, une ligne entière positive, une
@@ -187,7 +174,7 @@ function faitsParMr({ mrIds = null, statuts = null, seuil = 8 } = {}) {
   const tous = db.prepare('SELECT * FROM mr').all();
   const mrs = tous.filter((m) => (!mrIds || mrIds.includes(m.id)) && (!statuts || statuts.includes(m.status)));
   const shaParMr = Object.fromEntries(tous.map((m) => [m.id, m.current_sha]));
-  const verifs = verificationsParMr(shaParMr);
+  const verifs = verificationsParMr(mrIds || (statuts ? mrs.map((m) => m.id) : null), shaParMr);
   let epreuves = new Map();
   try { epreuves = resumeParMr(mrIds, shaParMr); } catch { epreuves = new Map(); }
   const couverts = new Set([
@@ -229,7 +216,7 @@ function faitsParMr({ mrIds = null, statuts = null, seuil = 8 } = {}) {
       compromised: !!(dernieres.get(m.id) || {}).compromised,
       hasConflicts: !!m.has_conflicts,
       ticketKey: cle || '', ticketCategory: (w && w.status_category) || m.ticket_jira_category || null, ticketStatus: (w && w.status) || m.ticket_jira_status || '',
-      verifiable: couverts.has(m.repo_id), verification: verifs.get(m.id) || null,
+      verifiable: couverts.has(m.repo_id), verifications: verifs.get(m.id) || [],
       findings: c.findings, outside: c.outside, findingsCheck: c.check,
       convergence: convergences.get(m.id) || null, drafts: brouillons.get(m.id) || 0,
       probe: epreuves.get(m.id) || null,

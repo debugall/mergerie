@@ -63,7 +63,7 @@ const plafondCassures = (cfg) => Math.min(10, Math.max(1, parseInt(cfg.probe_max
 const mrClose = (mr) => mr.status === 'done' || !!mr.closed_seen || !!mr.merged_at;
 
 /* La dernière vérification FINIE de CE vérificateur qui porte cette MR — pas la dernière de la MR tous vérificateurs
-   confondus (`decision.verificationsParMr`), qui pourrait être celle d'un autre. Lue à chaque ouverture de MR : les
+   confondus, qui pourrait être celle d'un autre (`verifs-mr` en garde une par vérificateur, pour la décision). Lue à chaque ouverture de MR : les
    seules colonnes utiles (pas le journal), l'index `(verifier_id, id)`, un préfiltre texte sur la cible — la
    comparaison exacte reste en JS — et un parcours sans borne arrêté à la première qui porte la MR. */
 function derniereVerification(verifierId, mrId) {

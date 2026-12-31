@@ -368,7 +368,7 @@ app.get('/api/mrs/:id', wrap(async (req, res) => {
     review_duration_ms: (db.prepare(`SELECT duration_ms FROM review_version
       WHERE mr_id = ? AND COALESCE(compromised, 0) = 0 ORDER BY version DESC LIMIT 1`).get(mr.id) || {}).duration_ms ?? null,
     verification: (() => {
-      const v = dernieresVerificationsParMr().get(mr.id);
+      const v = dernieresVerificationsParMr([mr.id]).get(mr.id);
       return v ? resumeVerification(detailVerification(v)) : null;
     })(),
     // Un vérificateur couvre-t-il ce dépôt ? Le bouton n'apparaît que si oui.

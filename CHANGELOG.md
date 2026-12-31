@@ -69,6 +69,12 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **A red verifier is no longer hidden by another that passed after it.** A merge request with two verifiers showed
+  only the last verification to finish, so a red one could read “ready”. Each verifier now counts, each reason names its
+  verifier, and the badge shows the most serious up-to-date verification.
+- **The validation chain of a session counts in its merge request's decision.** Its branch-side verifications ran
+  before the merge request existed and were never linked to it; they now count as long as the merge request is on the
+  commit they saw.
 - **Accented letters no longer turn into `�` now and then in what an agent writes**, in the log or in the report.
 - **A domain agent's age is counted on the branch chosen for each repository**, as are the commits handed to its update. Both
   looked at the default branch, so a map made on another branch could look up to date when it was not.

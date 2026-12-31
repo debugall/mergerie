@@ -45,7 +45,7 @@ app.get('/api/mrs/:id/resume', wrap((req, res) => {
   if (!mr) throw new Error(t('err.mr-introuvable'));
   const v = db.prepare(`SELECT note_value FROM review_version WHERE mr_id = ?
     ORDER BY version DESC LIMIT 1`).get(mr.id);
-  const verif = dernieresVerificationsParMr().get(mr.id);
+  const verif = dernieresVerificationsParMr([mr.id]).get(mr.id);
   res.json({
     iid: mr.iid, title: mr.title, project: mr.project, status: mr.status,
     closed: !!mr.closed_seen, author: mr.author || '',

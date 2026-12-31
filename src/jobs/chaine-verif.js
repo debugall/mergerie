@@ -65,7 +65,7 @@ const ecrire = (id, steps, status) => db.prepare('UPDATE verif_chaine SET steps_
 
 /* Les projets de la session qui ont du code poussé : la branche, sa base, et le commit produit. */
 function projets(taskId) {
-  return db.prepare(`SELECT tt.repo_id, tt.branch, tt.base_branch, tt.commit_sha FROM task_target tt
+  return db.prepare(`SELECT tt.repo_id, tt.branch, tt.base_branch, tt.commit_sha, tt.mr_iid FROM task_target tt
     WHERE tt.task_id = ? AND tt.commit_sha IS NOT NULL AND tt.branch IS NOT NULL ORDER BY tt.id`).all(Number(taskId))
     .filter((p, i, tous) => tous.findIndex((x) => x.repo_id === p.repo_id) === i);
 }
@@ -142,7 +142,10 @@ async function preparerCote(verifier, taskId, quoi, { tests = [] } = {}) {
   for (const p of siens.filter((x) => couverts.has(x.repo_id))) {
     // La branche : le commit même que la signature décrit — le vert dira ce qu'il a vu.
     const ref = quoi === 'base' ? `origin/${refDe(p)}` : p.commit_sha;
-    cibles.push({ repo_id: p.repo_id, mr_id: null, head_sha: ref, base_sha: null, branch: refDe(p), tag: null, mode: 'worktree' });
+    /* LE CÔTÉ BRANCHE PORTE SA MERGE REQUEST, quand la session la connaît (comme « Vérifier après ») : son verdict entre
+       dans l'en-tête de décision de la MR. Jamais le côté base — son verdict n'est pas celui de la MR. */
+    const mr = quoi === 'head' && p.mr_iid ? db.prepare('SELECT id FROM mr WHERE repo_id = ? AND iid = ?').get(p.repo_id, p.mr_iid) : null;
+    cibles.push({ repo_id: p.repo_id, mr_id: mr ? mr.id : null, head_sha: ref, base_sha: null, branch: refDe(p), tag: null, mode: 'worktree' });
   }
   /* LE VÉRIFICATEUR COUVRE DES DÉPÔTS DE LA SESSION : ses commandes « dans chaque dépôt » ne tournent que là (et dans
      le dépôt de tests où l'étape tests a écrit). Un autre dépôt qu'il couvre n'est préparé que si une commande

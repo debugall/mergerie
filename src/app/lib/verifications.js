@@ -7,6 +7,7 @@ const { t } = i18n;
 const jobs = require('../../jobs');
 const verifyLib = require('../../verify/verify');
 const verifyrun = require('../../verify/verifyrun');
+const verifsMr = require('../../verify/verifs-mr');
 const { mrById } = require('../http');
 const memo = require('../middleware/memo-requete');
 // Créer une vérification se fait dans `jobs/` : un enchaînement de vérificateurs (Git → Vérificateur) en lance aussi.
@@ -108,22 +109,22 @@ function resumeVerification(d) {
     lot_id: d.lot_id, lot_name: d.lot_name, finished_at: d.finished_at,
   };
 }
-/* Dernier verdict par MR. Une vérification porte sur PLUSIEURS merge requests quand c'est un
-   lot : le lien vit dans `targets_json`, pas dans une colonne — d'où le parcours. La borne à
-   300 suffit largement pour couvrir les MR ouvertes, et évite de relire tout l'historique. */
+/* LA VÉRIFICATION QUE MONTRE LA PASTILLE d'une MR (liste, détail, brief, sessions, Jira) : la plus grave des
+   vérifications fraîches de ses vérificateurs, pas la plus récente — un vert passé après un rouge frais ne le cache
+   plus. La lecture est celle de l'en-tête de décision (`verify/verifs-mr`), une seule. La ligne rendue est complète :
+   les appelants la passent à `detailVerification`. */
 function verifsParMrDuTour() {
   if (!memo.verifs) memo.verifs = dernieresVerificationsParMr();
   return memo.verifs;
 }
-function dernieresVerificationsParMr() {
+/** @param {number[]|null} [mrIds]  `null` : toutes  @returns {Map<number, any>} */
+function dernieresVerificationsParMr(mrIds = null) {
+  const sha = Object.fromEntries(db.prepare('SELECT id, current_sha FROM mr').all().map((m) => [m.id, m.current_sha]));
+  const choix = new Map();
+  for (const [mr, liste] of verifsMr.verificationsParMr(mrIds, sha)) choix.set(mr, verifsMr.plusGrave(liste).id);
+  const lignes = verifsMr.lignesParId([...choix.values()], '*');
   const par = new Map();
-  const lignes = db.prepare(`SELECT * FROM verification WHERE status IN ('done','error')
-    ORDER BY id DESC LIMIT 300`).all();
-  for (const v of lignes) {
-    let cibles = [];
-    try { cibles = JSON.parse(v.targets_json || '[]'); } catch { /* ligne illisible : ignorée */ }
-    for (const c of cibles) if (c.mr_id && !par.has(c.mr_id)) par.set(c.mr_id, v);
-  }
+  for (const [mr, id] of choix) if (lignes.has(id)) par.set(mr, lignes.get(id));
   return par;
 }
 /* ---------- Lots (§8) ------------------------------------------------------

@@ -756,7 +756,7 @@ Mergerie la lit, il ne la remplace pas.
   questions, toujours dans le même ordre : *peut-on fusionner ?*, *qu'est-ce qui bloque ?*, *quel impact
   hors du diff ?*, *que reste-t-il à décider ?*. Le verdict prend une valeur parmi quatre, la première qui
   s'applique :
-  - **Bloquée** — un fait empêche la fusion : conflit avec la branche cible ; dernière vérification rouge sur
+  - **Bloquée** — un fait empêche la fusion : conflit avec la branche cible ; un vérificateur rouge sur
     le commit courant ; base cassée **avec une branche rouge elle aussi** (rien ne lui est imputable, mais on ne peut pas la dire
     saine) — une branche **verte** sur une base rouge ne bloque pas, le bloc le signale seulement ; constat bloquant
     encore ouvert ; note sous le seuil (celui de la convergence, 8 par défaut) ; ticket qui n'est pas « en
@@ -767,6 +767,17 @@ Mergerie la lit, il ne la remplace pas.
   - **À décider** — il reste un jugement humain : un constat bloquant ou majeur **incertain**, ou **disparu**
     sans que le code ait changé ; contrôle des constats non abouti ; convergence en attente d'une réponse.
   - **Prête** — rien de ce qui précède.
+
+  **Chaque vérificateur compte.** La décision lit la dernière vérification de *chaque* vérificateur qui a
+  tourné sur la merge request, pas la dernière tous vérificateurs confondus : un vérificateur rouge sur le
+  commit courant bloque même si un autre est passé vert après lui, et un vérificateur périmé rend la merge
+  request inconnue même si un autre est vert. « Prête » demande que toutes soient à jour et vertes. Chaque
+  raison nomme son vérificateur et ouvre **sa** vérification ; la pastille de la liste et du détail montre la
+  plus grave des vérifications à jour. Une vérification de la **branche** compte aussi quand elle a vu le
+  commit courant de la merge request : celle de la chaîne de validation d'une session (qui tourne d'ordinaire
+  avant que la merge request soit ouverte), ou une vérification de branche lancée à la main. Le côté base de
+  la chaîne, lui, ne compte jamais ; et dès que la merge request reçoit un commit, ces vérifications de
+  branche cessent de compter.
 
   Chaque raison est un lien vers ce qui existe déjà : le rapport de vérification, la liste des constats,
   « Relancer (delta) ». La ligne *Hors du diff* reprend en une phrase les croisements, les merge requests

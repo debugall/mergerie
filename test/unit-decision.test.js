@@ -196,6 +196,65 @@ describe('La décision sur une merge request', () => {
     assert.deepEqual([f.etat, f.line, f.severity, f.file, f.title, f.raison], ['refuted', null, 'minor', null, '', '']);
   });
 
+  describe('plusieurs vérificateurs sur la même merge request', () => {
+    const A = (plus = {}) => ({ id: 11, verdict: 'verified_pass', stale: false, verifier_name: 'A', failed_count: 0, ...plus });
+    const B = (plus = {}) => ({ id: 12, verdict: 'verified_pass', stale: false, verifier_name: 'B', failed_count: 0, ...plus });
+    const avec = (...vs) => prete({ verification: undefined, verifications: vs });
+
+    test('A rouge frais + B vert frais : bloquée, au nom de A, qui mène à SA vérification', () => {
+      const r = d.decider(avec(A({ verdict: 'verified_fail', failed_count: 2 }), B()));
+      assert.equal(r.verdict, 'blocked');
+      assert.deepEqual(r.blockers.map((x) => [x.code, x.verifier, x.verification]), [['verifier-red', 'A', 11]]);
+    });
+    test('A vert + B vert : prête', () => {
+      assert.equal(d.decider(avec(A(), B())).verdict, 'ready');
+    });
+    test('A et B rouges : deux blocages', () => {
+      const r = d.decider(avec(A({ verdict: 'verified_fail' }), B({ verdict: 'verified_fail' })));
+      assert.deepEqual(r.blockers.map((x) => x.verifier), ['A', 'B']);
+    });
+    test('A vert frais + B périmé : inconnue, B nommé', () => {
+      const r = d.decider(avec(A(), B({ stale: true })));
+      assert.equal(r.verdict, 'unknown');
+      assert.deepEqual(r.unknowns.map((x) => [x.code, x.verifier, x.verification]), [['verification-stale', 'B', 12]]);
+    });
+    test('A vert + B en erreur : inconnue', () => {
+      const r = d.decider(avec(A(), B({ verdict: 'verify_error' })));
+      assert.equal(r.verdict, 'unknown');
+      assert.deepEqual(r.unknowns.map((x) => [x.code, x.verifier]), [['verify-error', 'B']]);
+    });
+    test('A base rouge et branche verte + B vert : prête, avec l’information', () => {
+      const r = d.decider(avec(A({ verdict: 'broken_base', head_pass: true }), B()));
+      assert.equal(r.verdict, 'ready');
+      assert.deepEqual(r.info.map((x) => [x.code, x.verifier]), [['base-red-branch-green', 'A']]);
+    });
+    test('un rouge PÉRIMÉ ne bloque pas, il rend la MR inconnue', () => {
+      const r = d.decider(avec(A({ verdict: 'verified_fail', stale: true }), B()));
+      assert.deepEqual([r.verdict, codes(r.blockers), codes(r.unknowns)], ['unknown', [], ['verification-stale']]);
+    });
+    test('aucune vérification : comme avant, selon que le dépôt est couvert ou non', () => {
+      assert.deepEqual(codes(d.decider(avec()).unknowns), ['no-verification']);
+      assert.deepEqual(codes(d.decider({ ...avec(), verifiable: false }).unknowns), ['no-verifier']);
+    });
+  });
+
+  describe('la vérification que montre la pastille', () => {
+    let plusGrave;
+    before(() => { ({ plusGrave } = require('../src/verify/verifs-mr')); });
+    const v = (id, verdict, plus = {}) => ({ id, verdict, stale: false, ...plus });
+    test('la plus grave des fraîches, pas la plus récente', () => {
+      assert.equal(plusGrave([v(9, 'verified_pass'), v(3, 'verified_fail')]).id, 3);
+      assert.equal(plusGrave([v(9, 'broken_base', { head_pass: true }), v(3, 'verify_error')]).id, 3);
+      assert.equal(plusGrave([v(9, 'verified_pass'), v(3, 'broken_base', { head_pass: false })]).id, 3);
+      assert.equal(plusGrave([v(9, 'verified_pass'), v(3, 'verified_pass')]).id, 9, 'à gravité égale, la plus récente');
+    });
+    test('un rouge périmé ne l’emporte pas sur un vert frais ; sans fraîche, la plus récente', () => {
+      assert.equal(plusGrave([v(9, 'verified_pass'), v(3, 'verified_fail', { stale: true })]).id, 9);
+      assert.equal(plusGrave([v(9, 'verified_pass', { stale: true }), v(3, 'verified_fail', { stale: true })]).id, 9);
+      assert.equal(plusGrave([]), null);
+    });
+  });
+
   test('la règle ne groupe ni ne trie rien par personne', () => {
     const src = lireSource('review/decision').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(src, /author|auteur|GROUP BY\s+\w*\.?(author|user)/i);
