@@ -234,6 +234,20 @@ function mockReport(prompt, cwd, meta = {}) {
     const lignes = Array.from({ length: n }, (_, i) => `${i + 1} | confirmed | dry-run`);
     return [`<<<VERDICTS ${nonce}`, ...lignes, `VERDICTS ${nonce}>>>`].join('\n');
   }
+  /* ÉPREUVE DU VÉRIFICATEUR (dry-run) : une cassure bien formée par ligne candidate citée dans le prompt
+     (`fichier:ligne`), dans le bloc à nonce demandé — `>=` → `>` si la ligne en porte un, sinon `true` → `false`,
+     sinon la ligne commentée n'est pas une cassure : on inverse le premier `===`. Le contrôle mécanique décide ensuite. */
+  if (kind === 'probe') {
+    const nonce = (String(prompt || '').match(/<<<PROBE (\S+)/) || [])[1] || 'dry-run';
+    const lignes = [];
+    for (const m of String(prompt || '').matchAll(/^- CAND (.+?):(\d+) :: (.*)$/gm)) {
+      const avant = m[3];
+      const apres = avant.includes('>=') ? avant.replace('>=', '>') : avant.includes('true') ? avant.replace('true', 'false')
+        : avant.includes('===') ? avant.replace('===', '!==') : avant.includes('&&') ? avant.replace('&&', '||') : null;
+      if (apres) lignes.push(JSON.stringify({ file: m[1], line: Number(m[2]), before: avant, after: apres, rule: 'dry-run' }));
+    }
+    return [`<<<PROBE ${nonce}`, ...lignes.slice(0, 10), `PROBE ${nonce}>>>`].join('\n');
+  }
   /* PASSE SÉCURITÉ (dry-run) : un constat sur le premier fichier de `git diff <base>...HEAD`, la base que
      le prompt impose — la file complète (prompt → bloc → constats préfixés → section) s'exerce sans agent. */
   if (kind === 'security') {

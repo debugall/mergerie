@@ -110,6 +110,13 @@ describe('La langue du jeu de démo', () => {
     for (const b of [bases.fr, bases.en]) {
       const non = (sql) => b.db.prepare(sql).get().c;
       assert.ok(non('SELECT COUNT(*) c FROM workspace_ticket') > 0);
+      // L'épreuve du vérificateur : la même épreuve « 3 sur 4 », une refusée, une ligne écartée, dans les deux langues.
+      assert.equal(non("SELECT COUNT(*) c FROM verifier_probe WHERE status = 'done'"), 1);
+      assert.equal(non("SELECT COUNT(*) c FROM verifier_probe_item WHERE outcome = 'detected'"), 3);
+      assert.equal(non("SELECT COUNT(*) c FROM verifier_probe_item WHERE outcome = 'refused' AND reason = 'fichier-test'"), 1);
+      assert.equal(non('SELECT COUNT(*) c FROM verifier_probe_dismissal'), 1);
     }
+    assert.notEqual(bases.fr.db.prepare('SELECT rule FROM verifier_probe_item WHERE position = 1').get().rule,
+      bases.en.db.prepare('SELECT rule FROM verifier_probe_item WHERE position = 1').get().rule, 'la règle est traduite');
   });
 });

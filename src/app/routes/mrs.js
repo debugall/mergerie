@@ -306,7 +306,7 @@ function originTask(mr) {
     label: row.label || String(row.prompt || '').slice(0, 60),
   };
 }
-app.get('/api/mrs/:id', wrap((req, res) => {
+app.get('/api/mrs/:id', wrap(async (req, res) => {
   const mr = mrById(Number(req.params.id));
   if (!mr) throw new Error(t('err.mr-introuvable'));
   const rev = db.prepare('SELECT * FROM review WHERE mr_id = ?').get(mr.id);
@@ -373,6 +373,12 @@ app.get('/api/mrs/:id', wrap((req, res) => {
     })(),
     // Un vérificateur couvre-t-il ce dépôt ? Le bouton n'apparaît que si oui.
     verifiable: !!db.prepare('SELECT 1 FROM verifier_repo WHERE repo_id = ?').get(mr.repo_id),
+    /* L'épreuve du vérificateur peut-elle être lancée ? Les conditions sans diff ni dossier : le bouton n'apparaît que
+       si oui, `POST /api/mrs/:id/probe` relit tout (et répond 409 avec la raison). */
+    probe: await (async () => {
+      try { const el = await require('../../verify/epreuve').eligibilite(mr.id); return { ok: el.ok, raison: el.raison }; }
+      catch { return { ok: false, raison: 'desactivee' }; }
+    })(),
     /* L'équipe partage-t-elle un dépôt de données ? Alors le rapport y a une adresse, et on
        peut publier ce LIEN sur la merge request plutôt que six cents lignes. Sans dépôt, le
        bouton n'aurait nulle part où pointer : il n'existe pas. */

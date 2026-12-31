@@ -76,6 +76,7 @@ const git = require('./git/git');
 const demoMode = require('./demo/mode');
 const verifyrun = require('./verify/verifyrun');
 const worktreeRevue = require('./review/worktree-revue');
+const epreuve = require('./verify/epreuve');
 const copilot = require('./agent/copilot');
 const agentprofile = require('./agent/profile');
 const agentschedule = require('./agent/schedule');
@@ -175,6 +176,7 @@ require('./app/routes/tasks-fil');
 require('./app/routes/tasks-reprise');
 require('./app/routes/tasks-tests');
 require('./app/routes/verifications');
+require('./app/routes/epreuves');
 require('./app/routes/verifiers');
 require('./app/middleware/erreurs');
 
@@ -336,6 +338,11 @@ const server = app.listen(PORT, HOST, () => {
   } catch (e) { console.log(`[store] rattrapage de format : ${e.message}`); }
   verifyrun.gcWorktrees((m) => console.log(`[verify] ${m}`));
   worktreeRevue.gc();   // les worktrees de review laissés par un arrêt brutal
+  /* L'épreuve du vérificateur : les HOME jetables qu'un arrêt brutal a laissés, et les notes de remise d'une épreuve
+     « in place » coupée — le dossier de l'utilisateur revient, sans lancer aucune commande du vérificateur. */
+  try { epreuve.gcHomes(); } catch (e) { console.log(`[epreuve] ${e.message}`); }
+  epreuve.reprendreRemises().then((n) => { if (n) console.log(`[epreuve] ${n} note(s) de remise reprise(s)`); })
+    .catch((e) => console.log(`[epreuve] ${e.message}`));
   annoncerPolitique();
   menage();
   /* COFFRE VERROUILLÉ : ce qui parle à la forge, à Jira ou aux plugins attend le mot de passe maître —

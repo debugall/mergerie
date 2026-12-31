@@ -160,6 +160,11 @@ try { db.exec('ALTER TABLE verification ADD COLUMN comment_targets TEXT'); } cat
    écrit aussi quand le run s'arrête en erreur (délai, arrêt) : c'est là qu'une relance retrouve ce qui avait réussi. */
 try { db.exec('ALTER TABLE verification ADD COLUMN reprise_de INTEGER'); } catch { /* déjà présente */ }
 try { db.exec('ALTER TABLE verification ADD COLUMN commands_json TEXT'); } catch { /* déjà présente */ }
+/* L'ÉPREUVE DU VÉRIFICATEUR (tranche 49) : trois réglages de POSTE — la fonction, le nombre de cassures (1–10), l'épreuve
+   dans le dossier de travail. Ici, avant le drain de `13-local-config` qui les déménage dans `local_config`. */
+try { db.exec("ALTER TABLE config ADD COLUMN probe_enabled TEXT DEFAULT '0'"); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE config ADD COLUMN probe_max INTEGER DEFAULT 4'); } catch { /* déjà présente */ }
+try { db.exec("ALTER TABLE config ADD COLUMN probe_in_place_enabled TEXT DEFAULT '0'"); } catch { /* déjà présente */ }
 
 /* Bases créées avant que le rapport ne devienne une archive : la table portait des clés
    étrangères bloquantes vers `verifier` et `lot`. SQLite ne sait pas modifier une contrainte,

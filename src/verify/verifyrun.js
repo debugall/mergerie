@@ -33,6 +33,7 @@ const isolation = require('./isolation');
 const limites = require('./limites');
 const politique = require('../core/politique');
 const { fluxDirect, masquerCouper, preparerMasques } = require('./sortie-direct');
+const { preparerEnvironnement } = require('./environnement-run');
 
 const WORKTREES_DIR = path.join(DATA_DIR, 'worktrees');
 // Copie de secours des fichiers suivis-mais-ignorés mis de côté le temps d'un run in place.
@@ -775,9 +776,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
 
   const aNettoyer = [];   // [{ clone, dir }]
   const aRestaurer = [];  // [{ workdir, refOrigine }] — mode in place
-  let homeIsole = null;   // HOME jetable d'un run automatique, effacé en fin de run
-  let proxy = null;       // proxy sortant à jeton d'un run isolé (P4), fermé en fin de run
-  let reseau = null;      // Linux : relais de la boucle locale vers la sandbox (P4), fermé en fin de run
+  let env = null;         // HOME jetable, proxy, relais et sandbox du run (`environnement-run`), fermés en fin de run
   let logs = '';
   const noter = (l) => { logs = `${logs}${l}\n`.slice(-verify.MAX_LOG); onLog(l); };
   // Pour les commandes : leur sortie en direct (`lancerUne`, `.ligne`), gardée ici aussi, écrite au journal sans
@@ -978,46 +977,17 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
        échappatoire. Le jeton de session local (lot B) ferme déjà l'API à ce processus ; c'est la
        protection qui reste ici. */
     const homeImpose = politiqueVerif.homeImpose();   // P4 : jetable même à la main, sous la politique
-    if (v.automatic || v.isolated_home || homeImpose) {
-      homeIsole = fs.mkdtempSync(path.join(ensureDir(path.join(DATA_DIR, 'tmp')), 'verif-home-'));
-      noter(t(v.automatic ? 'log.verify.home-isolated' : homeImpose && !v.isolated_home ? 'log.verify.home-isolated-policy' : 'log.verify.home-isolated-manual'));
-      politiqueVerif.preparerHome(homeIsole, noter, [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))],
-        { automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel') });
-    } else {
-      // Un run à la main voit le vrai HOME — dit ici, pour qu'un verdict surprenant se relise avec ça.
-      noter(t('log.verify.home-real'));
-    }
-    /* L'ISOLATION SYSTÈME (P4) : un proxy à jeton si des hôtes sont permis, et la sandbox de chaque commande,
-       construite sur les dossiers RÉELLEMENT préparés pour ce rôle (base ou tête). */
-    let bac = null;
-    let envSup = null;
-    if (isolation.exigee()) {
-      const hotes = politique.parametre('verificateurs', 'reseau_autorise') || [];
-      if (hotes.length) {
-        const dits = new Set();
-        proxy = await require('./proxy-verif').demarrer({ hotes, onRefus: (h) => { if (!dits.has(h)) { dits.add(h); noter(t('log.verify.proxy-refus', { hote: h })); } } });
-        envSup = { HTTP_PROXY: proxy.url, HTTPS_PROXY: proxy.url, http_proxy: proxy.url, https_proxy: proxy.url,
-          NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1' };
-      }
-      /* macOS : un dossier temporaire PROPRE AU RUN, dans son HOME jetable — `/tmp` est commun à tout le poste, et
-         sous `ports_locaux` une socket Unix n'est joignable que dans les dossiers du run (Linux a déjà son `/tmp`). */
-      if (process.platform === 'darwin' && homeIsole) {
-        const tmp = path.join(homeIsole, 'tmp');
-        fs.mkdirSync(tmp, { recursive: true });
-        envSup = { ...(envSup || {}), TMPDIR: tmp };
-      }
-      const docker = isolation.dockerPermis(verifier);
-      noter(t(docker ? 'log.verify.isolation-docker' : 'log.verify.isolation', { outil: isolation.disponible().outil, hotes: hotes.join(', ') || '—' }));
-      // Linux : la boucle locale de l'hôte, rouverte port par port dans l'espace réseau vide de la sandbox.
-      if (process.platform === 'linux') {
-        const regle = isolation.portRelaye(isolation.contexte({ repos: [], home: null, verifier, cfg, proxy, reseau: null }));
-        reseau = await isolation.ouvrirReseau(ensureDir(path.join(DATA_DIR, 'tmp')), proxy ? [proxy.port] : [], regle);
-      }
-      bac = (reposPrets) => isolation.contexte({ repos: reposPrets, home: homeIsole, verifier, cfg, proxy, reseau });
-    }
+    const homeJetable = !!(v.automatic || v.isolated_home || homeImpose);
+    /* Un run à la main voit le vrai HOME — dit au journal, pour qu'un verdict surprenant se relise avec ça. */
+    env = await preparerEnvironnement({
+      verifier, cfg, projets: [...new Set(cibles.map((c) => projetDe(c.repo_id)).filter(Boolean))], homeJetable,
+      automatique: !!v.automatic || (!!v.origine && v.origine !== 'manuel'), noter,
+      messageHome: t(!homeJetable ? 'log.verify.home-real' : v.automatic ? 'log.verify.home-isolated' : homeImpose && !v.isolated_home ? 'log.verify.home-isolated-policy' : 'log.verify.home-isolated-manual'),
+    });
+    const { bac, envSup } = env;
     const lancer = async (role, reposPrets) => {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: homeIsole, reprise: avant, bac, envSup });
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({
@@ -1078,9 +1048,7 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     return finir({ status: 'error', verdict: 'verify_error' });
   } finally {
     for (const { clone, dir } of aNettoyer) await retirerWorktree(clone, dir, () => {});
-    if (homeIsole) { try { fs.rmSync(homeIsole, { recursive: true, force: true }); } catch { /* best-effort */ } }
-    if (proxy) await proxy.fermer();
-    if (reseau) await reseau.fermer();
+    if (env) await env.fermer();
     /* Restauration garantie : c'est la promesse du mode in place. Elle passe AVANT tout le
        reste dans l'ordre des priorités — un échec ici est signalé de façon persistante. */
     const echecs = [];

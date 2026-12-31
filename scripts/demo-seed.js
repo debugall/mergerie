@@ -1687,6 +1687,54 @@ db.prepare(`INSERT INTO verification
         output_tail: L('TAP version 13\nok 1 - export › écrit le fichier\nnot ok 2 - export › reprend après une coupure réseau\n# fail 1', 'TAP version 13\nok 1 - export › writes the file\nnot ok 2 - export › resumes after a network outage\n# fail 1') }] }),
   JSON.stringify(echecsCmd), at(0.15), at(0.15), at(0.15));
 
+/* L'ÉPREUVE DU VÉRIFICATEUR, pour que la démo la montre : une vérification verte (TAP, un seul dépôt) sur une MR du
+   front, et une épreuve terminée « 3 sur 4 » — une cassure non détectée lisible, une refusée parce qu'elle visait un
+   fichier de test, et une ligne non détectée qu'un humain a écartée, avec sa raison. Réglage du poste activé : le
+   bouton « Éprouver le vérificateur » est dans le menu du rapport, et relancer joue les cassures simulées. */
+{
+  // Une MR du front DÉJÀ REVIEWÉE, hors du lot : c'est sur son rapport que l'en-tête « Décision » montre l'épreuve.
+  const mrEp = db.prepare(`SELECT mr.id, mr.current_sha AS sha, mr.source_branch FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE repo.project = 'groupe/webapp-front' AND mr.merged_at IS NULL AND EXISTS (SELECT 1 FROM review r WHERE r.mr_id = mr.id)
+      AND mr.id NOT IN (${membresLot.map((x) => Number(x.id)).join(',') || 0}) ORDER BY mr.id LIMIT 1`).get();
+  const cibles = [{ repo_id: repoIds['groupe/webapp-front'], mr_id: mrEp.id, head_sha: mrEp.sha, branch: mrEp.source_branch, mode: 'worktree' }];
+  const quand = at(0.25);
+  const verifEp = db.prepare(`INSERT INTO verification
+    (verifier_id, verifier_name, status, verdict, targets_json, head_run_json, imputable_json, started_at, finished_at, created_at)
+    VALUES (?,?,'done','verified_pass',?,?,'[]',?,?,?)`).run(cmdId, L('tests front (démo)', 'front tests (demo)'), JSON.stringify(cibles),
+    JSON.stringify({ version: 1, status: 'pass', total: 142, failed: [], duration_ms: 62000, detail_source: 'tap',
+      commands: [{ command: 'npm ci', code: 0, duration_ms: 31000, output_tail: '' }, { command: 'npm test', code: 0, duration_ms: 31000, output_tail: '# pass 142\n# fail 0' }] }),
+    quand, quand, quand).lastInsertRowid;
+  const fin = at(0.2);
+  const probeId = db.prepare(`INSERT INTO verifier_probe (mr_id, repo_id, verifier_id, verifier_name, verification_id, head_sha, mode, status,
+      control_json, detected, undetected, invalid, refused, agent, created_at, started_at, finished_at)
+    VALUES (?,?,?,?,?,?,'worktree','done',?,3,2,0,1,'demo',?,?,?)`).run(mrEp.id, repoIds['groupe/webapp-front'], cmdId, L('tests front (démo)', 'front tests (demo)'),
+    verifEp, mrEp.sha, JSON.stringify({ status: 'pass', failed: [], duration_ms: 61000 }), fin, fin, fin).lastInsertRowid;
+  const cle = (f, avant) => require('crypto').createHash('sha256').update(`${f}\u0000${String(avant).trim().replace(/\s+/g, ' ')}`).digest('hex');
+  const insIt = db.prepare(`INSERT INTO verifier_probe_item (probe_id, position, file, line, before, after, rule, line_key, outcome, reason, failed_tests_json, duration_ms)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const items = [
+    ['src/panier/prix.js', 42, '  if (quantite >= SEUIL_REMISE) return prixRemise(total);', '  if (quantite > SEUIL_REMISE) return prixRemise(total);',
+      L('limite décalée', 'off-by-one boundary'), 'undetected', null, []],
+    ['src/panier/prix.js', 57, '  return arrondi(total * (1 - taux), 2);', '  return arrondi(total * (1 + taux), 2);',
+      L('signe inversé', 'sign flipped'), 'detected', null, [L('panier › applique la remise au total', 'cart › applies the discount to the total')]],
+    ['src/auth/session.js', 18, '  if (!jeton || jeton.expire < maintenant) return null;', '  if (!jeton && jeton.expire < maintenant) return null;',
+      L('opérateur logique échangé', 'logical operator swapped'), 'detected', null, [L('session › refuse un jeton expiré', 'session › rejects an expired token')]],
+    ['src/auth/session.js', 31, '  const actif = true;', '  const actif = false;',
+      L('constante changée', 'constant changed'), 'detected', null, [L('session › reste active après rafraîchissement', 'session › stays active after refresh'), L('session › rafraîchit le jeton', 'session › refreshes the token')]],
+    ['src/journal/trace.js', 9, '  console.debug(`panier ${id}`);', '  // console.debug(`panier ${id}`);',
+      L('appel à effet retiré', 'side-effect call removed'), 'undetected', null, []],
+    ['test/panier/prix.test.js', 12, "  expect(prix(10)).toBe(9);", "  expect(prix(10)).toBe(10);",
+      L('test modifié', 'test changed'), 'refused', 'fichier-test', []],
+  ];
+  items.forEach(([file, line, before, after, rule, outcome, reason, failed], i) => {
+    insIt.run(probeId, i + 1, file, line, before, after, rule, cle(file, before), outcome, reason, JSON.stringify(failed), outcome === 'refused' ? null : 58000 + i * 1300);
+  });
+  db.prepare('INSERT INTO verifier_probe_dismissal (repo_id, file, line_key, reason, author, created_at) VALUES (?,?,?,?,?,?)')
+    .run(repoIds['groupe/webapp-front'], 'src/journal/trace.js', cle('src/journal/trace.js', '  console.debug(`panier ${id}`);'),
+      L('trace de mise au point, sans effet sur le comportement', 'debugging trace, no effect on behaviour'), 'Karim Belkacem', fin);
+  db.prepare("UPDATE local_config SET probe_enabled = '1' WHERE id = 1").run();
+}
+
 /* A26 — UN TEST INSTABLE, pour que la démo le montre. Deux runs sur le MÊME code : le premier
    trouve deux tests rouges, le second un seul. Celui qui a été vert une fois sans que rien
    n'ait bougé est instable — et le rapport le dit à côté de son nom. Les lignes à `test` NULL

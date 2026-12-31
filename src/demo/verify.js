@@ -65,8 +65,29 @@ function verdictSimule(verifier) {
   }
   return {
     verdict: 'verified_pass', base, imputable: [],
-    head: { version: 1, status: 'pass', total: 218, duration_ms: 91000 },
+    head: { version: 1, status: 'pass', total: 218, duration_ms: 91000, detail_source: 'tap' },
   };
 }
 
-module.exports = { isDemo, verdictSimule };
+/* L'ÉPREUVE DU VÉRIFICATEUR SIMULÉE : un témoin vert et quatre cassures fixes — trois vues par un test nommé, une que
+   personne ne surveille (la remise « à partir de 100 inclus », `>=` → `>`). Ni agent, ni worktree, ni commande. */
+function epreuveSimulee() {
+  return {
+    temoin: { status: 'pass', failed: [], duration_ms: 91000 },
+    items: [
+      { file: 'src/panier/prix.js', line: 42, before: '  return total >= 100 ? total * 0.9 : total;', after: '  return total > 100 ? total * 0.9 : total;',
+        rule: L('remise à partir de 100 inclus', 'discount from 100 inclusive'), outcome: 'undetected', failed: [] },
+      { file: 'src/panier/prix.js', line: 57, before: '  if (client.fidele && panier.total > 0) {', after: '  if (client.fidele || panier.total > 0) {',
+        rule: L('seul un client fidèle a le bonus', 'only a loyal customer gets the bonus'), outcome: 'detected',
+        failed: [L('prix › bonus réservé aux clients fidèles', 'price › bonus only for loyal customers')] },
+      { file: 'src/panier/stock.js', line: 18, before: '  return stock.disponible === true;', after: '  return stock.disponible === false;',
+        rule: L('un article sans stock ne se vend pas', 'an item out of stock is not sold'), outcome: 'detected',
+        failed: [L('stock › refuse un article épuisé', 'stock › refuses a sold-out item')] },
+      { file: 'src/panier/livraison.js', line: 9, before: '  const gratuite = total >= SEUIL_LIVRAISON;', after: '  const gratuite = total > SEUIL_LIVRAISON;',
+        rule: L('livraison offerte dès le seuil', 'free delivery from the threshold'), outcome: 'detected',
+        failed: [L('livraison › gratuite au seuil exact', 'delivery › free at the exact threshold')] },
+    ],
+  };
+}
+
+module.exports = { isDemo, verdictSimule, epreuveSimulee };

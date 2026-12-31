@@ -164,6 +164,9 @@ async function openReport(id, opts = {}) {
             <button id="aTicket" role="menuitem" title="${tr('report.btn.context-title')}">${tr('mr.btn.context')}${d.ticket && (d.ticket.text || d.ticket.has_image) ? ' ✓' : ''}</button>
             ${d.review && m.status !== 'done' && !m.closed_seen ? `<button id="aConverge" role="menuitem" title="${tr('report.btn.converge-title')}">${tr('report.btn.converge')}</button>` : ''}
             ${d.verifiable ? `<button id="aVerify" role="menuitem" title="${tr('verify.btn.verify-title')}">${tr('verify.btn.verify')}</button>` : ''}
+            ${/* L'ÉPREUVE : casser exprès quelques lignes pour voir si un test nommé le remarque. Seulement quand le serveur
+                  dit qu'elle est possible (vérificateur vert, à jour, tests nommés, réglage actif). */''}
+            ${epreuveBoutonHtml(d)}
             ${m.status !== 'done' ? `<button id="aRe" role="menuitem" title="${tr('report.btn.rerun-title')}">${tr('report.btn.rerun')}</button>` : ''}
             ${m.status !== 'done' && d.stale ? `<button id="aReInc" role="menuitem" title="${tr('report.btn.rerun-inc-title')}">${tr('report.btn.rerun-inc')}</button>` : ''}
             ${m.status === 'done' ? `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${tr('report.btn.reopen')}</button>` : ''}
@@ -594,6 +597,7 @@ async function openReport(id, opts = {}) {
   /* Vérifier depuis le rapport : une MR déjà reviewée reste une MR à vérifier. La review
      donne un avis, le vérificateur un fait — les deux se lisent au même endroit. */
   const ver = $('#aVerify'); if (ver) ver.addEventListener('click', () => busy(ver, () => lancerVerification([id])));
+  const prb = $('#aProbe'); if (prb) prb.addEventListener('click', () => ouvrirEpreuve(id));
   const re = $('#aRe'); if (re) re.addEventListener('click', async () => {
     try { await api(`/mrs/${id}/rereview`, { method: 'POST' }); toast(tr('toast.re-review-lancee')); refreshStatus(); }
     catch (e) { toast(e.message, true); }
