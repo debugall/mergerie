@@ -544,6 +544,33 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.match(a.knowledge_prompt, /facturation/, 'le sujet reste le sujet');
   });
 
+  test('l’éditeur montre le sujet d’un agent de domaine, le modifie et refuse de le vider', async () => {
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Facturation maison');
+    const avant = await lire();
+    await allerAgents();
+    await page.locator(`#agentList .agent-card[data-id="${avant.id}"] .btn-agent-edit`).click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    assert.equal(await page.locator('#agentSubject').inputValue(), avant.knowledge_prompt);
+    await page.locator('#agentSubject').fill('la facturation et les avoirs');
+    await page.locator('#agentSave').click();
+    await page.waitForSelector('#agentModal', { state: 'hidden' });
+    assert.equal((await lire()).knowledge_prompt, 'la facturation et les avoirs');
+
+    const vide = await app.api('PUT', `/api/agents/${avant.id}`, { knowledge_prompt: '  ' });
+    assert.equal(vide.status, 400);
+    assert.ok(vide.body.errors.includes('agents.err.subject-required'));
+    assert.equal((await lire()).is_domain, true);
+
+    // Un agent ordinaire n'a pas de sujet : le champ reste caché et rien n'est envoyé.
+    const autre = (await app.api('GET', '/api/agents')).body.find((x) => x.builtin_key === 'investigator');
+    await page.locator(`#agentList .agent-card[data-id="${autre.id}"] .btn-agent-edit`).click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    assert.equal(await page.locator('#agentSubjectRow').isVisible(), false);
+    await page.locator('#agentSave').click();
+    await page.waitForSelector('#agentModal', { state: 'hidden' });
+    assert.equal((await app.api('GET', `/api/agents/${autre.id}`)).body.is_domain, false);
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

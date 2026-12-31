@@ -45,6 +45,8 @@ function lireAgentForm() {
   return {
     name: $('#agentName').value,
     description: $('#agentDesc').value,
+    // Envoyé pour un agent de domaine seulement : c'est la présence du sujet qui en fait un.
+    ...($('#agentSubjectRow').hidden ? {} : { knowledge_prompt: $('#agentSubject').value }),
     kind: $('#agentKind').value,
     scope_kind: (f.querySelector('input[name="scope_kind"]:checked') || {}).value || 'all_repos',
     system_prompt: $('#agentSystemPrompt').value,
@@ -275,6 +277,10 @@ async function ouvrirAgentModal(a) {
   $('#agentModalTitle').textContent = a ? a.name : tr('agents.modal.new');
   $('#agentName').value = a ? a.name : '';
   $('#agentDesc').value = a ? a.description : '';
+  const domaine = !!(a && a.is_domain);
+  $('#agentSubjectRow').hidden = !domaine;
+  $('#agentSubject').required = domaine;
+  $('#agentSubject').value = domaine ? a.knowledge_prompt : '';
   $('#agentKind').value = a ? a.kind : 'explore';
   const scope = a ? a.scope_kind : 'all_repos';
   $$('#agentForm input[name="scope_kind"]').forEach((r) => { r.checked = r.value === scope; });

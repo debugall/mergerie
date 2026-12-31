@@ -51,6 +51,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Editing a domain agent shows the subject it was created from.** The new **Mapped subject** field can be corrected;
+  the next knowledge update uses it.
 - **The activity icon spins while a plan is being analysed.** Running explorations and free questions now count as
   running, in the header and in Supervision.
 - **The merge request link posted on a Jira ticket is clickable.** The comment templates (on creation, on merge)

@@ -1926,7 +1926,9 @@ groups, verifiers, Git → Explorer and plan verification. When **repository gro
 chips sit above the list: a click ticks the group's repositories, which can then be unticked one by one — the agent
 keeps the ticked repositories, not the group. On the agent's card, version,
 size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
-paths, gaps, a version to validate) are in colour.
+paths, gaps, a version to validate) are in colour. The subject can be read and corrected by editing the agent, in the
+**Mapped subject** field: the map in service does not change, the next knowledge update starts from the new subject. It
+cannot be empty.
 
 **Trying before saving.** The editor's *Try* button opens a session carried by the profile **as it
 stands in the form** — its model, its tools, its subagents, its system prompt — without creating an

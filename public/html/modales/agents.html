@@ -14,6 +14,9 @@
             <label><span data-i18n="agents.f.description">À quoi il sert</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.f.description-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                 <input id="agentDesc" name="description" maxlength="300" placeholder="Une phrase, lue sur la carte" data-i18n-placeholder="agents.f.description-ph" />
             </label>
+            <label id="agentSubjectRow" hidden><span data-i18n="agents.f.subject">Sujet cartographié</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.f.subject-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
+                <textarea id="agentSubject" name="knowledge_prompt" rows="4" data-i18n-placeholder="agents.domain.subject-ph" placeholder="ex. les notifications : où elles sont émises"></textarea>
+            </label>
             <label><span data-i18n="agents.f.kind">Ce qu'il fait</span> <button type="button" class="hint" tabindex="-1" data-i18n-tip="agents.f.kind-tip" aria-label="" data-tip=""><svg class="ico"><use href="#i-info"/></svg></button>
                 <select id="agentKind" name="kind">
                     <option value="explore" data-i18n="agents.f.kind-explore">Explorer (lecture seule)</option>

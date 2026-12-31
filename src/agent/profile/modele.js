@@ -127,6 +127,11 @@ function valider(body, id = null) {
   if (body.kind != null && !['explore', 'code'].includes(body.kind)) errs.push('agents.err.kind');
   if (body.scope_kind != null && !['repos', 'all_repos'].includes(body.scope_kind)) errs.push('agents.err.scope');
   if (body.output_kind != null && !['report', 'note_page', 'agent'].includes(body.output_kind)) errs.push('agents.err.output-kind');
+  /* Vider le sujet d'un agent de domaine en ferait un agent ordinaire, sa connaissance orpheline. */
+  if (id && body.knowledge_prompt !== undefined && !String(body.knowledge_prompt || '').trim()
+    && db.prepare('SELECT 1 FROM agent WHERE id = ? AND knowledge_prompt IS NOT NULL').get(Number(id))) {
+    errs.push('agents.err.subject-required');
+  }
   /* UN SEUL NIVEAU (décision 9). Un agent de domaine qui créerait des agents ouvrirait une
      hiérarchie que rien ne borne, et dont personne ne saurait plus qui a écrit quoi. */
   if (body.output_kind === 'agent' && String(body.knowledge_prompt || '').trim()) {

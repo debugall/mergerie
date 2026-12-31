@@ -2023,6 +2023,8 @@ existent (Réglages → Groupes), leurs pastilles sont au-dessus de la liste : u
 peut ensuite décocher un par un — l'agent retient les dépôts cochés, pas le groupe.
 Sur la carte de l'agent, version, taille en tokens et âge tiennent en **une ligne discrète** ; seuls
 les signaux qui demandent un geste (chemins non vérifiés, trous, version à valider) sont en couleur.
+Le sujet se relit et se corrige en modifiant l'agent, champ **Sujet cartographié** : la carte en service ne bouge pas,
+la prochaine mise à jour de la connaissance part du nouveau sujet. Il ne peut pas être vide.
 
 **Essayer avant d'enregistrer.** Le bouton *Essai* de l'éditeur ouvre une session portée par le profil
 **tel qu'il est dans le formulaire** — son modèle, ses outils, ses sous-agents, son prompt système —
