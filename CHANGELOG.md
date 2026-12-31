@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Earlier findings are re-read in the code.** When a review no longer reports a blocking or major finding of the previous
+  one, the agent that checks findings looks for it in the code: still there, it stays open and counts in the score;
+  fixed and changed according to git, it reads **Resolved (re-read)**. Usually no extra AI call.
 - **Force a stuck job to end.** When a stopped or finished job still holds the queue, the log panel offers **Force to end**:
   its slot is freed and the next jobs start, without restarting Mergerie.
 - **Click an agent's card to read its settings.** Role, scope and branches, tools, schedule: no need to open **Edit** and

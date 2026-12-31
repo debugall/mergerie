@@ -172,12 +172,14 @@ describe('La décision sur une merge request', () => {
 
   test('les constats sont comptés par état', () => {
     const r = d.decider(prete({ findings: [constat('open', 'minor'), constat('open', 'major'), constat('fixed', 'major'), constat('rejected', 'blocker')] }));
-    assert.deepEqual(r.counts, { rejected: 1, fixed: 1, refuted: 0, disappeared: 0, uncertain: 0, open: 2 });
+    assert.deepEqual(r.counts, { rejected: 1, confirmed: 0, fixed: 1, refuted: 0, disappeared: 0, uncertain: 0, open: 2 });
   });
 
   test('un constat n’a qu’un état : rejeté, puis corrigé, réfuté, disparu, incertain, ouvert', () => {
     assert.equal(d.etatConstat({ status: 'resolved' }, { rejete: true, controle: 'refuted' }), 'rejected');
     assert.equal(d.etatConstat({ status: 'resolved' }, { controle: 'refuted' }), 'fixed');
+    assert.equal(d.etatConstat({ status: 'resolved', recheck: 'fixed' }), 'confirmed');
+    assert.equal(d.etatConstat({ status: 'disappeared', recheck: 'fixed' }), 'disappeared', 'l’IA ne résout rien sans git');
     assert.equal(d.etatConstat({ status: 'disappeared' }, { controle: 'refuted' }), 'refuted');
     assert.equal(d.etatConstat({ status: 'disappeared' }, { controle: 'uncertain' }), 'disappeared');
     assert.equal(d.etatConstat({ status: 'persistent' }, { controle: 'uncertain' }), 'uncertain');

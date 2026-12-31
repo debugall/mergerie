@@ -215,6 +215,72 @@ describe('contrôle des constats', () => {
     assert.equal(appels.controle, null);
   });
 
+  describe('les constats d’avant, relus dans le même appel', () => {
+    let anciensMod;
+    before(() => { anciensMod = require('../src/review/anciens'); });
+    const vieux = (titre, severity = 'blocker', file = 'src/a.js') => ({ fingerprint: resolution.fingerprint(file, titre), file, line: 2, severity, title: titre });
+    const jouer = async ({ brouillon, verdicts, final, anciens }) => {
+      const findings = resolution.parseFindings(resolution.splitFindings(brouillon, NONCE).block);
+      const { ctx, appels } = ctxFaux({ verdicts, final });
+      const r = await reviewer.controlerEtReviser({ ctx, rawReview: brouillon, findings, nonceFindings: NONCE, onLog: () => {}, anciens });
+      return { r, appels, findings };
+    };
+
+    test('aucun constat, tout est corrigé : un seul appel, le rapport n’est pas réécrit', async () => {
+      const a = vieux('Ancien');
+      const { r, appels } = await jouer({ brouillon: rapport([]), verdicts: 'A1 | fixed | a.js:2 en 3/4', final: '', anciens: [a] });
+      assert.deepEqual(appels.controle, []);
+      assert.equal(appels.revision, null);
+      assert.equal(r.statut, null, 'rien n’a été contrôlé : pas de badge');
+      assert.equal(r.relus.get(a.fingerprint).verdict, 'fixed');
+      assert.match(r.section, /corrigés d'après la relecture/);
+      assert.doesNotMatch(r.section, /\d\s*\/\s*\d|confirmé\(s\)/, 'ni fraction, ni compte vide');
+    });
+
+    test('aucun constat, mais un ancien toujours là : le rapport est réécrit avec lui, et une bonne note est signalée', async () => {
+      const a = vieux('Ancien');
+      const { r, appels } = await jouer({ brouillon: rapport([], '9'), verdicts: 'A1 | present | vu', final: rapport(['blocker | src/a.js | 2 | Ancien'], '9'), anciens: [a] });
+      assert.match(appels.revision.prompt, /TOUJOURS PRÉSENTS[\s\S]*Ancien : vu/);
+      assert.equal(r.statut, 'verified');
+      assert.deepEqual(r.findings.map((f) => f.fingerprint), [a.fingerprint], 'même empreinte : il persiste');
+      assert.match(r.markdown, /constat bloquant a été confirmé/);
+    });
+
+    test('réponse illisible : sans constat, la review reste telle quelle ; avec, elle est « non vérifiée »', async () => {
+      const seul = await jouer({ brouillon: rapport([]), verdicts: null, final: '', anciens: [vieux('Ancien')] });
+      assert.deepEqual(seul.r, { statut: null });
+      const avec = await jouer({ brouillon: rapport(['major | src/a.js | 2 | Vrai']), verdicts: null, final: '', anciens: [vieux('Ancien')] });
+      assert.deepEqual(avec.r, { statut: 'unverified' });
+    });
+
+    test('la réécriture échoue : les réponses sur les anciens sont gardées', async () => {
+      const a = vieux('Ancien');
+      const { r } = await jouer({ brouillon: rapport(['major | src/a.js | 2 | Vrai']), verdicts: '1 | confirmed | ok\nA1 | present | vu', final: 'sans bloc', anciens: [a] });
+      assert.equal(r.statut, 'unverified');
+      assert.equal(r.relus.get(a.fingerprint).verdict, 'present');
+    });
+
+    test('lecture : hors liste, en double, inconnu ou « same » sans cible ignorés ; les numéros simples aussi', () => {
+      const l = [vieux('A'), vieux('B'), vieux('C'), vieux('D')];
+      const m = anciensMod.lire('<<<VERDICTS v\n1 | confirmed | x\nA1 | fixed | un | deux\nA1 | present | non\nA2 | same 1 | idem\nA3 | same 9 | ?\nA4 | peut-être | ?\nA9 | fixed | ?\nVERDICTS v>>>', 'v', l, [vieux('N')]);
+      assert.deepEqual([...m.values()], [{ verdict: 'fixed', raison: 'un | deux' }, { verdict: 'same', meme: vieux('N').fingerprint, raison: 'idem' }]);
+      assert.equal(anciensMod.lire('rien', 'v', l), null);
+    });
+
+    test('dit autrement : le nouveau constat persiste, l’ancien sort ; retiré par la réécriture, git décide', () => {
+      const [a, n] = [vieux('Ancien'), vieux('Nouveau')];
+      const relus = new Map([[a.fingerprint, { verdict: 'same', meme: n.fingerprint, raison: '' }]]);
+      assert.deepEqual(anciensMod.appliquer([{ ...n, status: 'new' }, { ...a, status: 'resolved' }], relus).map((x) => [x.title, x.status]), [['Nouveau', 'persistent']]);
+      assert.deepEqual(anciensMod.appliquer([{ ...a, status: 'resolved' }], relus).map((x) => x.status), ['resolved']);
+    });
+
+    test('à relire : graves, plus signalés, dans la merge request, hors passe sécurité, pas déjà confirmés', () => {
+      const l = [vieux('Oui'), vieux('Redit'), vieux('Petit', 'minor'), vieux('Ailleurs', 'major', 'src/z.js'), vieux('Sécurité : X'), { ...vieux('Su'), recheck: 'fixed' }];
+      assert.deepEqual(anciensMod.aRelire(l, [vieux('Redit')], ['src/a.js']).map((f) => f.title), ['Oui']);
+      assert.equal(anciensMod.aRelire(l, [], null).length, 3, 'liste de fichiers inconnue : personne n’est écarté pour ça');
+    });
+  });
+
   test('statistiques : taux sur les constats du brouillon, par sévérité, agent et projet — et rien d’inventé', () => {
     const it = (severity, verdict, source = 'ia', repris = false) => ({ severity, verdict, source, repris, title: 't' });
     const ligne = (project, agent, items) => ({ project, findings_check: 'verified', findings_check_detail: JSON.stringify({ agent, items }) });

@@ -29,14 +29,14 @@ const jira = require('../integrations/jira');
 const { extractNote } = require('./note');
 
 const VERDICTS = ['blocked', 'unknown', 'undecided', 'ready'];
-const ETATS = ['rejected', 'fixed', 'refuted', 'disappeared', 'uncertain', 'open'];
+const ETATS = ['rejected', 'confirmed', 'fixed', 'refuted', 'disappeared', 'uncertain', 'open'];
 const GRAVES = new Set(['blocker', 'major']);
 
 /** L'état d'un constat, un seul, le premier qui vaut dans l'ordre de `ETATS`.
- *  @param {{status?: string}} f  @param {{rejete?: boolean, controle?: string|null}} [ctx] */
+ *  @param {{status?: string, recheck?: string|null}} f  @param {{rejete?: boolean, controle?: string|null}} [ctx] */
 function etatConstat(f, { rejete = false, controle = null } = {}) {
   if (rejete) return 'rejected';
-  if (f && f.status === 'resolved') return 'fixed';
+  if (f && f.status === 'resolved') return f.recheck === 'fixed' ? 'confirmed' : 'fixed';   // git, puis une relecture du code
   if (controle === 'refuted') return 'refuted';
   if (f && f.status === 'disappeared') return 'disappeared';
   if (controle === 'uncertain') return 'uncertain';
@@ -158,11 +158,11 @@ function constatsDe(mrId, version = null) {
   const controle = new Map(items.map((i) => [i.fingerprint, i]));
   const rejets = db.prepare('SELECT fingerprint, file FROM finding_rejection WHERE mr_id = ?').all(id);
   const rejete = (f) => rejets.some((x) => x.fingerprint === f.fingerprint && (!x.file || !f.file || x.file === f.file));
-  const rows = db.prepare('SELECT fingerprint, file, line, severity, title, status FROM finding WHERE mr_id = ? AND version = ?').all(id, v);
+  const rows = db.prepare('SELECT fingerprint, file, line, severity, title, status, recheck, recheck_reason FROM finding WHERE mr_id = ? AND version = ?').all(id, v);
   const vus = new Set(rows.map((r) => r.fingerprint));
   const findings = rows.map((r) => {
     const c = controle.get(r.fingerprint);
-    return { ...r, etat: etatConstat(r, { rejete: rejete(r), controle: c ? c.verdict : null }), raison: (c && c.raison) || '' };
+    return { ...r, etat: etatConstat(r, { rejete: rejete(r), controle: c ? c.verdict : null }), raison: r.recheck_reason || (c && c.raison) || '' };
   });
   for (const i of items) {
     if (i.verdict !== 'refuted' || vus.has(i.fingerprint)) continue;

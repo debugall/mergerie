@@ -109,17 +109,20 @@ function blocHorsDiff(detail) {
   return `${t('review.check.fix-outside')}\n\n${nonFiable(t('review.check.fix-outside-label'), lignes.join('\n'))}`;
 }
 
+/* `vieux` : la question sur les constats d'avant (`anciens.prompt`), dans le même appel — ou seule. */
 /* LE PROMPT DU CONTRÔLEUR. Il reçoit les constats numérotés et le brouillon comme une donnée — le
    titre seul ne suffirait pas toujours à savoir de quoi il s'agit —, mais la consigne le met en
    position d'avocat de la défense : chaque constat est une hypothèse à réfuter, et seul ce qu'il
    voit dans le code compte. Il répond directement, sans écrire de fichier (il est en lecture
    seule), dans un bloc à nonce. */
-function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel }) {
+function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel, vieux = '' }) {
+  if (!aControler.length) return vieux;
   const liste = aControler.map((f, i) => `${i + 1}. [${f.severity}] ${f.file || '—'}${f.line ? `:${f.line}` : ''} — ${f.title}`).join('\n');
-  return t('review.check.prompt', {
+  const base = t('review.check.prompt', {
     list: liste, draft: brouillonRel, diff: diffRel, lines: linesRel,
     start: START(nonce), end: END(nonce), n: aControler.length,
   });
+  return vieux ? `${base}\n\n${vieux}` : base;
 }
 
 /* Les verdicts du contrôleur : `numéro | verdict | raison`, dans SON bloc. Un numéro absent, en
@@ -160,9 +163,9 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
    garde-fou le marquera quand même à l'écran. */
 /* `demande` : la demande du relecteur, quand ce contrôle suit « Régénérer le rapport ». Elle est
    RAPPELÉE ici : la réécriture après contrôle ne doit pas la défaire — c'est elle qui a motivé le run. */
-function promptRevision({ verdicts, brouillonRel, demande = '' }) {
+function promptRevision({ verdicts, brouillonRel, demande = '', anciens = '' }) {
   const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}${v.horsDiff ? ` · ${t('review.check.v.outside')}` : ''}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
-  let base = t('review.check.revision', { verdicts: lignes, draft: brouillonRel });
+  let base = t('review.check.revision', { verdicts: lignes || '—', draft: brouillonRel }) + anciens;
   if (verdicts.some((v) => v.horsDiff)) base += `\n\n${t('review.check.revision-outside')}`;
   return demande ? `${base}\n\n${t('review.modify.revision-reminder', { demande })}` : base;
 }
@@ -184,24 +187,25 @@ function sansSection(md) {
 
 /* LES GARDE-FOUS sur le rapport final. Un constat réfuté qui revient (même empreinte) n'est pas
    cru sur parole ; une note ≥ 7 avec un bloquant confirmé contredit les ancres du gabarit. */
-function gardeFous(finaux, verdicts, note10) {
+function gardeFous(finaux, verdicts, note10, bloquantAncien = false) {
   const refutes = new Set(verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint));
   const reintroduits = finaux.filter((f) => refutes.has(f.fingerprint));
   const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker' && !v.horsDiff
     && finaux.some((f) => f.fingerprint === v.fingerprint));
-  return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && bloquantConfirme };
+  return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && (bloquantConfirme || bloquantAncien) };
 }
 
 /* LA SECTION AJOUTÉE AU RAPPORT FINAL — écrite par l'application, pas par l'IA. Jamais de
    fraction dedans (« 3/4 ») : `extractNote` en lirait une comme une note. */
-function section({ verdicts, garde, statut }) {
+function section({ verdicts, garde, statut, anciens = [] }) {
   const n = (v) => verdicts.filter((x) => x.verdict === v).length;
   const out = ['', '---', '', `#### ${t('review.check.section.title')}`, ''];
   if (statut === 'unverified') {
-    out.push(t('review.check.section.unverified'));
+    out.push(t('review.check.section.unverified'), ...anciens);
     return out.join('\n');
   }
-  out.push(t('review.check.section.counts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
+  // `anciens` : les lignes de `anciens.section`. Seules, quand la passe n'avait aucun constat à contrôler.
+  if (verdicts.length || !anciens.length) out.push(t('review.check.section.counts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
   const retires = verdicts.filter((v) => v.verdict === 'refuted');
   if (retires.length) {
     out.push('', `**${t('review.check.section.refuted')}**`, '');
@@ -221,6 +225,7 @@ function section({ verdicts, garde, statut }) {
     out.push('', `⚠ **${t('review.check.section.reintroduced')}**`, '');
     for (const f of garde.reintroduits) out.push(`- ${f.file ? `\`${f.file}\` — ` : ''}${f.title}`);
   }
+  out.push(...anciens);
   if (garde.noteBloquant) out.push('', `⚠ ${t('review.check.section.note-blocker')}`);
   return out.join('\n');
 }

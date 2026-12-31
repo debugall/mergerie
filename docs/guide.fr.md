@@ -718,6 +718,17 @@ Mergerie la lit, il ne la remplace pas.
   quand la re-review ne relit que le delta — peut être vrai, et le contrôleur le confirme alors : il reste
   dans le rapport **à titre d'information**, marqué *(hors diff)* et listé dans la section de contrôle : il
   **ne compte pas dans la note**, sort de la liste des constats suivis, et la convergence ne le corrige pas.
+- **Les anciens constats sont relus eux aussi.** Quand une nouvelle review ne signale plus un **bloquant** ou un
+  **majeur** de la précédente, elle a pu l'oublier. Le même second agent, dans le même appel, ouvre alors le code et répond :
+  - **toujours là** : le constat reste ouvert (*persistant*) et la review le remet dans son rapport et dans sa note ;
+  - **corrigé** : si git montre aussi que le code a changé à cet endroit, l'état devient **Résolu (relu)**. Sinon le
+    constat reste **Disparu**, avec l'explication au survol : à toi de trancher ;
+  - **dit autrement** : le nouveau constat est le même défaut, il compte comme *persistant*, pas comme nouveau ;
+  - **ne sait pas**, ou pas de réponse : le suivi par git s'applique seul.
+
+  L'IA peut donc rouvrir un constat, **jamais le déclarer résolu toute seule**. Aucun appel de plus quand la review a
+  des constats à contrôler ; si elle n'en a aucun, un appel, puis un second seulement si un ancien constat est toujours
+  là. Rien de tel sans le contrôle des constats, sur *Régénérer le rapport*, ni pour les constats de la passe sécurité.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
   d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
@@ -797,7 +808,8 @@ Mergerie la lit, il ne la remplace pas.
   brief du matin le lisent tous.
 - **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
   (le contrôle n'a pas tranché), **Disparu** (plus signalé, sans preuve que le code visé a changé), **Résolu (code modifié)** (git
-  montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
+  montre que le code visé a changé ; aucun test ne le prouve), **Résolu (relu)** (en plus, un second agent a relu le code et n'y
+  voit plus le défaut), **Rejeté** (à la main, avec une raison),
   **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). À partir de **six constats**, des puces au-dessus de la liste
   masquent un état, comme celles des gravités (une liste plus courte se lit sans filtre). Pour lever un constat incertain ou disparu : le rejeter, ou
   relancer la review.

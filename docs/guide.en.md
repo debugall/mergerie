@@ -694,6 +694,17 @@ overridden at launch**. A
   even when the re-review only reads the delta — may be true, and the checker then confirms it: it stays in
   the report **for information**, marked *(outside the diff)* and listed in the check section: it **does not
   count in the score**, leaves the list of tracked findings, and convergence does not fix it.
+- **Earlier findings are re-read too.** When a new review no longer reports a **blocking** or **major** finding of the
+  previous one, it may have missed it. The same second agent, in the same call, then opens the code and answers:
+  - **still there**: the finding stays open (*persistent*) and the review puts it back in its report and score;
+  - **fixed**: if git also shows that the code changed at that place, the state becomes **Resolved (re-read)**. Otherwise
+    the finding stays **Gone**, with the explanation on hover: you settle it;
+  - **worded differently**: the new finding is the same defect, it counts as *persistent*, not as new;
+  - **cannot tell**, or no answer: tracking through git applies alone.
+
+  The AI can therefore reopen a finding, **never declare it resolved on its own**. No extra call when the review has
+  findings to check; when it has none, one call, then a second only if an earlier finding is still there. None of this
+  without the findings check, on *Regenerate the report*, or for the security pass's findings.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
   default). One more call, read-only and outside the review session, that looks only for **exploitable
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
@@ -769,7 +780,8 @@ overridden at launch**. A
   morning brief's number all read it.
 - **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
   settle it), **Gone** (no longer reported, with no proof that the targeted code changed), **Resolved (code changed)** (git shows the targeted
-  code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
+  code changed; no test proves it), **Resolved (re-read)** (in addition, a second agent re-read the code and no longer sees the
+  defect), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
   check — shown struck through, at the end of the list). From **six findings** up, chips above the list hide a state, like the
   severity ones (a shorter list reads without filters). To clear an uncertain or gone finding: reject it, or rerun the review.
 - **Reject a finding.** A false positive the findings check did not refute used to come back at every

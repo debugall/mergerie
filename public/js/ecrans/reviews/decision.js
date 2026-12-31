@@ -22,13 +22,14 @@ const DECISION_VERDICT = {
 };
 const DECISION_ETAT = {
   rejected: { cls: 'muted', key: 'report.decision.etat.rejected', tip: 'report.decision.etat.rejected.tip' },
+  confirmed: { cls: 'ok', key: 'report.decision.etat.confirmed', tip: 'report.decision.etat.confirmed.tip' },
   fixed: { cls: 'ok', key: 'report.decision.etat.fixed', tip: 'report.decision.etat.fixed.tip' },
   refuted: { cls: 'muted', key: 'report.decision.etat.refuted', tip: 'report.decision.etat.refuted.tip' },
   disappeared: { cls: 'warn', key: 'report.decision.etat.disappeared', tip: 'report.decision.etat.disappeared.tip' },
   uncertain: { cls: 'warn', key: 'report.decision.etat.uncertain', tip: 'report.decision.etat.uncertain.tip' },
   open: { cls: 'new', key: 'report.decision.etat.open', tip: 'report.decision.etat.open.tip' },
 };
-const ORDRE_ETATS = ['open', 'uncertain', 'disappeared', 'fixed', 'rejected', 'refuted'];
+const ORDRE_ETATS = ['open', 'uncertain', 'disappeared', 'fixed', 'confirmed', 'rejected', 'refuted'];
 
 /* Où mène chaque lien : un élément DÉJÀ présent dans le rapport, cliqué (`clic`) ou rejoint (`vers`). */
 const DECISION_CIBLES = {
@@ -238,6 +239,11 @@ function pastilleDecision(m) {
 function etatConstatHtml(f) {
   const e = DECISION_ETAT[f.etat];
   if (!e) return '';
-  const tip = f.etat === 'refuted' && f.raison ? `${tr(e.tip)} — ${f.raison}` : tr(e.tip);
+  /* LA RELECTURE D'UN ANCIEN CONSTAT (`review/anciens.js`) : ce que le contrôleur en a lu, quand l'état seul ne le dit pas. */
+  const cle = f.etat === 'open' && f.recheck === 'present' ? 'report.decision.relu.present'
+    : f.etat === 'disappeared' && f.recheck === 'fixed' ? 'report.decision.relu.fixed'
+      : f.recheck === 'unsure' ? 'report.decision.relu.unsure' : '';
+  const dit = (f.etat === 'refuted' || f.recheck) && f.raison ? ` — ${f.raison}` : '';
+  const tip = `${tr(e.tip)}${cle ? ` ${tr(cle)}` : ''}${dit}`;
   return `<span class="tag f-etat ${e.cls}" data-f-etat="${f.etat}" title="${esc(tip)}">${esc(tr(e.key))}</span>`;
 }

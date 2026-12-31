@@ -172,12 +172,12 @@ async function recaler({ cwd, previous, oldSha, newSha }) {
 
 /* Compare les constats de la passe courante à ceux de la précédente (recalés ici s'ils ne le sont pas déjà) et rend,
    pour chacun, son statut. */
-async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = () => {} }) {
+async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = () => {}, ajuster = null }) {
   const avant = previous.every((f) => 'touche' in f) ? previous : await recaler({ cwd, previous, oldSha, newSha });
   const prevByFp = new Map(avant.map((f) => [f.fingerprint, f]));
   const curFps = new Set(current.map((f) => f.fingerprint));
 
-  const rows = [];
+  let rows = [];
   // Constats de la passe courante : nouveaux ou persistants.
   for (const f of current) {
     rows.push({ ...f, status: prevByFp.has(f.fingerprint) ? 'persistent' : 'new' });
@@ -188,6 +188,7 @@ async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = ()
     const { touche, ...constat } = f;
     rows.push({ ...constat, status: touche ? 'resolved' : 'disappeared' });
   }
+  if (ajuster) rows = ajuster(rows);   // la relecture par le contrôleur (`review/anciens.js`), avant de compter
   const counts = {
     n_new: rows.filter((r) => r.status === 'new').length,
     n_persistent: rows.filter((r) => r.status === 'persistent').length,

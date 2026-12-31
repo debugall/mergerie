@@ -234,7 +234,9 @@ function mockReport(prompt, cwd, meta = {}) {
     const nonce = (String(prompt || '').match(/<<<VERDICTS (\S+)/) || [])[1] || 'dry-run';
     const n = (String(prompt || '').match(/^\d+\. \[/gm) || []).length;
     const lignes = Array.from({ length: n }, (_, i) => `${i + 1} | confirmed | dry-run`);
-    return [`<<<VERDICTS ${nonce}`, ...lignes, `VERDICTS ${nonce}>>>`].join('\n');
+    // Un ancien constat relu : « ne sait pas », le suivi reste celui de git.
+    const vieux = (String(prompt || '').match(/^A\d+\. \[/gm) || []).map((_, i) => `A${i + 1} | unsure | dry-run`);
+    return [`<<<VERDICTS ${nonce}`, ...lignes, ...vieux, `VERDICTS ${nonce}>>>`].join('\n');
   }
   /* ÉPREUVE DU VÉRIFICATEUR (dry-run) : une cassure bien formée par ligne candidate citée dans le prompt
      (`fichier:ligne`), dans le bloc à nonce demandé — `>=` → `>` si la ligne en porte un, sinon `true` → `false`,

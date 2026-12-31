@@ -97,7 +97,7 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   // Les rejets en cours : un constat rejeté porte « Rejeté — Annuler » au lieu de « Rejeter ».
   const rj = rejets.lister(id).map((r) => ({ uid: r.uid, fingerprint: r.fingerprint, file: r.file, title: r.title, reason: r.reason, author: r.author, created_at: r.created_at }));
   if (!version) return res.json({ version: null, findings: [], chantiers: ch, rejets: rj });
-  const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status
+  const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status, recheck
     FROM finding WHERE mr_id = ? AND version = ?
     ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'persistent' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
              CASE severity WHEN 'blocker' THEN 0 WHEN 'major' THEN 1 WHEN 'minor' THEN 2 ELSE 3 END,

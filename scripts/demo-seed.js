@@ -523,12 +523,16 @@ for (const m of REVIEWED) {
   const v2f = [{ file: 'src/upload/handler.js', line: 40, severity: 'major', title: L('limiter la taille du fichier', 'limit the file size') }];
   /* La v2 est passée par le CONTRÔLE DES CONSTATS : un constat du brouillon a été réfuté dans le
      code avant la note — sa section en fin de rapport, et le badge « Constats contrôlés ». */
+  /* Le bloquant de la v1, plus signalé : git voit la ligne changée, et le contrôleur a relu le code. */
+  const mimeRelu = { ...v1f[0], fingerprint: fp(v1f[0].file, v1f[0].title) };
+  const raisonMime = L('handler.js:22 lit désormais la signature du fichier au lieu de son extension', 'handler.js:22 now reads the file signature instead of its extension');
   const sectionControle = require('../src/review/controle-constats').section({
     verdicts: [
       { verdict: 'confirmed', file: 'src/upload/handler.js', line: 40, title: L('limiter la taille du fichier', 'limit the file size'), raison: '' },
       { verdict: 'refuted', file: 'src/upload/scan.js', line: 31, title: L('scan antivirus contourné sur les archives', 'antivirus scan bypassed on archives'), raison: L('scan.js:12 décompresse et scanne chaque entrée avant l’écriture', 'scan.js:12 unpacks and scans every entry before writing') },
     ],
     garde: { reintroduits: [], noteBloquant: false }, statut: 'verified',
+    anciens: require('../src/review/anciens').section([mimeRelu], new Map([[mimeRelu.fingerprint, { verdict: 'fixed', raison: raisonMime }]])),
   });
   const v2md = path.join(dir, 'review-v2.md'); fs.writeFileSync(v2md, reviewMd(mr, 8.1, v2f) + sectionControle, 'utf8');
   const explPath = path.join(dir, 'explanation-v1.md'); fs.writeFileSync(explPath, explainMd(mr), 'utf8');
@@ -543,6 +547,7 @@ for (const m of REVIEWED) {
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', L('limiter la taille du fichier', 'limit the file size')), 'src/upload/handler.js', 40, 'major', L('limiter la taille du fichier', 'limit the file size'), 'persistent', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/handler.js', L('valider le type MIME réel', 'validate the real MIME type')), 'src/upload/handler.js', 22, 'blocker', L('valider le type MIME réel', 'validate the real MIME type'), 'resolved', iso(2));
   db.prepare('INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(mr.id, 2, fp('src/upload/scan.js', L('journaliser le résultat du scan', 'log the scan result')), 'src/upload/scan.js', 8, 'minor', L('journaliser le résultat du scan', 'log the scan result'), 'resolved', iso(2));
+  db.prepare("UPDATE finding SET recheck = 'fixed', recheck_reason = ? WHERE mr_id = ? AND version = 2 AND fingerprint = ?").run(raisonMime, mr.id, mimeRelu.fingerprint);
   db.prepare('INSERT INTO review (mr_id, md_path, explanation_path, diff_path, note_value, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(mr.id, v2md, explPath, diffPath, 0.81, iso(2), iso(2));
   /* UN CONSTAT REJETÉ À LA MAIN entre v1 et v2 (« Rejeter », raison obligatoire) : absent de v2, compté
      dans « 1 constat écarté » du bandeau, avec qui, pourquoi et « Annuler le rejet ». */
