@@ -199,10 +199,12 @@ function gardeFous(finaux, verdicts, note10, bloquantAncien = false) {
    fraction dedans (« 3/4 ») : `extractNote` en lirait une comme une note. */
 function section({ verdicts, garde, statut, anciens = [] }) {
   const n = (v) => verdicts.filter((x) => x.verdict === v).length;
+  /* Titres et raisons viennent d'une IA qui a lu la MR : « 10/10 », ou « 1/2/3 », s'y lirait comme la note du rapport. */
+  const rendre = (l) => l.join('\n').replace(/(?<=\d)\s*\/\s*(?=\d)/g, '∕');
   const out = ['', '---', '', `#### ${t('review.check.section.title')}`, ''];
   if (statut === 'unverified') {
     out.push(t('review.check.section.unverified'), ...anciens);
-    return out.join('\n');
+    return rendre(out);
   }
   // `anciens` : les lignes de `anciens.section`. Seules, quand la passe n'avait aucun constat à contrôler.
   if (verdicts.length || !anciens.length) out.push(t('review.check.section.counts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
@@ -227,7 +229,7 @@ function section({ verdicts, garde, statut, anciens = [] }) {
   }
   out.push(...anciens);
   if (garde.noteBloquant) out.push('', `⚠ ${t('review.check.section.note-blocker')}`);
-  return out.join('\n');
+  return rendre(out);
 }
 
 /* LES CHIFFRES DE Statistiques → Qualité, sur les passes contrôlées (`review_version` : projet, état,

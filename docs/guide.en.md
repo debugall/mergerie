@@ -699,7 +699,8 @@ overridden at launch**. A
   - **still there**: the finding stays open (*persistent*) and the review puts it back in its report and score;
   - **fixed**: if git also shows that the code changed at that place, the state becomes **Resolved (re-read)**. Otherwise
     the finding stays **Gone**, with the explanation on hover: you settle it;
-  - **worded differently**: the new finding is the same defect, it counts as *persistent*, not as new;
+  - **worded differently**: the new finding is the same defect, it counts as *persistent*, not as new. If it is
+    less severe, or in another file, the earlier one stays open beside it;
   - **cannot tell**, or no answer: tracking through git applies alone.
 
   The AI can therefore reopen a finding, **never declare it resolved on its own**. No extra call when the review has

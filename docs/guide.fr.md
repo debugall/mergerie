@@ -723,7 +723,8 @@ Mergerie la lit, il ne la remplace pas.
   - **toujours là** : le constat reste ouvert (*persistant*) et la review le remet dans son rapport et dans sa note ;
   - **corrigé** : si git montre aussi que le code a changé à cet endroit, l'état devient **Résolu (relu)**. Sinon le
     constat reste **Disparu**, avec l'explication au survol : à toi de trancher ;
-  - **dit autrement** : le nouveau constat est le même défaut, il compte comme *persistant*, pas comme nouveau ;
+  - **dit autrement** : le nouveau constat est le même défaut, il compte comme *persistant*, pas comme nouveau. S'il est
+    moins grave, ou dans un autre fichier, l'ancien reste ouvert à côté ;
   - **ne sait pas**, ou pas de réponse : le suivi par git s'applique seul.
 
   L'IA peut donc rouvrir un constat, **jamais le déclarer résolu toute seule**. Aucun appel de plus quand la review a

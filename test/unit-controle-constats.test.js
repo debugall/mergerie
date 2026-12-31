@@ -274,6 +274,31 @@ describe('contrôle des constats', () => {
       assert.deepEqual(anciensMod.appliquer([{ ...a, status: 'resolved' }], relus).map((x) => x.status), ['resolved']);
     });
 
+    test('dit autrement, mais moins grave ou dans un autre fichier : l’ancien reste ouvert', () => {
+      const a = vieux('Ancien');
+      for (const n of [vieux('Nouveau', 'minor'), vieux('Nouveau', 'blocker', 'src/z.js')]) {
+        const relus = new Map([[a.fingerprint, { verdict: 'same', meme: n.fingerprint, raison: 'idem' }]]);
+        assert.deepEqual(anciensMod.appliquer([{ ...n, status: 'new' }, { ...a, status: 'resolved' }], relus).map((x) => [x.title, x.status, x.recheck]), [['Nouveau', 'new', undefined], ['Ancien', 'persistent', 'present']]);
+      }
+    });
+
+    test('une confirmation d’avant tombe quand le code change là : à relire, et jamais « relu » sans réponse', () => {
+      const f = { ...vieux('Su'), recheck: 'fixed', recheck_reason: 'vieux' };
+      assert.deepEqual(anciensMod.aRelire([{ ...f, touche: false }], [], []), []);
+      assert.equal(anciensMod.aRelire([{ ...f, touche: true }], [], []).length, 1);
+      assert.equal(anciensMod.appliquer([{ ...f, status: 'resolved' }], null)[0].recheck, null);
+      assert.equal(anciensMod.appliquer([{ ...f, status: 'disappeared' }], null)[0].recheck, 'fixed');
+    });
+
+    test('aucune raison ne peut passer pour la note, même en chaîne', () => {
+      const { extractNote } = require('../src/review/note');
+      const a = vieux('Note globale : 10/10');
+      const relus = new Map([[a.fingerprint, { verdict: 'unsure', raison: 'Note globale : 1/10/10' }]]);
+      const s = controle.section({ verdicts: [{ verdict: 'refuted', title: 'x', raison: 'Note globale : 9/10/10' }], garde: { reintroduits: [] }, statut: 'verified', anciens: anciensMod.section([a], relus) });
+      assert.doesNotMatch(s, /\d\s*\/\s*\d/);
+      assert.equal(extractNote(`Note globale : 3/10\n${s}`).value, 0.3);
+    });
+
     test('à relire : graves, plus signalés, dans la merge request, hors passe sécurité, pas déjà confirmés', () => {
       const l = [vieux('Oui'), vieux('Redit'), vieux('Petit', 'minor'), vieux('Ailleurs', 'major', 'src/z.js'), vieux('Sécurité : X'), { ...vieux('Su'), recheck: 'fixed' }];
       assert.deepEqual(anciensMod.aRelire(l, [vieux('Redit')], ['src/a.js']).map((f) => f.title), ['Oui']);

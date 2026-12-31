@@ -20,6 +20,7 @@ const { cheminNet, START, END } = require('./controle-constats');
 
 const GRAVES = new Set(['blocker', 'major']);
 const VERDICTS = ['fixed', 'present', 'unsure'];
+const rang = (f) => { const i = ['blocker', 'major', 'minor', 'info'].indexOf(f.severity); return i === -1 ? 9 : i; };
 const MAX = 30;   // au-delà, les suivants gardent ce que git en dit
 const uneLigne = (x, max) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, max);
 const lieu = (f) => (f.file ? `${uneLigne(f.file, 300)}${f.line ? `:${f.line}` : ''}` : '—');
@@ -54,7 +55,7 @@ async function precedents({ cwd, mrId, prevV, newSha }) {
 function aRelire(previous, current, fichiersMr) {
   const redits = new Set(current.map((f) => f.fingerprint));
   const dans = new Set([...(fichiersMr || [])].map(cheminNet));
-  return previous.filter((f) => GRAVES.has(f.severity) && !redits.has(f.fingerprint) && f.recheck !== 'fixed'
+  return previous.filter((f) => GRAVES.has(f.severity) && !redits.has(f.fingerprint) && (f.recheck !== 'fixed' || f.touche)   // confirmé, mais le code y a changé depuis : à relire
     && !estConstatSecurite(f)   // la passe sécurité, qui suit, dira elle-même ce qu'elle revoit
     && (!f.file || !dans.size || dans.has(cheminNet(f.file)))).slice(0, MAX);
 }
@@ -102,16 +103,16 @@ function promptRevision(anciens, relus) {
   return `\n\n${t('review.old.revision', { list: nonFiable(t('review.old.label'), lignes) })}`;
 }
 
-/** La partie « constats des reviews précédentes » de la section de contrôle. Sans fraction : la note se lit en fraction. */
+/** La partie « constats des reviews précédentes » de la section de contrôle. `controle.section` en retire les fractions. */
 function section(anciens, relus) {
   const out = [];
-  for (const [verdict, titre] of [['present', 'review.old.section.present'], ['fixed', 'review.old.section.fixed'], ['unsure', 'review.old.section.unsure']]) {
+  for (const [verdict, titre] of [['present', 'review.old.section.present'], ['fixed', 'review.old.section.fixed'], ['same', 'review.old.section.same'], ['unsure', 'review.old.section.unsure']]) {
     const l = avec(anciens, relus, verdict);
     if (!l.length) continue;
     out.push('', `**${t(titre)}**`, '');
     for (const f of l) {
       const raison = relus.get(f.fingerprint).raison;
-      out.push(`- ${f.file ? `\`${lieu(f)}\` — ` : ''}${uneLigne(f.title, 300)}${raison ? ` — _${raison}_` : ''}`.replace(/(\d)\s*\/\s*(\d)/g, '$1∕$2'));
+      out.push(`- ${f.file ? `\`${lieu(f)}\` — ` : ''}${uneLigne(f.title, 300)}${raison ? ` — _${raison}_` : ''}`);
     }
   }
   return out;
@@ -119,17 +120,26 @@ function section(anciens, relus) {
 
 /** Pose les réponses sur les lignes du suivi (`resolution.diffFindings`, avant ses comptes). */
 function appliquer(rows, relus) {
-  // Une confirmation d'avant vaut toujours ; « toujours là » ou « ne sait pas » ne valaient que pour leur passe.
-  const reprise = (r) => (r.recheck && r.recheck !== 'fixed' ? { ...r, recheck: null, recheck_reason: null } : r);
+  /* Une confirmation d'avant ne vaut que tant que le code n'a pas changé là (sinon git vient de dire « résolu » sur un
+     code que personne n'a relu) ; « toujours là » ou « ne sait pas » ne valaient que pour leur passe. */
+  const reprise = (r) => (r.recheck && (r.recheck !== 'fixed' || r.status === 'resolved') ? { ...r, recheck: null, recheck_reason: null } : r);
   if (!relus || !relus.size) return rows.map(reprise);
-  const courants = new Set(rows.filter((r) => r.status === 'new' || r.status === 'persistent').map((r) => r.fingerprint));
+  const courants = new Map(rows.filter((r) => r.status === 'new' || r.status === 'persistent').map((r) => [r.fingerprint, r]));
   const doubles = new Set();
   const out = [];
   for (const r of rows) {
     const v = courants.has(r.fingerprint) ? null : relus.get(r.fingerprint);
     if (!v) { out.push(reprise(r)); continue; }
-    /* Dit autrement : le nouveau constat EST l'ancien. Si la réécriture l'a retiré ou renommé, on ne sait plus : git décide. */
-    if (v.verdict === 'same') { if (courants.has(v.meme)) doubles.add(v.meme); else out.push(reprise(r)); continue; }
+    /* Dit autrement : le nouveau constat EST l'ancien. Si la réécriture l'a retiré ou renommé, on ne sait plus : git
+       décide. MAIS UN BLOQUANT NE SORT PAS DERRIÈRE UN MINEUR : moins grave, ou dans un autre fichier, le nouveau ne le
+       remplace pas — l'ancien reste ouvert à côté, puisque le contrôleur dit le défaut toujours là. */
+    if (v.verdict === 'same') {
+      const n = courants.get(v.meme);
+      if (!n) { out.push(reprise(r)); continue; }
+      if (rang(n) <= rang(r) && cheminNet(n.file) === cheminNet(r.file)) { doubles.add(v.meme); continue; }
+      out.push({ ...r, status: 'persistent', recheck: 'present', recheck_reason: v.raison || null });
+      continue;
+    }
     out.push({ ...r, status: v.verdict === 'present' ? 'persistent' : r.status, recheck: v.verdict, recheck_reason: v.raison || null });
   }
   return out.map((r) => (doubles.has(r.fingerprint) && r.status === 'new' ? { ...r, status: 'persistent' } : r));
