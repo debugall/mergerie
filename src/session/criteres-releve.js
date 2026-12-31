@@ -37,7 +37,7 @@ const pseudoMr = (p, tgId, quoi) => ({ iid: `${quoi}-${p.kind === 'mr' ? 'mr' : 
  * Pose un worktree détaché par projet du porteur. `refs(tg, base)` : les refs à essayer, dans l'ordre.
  * @returns {Promise<{ tg:any, repo:any, clone:string, dir:string|null, sha:string|null }[]>}
  */
-async function poserWorktrees(x, refs, quoi, onLog) {
+async function poserWorktrees(x, refs, quoi, onLog, { surBase = false } = {}) {
   const p = criteres.P(x);
   const cfg = getConfig();
   const out = [];
@@ -49,13 +49,20 @@ async function poserWorktrees(x, refs, quoi, onLog) {
     const wt = await worktreeRevue.poser(clone, repo, pseudoMr(p, tg.id, quoi), refs(tg, base), onLog);
     out.push({ tg, repo, clone, base, dir: wt ? wt.dir : null, sha: wt ? wt.sha : null });
     /* LA BRANCHE LUE PEUT RÉÉCRIRE LES RÈGLES DE L'AGENT (`data/configagent.js`) : un `CLAUDE.md`, un `.claude/`, un
-       `.mcp.json` qui diffèrent de la base deviennent un contexte actif pour l'agent qui la lit — en lecture seule
-       aussi, comme l'exploration. Refusé tant qu'un humain n'a pas accepté cette empreinte. */
+       `.mcp.json` qui diffèrent de la référence deviennent un contexte actif pour l'agent qui la lit — en lecture seule
+       aussi, comme l'exploration. Refusé tant qu'un humain n'a pas accepté cette empreinte.
+       Le relevé (`surBase`) lit la base, et la base n'est pas une référence sûre pour autant : c'est la branche de départ
+       choisie pour la session, ou la branche cible choisie par l'auteur de la MR. Elle se compare donc à la branche par
+       défaut du dépôt, et l'accord porte sur elle ; la branche par défaut elle-même n'a rien à prouver. */
     if (wt && wt.sha && !copilot.isDryRun()) {
-      const examen = await configagent.examiner(clone, `origin/${base}`, wt.sha);
-      if (examen.fichiers.length && !configagent.accepte(repo, tg.branch, examen.empreinte)) {
-        await retirerWorktrees(out);
-        throw configagent.erreur(t('err.agent-config.touched', { branch: tg.branch, files: examen.fichiers.join(', ') }), examen);
+      const defaut = surBase ? await git.defaultBranch(clone).catch(() => null) : null;
+      const [reference, lue] = surBase ? [defaut, base] : [base, tg.branch];
+      if (reference && !(surBase && base === defaut)) {
+        const examen = await configagent.examiner(clone, `origin/${reference}`, wt.sha);
+        if (examen.fichiers.length && !configagent.accepte(repo, lue, examen.empreinte)) {
+          await retirerWorktrees(out);
+          throw configagent.erreur(t('err.agent-config.touched', { branch: lue, files: examen.fichiers.join(', ') }), examen);
+        }
       }
     }
   }
@@ -144,7 +151,7 @@ async function relever(x, onLog = () => {}, opts = {}) {
   const demande = opts.demande != null ? String(opts.demande) : ((depuis && depuis.demand_text) || demandeParDefaut(p));
   onLog(t('log.task.crit-releve'));
   // La base seule (lot 3) : la branche de départ d'une session, l'état actuel de la branche cible d'une MR.
-  const poses = await poserWorktrees(p, (tg, base) => [`origin/${base}`, `refs/heads/${base}`], 'crit', onLog);
+  const poses = await poserWorktrees(p, (tg, base) => [`origin/${base}`, `refs/heads/${base}`], 'crit', onLog, { surBase: true });
   try {
     const lisibles = poses.filter((p) => p.dir);
     if (!lisibles.length) throw criteres.erreur('aucun-depot', 500);

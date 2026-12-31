@@ -366,10 +366,10 @@ document.addEventListener('click', (e) => {
       if (x.retours != null) {
         const retours = ($('#critPanelRetours') || {}).value || '';
         if (!retours.trim()) { toast(tr('err.crit.retours-requis'), true); return; }
-        await api(`${base}/${x.depuis}/revise`, { method: 'POST', body: { retours, demande } });
+        await avecConfigAgent((accord) => api(`${base}/${x.depuis}/revise`, { method: 'POST', body: { retours, demande, ...accord } }));
         toast(tr('task.crit.toast.revise'));
       } else {
-        await api(`${base}/releve`, { method: 'POST', body: { demande } });
+        await avecConfigAgent((accord) => api(`${base}/releve`, { method: 'POST', body: { demande, ...accord } }));
         toast(tr('task.crit.toast.releve'));
       }
       critPanneau = null;

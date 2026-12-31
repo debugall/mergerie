@@ -65,12 +65,15 @@ function lancer(p, action, opts) {
   return jobs.startCriteresMrJob(p.id, action, opts);
 }
 
-/* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Pour la LECTURE seulement (elle lit les têtes) : le relevé ne lit
-   que la base. Demandé avant de lancer, pour que l'écran propose l'accord (`avecConfigAgent`) ; le job refait l'examen
-   sur le commit qu'il lit (`criteres-releve.poserWorktrees`). */
-async function gardes(p, body) {
+/* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Demandé avant de lancer, pour que l'écran propose l'accord
+   (`avecConfigAgent`) ; le job refait l'examen sur le commit qu'il lit (`criteres-releve.poserWorktrees`).
+   La lecture lit les têtes, comparées à leur base. Le relevé lit la BASE, que la session ou l'auteur de la MR a choisie :
+   elle se compare à la branche par défaut du dépôt (`base` null), et une base qui EST la branche par défaut passe. */
+async function gardes(p, body, { surBase = false } = {}) {
   for (const tg of criteres.cibles(p)) {
-    await gardeConfigAgent(db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id), tg.branch, tg.base_branch, body);
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
+    if (surBase) { if (tg.base_branch) await gardeConfigAgent(repo, tg.base_branch, null, body); }
+    else await gardeConfigAgent(repo, tg.branch, tg.base_branch, body);
   }
 }
 
@@ -138,8 +141,9 @@ for (const m of MONTAGES) {
   }));
 
   // « Renvoyer mes retours » : une nouvelle version, relevée par l'agent avec ces retours. L'ancienne n'est plus validable.
-  app.post(`${P}/:setId/revise`, wrap((req, res) => {
+  app.post(`${P}/:setId/revise`, wrap(async (req, res) => {
     const p = actifOu409(lire(req));
+    await gardes(p, req.body, { surBase: true });
     const retours = String((req.body || {}).retours || '').trim();
     if (!retours) throw criteres.erreur('retours-requis', 400);
     const s = criteres.lireVersion(Number(req.params.setId));
@@ -149,8 +153,9 @@ for (const m of MONTAGES) {
   }));
 
   // Les réponses aux questions du relevé : un nouveau relevé, avec elles.
-  app.post(`${P}/:setId/answer`, wrap((req, res) => {
+  app.post(`${P}/:setId/answer`, wrap(async (req, res) => {
     const p = actifOu409(lire(req));
+    await gardes(p, req.body, { surBase: true });
     exigerLibre(p);
     criteres.repondre(p, Number(req.params.setId), (req.body || {}).reponses);
     res.json(lancer(p, 'releve', { depuis: Number(req.params.setId), reponses: true }));
@@ -172,9 +177,10 @@ for (const m of MONTAGES) {
   app.post(`${P}/releve/preview`, wrap(apercuReleve));
 
   /* UN NOUVEAU RELEVÉ, à la demande : jamais lancé seul. Il embarque les critères déjà définis (la version validée ou le
-     brouillon en cours) et la demande vue et ajustée. Il ne lit que la base : aucune garde des règles de la branche. */
-  app.post(`${P}/releve`, wrap((req, res) => {
+     brouillon en cours) et la demande vue et ajustée. Il ne lit que la base, gardée contre la branche par défaut. */
+  app.post(`${P}/releve`, wrap(async (req, res) => {
     const p = actifOu409(lire(req));
+    await gardes(p, req.body, { surBase: true });
     exigerLibre(p);
     res.json(lancer(p, 'releve', optsReleve(req.body, { nouveau: true })));
   }));
