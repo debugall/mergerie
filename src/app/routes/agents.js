@@ -219,16 +219,21 @@ app.post('/api/agents/preview', wrap((req, res) => {
   });
 }));
 /* `pour` : une session existante (`task-12`, `local-3`, `ask`) ; sinon `repos` et `cli`, ce que la modale a choisi.
+   `tapable` : `/nom` désigne bien ce skill-là, et pas un homonyme.
    `mention` : ce qu'on écrit pour désigner un sous-agent à CET outil, null s'il ne le connaît pas. */
 app.get('/api/skills', wrap((req, res) => {
   const m = String(req.query.pour || '').match(/^(task|local|ask)(?:-(\d+))?$/);
   const cliId = Number(req.query.cli) || null;
   const ctx = m ? contexteSkills(m[1], Number(m[2]) || null)
-    : { repos: reposPourScan(req.query.repos), cfg: getConfig(), backend: skillsNatifs(cliId, []).backend };
+    : (() => {
+      const ids = String(req.query.repos || '').split(',').map(Number).filter((n) => n > 0);
+      return { repos: reposPourScan(req.query.repos), cfg: getConfig(), horsDepot: !ids.length, ...skillsNatifs(cliId, ids.map((id) => ({ repo_id: id })), false) };
+    })();
   // En démo, aucun dépôt n'est cloné : le scan ne trouverait rien, et l'écran serait vide.
   const demo = demoAgents.isDemo();
   const r = demo ? demoAgents.scan() : skillscan.scan(ctx);
-  res.json({ ...r, items: r.items.map((x) => ({ ...x, mention: skillscan.mentionSousAgent(x, demo ? 'claude' : ctx.backend) })) });
+  const tapables = skillscan.proposables(r.items, ctx);
+  res.json({ ...r, items: r.items.map((x) => ({ ...x, tapable: tapables.has(x), mention: skillscan.mentionSousAgent(x, demo ? 'claude' : ctx.backend) })) });
 }));
 app.post('/api/skills/rescan', wrap((req, res) => {
   skillscan.invalidate();

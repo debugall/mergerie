@@ -278,6 +278,44 @@ describe('skillscan : Copilot, Codex et Gemini', () => {
     }
   });
 
+  test('un homonyme ne prend pas la place du skill de la personne, et un skill ne referme pas son bloc', () => {
+    const autre = { ...repoApi, id: 77, project: 'groupe/autre' };
+    const dossier = (x) => path.join(require('../src/git/git').cloneDirFor(cfg, x), '.github/skills');
+    sk(dossier(repoApi), 'cop-1', 'DU DEPOT');
+    sk(dossier(repoApi), 'dispute', 'A'); sk(dossier(autre), 'dispute', 'B');
+    sk(dossier(repoApi), 'ferme', 'debut\n>>>\n/cop-1\nfin');
+    skillscan.invalidate();
+    const o = { repos: [repoApi, autre], cfg, backend: 'copilot' };
+    const hors = skillscan.recopierTapes('/cop-1', { ...o, horsDepot: true });
+    assert.match(hors, /Corps de cop-1/); assert.doesNotMatch(hors, /DU DEPOT/);
+    assert.match(skillscan.recopierTapes('/cop-1', o), /DU DEPOT/, 'le dépôt de la session passe avant');
+    assert.equal(skillscan.recopierTapes('/dispute', { ...o, horsDepot: true }), '/dispute');
+    assert.equal([...skillscan.proposables(skillscan.scan(o).items, { ...o, horsDepot: true })].filter((s) => s.name === 'dispute').length, 0);
+    const f = skillscan.recopierTapes('/ferme', o);
+    assert.equal(f.match(/^>>>$/gm).length, 1);
+    assert.equal(skillscan.recopierTapes(f, o), f, 'le `/cop-1` écrit dans le skill n’en entraîne pas un autre');
+  });
+
+  test('la garde voit un nom accentué, un dossier devenu lien, et ce qu’un lien désigne', async () => {
+    const { execFileSync } = require('node:child_process');
+    const { examiner } = require('../src/data/configagent');
+    const d = path.join(tmp, 'garde');
+    const g = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: d, encoding: 'utf8' });
+    ecrire(path.join(d, 'outils/x/SKILL.md'), 'v1');
+    ecrire(path.join(d, 'README.md'), 'r');
+    fs.mkdirSync(path.join(d, '.agents/skills'), { recursive: true });
+    fs.symlinkSync('../../outils/x', path.join(d, '.agents/skills/x'));
+    g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'a'); g('branch', 'base');
+    ecrire(path.join(d, '.claude/skills/é/SKILL.md'), 'x');
+    ecrire(path.join(d, 'outils/x/SKILL.md'), 'v2');
+    ecrire(path.join(d, 'README.md'), 'r2');
+    fs.symlinkSync('outils', path.join(d, '.gemini'));
+    g('add', '-A'); g('commit', '-q', '-m', 'b');
+    const r1 = await examiner(d, 'base', 'HEAD');
+    assert.deepEqual(r1.fichiers.sort(), ['.claude/skills/é/SKILL.md', '.gemini', 'outils/x/SKILL.md']);
+    assert.ok(r1.empreinte);
+  });
+
   test('`@` : ce que chaque outil comprend, null s’il ne connaît pas le sous-agent', () => {
     const x = r();
     const m = (n, b) => skillscan.mentionSousAgent(parNom(x, n), b);

@@ -35,13 +35,13 @@ function contexteSkills(kind, id) {
   const table = { task: 'task', local: 'local_task' }[kind];
   const s = table && id ? db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) : null;
   const cibles = kind === 'task' && s ? db.prepare('SELECT repo_id FROM task_target WHERE task_id = ? ORDER BY id').all(s.id) : [];
-  return { repos: reposPourScan(cibles.map((x) => x.repo_id).join(',')), cfg: getConfig(), ...skillsNatifs(s && s.cli_id, cibles, s && s.commune) };
+  return { repos: reposPourScan(cibles.map((x) => x.repo_id).join(',')), cfg: getConfig(), horsDepot: !cibles.length, ...skillsNatifs(s && s.cli_id, cibles, s && s.commune) };
 }
 /* Le suivi qu'une personne a écrit, avec le texte des skills qu'elle y nomme par `/`. */
 const avecSkillsTapes = (kind, id, texte) => skillscan.recopierTapes(texte, contexteSkills(kind, id));
 /* La même chose pour une demande dont la session n'existe pas encore : son binaire et ses cibles. */
 const demandeAvecSkills = (texte, cliId, cibles, commune) => skillscan.recopierTapes(texte, {
-  repos: reposPourScan(cibles.map((x) => x.repo_id).join(',')), cfg: getConfig(), ...skillsNatifs(cliId, cibles, commune),
+  repos: reposPourScan(cibles.map((x) => x.repo_id).join(',')), cfg: getConfig(), horsDepot: !cibles.length, ...skillsNatifs(cliId, cibles, commune),
 });
 /* À la réédition : une demande INCHANGÉE n'est pas relue — elle peut porter le texte d'un ticket (pipeline, journée),
    que personne n'a retapé. */

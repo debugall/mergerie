@@ -94,6 +94,8 @@ belongs in the guide (`docs/guide.*.md`).
 ### Security
 - **A branch that changes `.agents/`, `.codex/`, `.gemini/`, `.github/skills/` or `GEMINI.md` now stops the agent until you
   approve**, as `.claude/` already did. A skill's file is checked again when it is read, and oversized ones are ignored.
+- **The approval of a branch's agent configuration can no longer be avoided** by an accented file name or a symbolic link, and a
+  repository's skill no longer takes the place of yours of the same name in a session without a repository.
 
 ## [4.6.1] - 2026-12-29
 

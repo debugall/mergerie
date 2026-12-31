@@ -14,13 +14,36 @@
  * change encore redemande.
  */
 const crypto = require('node:crypto');
+const path = require('node:path');
 const git = require('../git/git');
 const { etat } = require('./localstate');
 
 /* Tout dossier où `agent/skillscan.js` lit un skill ou un sous-agent de dépôt est ici (un test garde l'alignement) : son
-   texte part dans la demande. Sans casse : `.Claude/` est `.claude/` sur macOS et Windows. */
-const SENSIBLE = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|AGENTS\.override\.md|GEMINI\.md|\.mcp\.json)$|(^|\/)\.(claude|agents|codex|gemini|copilot)\/|^\.github\/(copilot-instructions\.md|instructions\/|agents\/|chatmodes\/|skills\/)/i;
+   texte part dans la demande. Le dossier SEUL compte aussi : c'est alors un lien symbolique. Sans casse : `.Claude/` est `.claude/` sur macOS et Windows. */
+const SENSIBLE = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|AGENTS\.override\.md|GEMINI\.md|\.mcp\.json)$|(^|\/)\.(claude|agents|codex|gemini|copilot)(\/|$)|^\.github($|\/(copilot-instructions\.md$|(instructions|agents|chatmodes|skills)(\/|$)))/i;
 const KIND = 'config-agent';
+
+/* CE QUE DÉSIGNENT LES LIENS SYMBOLIQUES d'un dossier d'agent : `.agents/skills/x` lié à `outils/x` fait de `outils/x` de la
+   configuration d'agent, sans que son chemin le dise. Un lien vers un lien est suivi. */
+async function ciblesDesLiens(cwd, head) {
+  const { stdout } = await git.run('git', ['ls-tree', '-r', '-z', head], { cwd });
+  const liens = String(stdout || '').split('\0').map((l) => l.match(/^120000 blob (\S+)\t([^]+)$/)).filter(Boolean);
+  const cibles = [];
+  const dessous = (f, c) => c === '.' || f === c || f.startsWith(`${c}/`) || c.startsWith(`${f}/`);
+  let reste = liens;
+  for (let encore = true; encore;) {
+    encore = false;
+    const suivants = [];
+    for (const l of reste) {
+      if (!estSensible(l[2]) && !cibles.some((c) => dessous(l[2], c))) { suivants.push(l); continue; }
+      const vers = String((await git.run('git', ['cat-file', 'blob', l[1]], { cwd })).stdout || '').trim();
+      cibles.push(path.posix.normalize(path.posix.join(path.posix.dirname(l[2]), vers)).replace(/\/$/, ''));
+      encore = true;
+    }
+    reste = suivants;
+  }
+  return (f) => cibles.some((c) => c === '.' || f === c || f.startsWith(`${c}/`));
+}
 
 const estSensible = (chemin) => SENSIBLE.test(String(chemin || ''));
 
@@ -32,12 +55,16 @@ const estSensible = (chemin) => SENSIBLE.test(String(chemin || ''));
 async function examiner(cwd, base, head) {
   let noms = '';
   try {
-    noms = (await git.run('git', ['diff', '--name-only', `${base}...${head}`], { cwd })).stdout;
+    noms = (await git.run('git', ['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], { cwd })).stdout;
   } catch { return { fichiers: [], empreinte: null }; }
-  const fichiers = String(noms || '').split('\n').map((x) => x.trim()).filter(estSensible);
+  // `-z` : sans lui, git met entre guillemets un nom accentué, et `".claude/…"` ne ressemble plus à `.claude/`.
+  const changes = String(noms || '').split('\0').filter(Boolean);
+  let parLien = () => false;
+  try { if (changes.length) parLien = await ciblesDesLiens(cwd, head); } catch { /* sans la liste des liens, les chemins suffisent */ }
+  const fichiers = changes.filter((f) => estSensible(f) || parLien(f));
   if (!fichiers.length) return { fichiers: [], empreinte: null };
   let contenu = '';
-  try { contenu = (await git.run('git', ['diff', `${base}...${head}`, '--', ...fichiers], { cwd })).stdout; } catch { contenu = fichiers.join('\n'); }
+  try { contenu = (await git.run('git', ['diff', `${base}...${head}`, '--', ...fichiers.map((f) => `:(literal)${f}`)], { cwd })).stdout; } catch { contenu = fichiers.join('\n'); }
   const empreinte = crypto.createHash('sha256').update(String(contenu)).digest('hex').slice(0, 32);
   return { fichiers, empreinte };
 }

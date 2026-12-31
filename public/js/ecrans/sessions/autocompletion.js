@@ -117,7 +117,7 @@ function acMaj(el) {
   const source = j.signe === '/'
     // Tous les outils : celui que la session ne charge pas elle-même, le serveur en recopie le texte.
     // `user-invocable: false` interdit le `/nom` : le proposer serait proposer une commande que le CLI refusera.
-    ? items.filter((x) => x.kind === 'skill' && x.userInvocable)
+    ? items.filter((x) => x.kind === 'skill' && x.tapable)
     : items.filter((x) => x.kind === 'agent' && x.mention);
   acOptions = source
     .filter((x) => x.name.toLowerCase().includes(j.q))

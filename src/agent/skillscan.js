@@ -282,7 +282,8 @@ const estNatif = (s, { backend, natifs }) => backend === 'claude' && s.cli === '
   && (s.source === 'user' || (natifs || []).includes(s.repo_id));
 const enTeteRecopie = (s) => t('agents.prompt.skill-inline', { name: s.name, path: s.path });
 function blocRecopie(s) {
-  const corps = texteDuSkill(s);
+  // Une ligne `>>>` du skill fermerait le bloc avant sa fin : le reste passerait pour la demande de la personne.
+  const corps = (texteDuSkill(s) || '').replace(/^[ \t]*(?:<{3,}|>{3,})[ \t]*\r?$/gm, '| $&');
   return corps ? [enTeteRecopie(s), '<<<', corps, '>>>'].join('\n') : t('agents.prompt.use-skill', { name: s.name });
 }
 
@@ -293,7 +294,23 @@ function blocRecopie(s) {
    ticket ou d'une merge request ne doit pas pouvoir faire charger un skill. */
 const TAPE = /(?:^|[\s(])\/[\w]/;
 const echapper = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function recopierTapes(texte, { repos, cfg, backend = null, natifs = [] }) {
+/* QUEL SKILL UN `/nom` DÉSIGNE, quand plusieurs portent ce nom. Celui que l'outil charge ; sinon ceux des dépôts de la
+   session ; sinon celui du home. Une session SANS dépôt à elle (`horsDepot`) prend d'abord le home — un dépôt quelconque ne
+   doit pas remplacer le skill de la personne —, et rien si deux dépôts se le disputent : il se coche. */
+function skillsDesignes(memes, { backend, natifs, horsDepot }) {
+  const natif = memes.find((s) => estNatif(s, { backend, natifs }));
+  if (natif) return [natif];
+  const home = memes.filter((s) => s.source === 'user').slice(0, 1);
+  const depots = memes.filter((s) => s.source === 'repo');
+  if (!horsDepot) return depots.length ? depots : home;
+  return home.length ? home : (depots.length === 1 ? depots : []);
+}
+// Ce que `/` propose : les skills qu'un `/nom` désignera vraiment.
+function proposables(items, ctx) {
+  const skills = items.filter((s) => s.kind === 'skill' && s.userInvocable);
+  return new Set(skills.filter((s) => skillsDesignes(skills.filter((x) => x.name === s.name), ctx).includes(s)));
+}
+function recopierTapes(texte, { repos, cfg, backend = null, natifs = [], horsDepot = false }) {
   const brut = String(texte || '');
   if (!TAPE.test(brut)) return brut;
   const saisi = brut.replace(/^<<<\n[\s\S]*?\n>>>$/gm, '');
@@ -304,9 +321,9 @@ function recopierTapes(texte, { repos, cfg, backend = null, natifs = [] }) {
   const blocs = [];
   for (const [nom, memes] of parNom) {
     if (!new RegExp(`(?:^|[\\s(])/${echapper(nom)}(?![\\w/-]|\\.\\w)`).test(saisi)) continue;
-    if (memes.some((s) => estNatif(s, { backend, natifs }) || brut.includes(enTeteRecopie(s)))) continue;
-    // Le dépôt de la session passe avant le home ; le scan les rend dans cet ordre.
-    blocs.push(blocRecopie(memes[0]));
+    for (const s of skillsDesignes(memes, { backend, natifs, horsDepot })) {
+      if (!estNatif(s, { backend, natifs }) && !brut.includes(enTeteRecopie(s))) blocs.push(blocRecopie(s));
+    }
   }
   return [brut, ...blocs].join('\n\n');
 }
@@ -357,4 +374,4 @@ function texteSkillDepot(dir, nom) {
   return s ? texteDuSkill(s) : null;
 }
 
-module.exports = { LIEUX, recopierTapes, mentionSousAgent, texteSkillDepot, scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };
+module.exports = { LIEUX, proposables, recopierTapes, mentionSousAgent, texteSkillDepot, scan, invalidate, lireFrontmatter, ligneSkills, skillsDuDossier };
