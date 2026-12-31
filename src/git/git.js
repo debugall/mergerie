@@ -267,6 +267,8 @@ function lancer(cmd, args, opts = {}) {
        partiel va chercher ses blobs en réseau) — c'est le groupe entier qui est tué. */
     let horsDelai = false;
     const minuteur = opts.timeoutMs ? setTimeout(() => { horsDelai = true; proc.tuerGroupe(child, 'SIGKILL'); }, opts.timeoutMs) : null;
+    // Un caractère accentué à cheval sur deux morceaux se perdait : c'est le flux qui décode, pas chaque morceau.
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     let stdout = '';
     let stderr = '';
     let obuf = '';

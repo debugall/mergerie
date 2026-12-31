@@ -371,6 +371,21 @@ describe('skillscan : Copilot, Codex et Gemini', () => {
     m.g('update-index', '--cacheinfo', `160000,${'2'.repeat(40)},mod`); m.g('commit', '-qm', 'm2');
     assert.deepEqual((await m.voir()).fichiers, ['mod']);
 
+    // Une branche orpheline, ou une base disparue, ne passe pas : ses fichiers sensibles se demandent.
+    const o = depot({ 'CLAUDE.md': '1' });
+    o.g('checkout', '-q', '--orphan', 'neuve'); o.poser({ 'CLAUDE.md': '2' });
+    const orpheline = await o.voir();
+    assert.deepEqual(orpheline.fichiers, ['CLAUDE.md']); assert.ok(orpheline.empreinte);
+    assert.deepEqual((await examiner(o.d, 'origin/disparue', 'HEAD')).fichiers, ['CLAUDE.md']);
+    await assert.rejects(examiner(o.d, 'base', 'inconnue'));
+
+    // Un chemin accentué coupé entre deux morceaux de sortie reste lisible : assez de noms pour dépasser un tampon.
+    const long = depot({ '.agents/skills/x': '->../../outils/é' });
+    const noms = Object.fromEntries(Array.from({ length: 1500 }, (_, k) => [`outils/é/${'é'.repeat(60)}${'x'.repeat(k % 7)}-${k}`, '1']));
+    long.poser(noms);
+    const vus = (await long.voir()).fichiers;
+    assert.equal(vus.length, 1500); assert.ok(!vus.some((f) => f.includes('\uFFFD')));
+
     // L'empreinte lit les identifiants complets : `-diff` n'y change rien, un contenu différent la change.
     const e = depot({ '.gitattributes': '* -diff\n', 'CLAUDE.md': '1' });
     e.poser({ 'CLAUDE.md': '2' }); const e1 = (await e.voir()).empreinte;

@@ -1958,7 +1958,7 @@ what the agent found to be wrong in its own map; it does not fix it itself, it *
 gap counter goes up on its card.
 
 **Knowing it aged, for free.** The knowledge records each repository's SHA and the paths it quotes.
-Mergerie counts the commits that touched **those paths** since: “7 commits since the map” is shown
+Mergerie counts the commits that touched **those paths** since, on the branch chosen for each repository: “7 commits since the map” is shown
 without any AI call.
 
 **Update.** *Update* relaunches the cartographer with the same subject, the previous knowledge, the

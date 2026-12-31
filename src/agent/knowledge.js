@@ -498,6 +498,14 @@ function age(agent) {
   }
   return ageEnCours.get(agent.id);
 }
+/* LA BRANCHE QUE L'AGENT SUIT dans ce dépôt, celle que la mise à jour relirait — pas la branche par défaut : une carte faite sur
+   `dev` se disait à jour tant que rien n'était mergé dans `main`. Disparue de la forge : la branche par défaut. */
+async function refSuivie(agent, repo, dir) {
+  const l = db.prepare('SELECT branch FROM agent_repo WHERE agent_id = ? AND repo_id = ?').get(agent.id, repo.id);
+  const branche = String((l && l.branch) || '').trim();
+  if (branche && await git.refExists(dir, `refs/remotes/origin/${branche}`)) return `refs/remotes/origin/${branche}`;
+  return `origin/${await git.defaultBranch(dir)}`;
+}
 async function calculerAge(agent) {
   const generation = agesVides.get(agent.id) || 0;
   const cfg = getConfig();
@@ -508,7 +516,7 @@ async function calculerAge(agent) {
     if (!repo || !r.sha) { out.push({ project: r.project, commits: null, last_at: null, list: [] }); continue; }
     try {
       const dir = await git.ensureRepo(cfg, repo, () => {});
-      const defaut = await git.defaultBranch(dir);
+      const ref = await refSuivie(agent, repo, dir);
       // Chemins vides = tout le dépôt : une carte qui ne cite aucun chemin vieillit quand même.
       const bornes = (r.paths || []).length ? ['--', ...r.paths] : [];
       /* LESQUELS, et pas seulement COMBIEN. « 12 commits depuis la carte » ne dit pas s'il
@@ -516,9 +524,9 @@ async function calculerAge(agent) {
          avec le même appel, et l'écran l'ouvre au clic. Plafonnée — une carte oubliée un an
          compte des milliers de commits, et personne n'en lit le millième. Le COMPTE, lui,
          reste exact : il vient d'un `rev-list --count`, pas de la longueur de la liste. */
-      const compte = await git.run('git', ['rev-list', '--count', `${r.sha}..origin/${defaut}`, ...bornes], { cwd: dir });
+      const compte = await git.run('git', ['rev-list', '--count', `${r.sha}..${ref}`, ...bornes], { cwd: dir });
       const n = Number(String((compte && compte.stdout) || compte || '').trim()) || 0;
-      const sortie = await git.run('git', ['log', '-n', String(MAX_COMMITS), `--format=%H%x1f%cI%x1f%an%x1f%s`, `${r.sha}..origin/${defaut}`, ...bornes], { cwd: dir });
+      const sortie = await git.run('git', ['log', '-n', String(MAX_COMMITS), `--format=%H%x1f%cI%x1f%an%x1f%s`, `${r.sha}..${ref}`, ...bornes], { cwd: dir });
       const liste = String((sortie && sortie.stdout) || '').trim().split('\n').filter(Boolean)
         .map((l) => { const [sha, at, author, subject] = l.split('\x1f'); return { sha, at, author, subject }; });
       out.push({ project: r.project, commits: n, last_at: liste.length ? liste[0].at : null, list: liste });
@@ -595,8 +603,8 @@ async function commitsDepuis(agent) {
     if (!repo || !r.sha) continue;
     try {
       const dir = await git.ensureRepo(cfg, repo, () => {});
-      const defaut = await git.defaultBranch(dir);
-      const args = ['log', '--format=%h %s (%an, %cs)', `${r.sha}..origin/${defaut}`];
+      const ref = await refSuivie(agent, repo, dir);
+      const args = ['log', '--format=%h %s (%an, %cs)', `${r.sha}..${ref}`];
       if ((r.paths || []).length) args.push('--', ...r.paths);
       const sortie = await git.run('git', args, { cwd: dir });
       /* `git.run` résout TOUJOURS `{ stdout, stderr }`. Un repli `|| sortie` traînait ici : sur

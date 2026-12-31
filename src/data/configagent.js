@@ -43,7 +43,7 @@ async function resoudre(chemin, liens, lireLien) {
     if (!liens.has(ici)) continue;
     n += 1;
     const vers = n > 40 ? null : await lireLien(liens.get(ici));
-    if (!vers || /^\/|\\|^[a-z]:/i.test(vers)) return null;
+    if (!vers || /^\/|\\|\uFFFD|^[a-z]:/i.test(vers)) return null;
     traverses.push(ici);
     pile.pop();
     file.unshift(...vers.split('/'));
@@ -83,24 +83,29 @@ async function ciblesDesLiens(cwd, head) {
   return (f) => vise(cle(f));
 }
 
-const estSensible = (chemin) => SENSIBLE.test(String(chemin || '')) || SENSIBLE.test(cle(chemin));
+// Un nom que l'UTF-8 ne sait pas rendre (`\uFFFD`) ne se compare à rien : sensible.
+const estSensible = (chemin) => String(chemin || '').includes('\uFFFD') || SENSIBLE.test(String(chemin || '')) || SENSIBLE.test(cle(chemin));
 
 /**
  * Les fichiers de configuration d'agent que `head` change par rapport à `base`, et l'empreinte de
- * ce changement. `{ fichiers: [], empreinte: null }` quand il n'y en a pas, ou quand on ne peut
- * pas le dire (base introuvable) — ne pas savoir n'arrête pas un codage.
+ * ce changement. `{ fichiers: [], empreinte: null }` quand il n'y en a pas. Sans ancêtre commun (branche orpheline) ou sans
+ * base, on compare autrement plutôt que de laisser passer ; si rien ne répond, l'erreur remonte et l'agent ne part pas.
  */
 async function examiner(cwd, base, head) {
   /* UN SEUL APPEL rend les noms ET les identifiants complets des contenus (modes, blobs, sous-modules). L'empreinte vient d'eux,
      jamais du texte du diff : un `.gitattributes` de la branche peut y masquer un contenu. `-z` : sans lui, git met entre
      guillemets un nom accentué. `--ignore-submodules=none` : le `.gitmodules` de la branche ne cache pas un sous-module déplacé. */
-  let brut = '';
-  try {
-    brut = (await git.run('git', ['diff', '--raw', '--no-abbrev', '--no-renames', '--ignore-submodules=none', '-z', `${base}...${head}`], { cwd })).stdout;
-  } catch { return { fichiers: [], empreinte: null }; }
-  const morceaux = String(brut || '').split('\0');
-  const changes = [];
-  for (let i = 0; i + 1 < morceaux.length; i += 2) changes.push({ meta: morceaux[i], f: morceaux[i + 1] });
+  const comparer = async (...revs) => {
+    const { stdout } = await git.run('git', ['diff', '--raw', '--no-abbrev', '--no-renames', '--ignore-submodules=none', '-z', ...revs, '--'], { cwd });
+    const m = String(stdout || '').split('\0');
+    const l = [];
+    for (let i = 0; i + 1 < m.length; i += 2) l.push({ meta: m[i], f: m[i + 1] });
+    return l;
+  };
+  // Base introuvable : tout ce que la branche contient est nouveau pour nous.
+  const inventaire = async () => String((await git.run('git', ['ls-tree', '-r', '-z', head], { cwd })).stdout || '').split('\0')
+    .filter(Boolean).map((l) => ({ meta: l.slice(0, l.indexOf('\t')), f: l.slice(l.indexOf('\t') + 1) }));
+  const changes = await comparer(`${base}...${head}`).catch(() => comparer(base, head)).catch(inventaire);
   if (!changes.length) return { fichiers: [], empreinte: null };
   let parLien = () => true;   // liste des liens illisible : on demande
   try { parLien = await ciblesDesLiens(cwd, head); } catch { /* reste « tout est sensible » */ }

@@ -2056,7 +2056,7 @@ terminer par la liste de ce que l'agent a constaté de faux dans sa propre carte
 lui-même, il la **signale**, et le compteur d'écarts monte sur sa carte.
 
 **Savoir qu'elle a vieilli, pour rien.** La connaissance enregistre le SHA de chaque dépôt et les chemins
-qu'elle cite. Mergerie compte les commits qui ont touché **ces chemins-là** depuis : « 7 commits depuis
+qu'elle cite. Mergerie compte les commits qui ont touché **ces chemins-là** depuis, sur la branche choisie pour chaque dépôt : « 7 commits depuis
 la carte » s'affiche sans aucun appel d'IA.
 
 **Mettre à jour.** *Mettre à jour* relance le cartographe avec le même sujet, la connaissance précédente,

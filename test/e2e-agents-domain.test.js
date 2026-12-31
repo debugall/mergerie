@@ -930,6 +930,43 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await app.api('DELETE', `/api/agents/${id}`);
   });
 
+  /* L'ÂGE SUIT LA BRANCHE CHOISIE : une carte faite sur `dev` vieillit avec `dev`, pas avec la branche par défaut. */
+  test('l’âge et les commits d’une mise à jour se comptent sur la branche choisie du dépôt', async () => {
+    const r = makeRemoteRepo(path.join(app.dataDir, 'r-age'));
+    const travail = fs.mkdtempSync(path.join(os.tmpdir(), 'age-'));
+    git(app.dataDir, ['clone', '-q', r.url, travail]);
+    const g = (...a) => git(travail, ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+    const defaut = String(g('rev-parse', '--abbrev-ref', 'HEAD')).trim();
+    const pousser = (branche, n) => {
+      for (let i = 0; i < n; i += 1) g('commit', '-q', '--allow-empty', '-m', `${branche} ${i}`);
+      g('push', '-q', 'origin', `HEAD:${branche}`);
+    };
+    g('checkout', '-q', '-b', 'dev'); pousser('dev', 1);
+    const sha = String(g('rev-parse', 'HEAD')).trim();
+    const repoId = (await app.api('POST', '/api/repos', { url: r.url, project: 'groupe/age' })).body.id;
+    const { id } = (await app.api('POST', '/api/agents/domain', { later: true, name: 'Âge', subject: 'âge', repos: [{ repo_id: repoId, branch: 'dev' }] })).body;
+    app.db.prepare("INSERT INTO agent_knowledge (agent_id, version, md_path, repos_json, status, created_at) VALUES (?, 1, '', ?, 'active', '2026-01-01')")
+      .run(id, JSON.stringify([{ repo_id: repoId, project: 'groupe/age', sha, paths: [] }]));
+    pousser('dev', 2);
+    g('checkout', '-q', defaut); pousser(defaut, 5);
+    const age = async () => (await app.api('GET', `/api/agents/${id}/age`)).body[0];
+    const a = await age();
+    assert.equal(a.commits, 2, JSON.stringify(a));
+    assert.ok(a.list.every((c) => c.subject.startsWith('dev')));
+    await agentknowledge.preparerRefresh((await app.api('GET', `/api/agents/${id}`)).body);
+    assert.equal(agentknowledge.prendreContexteRefresh(id).commits[0].lines.length, 2);
+    // Changer la branche dans l'agent recompte aussitôt, sans attendre l'heure de cache.
+    await app.api('PUT', `/api/agents/${id}`, { repos: [{ repo_id: repoId, branch: '', role: 'readonly' }] });
+    assert.equal((await age()).commits, 5);
+    // Une branche supprimée de la forge : la branche par défaut.
+    await app.api('PUT', `/api/agents/${id}`, { repos: [{ repo_id: repoId, branch: 'dev', role: 'readonly' }] });
+    g('push', '-q', 'origin', ':dev');
+    agentknowledge.viderCacheAge(id);
+    assert.equal((await age()).commits, 5);
+    await app.api('DELETE', `/api/agents/${id}`); await app.api('DELETE', `/api/repos/${repoId}`);
+    fs.rmSync(travail, { recursive: true, force: true });
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

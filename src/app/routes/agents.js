@@ -41,7 +41,9 @@ app.put('/api/agents/:id', wrap((req, res) => {
   const a = agentOu404(req.params.id);
   const errs = agentprofile.valider({ ...a, ...(req.body || {}) }, a.id);
   if (errs.length) return res.status(400).json({ error: t(errs[0]), errors: errs });
-  res.json(agentprofile.modifier(a.id, req.body || {}));
+  const r = agentprofile.modifier(a.id, req.body || {});
+  agentknowledge.viderCacheAge(a.id);   // ses branches ont pu changer
+  res.json(r);
 }));
 app.delete('/api/agents/:id', wrap((req, res) => {
   agentOu404(req.params.id);

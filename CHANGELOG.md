@@ -69,6 +69,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **A domain agent's age is counted on the branch chosen for each repository**, as are the commits handed to its update. Both
+  looked at the default branch, so a map made on another branch could look up to date when it was not.
 - **Updating a domain agent after changing its subject maps the new subject**: from scratch, set-aside repositories included. The
   old map used to be handed over as “to verify rather than redo”, within the repositories kept for the old subject.
 - **A domain agent's card leaves “running” as soon as its update ends**, even when another job is still running.
@@ -98,7 +100,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **A branch that changes `.agents/`, `.codex/`, `.gemini/`, `.github/skills/` or `GEMINI.md` now stops the agent until you
   approve**, as `.claude/` already did. A skill's file is checked again when it is read, and oversized ones are ignored.
 - **The approval of a branch's agent configuration can no longer be avoided** by an accented file name, a symbolic link (chained,
-  differently cased, or through a submodule) or a `.gitattributes`; approvals already given are asked once more, and a
+  differently cased, or through a submodule), a `.gitattributes` or a branch without common history; approvals already given are asked once more, and a
   repository's skill no longer takes the place of yours of the same name in a session without a repository.
 
 ## [4.6.1] - 2026-12-29
