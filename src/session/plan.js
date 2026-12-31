@@ -53,6 +53,12 @@ function erreur(cle, p = {}, { status = 400, code = null } = {}) {
 }
 
 function poser(id, champs) {
+  /* LE DÉBUT D'UNE PASSE DE L'IA : le plan passe à `running` sans sortir d'une question (y répondre continue la même
+     passe). `dureePasse` mesure depuis cette date. */
+  if (champs.status === 'running') {
+    const p = db.prepare('SELECT status FROM jira_plan WHERE id = ?').get(Number(id));
+    if (p && !['running', 'needs_input'].includes(p.status)) champs = { ...champs, run_started_at: now() };
+  }
   const cles = Object.keys(champs);
   if (!cles.length) return;
   db.prepare(`UPDATE jira_plan SET ${cles.map((k) => `${k} = @${k}`).join(', ')}, updated_at = @updated_at WHERE id = @id`)
@@ -266,6 +272,18 @@ const clesDuPlan = (p) => [...new Set([...jsonOu(p.ticket_keys_json, []), ...jso
 const clesAOrdonner = (p) => jiraplan.clesAOrdonner(jsonOu(p.tickets_json, []), clesDuPlan(p));
 
 /* Range une version : le document Markdown sur disque, le résultat structuré en base. */
+/* COMBIEN DE TEMPS L'IA A TRAVAILLÉ sur la passe en cours : la somme des jobs de la session du plan (exploration ou
+   question) depuis le début de la passe ; un job encore en cours compte jusqu'à maintenant. `null` sans passe d'IA. */
+function dureePasse(planId) {
+  const p = db.prepare('SELECT status, run_started_at, task_id, question_id FROM jira_plan WHERE id = ?').get(Number(planId));
+  if (!p || !p.run_started_at || !['running', 'needs_input'].includes(p.status)) return null;
+  const [genre, id] = p.question_id ? ['ask', p.question_id] : ['task', p.task_id];
+  if (!id) return null;
+  const jobsVus = db.prepare(`SELECT started_at, finished_at FROM job WHERE kind = ? AND target_id = ? AND started_at >= ?`).all(genre, id, p.run_started_at);
+  if (!jobsVus.length) return null;
+  return jobsVus.reduce((somme, j) => somme + Math.max(0, (j.finished_at ? Date.parse(j.finished_at) : Date.now()) - Date.parse(j.started_at)), 0);
+}
+
 function ajouterVersion(p, brut, origin, instruction = null, onLog = () => {}) {
   // CE QUI EST VALIDÉ NE BOUGE PLUS : chaque point figé retrouve son texte et ses prérequis, quelle que soit l'origine de la version.
   const resultat = points.appliquerGel(p, brut, onLog);
@@ -275,8 +293,10 @@ function ajouterVersion(p, brut, origin, instruction = null, onLog = () => {}) {
   const dossier = ensureDir(path.join(DATA_DIR, 'plans', p.uid));
   const mdPath = path.join(dossier, `v${version}-${Date.now()}.md`);
   fs.writeFileSync(mdPath, md, 'utf8');
-  db.prepare(`INSERT INTO jira_plan_version (plan_id, version, origin, md_path, result_json, instruction, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(p.id, version, origin, mdPath, JSON.stringify(resultat), instruction ? String(instruction).slice(0, 2000) : null, now());
+  // Le temps de l'IA sur cette passe — seulement si une passe tourne : une version produite sans IA n'en a pas.
+  const duree = dureePasse(p.id);
+  db.prepare(`INSERT INTO jira_plan_version (plan_id, version, origin, md_path, result_json, instruction, created_at, duration_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(p.id, version, origin, mdPath, JSON.stringify(resultat), instruction ? String(instruction).slice(0, 2000) : null, now(), duree);
   return versionCourante(p.id);
 }
 
@@ -408,7 +428,7 @@ function vue(p, { complet = true } = {}) {
     questions: p.status === 'needs_input' ? questionsEnAttente(p.task_id, p.question_id) : null,
     result: resultat,
     markdown: courante ? lireMd(courante.md_path) : '',
-    versions: vs.map((v) => ({ version: v.version, origin: v.origin, instruction: v.instruction, created_at: v.created_at })),
+    versions: vs.map((v) => ({ version: v.version, origin: v.origin, instruction: v.instruction, created_at: v.created_at, duration_ms: v.duration_ms == null ? null : v.duration_ms })),
     posts: publies,
     ...(() => { const v = points.vue(p, resultat, jsonOu(p.tickets_json, [])); return { items: v.items, levels: v.levels, done_before: v.before || [], item_counts: v.counts }; })(),
   };

@@ -16,7 +16,7 @@ const { HORS_ASSISTANT } = require('../data/origine-session');
 const db = require('../db');
 const chaineVerif = require('./chaine-verif');
 const workflow = require('./workflow');
-const { jobEnCoursPour, jobLocalEnCoursPour } = require('./ordonnanceur');
+const { jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours } = require('./ordonnanceur');
 const attentes = require('./attentes');
 const demande = require('../session/demande');
 
@@ -85,6 +85,7 @@ function construire({ maintenant = new Date() } = {}) {
     else if (t.updated_at >= hier && (chaine ? ['validated', 'passed'].includes(chaine.status) : ['pushed', 'committed'].includes(t.status))) termine.push(ligne);
   }
   horsDepot({ depuis, hier, aToi, pret, enCours, termine });
+  enCours.push(...lecturesEnCours());
   // Les explorations et les questions libres arrêtées sur une question ou un plan : elles t'attendent aussi.
   for (const x of attentes.lecturesSeules()) {
     if (x.source === 'explore' && avisExplore.has(x.id)) continue;
@@ -137,6 +138,28 @@ function modeles() {
   }));
 }
 
+/* LES LECTURES QUI TOURNENT — explorations et questions libres, dont l'analyse d'un plan de tickets : elles n'ont ni
+   projet à pousser ni chaîne, mais une IA y travaille, et l'indicateur d'activité doit le montrer. Celles qui
+   attendent l'utilisateur sont « à toi » (`attentes.lecturesSeules`), pas ici. */
+function lecturesEnCours() {
+  const explorations = db.prepare(`SELECT id, status, label, prompt, updated_at FROM task
+    WHERE kind = 'explore' AND local_task_id IS NULL AND status NOT IN ('needs_input', 'planned')`).all()
+    .map((t) => ({ t, job: jobEnCoursPour(t.id) })).filter(({ t, job }) => job || t.status === 'running')
+    .map(({ t, job }) => ({
+      kind: 'explore', task_id: t.id, label: t.label || String(t.prompt || '').split('\n')[0].slice(0, 120), status: t.status, projets: [], updated_at: t.updated_at,
+      job: job ? { en_file: job.enFile, message: (db.prepare('SELECT message FROM job WHERE id = ?').get(job.jobId) || {}).message || '' } : null,
+    }));
+  const questions = [];
+  for (const [id, job] of questionsEnCours()) {
+    let q = null;
+    try { q = db.prepare('SELECT id, label, prompt, updated_at FROM question WHERE id = ?').get(id); } catch { /* base d'avant les questions libres */ }
+    if (!q) continue;
+    questions.push({ kind: 'ask', task_id: q.id, label: q.label || String(q.prompt || '').split('\n')[0].slice(0, 120), status: 'running', projets: [], updated_at: q.updated_at,
+      job: { en_file: job.enFile, message: (db.prepare('SELECT message FROM job WHERE id = ?').get(job.jobId) || {}).message || '' } });
+  }
+  return [...explorations, ...questions];
+}
+
 /* Le nombre de lignes « en cours » : l'indicateur d'activité de l'en-tête, relu avec l'état de l'application. Même
    règle que `construire` — une session qui attend l'utilisateur (question, plan, erreur sans job) n'y est pas. */
 function compterEnCours({ maintenant = new Date() } = {}) {
@@ -150,7 +173,7 @@ function compterEnCours({ maintenant = new Date() } = {}) {
     (SELECT c.status FROM task v JOIN verif_chaine c ON c.task_id = v.id WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) chaine
     FROM local_task lt WHERE lt.updated_at >= ? AND lt.status NOT IN ('needs_input', 'planned') AND ${HORS_ASSISTANT('lt')}`).all(depuis)
     .filter((l) => jobLocalEnCoursPour(l.id) || (l.val && jobEnCoursPour(l.val)) || ((l.status === 'running' || l.chaine === 'running') && !l.erreur)).length;
-  return surDepot + horsDepot;
+  return surDepot + horsDepot + lecturesEnCours().length;
 }
 
 module.exports = { construire, compterEnCours, modeles, raisonsChaine, FENETRE_JOURS };

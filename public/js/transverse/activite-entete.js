@@ -29,7 +29,7 @@ function activiteLigne(l) {
   const etape = l.job && l.job.en_file ? tr('cockpit.job.queued') : e ? friseLibelle(e) : tr('cockpit.job.running');
   const projets = (l.projets || []).map((p) => p.project).join(', ');
   const depuis = e && e.depuis ? `<span data-frise-depuis="${esc(e.depuis)}">${esc(friseDepuis(e.depuis))}</span>` : '';
-  return `<button type="button" class="activite-ligne" data-activite-open="${id}" data-kind="${local ? 'local' : 'code'}">
+  return `<button type="button" class="activite-ligne" data-activite-open="${id}" data-kind="${local ? 'local' : (['explore', 'ask'].includes(l.kind) ? l.kind : 'code')}">
     <span><span class="activite-titre">#${id} ${esc(l.label || '')} · ${esc(etape)}</span>
     <span class="activite-meta">${esc(projets)}${projets && depuis ? ' · ' : ''}${depuis}</span></span>
     <svg class="ico ico-sm" aria-hidden="true"><use href="#i-right"/></svg>

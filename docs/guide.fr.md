@@ -1440,7 +1440,8 @@ attend son plan —, enregistrée sans être lancée, en cours, terminée ; la l
 (filtre *Dossiers locaux*), et la pastille les compte.
 
 **Ce qui tourne, depuis n'importe quel écran.** En haut à droite, l'icône d'activité (à la place de l'ancien
-chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre ; au repos, elle
+chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre — une exploration ou
+une question libre qui tourne compte aussi, donc l'analyse d'un plan de tickets ; au repos, elle
 est grise et immobile. Un clic ouvre son panneau : chaque session en cours avec son étape, ses projets et depuis
 quand, qui ouvre sa carte ; en bas, le rappel de ce qui t'attend et **Ouvrir la Supervision**. Échap ou un clic
 ailleurs le referme.
@@ -5478,6 +5479,9 @@ cochée, la page sera lue ; décochée, elle sort du plan. Un plan lit **cinq pa
 les cinq premières, et une sixième est refusée tant qu'une autre n'est pas décochée.
 
 #### Les points du plan : valider, lancer, traiter
+
+À côté du numéro de version, **Analyse : 3 min 12 s** dit le temps que l'IA a mis pour la produire (le temps
+d'attendre tes réponses à ses questions ne compte pas).
 
 L'ordre se lit d'abord sur un **graphe** : une colonne par étape, de gauche à droite, et les points d'une même
 colonne peuvent se faire **en parallèle**. Un trait relie chaque point à ce qui doit être fait avant lui. Chaque

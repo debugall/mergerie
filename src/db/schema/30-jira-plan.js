@@ -54,6 +54,10 @@ for (const colonne of [
 db.exec('CREATE INDEX IF NOT EXISTS idx_jira_plan_task ON jira_plan(task_id)');
 // L'origine de la version qu'une passe en cours rangera : `followup` (une demande), `jira` (une relecture de Jira).
 try { db.exec('ALTER TABLE jira_plan ADD COLUMN pending_origin TEXT'); } catch { /* déjà présente */ }
+/* LE TEMPS QUE L'IA MET : `run_started_at` date le début de la passe en cours (lancement, suivi, relecture). La
+   version rangée garde la somme des jobs de la session depuis cette date — le temps d'attendre une réponse de
+   l'utilisateur n'est dans aucun job, il ne compte donc pas. */
+try { db.exec('ALTER TABLE jira_plan ADD COLUMN run_started_at TEXT'); } catch { /* déjà présente */ }
 // Plusieurs epics par plan ; `epic_key` garde la première, pour ce qui ne lit qu'elle.
 try { db.exec("ALTER TABLE jira_plan ADD COLUMN epic_keys_json TEXT NOT NULL DEFAULT '[]'"); } catch { /* déjà présente */ }
 
@@ -68,6 +72,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS jira_plan_version (
   created_at TEXT NOT NULL
 )`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_jira_plan_version_plan ON jira_plan_version(plan_id, version)');
+// Combien de temps l'IA a mis pour produire cette version (absent : version sans passe d'IA, ou d'avant cette colonne).
+try { db.exec('ALTER TABLE jira_plan_version ADD COLUMN duration_ms INTEGER'); } catch { /* déjà présente */ }
 
 db.exec(`CREATE TABLE IF NOT EXISTS jira_plan_post (
   id INTEGER PRIMARY KEY,

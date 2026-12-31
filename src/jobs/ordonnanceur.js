@@ -169,6 +169,13 @@ function jobLocalEnCoursPour(taskId) {
   const q = queue.find(porte);
   return q ? { jobId: q.jobId, entry: q, enFile: true } : null;
 }
+// Les questions libres portées par un job, actif ou en file : `question.status` ne dit pas qu'elles tournent.
+function questionsEnCours() {
+  const vues = new Map();
+  for (const [jobId, a] of active.entries()) if (a.entry && a.entry.kind === 'ask') vues.set(Number(a.entry.taskId), { jobId, enFile: false });
+  for (const q of queue) if (q.kind === 'ask' && !vues.has(Number(q.taskId))) vues.set(Number(q.taskId), { jobId: q.jobId, enFile: true });
+  return vues;
+}
 /* LES UNITÉS DONT LE PLAN EST DÉJÀ APPROUVÉ, en attente de leur tour. « Approuver et coder » met un job
    en file ; l'unité reste « plan à approuver » jusqu'à ce que ce job l'atteigne — sur une session à
    plusieurs dossiers ou dépôts, chacun attend que le précédent ait fini. Sans ceci la carte gardait le
@@ -427,5 +434,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
 };

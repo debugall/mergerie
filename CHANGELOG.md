@@ -31,6 +31,7 @@ belongs in the guide (`docs/guide.*.md`).
   to see its detail. Each node shows the ticket's Jira status, and tickets already done keep their real place in the order;
   rework on one of them comes out as a ticket to create placed after it.
   A ticket to create can be linked afterwards to an existing Jira ticket.
+- **A plan says how long its analysis took.** Next to the version, the time the AI spent producing it.
 - **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page, and a button shows
   it full screen.
 - **A plan picks its pages among the workspace's.** In the plan's inputs, the workspace's Confluence pages are
@@ -50,6 +51,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **The activity icon spins while a plan is being analysed.** Running explorations and free questions now count as
+  running, in the header and in Supervision.
 - **The merge request link posted on a Jira ticket is clickable.** The comment templates (on creation, on merge)
   now send `[your text]({url})`, or the address alone, as a real link; the preview in Settings shows it.
 - **A session no longer fails when two git operations touch the same clone's configuration.** Creating the work

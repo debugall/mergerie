@@ -1381,7 +1381,8 @@ while another folder waits for its plan —, saved and not yet started, running,
 card under **Coding** (*Local folders* filter), and the badge counts them.
 
 **What is running, from any screen.** At the top right, the activity icon (in place of the former work-session
-timer) spins as soon as a session is **Running** and shows how many; at rest it is grey and still. A click opens
+timer) spins as soon as a session is **Running** and shows how many — a running exploration or free question counts
+too, hence the analysis of a ticket plan; at rest it is grey and still. A click opens
 its panel: each running session with its step, its projects and for how long, opening its card; below, a reminder
 of what waits for you and **Open Supervision**. Escape or a click elsewhere closes it.
 
@@ -5218,6 +5219,9 @@ page will be read; unticked, it leaves the plan. A plan reads **five pages at mo
 five, and a sixth is refused until another one is unticked.
 
 #### The plan's points: validate, launch, mark done
+
+Next to the version number, **Analysis: 3 min 12 s** says how long the AI took to produce it (the wait for your
+answers to its questions does not count).
 
 The order is first read on a **graph**: one column per step, left to right, and the points of one column can be
 done **in parallel**. A line links each point to what must be done before it. Each node carries the ticket's

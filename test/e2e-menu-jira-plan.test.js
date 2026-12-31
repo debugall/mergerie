@@ -149,6 +149,12 @@ describe('Menu Jira — Plans : ordonnancer un lot de tickets', { skip: dispo ? 
     await page.locator('#jiraPlanResult [data-qsubmit]').click();
     await attendrePlan((v) => v.status === 'done' && v.version === 1, 'le plan est produit après les réponses');
     await page.waitForSelector('#jiraPlanResult .plan-noeud', { timeout: 30000 });
+    // Le temps que l'IA a mis : la somme des passes de la session, gardée sur la version et dite à l'écran.
+    const duree = (await vue()).versions[0].duration_ms;
+    assert.ok(Number.isFinite(duree) && duree >= 0, `une durée, pas ${duree}`);
+    const jobsSession = app.db.prepare("SELECT COUNT(*) c FROM job WHERE kind = 'task' AND target_id = ?").get(planDb().task_id).c;
+    assert.ok(jobsSession >= 2, 'deux passes : avant et après les réponses');
+    assert.match(await page.locator('#jiraPlanResult .jira-plan-duree').innerText(), /Analyse : \d+ (s|min)/);
   });
 
   test('l’ordre : numéro, libellé et état venus de Jira, le ticket à créer à sa place, rien d’oublié', async () => {

@@ -66,6 +66,25 @@ describe('L’indicateur d’activité de l’en-tête', () => {
     assert.equal(cockpit.compterEnCours(), cockpit.construire().en_cours.length);
   });
 
+  /* Une EXPLORATION qui tourne — l'analyse d'un plan de tickets en est une — fait tourner l'indicateur aussi : une IA
+     travaille. Celle qui pose une question attend l'utilisateur, elle n'y est pas. */
+  test('une exploration qui tourne compte et a sa ligne, celle qui attend une réponse non', async () => {
+    const maintenant = new Date().toISOString();
+    const repoId = app.db.prepare("SELECT id FROM repo WHERE project = 'grp/activite'").get().id;
+    const exploration = async (status) => {
+      const id = (await app.api('POST', '/api/tasks', { kind: 'explore', prompt: 'x', label: `analyse ${status}`, targets: [{ repo_id: repoId }] })).body.id;
+      app.db.prepare('UPDATE task SET status = ?, updated_at = ? WHERE id = ?').run(status, maintenant, id);
+      return id;
+    };
+    const avant = cockpit.compterEnCours();
+    const ids = [await exploration('running'), await exploration('needs_input')];
+    const lignes = cockpit.construire().en_cours.filter((l) => l.kind === 'explore');
+    assert.deepEqual(lignes.map((l) => [l.task_id, l.label]), [[ids[0], 'analyse running']]);
+    assert.equal(cockpit.compterEnCours(), avant + 1);
+    assert.equal((await statut()).tasksEnCours, cockpit.construire().en_cours.length);
+    for (const id of ids) app.db.prepare('DELETE FROM task WHERE id = ?').run(id);
+  });
+
   describe('à l’écran', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     let nav; let page; const erreurs = [];
     before(async () => {
