@@ -173,7 +173,9 @@ function estFrais(abs, depuis) {
 }
 
 function detailDesTests(verifier, dir, resultats, onLog, prefixe = null, depuis = 0) {
-  const nommer = (d) => (!d || !prefixe ? d : { ...d, tests: (d.tests || []).map((x) => ({ ...x, test: `${prefixe} › ${x.test}` })) });
+  const nommer = (d) => (!d || !prefixe ? d : {
+    ...d, tests: (d.tests || []).map((x) => ({ ...x, test: `${prefixe} › ${x.test}` })), verts: (d.verts || []).map((n) => `${prefixe} › ${n}`),
+  });
   const ou = prefixe ? `${prefixe} : ` : '';
 
   if (verifier.report_path) {
@@ -246,18 +248,18 @@ function commandeReprise(reprise, ligne, repo, globale) {
 /** @param {any} verifier @param {(string|{command:string,scope?:string,repo_id?:number|null})[]} commandes
  * @param {any[]} repos @param {Journal} [onLog]
  * @param {{ home?: string|null, reprise?: { id: number, shas: Record<string,string>, commandes: any[] }|null,
- *   bac?: ((repos: any[]) => any)|null, envSup?: Record<string,string>|null }} [options] */
-async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null, bac = null, envSup = null } = {}) {
+ *   bac?: ((repos: any[]) => any)|null, envSup?: Record<string,string>|null, verts?: boolean }} [options] */
+async function lancerCommandes(verifier, commandes, repos, onLog = () => {}, { home, reprise = null, bac = null, envSup = null, verts = false } = {}) {
   /* CE QUI A TOURNÉ, rendu même quand le run s'arrête en erreur (délai, arrêt) : une relance « reprise » y retrouve
      les commandes qui avaient réussi. */
   const tous = [];
   const sur = reprise && memesCommits(reprise.shas, repos) ? reprise : null;
   if (reprise && !sur) onLog(t('log.verify.reprise-moved', { id: reprise.id }));
-  const r = await lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise: sur, bac, envSup }, tous);
+  const r = await lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise: sur, bac, envSup, verts }, tous);
   return { ...r, faits: tous, shas: shasDe(repos) };
 }
 /** @returns {Promise<{ erreur?: string, run?: any }>} */
-async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise, bac = null, envSup = null }, tous) {
+async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, reprise, bac = null, envSup = null, verts = false }, tous) {
   if (!repos.length) return { erreur: t('err.verify.run.aucun-depot') };
   const lignes = (commandes || []).map((c) => verify.normaliserCommande(c)).filter((c) => c && c.command);
   if (!lignes.length) return { erreur: t('err.verify.run.aucune-commande') };
@@ -368,7 +370,7 @@ async function lancerCommandesDans(verifier, commandes, repos, onLog, { home, re
     const e = etat.get(r.name);
     return detailDesTests(verifier, r.dir, e.resultats, onLog, multi ? r.name : null, e.debut);
   });
-  return { run: verify.composerRunCommandes(tous, verify.fusionnerDetails(details)) };
+  return { run: verify.composerRunCommandes(tous, verify.fusionnerDetails(details), { verts }) };
 }
 
 /* ---------------------------------------------------------------- worktrees */

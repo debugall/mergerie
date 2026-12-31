@@ -4213,7 +4213,9 @@ replays the commands as they are; if it is not green, the environment does not r
 and the probe is **inconclusive** — no break is played. Then only the repository commands are replayed for each
 break; closing "once" commands (teardown) run once, at the end, even after a stop. A break is **detected** when a
 named test, green in the control run and not flaky, turns red; **undetected** when everything passes; **invalid**
-otherwise (timeout, crash, red with no named test, only flaky tests) — an invalid one does not count.
+otherwise (timeout, crash, red with no named test, only flaky tests, or a red under a name the control run never saw
+green — what a break that does not compile gives: the test file no longer loads and the runner reports a "test"
+named after the file) — an invalid one does not count.
 
 **Dismissing a line.** An undetected line that needs no test (a debugging trace) can be dismissed, with a required
 reason: it leaves the figure and is no longer proposed in later probes of this repository. One click undoes it.

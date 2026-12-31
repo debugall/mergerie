@@ -64,8 +64,15 @@ if (fs.existsSync(racine)) {
     fs.symlinkSync(fs.readFileSync(racine, 'utf8'), ici);
   }
 }
+/* FICHIER : comme \`node --test\`, un fichier de test qui ne se charge plus est rapporté comme UN test rouge au nom du
+   fichier — aucun test nommé n'a tourné. */
 let m;
-try { m = require(path.resolve('src/prix.js')); } catch (e) { m = {}; }
+try { m = require(path.resolve('src/prix.js')); } catch (e) {
+  m = {};
+  if (fs.existsSync(${JSON.stringify(path.join(marqueurs, 'FICHIER'))})) {
+    console.log('TAP version 13'); console.log('1..1'); console.log('not ok 1 - test/prix.test.js'); process.exit(1);
+  }
+}
 const rouge = fs.existsSync(${JSON.stringify(path.join(marqueurs, 'ROUGE'))});
 const cas = [
   ['prix de 10 vaut 9', () => m.prix(10) === 9],
@@ -332,6 +339,27 @@ describe('Épreuve du vérificateur — de bout en bout', () => {
       // Le résumé de la décision garde la dernière épreuve TERMINÉE (`done`), pas celle-ci.
       assert.equal((await app.api('GET', `/api/mrs/${mrId}`)).body.decision.info.find((x) => x.code === 'probe').total, 3);
     } finally { fs.rmSync(path.join(marqueurs, 'ROUGE'), { force: true }); }
+  });
+
+  test('une cassure qui ne compile pas n’est jamais « détectée » : le rouge au nom du fichier est inconnu du témoin', async () => {
+    fs.writeFileSync(path.join(marqueurs, 'FICHIER'), '');
+    faux.jouer('epreuve=syntaxe');
+    try {
+      const p = await eprouver({ verifier_id: tapVerifier.id });
+      assert.equal(p.probe.status, 'done', JSON.stringify(p.probe));
+      // Chaque ligne candidate reçoit sa cassure ; au-delà du plafond, refusées (`plafond`) — les jouées sont toutes invalides.
+      const jouees = p.items.filter((i) => i.outcome !== 'refused');
+      assert.ok(jouees.length > 0, JSON.stringify(p.items));
+      for (const it of jouees) {
+        assert.equal(it.outcome, 'invalid', JSON.stringify(it));
+        assert.equal(it.reason, 'unknown-test');
+        assert.deepEqual(it.failed_tests, []);
+      }
+      assert.deepEqual([p.detected, p.total], [0, 0]);
+    } finally {
+      faux.jouer('bien');
+      fs.rmSync(path.join(marqueurs, 'FICHIER'), { force: true });
+    }
   });
 
   test('un arrêt pendant le déroulé : arrêtée (ou déjà finie), le clone et le worktree remis', async () => {

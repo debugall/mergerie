@@ -4424,7 +4424,9 @@ reproduit pas le vert de la vérification et l'épreuve est **non concluante** �
 seules les commandes de dépôt sont rejouées à chaque cassure ; les commandes « une fois » de fin (démontage) ne
 tournent qu'une fois, à la fin, même après un arrêt. Une cassure est **détectée** quand un test nommé, vert au
 témoin et non instable, devient rouge ; **non détectée** quand tout passe ; **invalide** sinon (délai, plantage,
-rouge sans test nommé, seulement des tests instables) — une invalide n'entre pas dans le chiffre.
+rouge sans test nommé, seulement des tests instables, ou un rouge sous un nom que le témoin n'a jamais vu vert —
+c'est le cas d'une cassure qui ne compile pas : le fichier de test ne se charge plus et le runner rapporte un « test »
+au nom du fichier) — une invalide n'entre pas dans le chiffre.
 
 **Écarter une ligne.** Une ligne non détectée qui n'a pas besoin de test (une trace de mise au point) s'écarte, avec
 une raison obligatoire : elle sort du chiffre et n'est plus proposée aux épreuves suivantes de ce dépôt. L'écart

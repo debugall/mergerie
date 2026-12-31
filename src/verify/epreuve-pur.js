@@ -159,6 +159,10 @@ function decouperCommandes(commandes) {
  * Ce que dit un run avec la cassure. `resultat` : ce que rend `lancerCommandes` (`{ erreur }` ou `{ run }`).
  * `extra` : `{ arrete, delai }` — l'appelant sait si le job a été arrêté ou si le délai a coupé le run.
  * Dans le doute, `invalid` : un chiffre sous-estimé vaut mieux qu'un chiffre contestable.
+ *
+ * UNE DÉTECTION, C'EST UN TEST QUE LE TÉMOIN A VU VERT SOUS LE MÊME NOM (`temoin.passed`). Une cassure qui ne compile
+ * pas fait tomber le chargement d'un fichier de test, et le runner rapporte un « test » au nom du fichier : aucun test
+ * n'a rien vu. Un rouge sous un nom inconnu du témoin est donc `invalid` (`unknown-test`), jamais une détection.
  */
 function classerCassure(temoin, resultat, instables = [], extra = {}) {
   if (extra.arrete) return { outcome: 'invalid', reason: 'stopped', failed: [] };
@@ -167,10 +171,13 @@ function classerCassure(temoin, resultat, instables = [], extra = {}) {
   if (run.status === 'pass') return { outcome: 'undetected', reason: null, failed: [] };
   if (!['tap', 'junit', 'mixte'].includes(run.detail_source)) return { outcome: 'invalid', reason: 'no-named-test', failed: [] };
   const flaky = new Set((instables || []).map((x) => (typeof x === 'string' ? x : x && x.test)).filter(Boolean));
+  const vusVerts = new Set((temoin && temoin.passed) || []);
   const nouveaux = deltaImputable(temoin, run).filter((f) => f && f.test);
-  const tenus = nouveaux.filter((f) => !flaky.has(f.test));
+  const connus = nouveaux.filter((f) => vusVerts.has(f.test));
+  const tenus = connus.filter((f) => !flaky.has(f.test));
   if (tenus.length) return { outcome: 'detected', reason: null, failed: tenus.map((f) => f.test).slice(0, 20) };
-  if (nouveaux.length) return { outcome: 'invalid', reason: 'flaky-only', failed: [] };
+  if (connus.length) return { outcome: 'invalid', reason: 'flaky-only', failed: [] };
+  if (nouveaux.length) return { outcome: 'invalid', reason: 'unknown-test', failed: [] };
   return { outcome: 'invalid', reason: 'no-named-test', failed: [] };
 }
 

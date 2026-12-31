@@ -104,6 +104,9 @@ const i18n = require('../core/i18n');
    terminal — ce qui est toujours le cas ici. Rien à déclarer : on le reconnaît au passage. */
 
 const MAX_DUREES = 5000;   // A25 : borne de collecte des durées (on n'en affiche que cinq)
+/* Les noms des tests VERTS : l'épreuve du vérificateur ne compte une détection que sous un nom que son témoin a vu vert.
+   Bornés ; au-delà, `verts_tronques` le dit, et un nom absent de la liste ne prouve plus rien. */
+const MAX_VERTS = 20000;
 const RE_TAP_VERSION = /^\s*TAP version \d+\s*$/;
 const RE_TAP_PLAN = /^(\s*)1\.\.(\d+)\s*(#.*)?$/;
 const RE_TAP_TEST = /^(\s*)(not )?ok\b\s*(\d+)?\s*-?\s*(.*)$/;
@@ -169,6 +172,8 @@ function parserTap(sortie) {
 
   const feuilles = [];
   const durees = [];               // A25 : { test, ms } quand la sortie donne un chiffre
+  const verts = [];                // les noms des feuilles vertes (MAX_VERTS)
+  let vertsTronques = false;
   let total = 0;                   // feuilles lues, quel que soit leur résultat
   const pile = [];                 // indentations des résultats déjà lus, non encore refermés
   const nomsParIndent = new Map(); // dernier « # Subtest: » vu à chaque indentation
@@ -223,11 +228,13 @@ function parserTap(sortie) {
     if (!skip && duration_ms != null && durees.length < MAX_DUREES) {
       durees.push({ test: [...ancetres, desc].filter(Boolean).join(' › ') || desc, ms: duration_ms });
     }
+    const nom = [...ancetres, desc].filter(Boolean).join(' › ') || desc || `test ${m[3] || ''}`.trim();
+    if (!echec && !todo && !skip) { if (verts.length < MAX_VERTS) verts.push(nom); else vertsTronques = true; }
     if (!echec || todo || skip) continue;
 
     const bloc = corpsEchec(lignes, i + 1, ind);
     feuilles.push({
-      test: [...ancetres, desc].filter(Boolean).join(' › ') || desc || `test ${m[3] || ''}`.trim(),
+      test: nom,
       message: bloc.message,
       log_excerpt: bloc.texte,
     });
@@ -237,6 +244,8 @@ function parserTap(sortie) {
     tests: feuilles,
     // A25 — les plus lents d'abord : c'est la seule lecture utile d'une durée par test.
     slowest: durees.sort((a, b) => b.ms - a.ms).slice(0, 5),
+    verts,
+    verts_tronques: vertsTronques,
     total,
     plan,
     racines,
@@ -309,6 +318,8 @@ function parserJUnit(xml) {
   if (!/<testsuites?\b/i.test(s) && !/<testcase\b/i.test(s)) return null;
   const tests = [];
   const durees = [];               // A25 : { test, ms }, l'attribut `time` du testcase
+  const verts = [];
+  let vertsTronques = false;
   let total = 0;
   const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/gi;
   let m = re.exec(s);
@@ -334,6 +345,10 @@ function parserJUnit(xml) {
     }
     const ko = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/i.exec(corps);
     const texteKo = ko ? decoderXml(ko[4] || '').trim() : '';
+    if (!ko && !/<skipped\b/i.test(corps)) {
+      const nomVert = [attr('classname'), attr('name')].filter(Boolean).join(' › ') || attr('name') || attr('classname') || 'test sans nom';
+      if (verts.length < MAX_VERTS) verts.push(nomVert); else vertsTronques = true;
+    }
     // `<skipped/>` : test non exécuté, ni succès ni échec.
     if (ko && !/<skipped\b/i.test(corps)) {
       const msg = /\bmessage\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(ko[2] || '');
@@ -350,7 +365,7 @@ function parserJUnit(xml) {
     m = re.exec(s);
   }
   if (!total) return null;
-  return { tests, total, slowest: durees.sort((a, b) => b.ms - a.ms).slice(0, 5) };
+  return { tests, total, slowest: durees.sort((a, b) => b.ms - a.ms).slice(0, 5), verts, verts_tronques: vertsTronques };
 }
 
 /* ---------- Ce qui est NOUVEAU par rapport à la base ----------
@@ -377,8 +392,11 @@ function nouvellesLignes(sortieBase, sortieHead, max = 40) {
  * contredisent — sortie 0 avec des tests rouges, ou l'inverse — on suit le code de sortie et
  * on le SIGNALE : c'est presque toujours un vrai problème dans la commande de test, et le
  * masquer rendrait un mauvais service.
+ *
+ * `verts` : joindre les noms des tests verts (`passed`, `passed_tronque`). Le seul témoin de l'épreuve le demande ; une
+ * vérification ne les range pas, ils pèseraient dans chaque `head_run_json` pour rien.
  */
-function composerRunCommandes(resultats, detail) {
+function composerRunCommandes(resultats, detail, { verts = false } = {}) {
   const echecs = resultats.filter((r) => r.code !== 0);
   const status = echecs.length ? 'fail' : 'pass';
   const nommes = (detail && detail.tests) || [];
@@ -436,6 +454,7 @@ function composerRunCommandes(resultats, detail) {
     slowest: (detail && detail.slowest && detail.slowest.length) ? detail.slowest.slice(0, 5) : null,
     detail_partiel: !!(detail && detail.complet === false),
     incoherence: !!incoherence,
+    ...(verts ? { passed: (detail && detail.verts) || [], passed_tronque: !!(detail && detail.verts_tronques) } : {}),
   };
 }
 
@@ -448,6 +467,8 @@ function fusionnerDetails(details) {
   const sources = new Set(utiles.map((d) => d.source));
   return {
     tests: utiles.flatMap((d) => d.tests || []),
+    verts: utiles.flatMap((d) => d.verts || []),
+    verts_tronques: utiles.some((d) => d.verts_tronques),
     total: utiles.reduce((a, d) => a + (d.total || 0), 0),
     // A25 : les plus lents de TOUS les dépôts confondus — la question « qu'est-ce qui traîne »
     // ne s'arrête pas à la frontière d'un dépôt.

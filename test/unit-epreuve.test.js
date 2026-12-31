@@ -125,7 +125,7 @@ describe('les trois listes de commandes', () => {
 });
 
 describe('classer un run cassé', () => {
-  const temoin = { status: 'pass', failed: [] };
+  const temoin = { status: 'pass', failed: [], passed: ['prix > 10', 'instable', 'x'] };
   const rouge = (tests, src = 'tap') => ({ run: { status: 'fail', detail_source: src, failed: tests.map((t) => ({ test: t })) } });
   test('un test nommé nouveau rouge → détectée', () => {
     assert.deepEqual(pur.classerCassure(temoin, rouge(['prix > 10'])), { outcome: 'detected', reason: null, failed: ['prix > 10'] });
@@ -142,7 +142,39 @@ describe('classer un run cassé', () => {
     assert.equal(pur.classerCassure(temoin, rouge(['instable']), ['instable']).reason, 'flaky-only');
   });
   test('un test déjà rouge au témoin ne compte pas', () => {
-    assert.equal(pur.classerCassure({ failed: [{ test: 'vieux' }] }, rouge(['vieux'])).reason, 'no-named-test');
+    assert.equal(pur.classerCassure({ failed: [{ test: 'vieux' }], passed: [] }, rouge(['vieux'])).reason, 'no-named-test');
+  });
+  test('une cassure qui ne compile pas : le « test » au nom du fichier, inconnu du témoin, n’est pas une détection', () => {
+    assert.deepEqual(pur.classerCassure(temoin, rouge(['test/remise.test.js'])), { outcome: 'invalid', reason: 'unknown-test', failed: [] });
+    // Un témoin sans noms verts (ancien run, rapport illisible) ne prouve rien : rien n'est compté.
+    assert.equal(pur.classerCassure({ status: 'pass', failed: [] }, rouge(['prix > 10'])).reason, 'unknown-test');
+  });
+  test('un test connu au milieu d’inconnus suffit, et lui seul est cité', () => {
+    assert.deepEqual(pur.classerCassure(temoin, rouge(['test/remise.test.js', 'prix > 10'])), { outcome: 'detected', reason: null, failed: ['prix > 10'] });
+  });
+});
+
+describe('les noms des tests verts, pour le témoin', () => {
+  const verify = require('../src/verify/verify'); // eslint-disable-line global-require
+  test('TAP : les feuilles vertes, sous le nom de leurs parents ; ni les rouges, ni les sautées, ni les todo', () => {
+    const tap = verify.parserTap([
+      'TAP version 13', '# Subtest: remise', '    ok 1 - dès 100', '    not ok 2 - facture', '    ok 3 - plus tard # SKIP', '    ok 4 - un jour # TODO',
+      '    1..4', 'not ok 1 - remise', 'ok 2 - prix', '1..2',
+    ].join('\n'));
+    assert.deepEqual(tap.verts, ['remise › dès 100', 'prix']);
+    assert.equal(tap.verts_tronques, false);
+  });
+  test('JUnit : les testcase sans échec ni saut', () => {
+    const j = verify.parserJUnit('<testsuite><testcase classname="remise" name="dès 100"/><testcase classname="remise" name="facture"><failure message="non"/></testcase><testcase name="plus tard"><skipped/></testcase></testsuite>');
+    assert.deepEqual(j.verts, ['remise › dès 100']);
+  });
+  test('le run ne les porte que si on les demande : une vérification ne les range pas', () => {
+    const detail = verify.fusionnerDetails([{ tests: [], verts: ['a'], total: 1, source: 'tap' }, { tests: [], verts: ['b'], verts_tronques: true, total: 1, source: 'tap' }]);
+    const res = [{ command: 'npm test', code: 0, duration_ms: 1, output: '' }];
+    assert.equal(verify.composerRunCommandes(res, detail).passed, undefined);
+    const run = verify.composerRunCommandes(res, detail, { verts: true });
+    assert.deepEqual(run.passed, ['a', 'b']);
+    assert.equal(run.passed_tronque, true);
   });
 });
 

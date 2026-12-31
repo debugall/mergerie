@@ -606,7 +606,8 @@ async function jouer({ probe, repo, verifier, dir, items, listes, instables, env
   noter(t('log.probe.control'));
   etat.temoinLance = true;
   const t0 = Date.now();
-  const rt = await verifyrun.lancerCommandes(verifier, listes.montage, repos, noterCmd, opts);
+  // Les noms de ses tests verts : une cassure ne compte comme détectée que sous l'un d'eux (`pur.classerCassure`).
+  const rt = await verifyrun.lancerCommandes(verifier, listes.montage, repos, noterCmd, { ...opts, verts: true });
   if (proc.isCancelled()) return { status: 'stopped' };
   const temoin = rt.run || null;
   majProbe({ control_json: JSON.stringify({ status: temoin ? temoin.status : 'error', failed: (temoin && temoin.failed) || [], duration_ms: Date.now() - t0 }) });

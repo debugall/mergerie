@@ -25,6 +25,7 @@
      delai         ne rend jamais la main (le délai de l'agent doit le tuer)
      code-1        un message sur stderr, code de sortie 1
      derive        écrit dans le dossier (qu'il devait seulement lire), puis répond comme `bien`
+     syntaxe       en épreuve, des cassures qui ne compilent pas : une parenthèse en trop au bout de chaque ligne
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -121,7 +122,7 @@ function corps() {
     const lignes = [];
     for (const m of prompt.matchAll(/^- CAND (.+?):(\d+) :: (.*)$/gm)) {
       const avant = m[3];
-      const apres = avant.includes('>=') ? avant.replace('>=', '>') : avant.includes('true') ? avant.replace('true', 'false')
+      const apres = mode === 'syntaxe' ? `${avant})` : avant.includes('>=') ? avant.replace('>=', '>') : avant.includes('true') ? avant.replace('true', 'false')
         : avant.includes('===') ? avant.replace('===', '!==') : /return \S/.test(avant) ? avant.replace(/return .*/, 'return undefined;') : null;
       if (apres) lignes.push(JSON.stringify({ file: m[1], line: Number(m[2]), before: avant, after: apres, rule: 'faux agent' }));
     }
