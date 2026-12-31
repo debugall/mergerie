@@ -209,7 +209,9 @@ function renderLogTabs(ids, main) {
   bar.innerHTML = ids.map((id) => {
     const st = LOGP.state.get(id) || 'running';
     const cls = ['jobtab', st === 'running' ? 'running' : st, id === LOGP.active ? 'active' : ''].filter(Boolean).join(' ');
-    const nom = id === main ? tr('job.tab.main') : tr('job.tab.parallel');
+    /* Quand le job suivi ATTEND, il n'a rien de « principal », et l'autre ne tourne pas à côté de lui : c'est lui qu'on attend. */
+    const nom = st === 'queued' ? tr('job.tab.queued')
+      : (LOGP.state.get(main) === 'queued' ? tr('job.tab.other') : (id === main ? tr('job.tab.main') : tr('job.tab.parallel')));
     return `<span class="${cls}" data-jobtab="${id}">`
       + `<button type="button" class="jobtab-pick" title="${esc(tr(`job.tab.state.${st}`))}">`
       + `<span class="dot"></span>${esc(nom)} <span class="muted">#${id}</span></button>`
@@ -312,7 +314,8 @@ async function pumpLogUneFois() {
   const label = running
     ? `${tr('job.in-progress', { done: d.done_count || 0, total: d.total || 0, message: d.message || '' })}${plusieurs}${wait}`
     : (d.status === 'done' ? (VERDICTS_JOB.includes(d.verdict) ? tr('job.done', { message: tr(`job.verdict.${d.verdict}`) }) : (d.message ? tr('job.done', { message: d.message }) : tr('job.done.bare')))
-      : (d.status === 'error' ? (d.message ? tr('job.error', { message: d.message }) : tr('job.error.bare')) : (d.status === 'stopped' ? (d.message ? tr('job.stopped', { message: d.message }) : tr('job.stopped.bare')) : d.status)));
+      : (d.status === 'error' ? (d.message ? tr('job.error', { message: d.message }) : tr('job.error.bare')) : (d.status === 'stopped' ? (d.message ? tr('job.stopped', { message: d.message }) : tr('job.stopped.bare'))
+        : (d.status === 'queued' ? tr('job.status.queued') + (d.wait_reason ? ` — ${d.wait_reason}` : '') : d.status))));
   st.innerHTML = `<span class="dot"></span>${esc(label)}`;
   jobClock = { started: d.started_at || null, finished: d.finished_at || null, running, done: d.done_count || 0, total: d.total || 0 };
   syncJobClock();

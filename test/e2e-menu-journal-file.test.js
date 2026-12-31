@@ -205,6 +205,26 @@ describe('Panneau de journal — file d’attente et jobs parallèles', { skip: 
     await attendreBandeau(/arrêté/);
   });
 
+  test('le job suivi attend : le bandeau dit « en file » et pourquoi, et l’onglet ne l’appelle pas « principal »', async () => {
+    const actifs = [];
+    for (const c of ['a', 'b', 'c']) actifs.push(await chantier.lancer(`porte-${c}`));
+    for (const id of actifs) await attendreStatutServeur(id, 'running');
+    const attend = await chantier.lancer('porte-e');
+    assert.equal(await statut(attend), 'queued');
+    /* La fin d'un job, juste avant qu'il sorte des actifs : statut final écrit, sortie en cours de rangement. */
+    const poser = (st) => app.db.prepare(`UPDATE job SET status = ? WHERE id IN (${actifs.map(() => '?').join(',')})`).run(st, ...actifs);
+    poser('done');
+    await rafraichir();
+    await attendreBandeau(/^en file — 3 jobs tournent déjà, le maximum$/);
+    await page.waitForFunction((j) => {
+      const o = document.querySelector(`#logTabs [data-jobtab="${j}"]`);
+      return o && /^En attente/.test(o.textContent.trim()) && !/principal|parallèle/i.test(document.querySelector('#logTabs').textContent);
+    }, attend, { timeout: ATTENTE });
+    poser('running');
+    chantier.toutLiberer();
+    await attendreStatutServeur(attend, 'done');
+  });
+
   test('aucune erreur JavaScript pendant le parcours', () => {
     assert.deepEqual(erreurs, []);
   });

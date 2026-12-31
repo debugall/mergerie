@@ -9,7 +9,7 @@
    Charger les exécutants ICI est ce qui les inscrit : un exécutant absent de cette liste ne
    tournerait jamais, et `startJob` échouerait sur « RUNNERS[kind] is not a function ». */
 const { startVerifyJob, startProbeJob, startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob, startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, isRunning, retryJob, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile } = require('./ordonnanceur');
-const { verifyBloquePar, currentJob, activeJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, canRetry, jobTargets, runningTargets } = require('./file');
+const { verifyBloquePar, currentJob, activeJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, canRetry, jobTargets, runningTargets, raisonAttente } = require('./file');
 const { preparerVerificationApres } = require('./apres-session');
 const { verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, origineDe } = require('./verifications');
 const planVerif = require('./plan-verif');
@@ -40,6 +40,6 @@ module.exports = {
   verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, origineDe, planVerif,
   startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob,
   startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, currentJob, activeJob, runningJobs, queuedJobs, isRunning,
-  queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, retryJob, canRetry,
+  queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, retryJob, canRetry, raisonAttente,
   jobTargets, runningTargets, programmation, recurrences, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile,
 };
