@@ -250,8 +250,8 @@ function renderPeriodeCorps(d, { enCours = false } = {}) {
   const filtres = `<div class="notes-periode-filtres">
       ${comboHtml('periodeFiltreRepoVal', { value: repoChoisi ? repoChoisi.id : '', label: repoChoisi ? repoChoisi.project : tr('notes.periode.filter.repo'), ph: tr('notes.periode.filter.repo'), wrapClass: 'notes-periode-filtre-repo' })}
       <div class="segmented" role="tablist">${['all', 'others', 'mine'].map((k) => `<button type="button" data-pauthor="${k}" class="${PERIODE.filtres.author === k ? 'active' : ''}">${esc(tr(`notes.periode.filter.author.${k}`))}</button>`).join('')}</div>
-      <label class="notes-periode-filtre-case"><input type="checkbox" id="periodeFiltreBots" ${PERIODE.filtres.bots ? 'checked' : ''}/> ${esc(tr('notes.periode.filter.bots'))}</label>
-      <label class="notes-periode-filtre-case"><input type="checkbox" id="periodeFiltreSeen" ${PERIODE.filtres.seen ? 'checked' : ''}/> ${esc(tr('notes.periode.filter.seen'))}</label>
+      <label title="${esc(tr('notes.periode.filter.bots-title'))}" class="notes-periode-filtre-case"><input type="checkbox" id="periodeFiltreBots" ${PERIODE.filtres.bots ? 'checked' : ''}/> ${esc(tr('notes.periode.filter.bots'))}</label>
+      <label title="${esc(tr('notes.periode.filter.seen-title'))}" class="notes-periode-filtre-case"><input type="checkbox" id="periodeFiltreSeen" ${PERIODE.filtres.seen ? 'checked' : ''}/> ${esc(tr('notes.periode.filter.seen'))}</label>
     </div>`;
   // Ce que chaque dépôt n'a pas pu livrer : affiché, jamais caché.
   const partiels = d.repos.filter((r) => r.partiel).map((r) => (r.partiel.non_calcule && r.partiel.non_calcule.length

@@ -335,7 +335,7 @@ async function renderResolution(id, versions) {
       /* …ET PAR ÉTAT, en toutes lettres : ce que l'en-tête « Décision » compte se retrouve ici d'un clic. */
       + ORDRE_ETATS.filter((k) => filtrable && parEtat[k]).map((k) => `<button type="button" class="chip${etatsMasques.has(k) ? '' : ' active'}" aria-pressed="${etatsMasques.has(k) ? 'false' : 'true'}" data-f-etat-chip="${k}"
         title="${esc(tr('report.finding.etat-chip-title'))}">${esc(tr(DECISION_ETAT[k].key))} <span class="muted">${parEtat[k]}</span></button>`).join('')
-      + (resolus ? `<label class="inline-check"><input type="checkbox" id="masquerResolus"${masquerResolus ? ' checked' : ''} />
+      + (resolus ? `<label title="${esc(tr('report.finding.hide-resolved-title'))}" class="inline-check"><input type="checkbox" id="masquerResolus"${masquerResolus ? ' checked' : ''} />
         <span>${esc(tr('report.finding.hide-resolved', { n: resolus, count: resolus }))}</span></label>` : '')
       /* A7 — HUIT CONSTATS, HUIT OUVERTURES DU VIEWER. Les poser en commentaires demandait, pour
          chacun, de chercher le fichier, descendre à la ligne, cliquer « + » et recopier le
@@ -397,7 +397,7 @@ document.addEventListener('click', async (e) => {
     ligne.insertAdjacentHTML('afterend', `<div class="f-rejet-form">
       <textarea rows="2" maxlength="4000" placeholder="${esc(tr('review.rejet.ph'))}" aria-label="${esc(tr('review.rejet.ph'))}"></textarea>
       <div class="f-rejet-actions">
-        ${chantier ? `<label class="inline-check"><input type="checkbox" class="f-rejet-chantier" /> <span>${esc(tr('review.rejet.aussi-chantier'))}</span></label>` : ''}
+        ${chantier ? `<label title="${esc(tr('review.rejet.aussi-chantier-title'))}" class="inline-check"><input type="checkbox" class="f-rejet-chantier" /> <span>${esc(tr('review.rejet.aussi-chantier'))}</span></label>` : ''}
         <span class="spacer"></span>
         <button type="button" class="btn btn-sm btn-primary" disabled data-f-rejet-envoi="${esc(b.dataset.fRejet)}" data-f-file="${esc(b.dataset.fFile)}" data-f-title="${esc(b.dataset.fTitle)}">${esc(tr('review.rejet.envoyer'))}</button>
       </div>

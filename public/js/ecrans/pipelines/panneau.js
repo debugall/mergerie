@@ -157,7 +157,7 @@ function plEdPanFlecheHtml(ed, f) {
         <label class="pl-pan-delai" ${pause === 'attendre' ? '' : 'hidden'}><input type="number" class="pl-saisie" data-fl="minutes" min="1" value="${esc(f.pause && f.pause.minutes ? f.pause.minutes : 10)}" aria-label="${esc(tr('pled.fleche.minutes'))}" ${off} /><span>${esc(tr('pled.commun.min'))}</span></label></div>
     </section>
     <section class="pl-pan-bloc" data-bloc="etat"><h5>${esc(tr('pled.fleche.etat'))}</h5>
-      <label class="pl-case"><input type="checkbox" data-fl="inactive" ${f.inactive ? 'checked' : ''} ${off} /><span>${esc(tr('pled.fleche.inactive'))}</span></label></section>
+      <label title="${esc(tr('pled.fleche.inactive-title'))}" class="pl-case"><input type="checkbox" data-fl="inactive" ${f.inactive ? 'checked' : ''} ${off} /><span>${esc(tr('pled.fleche.inactive'))}</span></label></section>
     ${ed.editable ? `<footer class="pl-pan-pied"><button type="button" class="btn btn-sm" data-pan="inverser" ${off}>${esc(tr('pled.fleche.inverser'))}</button>
       <button type="button" class="btn btn-sm" data-pan="inserer" ${off}>${esc(tr('pled.fleche.inserer'))}</button><span class="pl-aide-espace"></span>
       <button type="button" class="btn btn-sm btn-danger" data-pan="supprimer" ${off}>${esc(tr('pled.pan.supprimer'))}</button></footer>` : ''}`;

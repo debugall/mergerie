@@ -25,7 +25,7 @@ function atlChronoFormHtml(d) {
     <input type="text" id="atlTagNom" placeholder="${esc(tr('git.atelier.chrono.tag-name'))}" aria-label="${esc(tr('git.atelier.chrono.tag-name'))}" />
     ${comboHtml('atl-tag-cible', { value: cible, label: cible, ph: tr('git.refs.search-ph') })}
     <input type="text" id="atlTagMsg" placeholder="${esc(tr('git.atelier.chrono.tag-message'))}" aria-label="${esc(tr('git.atelier.chrono.tag-message'))}" />
-    <label class="atl-case"><input type="checkbox" id="atlTagPousser"${d.remote ? ' checked' : ' disabled'} /> <span>${esc(tr('git.atelier.chrono.push'))}</span></label>
+    <label title="${esc(tr('git.atelier.chrono.push-title'))}" class="atl-case"><input type="checkbox" id="atlTagPousser"${d.remote ? ' checked' : ' disabled'} /> <span>${esc(tr('git.atelier.chrono.push'))}</span></label>
     <button type="button" class="btn btn-sm btn-primary" id="atlTagCreer"${atlBulle('chrono-tag-create', atlChronoCmdTag())}>${svgIco('tag')}<span>${esc(tr('git.atelier.chrono.tag-create'))}</span></button>
   </div>`;
 }
@@ -135,7 +135,7 @@ function atlChronoRecupRes(v, source, cible) {
   if (v.etat === 'propre') {
     /* La case « Pousser ensuite » : la cible part vers origin juste après le commit de merge, qu'elle soit la branche
        courante ou non (le push nomme la ref). Seulement s'il y a un origin ; le choix est retenu d'une fois sur l'autre. */
-    const pousser = d.remote ? `<label class="atl-case atl-recup-pousser"><input type="checkbox" data-atl-recup-pousser${atlMemo().recupPousser ? ' checked' : ''} />
+    const pousser = d.remote ? `<label title="${esc(tr('git.atelier.chrono.recup-push-title'))}" class="atl-case atl-recup-pousser"><input type="checkbox" data-atl-recup-pousser${atlMemo().recupPousser ? ' checked' : ''} />
         <span>${esc(tr('git.atelier.chrono.recup-push', { cible }))}</span></label>` : '';
     // Une cible qui n'est que sur origin : la branche locale est créée sur le commit de merge, sans s'y placer.
     const cmds = [...(v.cible_locale ? [] : [`git branch --track ${atlQ(cible)} origin/${atlQ(cible)}`]),

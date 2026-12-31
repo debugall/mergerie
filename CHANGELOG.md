@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
+  ⓘ next to it, and the options that had none now have one.
 - **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file
   before downloading; team notes stay out unless ticked, and possible secrets are pointed out.
 - **Notes: pages written by agents have their own tab, Agent pages.** Those already written move there; the search says
@@ -67,6 +69,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Skills & subagents also lists those of Copilot, Codex and Gemini**, from your home and from cloned repositories, including
+  folders added with `copilot skill add`, plugins and linked folders. It only read `.claude`.
 - **Sequence diagrams with a `;` or a `#` in a message are drawn** instead of showing “Diagram not rendered”, including in
   documents already written.
 - **Mapping a domain agent created without a map no longer risks a duplicate.** Starting the cartographer on the same

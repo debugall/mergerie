@@ -272,7 +272,7 @@ function questionsForm(t, tg, route) {
         ${q.context ? `<div class="q-context muted">${esc(q.context)}</div>` : ''}
         ${field}
         ${/* UNE RÉPONSE QUI VAUT POUR LA SUITE : elle devient une décision du chantier, transmise aux sessions suivantes. */''}
-        ${(t.chantiers || []).length ? `<label class="inline-check q-garder"><input type="checkbox" class="q-garder-box" /> <span>${esc(tr('chantier.ui.garder-decision'))}</span></label>` : ''}
+        ${(t.chantiers || []).length ? `<label title="${esc(tr('chantier.ui.garder-decision-title'))}" class="inline-check q-garder"><input type="checkbox" class="q-garder-box" /> <span>${esc(tr('chantier.ui.garder-decision'))}</span></label>` : ''}
       </div>`;
   }).join('');
   return `<div class="questions-box" data-qtask="${t.id}" data-qtarget="${tg.id}" data-qroute="${esc(route)}">

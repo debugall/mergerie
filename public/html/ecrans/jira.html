@@ -9,7 +9,7 @@
         <div id="jiraSubMine">
         <div class="toolbar">
             <button id="jiraRefresh" class="btn" data-i18n-title="jira.refresh-title"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="jira.refresh">Rafraîchir</span></button>
-            <label class="inline-check"><input type="checkbox" id="jiraIncludeDone" /> <span data-i18n="jira.include-done">Inclure les terminés</span></label>
+            <label data-i18n-title="jira.include-done-title" title="Compte aussi les tickets terminés. Décochée, seuls les tickets encore ouverts sont pris." class="inline-check"><input type="checkbox" id="jiraIncludeDone" /> <span data-i18n="jira.include-done">Inclure les terminés</span></label>
             <span id="jiraInfo" class="muted"></span>
         </div>
         <div id="jiraError"></div>
@@ -102,7 +102,7 @@
             <div class="toolbar">
                 <button id="jiraAnaRefresh" class="btn" data-i18n-title="jira.refresh-title"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="jira.refresh">Rafraîchir</span></button>
                 <!-- Un ticket implémenté se MASQUE depuis sa ligne : la liste ne s'allonge pas à l'infini. La case ramène les masqués, mémorisée. -->
-                <label class="inline-check"><input type="checkbox" id="jiraAnaShowHidden" /> <span data-i18n="jira.ana.show-hidden">Afficher les tickets masqués</span></label>
+                <label data-i18n-title="jira.ana.show-hidden-title" title="Ramène les tickets analysés que tu as masqués. Rien n'est supprimé quand on masque." class="inline-check"><input type="checkbox" id="jiraAnaShowHidden" /> <span data-i18n="jira.ana.show-hidden">Afficher les tickets masqués</span></label>
                 <span id="jiraAnaInfo" class="muted"></span>
             </div>
             <!-- Même disposition que « Mes tickets » : la liste à gauche, le ticket (avec sa précision technique) à droite. -->
@@ -124,7 +124,7 @@
         <div id="jiraSubStats" hidden>
             <div class="toolbar">
                 <button id="jiraStatsRefresh" class="btn" data-i18n-title="jira.refresh-title"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="jira.refresh">Rafraîchir</span></button>
-                <label class="inline-check"><input type="checkbox" id="jiraStatsIncludeDone" /> <span data-i18n="jira.include-done">Inclure les terminés</span></label>
+                <label data-i18n-title="jira.include-done-title" title="Compte aussi les tickets terminés. Décochée, seuls les tickets encore ouverts sont pris." class="inline-check"><input type="checkbox" id="jiraStatsIncludeDone" /> <span data-i18n="jira.include-done">Inclure les terminés</span></label>
                 <!-- La plage de MOUVEMENT, facultative : seuls les tickets qui ont bougé dedans (création,
                      mise à jour, changement de statut, d'assigné, de priorité, de résolution) sont comptés. -->
                 <span class="jira-stats-plage" data-i18n-title="jira.stats.dates.hint" title="">

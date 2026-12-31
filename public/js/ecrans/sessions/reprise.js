@@ -105,7 +105,7 @@ async function ouvrirReprise(taskId, tgId) {
     <details class="reprise-encart"><summary>${esc(tr('task.reprise.preview'))} <span id="taskRepriseTokens" class="muted"></span></summary>
       <div class="reprise-options">
         <label>${esc(tr('task.reprise.passes'))} <input type="range" id="taskReprisePasses" min="0" max="${d.passes}" value="${d.passes}" step="1" /> <output id="taskReprisePassesOut">${d.passes}</output>/${d.passes}</label>
-        <label class="inline-check"><input type="checkbox" id="taskRepriseDiff" /> <span>${esc(tr('task.reprise.diff'))}</span></label>
+        <label title="${esc(tr('task.reprise.diff-title'))}" class="inline-check"><input type="checkbox" id="taskRepriseDiff" /> <span>${esc(tr('task.reprise.diff'))}</span></label>
       </div>
       <pre id="taskRepriseApercu" class="reprise-apercu"></pre>
     </details>`;

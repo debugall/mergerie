@@ -145,8 +145,8 @@ function entreesHtml(b, v) {
         <textarea id="jiraPlanComplement" rows="3" placeholder="${esc(tr('jira.plan.complement-ph'))}">${esc(b.complement)}</textarea></label>
       <div class="jira-spec-field"><span class="jira-spec-lbl">${esc(tr('jira.plan.lbl.pieces'))}</span>${piecesHtml(b, v)}</div>
       <div class="jira-spec-row">
-        <label class="inline-check"><input type="checkbox" id="jiraPlanComments"${b.comments ? ' checked' : ''} /> <span>${esc(tr('jira.plan.lbl.comments'))}</span></label>
-        <label class="inline-check"><input type="checkbox" id="jiraPlanAsk"${b.ask ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.ask'))}</span></label>
+        <label title="${esc(tr('jira.plan.lbl.comments-title'))}" class="inline-check"><input type="checkbox" id="jiraPlanComments"${b.comments ? ' checked' : ''} /> <span>${esc(tr('jira.plan.lbl.comments'))}</span></label>
+        <label title="${esc(tr('jira.spec.lbl.ask-title'))}" class="inline-check"><input type="checkbox" id="jiraPlanAsk"${b.ask ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.ask'))}</span></label>
       </div>
       <div class="jira-spec-actions">
         <button type="submit" class="btn btn-primary btn-sm" id="jiraPlanPrepare"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('jira.plan.btn.prepare'))}</button>

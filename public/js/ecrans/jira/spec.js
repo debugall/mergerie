@@ -61,7 +61,7 @@ function formulaireHtml(cle, it, vue) {
         <input type="search" class="jira-spec-filtre" data-spec-filtre aria-label="${esc(tr('jira.spec.repos-ph'))}" placeholder="${esc(tr('jira.spec.repos-ph'))}" value="${esc(f.filtre)}" />
         <div class="jira-spec-repos">${lignes || `<span class="muted">${esc(tr('jira.spec.repos-none'))}</span>`}</div>
       </div>
-      ${epic ? `<label class="inline-check"><input type="checkbox" data-spec-epic${f.epic ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.epic', { key: epic.key }))}</span></label>` : ''}
+      ${epic ? `<label title="${esc(tr('jira.spec.lbl.epic-title'))}" class="inline-check"><input type="checkbox" data-spec-epic${f.epic ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.epic', { key: epic.key }))}</span></label>` : ''}
       <div class="jira-spec-field">
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.confluence'))}</span>
         <ul class="jira-spec-pages">${f.pages.map((u, i) => `<li><span class="jira-spec-url" title="${esc(u)}">${esc(u)}</span> <button type="button" class="btn btn-sm" data-spec-page-del="${i}" title="${esc(tr('jira.spec.btn.cancel'))}">×</button></li>`).join('')}</ul>
@@ -76,7 +76,7 @@ function formulaireHtml(cle, it, vue) {
         <span class="jira-spec-lbl">${esc(tr('jira.spec.lbl.detail'))}</span>
         <label class="inline-check"><input type="radio" name="spec-detail-${esc(cle)}" value="synthese"${f.detail !== 'detaille' ? ' checked' : ''} /> <span>${esc(tr('jira.spec.detail-short'))}</span></label>
         <label class="inline-check"><input type="radio" name="spec-detail-${esc(cle)}" value="detaille"${f.detail === 'detaille' ? ' checked' : ''} /> <span>${esc(tr('jira.spec.detail-long'))}</span></label>
-        <label class="inline-check"><input type="checkbox" data-spec-ask${f.ask ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.ask'))}</span></label>
+        <label title="${esc(tr('jira.spec.lbl.ask-title'))}" class="inline-check"><input type="checkbox" data-spec-ask${f.ask ? ' checked' : ''} /> <span>${esc(tr('jira.spec.lbl.ask'))}</span></label>
       </div>
       <div class="jira-spec-actions">
         <button type="submit" class="btn btn-primary btn-sm"><svg class="ico ico-sm"><use href="#i-play"/></svg>${esc(tr(vue ? 'jira.spec.btn.rerun' : 'jira.spec.btn.analyse'))}</button>

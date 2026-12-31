@@ -281,8 +281,11 @@
       "plui.notif.fini-echecs.titre": "Pipeline « {pipeline} » terminé avec des échecs",
       "plui.notif.fini.corps": "Lancement #{id}",
       "plui.notif.note.titre": "Pipeline « {pipeline} »",
+      "plui.notif.pref.a-toi-title": "Une notification quand un pipeline est en pause et ne reprendra qu'après ton geste.",
       "plui.notif.pref.a-toi": "Un lancement de pipeline attend ta réponse",
+      "plui.notif.pref.fini-title": "Une notification à la fin d'un pipeline, réussi ou non.",
       "plui.notif.pref.fini": "Un lancement de pipeline est terminé",
+      "plui.notif.pref.note-title": "Une notification quand un pipeline passe par une étape Sortie réglée pour t'écrire.",
       "plui.notif.pref.note": "Un pipeline envoie une notification (nœud Sortie)",
     },
     en: {
@@ -558,8 +561,11 @@
       "plui.notif.fini-echecs.titre": "Pipeline “{pipeline}” finished with failures",
       "plui.notif.fini.corps": "Run #{id}",
       "plui.notif.note.titre": "Pipeline “{pipeline}”",
+      "plui.notif.pref.a-toi-title": "A notification when a pipeline is paused and will only resume once you act.",
       "plui.notif.pref.a-toi": "A pipeline run is waiting for you",
+      "plui.notif.pref.fini-title": "A notification at the end of a pipeline, successful or not.",
       "plui.notif.pref.fini": "A pipeline run has finished",
+      "plui.notif.pref.note-title": "A notification when a pipeline goes through an Output step set to write to you.",
       "plui.notif.pref.note": "A pipeline sends a notification (Output node)",
     },
   };

@@ -8,14 +8,14 @@
              déjà dans la charge utile de la liste, et rien de tout cela n'était rappelé ici. -->
         <p id="mergeModalSavoir" class="card-tags" hidden></p>
         <div class="modal-fields">
-            <label class="inline-check inline-check-mid"><input id="mergeSquash" type="checkbox" />
+            <label data-i18n-title="merge.modal.squash-title" title="La branche cible reçoit un seul commit au lieu de tous ceux de la branche." class="inline-check inline-check-mid"><input id="mergeSquash" type="checkbox" />
                 <span data-i18n="merge.modal.squash">Squash : réunir les commits de la branche en un seul</span></label>
-            <label class="inline-check inline-check-mid"><input id="mergeRemoveBranch" type="checkbox" />
+            <label data-i18n-title="merge.modal.remove-branch-title" title="Supprime la branche sur la forge une fois la merge request mergée." class="inline-check inline-check-mid"><input id="mergeRemoveBranch" type="checkbox" />
                 <span data-i18n="merge.modal.remove-branch">Supprimer la branche source après le merge</span></label>
             <!-- B2 : fermer la boucle Jira au moment où on merge. Décochée par défaut et
                  mémorisée par projet Jira — écrire chez les autres se décide, mais on ne
                  redemande pas tous les jours à quelqu'un qui a déjà dit oui. -->
-            <label class="inline-check inline-check-mid" id="mergeJiraRow" hidden><input id="mergeJira" type="checkbox" />
+            <label data-i18n-title="merge.modal.jira-title" title="Écrit un commentaire sur le ticket avec le lien de la merge request. L'état du ticket ne change pas." class="inline-check inline-check-mid" id="mergeJiraRow" hidden><input id="mergeJira" type="checkbox" />
                 <span id="mergeJiraLbl" data-i18n="merge.modal.jira">Publier le lien de la merge request sur le ticket</span></label>
         </div>
         <p id="mergeModalNote" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-alert"/></svg> <span></span></p>

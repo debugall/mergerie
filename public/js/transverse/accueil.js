@@ -99,7 +99,7 @@ function onboardingHtml() {
   const prochaine = !agentPret() ? 0 : !forgeFaite ? 1 : !s.hasRepos ? 2 : !s.outils ? 3 : 4;
   const outilsHtml = `
       <span class="onboard-outils">
-        <label class="inline-check"><input type="checkbox" data-outil="jira" /> <span>${esc(tr('onboard.s3.jira'))}</span></label>
+        <label title="${esc(tr('onboard.s3.jira-title'))}" class="inline-check"><input type="checkbox" data-outil="jira" /> <span>${esc(tr('onboard.s3.jira'))}</span></label>
         ${pluginsOnboarding().map((o) => `<label class="inline-check"><input type="checkbox" data-outil="${esc(o.tab)}" /> <span>${esc(o.label)}</span></label>`).join('')}
         ${s.agentModeImpose
     // Imposé par l'organisation : un fait à lire, pas un choix (le serveur refuserait de toute façon).

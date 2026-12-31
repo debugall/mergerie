@@ -35,7 +35,8 @@ function showTip(el) {
   const left = r.left + r.width / 2 - t.width / 2;
   tipEl.style.left = `${Math.max(8, Math.min(left, innerWidth - t.width - 8))}px`;
 }
-const hideTip = () => { tipPour = null; tipEl.classList.remove('on'); };
+let tipAttente = null;     // l'ouverture différée d'une case survolée
+const hideTip = () => { clearTimeout(tipAttente); tipPour = null; tipEl.classList.remove('on'); };
 
 /** Change le texte d'une bulle, ouverte ou non — l'attribut fait foi, l'affichage suit. */
 function majTip(el, texte, cmd) {
@@ -58,14 +59,30 @@ const porteurBulle = (cible) => {
   const combo = cible.closest('.combo');
   return combo && h.contains(combo) && h !== combo ? false : h;
 };
+/* UNE CASE À COCHER S'EXPLIQUE AU SURVOL DE TOUTE SA LIGNE : on survole la case ou son libellé, pas l'icône de douze pixels
+   à côté. La bulle reste celle de l'ⓘ, posée sous lui — elle ne couvre pas la case. Au survol seulement, jamais au focus. */
+const caseSurvolee = (cible) => {
+  const l = cible.closest && cible.closest('label');
+  return l && l.querySelector('input[type="checkbox"]') ? l : null;
+};
+const bulleDeCase = (cible) => {
+  const l = caseSurvolee(cible);
+  if (!l) return null;
+  const voisin = l.nextElementSibling;
+  return l.querySelector('.hint[data-tip]') || (voisin && voisin.matches('.hint[data-tip]') ? voisin : null);
+};
 document.addEventListener('mouseover', (e) => {
   const h = porteurBulle(e.target);
-  if (h) showTip(h); else if (h === false) hideTip();
+  if (h) { showTip(h); return; }
+  if (h === false) { hideTip(); return; }
+  // Un court délai : descendre une colonne de cases n'ouvre pas une bulle par ligne.
+  const c = bulleDeCase(e.target);
+  if (c) { clearTimeout(tipAttente); tipAttente = setTimeout(() => { if (c.isConnected) showTip(c); }, 350); }
 });
 document.addEventListener('mouseout', (e) => {
-  if (e.target.closest && e.target.closest('[data-tip], [data-when]')) hideTip();
+  if (e.target.closest && (e.target.closest('[data-tip], [data-when]') || caseSurvolee(e.target))) hideTip();
 });
-/* LA BULLE NE S'OUVRE QUE SUR SON ⓘ — au survol, au clic, ou quand l'icône elle-même prend le
+/* HORS CASES À COCHER, LA BULLE NE S'OUVRE QUE SUR SON ⓘ — au survol, au clic, ou quand l'icône elle-même prend le
    focus. Une version l'ouvrait aussi au focus du CHAMP, pour compenser les icônes sorties du
    parcours de tabulation : elle s'affichait alors par-dessus le champ qu'on venait de cliquer,
    masquant ce qu'on allait y écrire. Une explication qu'on n'a pas demandée et qui cache la

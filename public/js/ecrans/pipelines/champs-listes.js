@@ -277,7 +277,7 @@ function plEdFormulaireRendre(x, boite) {
       <button type="button" class="pl-retirer" data-retirer="${k}" aria-label="${esc(tr('pled.form.retirer', { nom: c.libelle || c.cle }))}" title="${esc(tr('pled.form.retirer', { nom: c.libelle || c.cle }))}" ${x.off}>×</button>
       <select class="pl-saisie" data-type aria-label="${esc(tr('pled.form.type'))}" ${x.off}>${types.map((t) => `<option value="${esc(t)}" ${t === c.type ? 'selected' : ''}>${esc(plEdLib(`pl.typeform.${t}`, t))}</option>`).join('')}</select>
       <input type="text" class="pl-saisie pl-mono" data-cle aria-label="${esc(tr('pled.form.cle'))}" placeholder="${esc(tr('pled.form.cle'))}" value="${esc(c.cle || '')}" title="${esc(tr('pled.form.cle-titre', { cle: c.cle || '' }))}" ${x.off} />
-      <label class="pl-case"><input type="checkbox" data-obligatoire ${c.obligatoire ? 'checked' : ''} ${x.off} /><span>${esc(tr('pled.form.obligatoire'))}</span></label>
+      <label title="${esc(tr('pled.form.obligatoire-title'))}" class="pl-case"><input type="checkbox" data-obligatoire ${c.obligatoire ? 'checked' : ''} ${x.off} /><span>${esc(tr('pled.form.obligatoire'))}</span></label>
     </div>`).join('')}
     ${champs.length ? '' : `<p class="pl-champ-note">${esc(tr('pled.form.vide'))}</p>`}
     <button type="button" class="btn btn-sm btn-ghost" data-ajouter-champ ${x.off}>${esc(tr('pled.form.ajouter'))}</button>`;

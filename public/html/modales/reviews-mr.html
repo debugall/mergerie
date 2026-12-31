@@ -6,9 +6,9 @@
         <div class="modal-fields">
             <label class="modal-field"><span data-i18n="mr.modal.title-label">Titre</span>
                 <input id="mrTitle" type="text" autocomplete="off" /></label>
-            <label class="inline-check inline-check-mid"><input id="mrSquash" type="checkbox" />
+            <label data-i18n-title="merge.modal.squash-title" title="La branche cible reçoit un seul commit au lieu de tous ceux de la branche." class="inline-check inline-check-mid"><input id="mrSquash" type="checkbox" />
                 <span data-i18n="merge.modal.squash">Squash : réunir les commits de la branche en un seul</span></label>
-            <label class="inline-check inline-check-mid"><input id="mrRemoveBranch" type="checkbox" />
+            <label data-i18n-title="merge.modal.remove-branch-title" title="Supprime la branche sur la forge une fois la merge request mergée." class="inline-check inline-check-mid"><input id="mrRemoveBranch" type="checkbox" />
                 <span data-i18n="merge.modal.remove-branch">Supprimer la branche source après le merge</span></label>
         </div>
         <p id="mrModalNote" class="converge-note" hidden><svg class="ico ico-sm"><use href="#i-info"/></svg> <span></span></p>

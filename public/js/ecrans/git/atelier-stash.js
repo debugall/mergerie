@@ -47,7 +47,7 @@ async function atlStashRendre() {
   grille.innerHTML = `<div class="atl-liste">
       <div class="atl-stash-form">
         <input type="text" id="atlStashMsg" aria-label="${esc(tr('git.atelier.stash-message'))}" placeholder="${esc(tr('git.atelier.stash-message'))}" />
-        <label class="atl-case"><input type="checkbox" id="atlStashNouveaux" checked /> <span>${esc(tr('git.atelier.stash-untracked'))}</span></label>
+        <label title="${esc(tr('git.atelier.stash-untracked-title'))}" class="atl-case"><input type="checkbox" id="atlStashNouveaux" checked /> <span>${esc(tr('git.atelier.stash-untracked'))}</span></label>
         <button type="button" class="btn btn-sm btn-primary" id="atlStashTout"${ATL.etat && ATL.etat.files.length ? '' : ' disabled'}${atlBulle('stash-all', atlCmdStashTout())}>${svgIco('archive')}<span>${esc(tr('git.atelier.stash-all'))}</span></button>
       </div>
       <div id="atlStashListe">${skeleton(2)}</div>

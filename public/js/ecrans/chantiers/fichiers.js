@@ -21,7 +21,7 @@ function chantierFichiersHtml(p) {
     <div class="chantier-depot" id="chantierDepot">
       <label class="btn btn-sm">${svgIco('clip')}${esc(tr('chantier.fichiers.deposer'))}<input type="file" multiple hidden data-chfile-input accept="${esc(CHANTIER_FICHIERS_ACCEPT)}" /></label>
       <span class="muted">${esc(tr('chantier.fichiers.glisser'))}</span>
-      <label class="inline-check"><input type="checkbox" id="chantierFichierPartager" /> <span>${esc(tr('chantier.fichiers.partager-nouveaux'))}</span></label>
+      <label title="${esc(tr('chantier.fichiers.partager-nouveaux-title'))}" class="inline-check"><input type="checkbox" id="chantierFichierPartager" /> <span>${esc(tr('chantier.fichiers.partager-nouveaux'))}</span></label>
     </div>
     <p class="muted chantier-pages-note">${esc(tr(p.shared ? 'chantier.fichiers.note' : 'chantier.fichiers.note-prive'))}</p>
   </div>`;

@@ -79,7 +79,7 @@ document.addEventListener('paste', (e) => {
 /* …ou une DATE. Une session de dépôt ou hors dépôt peut faire partir son suivi à une heure
    fixée (`sansDate` pour la question libre, qui ne se programme pas). Une date remplace la case :
    un suivi n'a qu'un armement, et le serveur y veille aussi. */
-const autoSuiviCase = (t, sansDate = false) => `<label class="inline-check followup-auto-line"><input type="checkbox" class="followup-auto"${t.followup_auto ? ' checked' : ''} />
+const autoSuiviCase = (t, sansDate = false) => `<label title="${esc(tr('task.followup.auto-title'))}" class="inline-check followup-auto-line"><input type="checkbox" class="followup-auto"${t.followup_auto ? ' checked' : ''} />
     <span>${tr('task.followup.auto')}</span></label>${sansDate ? '' : `
   <label class="inline-check followup-at-line"><span>${tr('task.followup.at')}</span> <input type="datetime-local" class="followup-at" step="60" value="${versDatetimeLocal(t.followup_at)}" /></label>`}`;
 
@@ -105,7 +105,7 @@ function suiviBlock(t, pre) {
 /* LE SUIVI ENREGISTRÉ D'UN DOSSIER OU D'UN PROJET, sous sa ligne : le même encart que celui de la carte, sans
    date. `pre` préfixe ses boutons (`ld`, `tg`), `attrSession` porte l'id de la session. Envoyer reste
    possible pendant que l'unité travaille : le suivi part en file, juste après. */
-const autoSuiviUniteCase = (u) => `<label class="inline-check followup-auto-line"><input type="checkbox" class="followup-auto"${u.followup_auto ? ' checked' : ''} />
+const autoSuiviUniteCase = (u) => `<label title="${esc(tr('task.followup.unit-auto-title'))}" class="inline-check followup-auto-line"><input type="checkbox" class="followup-auto"${u.followup_auto ? ' checked' : ''} />
     <span>${tr('task.followup.unit-auto')}</span></label>`;
 function suiviUniteBlock(u, pre, attrSession, sessionId) {
   if (!u.followup_draft) return '';

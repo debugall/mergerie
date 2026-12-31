@@ -44,7 +44,7 @@ async function loadRules() {
         <input data-f="path_match" value="${esc(r.path_match || '')}" class="rule-match" placeholder="${tr('settings.rule.ph.path-match')}" title="${esc(tr('settings.rule.tip.path-match'))}" />
         <input data-f="label" value="${esc(r.label || '')}" class="rule-label" placeholder="${tr('settings.rule.ph.label')}" title="${esc(tr('settings.rule.tip.label'))}" />
         <div class="spacer"></div>
-        <label class="muted"><input type="checkbox" data-rtoggle="${r.id}" ${r.enabled ? 'checked' : ''}/> ${tr('settings.rule.enabled')}</label>
+        <label title="${esc(tr('settings.rule.enabled-title'))}" class="muted"><input type="checkbox" data-rtoggle="${r.id}" ${r.enabled ? 'checked' : ''}/> ${tr('settings.rule.enabled')}</label>
         <button class="btn btn-primary" data-rsave="${r.id}" title="${tr('settings.rule.save-title')}">${tr('ui.save')}</button>
         ${/* A39 — DUPLIQUER : une règle proche d'une autre s'écrivait en recopiant quatre
               champs à la main. Les vérificateurs le proposent déjà, à deux écrans d'ici. */''}

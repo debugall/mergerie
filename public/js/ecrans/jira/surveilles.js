@@ -36,7 +36,7 @@ function renderJiraWatch() {
             clé et un résumé ne rappellent plus pourquoi ce ticket est là. */''}
       ${/* B5 — la case qui transforme un changement d'état en todo. Décochée par défaut :
             une todo par mouvement de chaque ticket surveillé serait du bruit. */''}
-      <label class="inline-check jira-watch-todo"><input type="checkbox" data-jiratodo="${esc(r.key)}"${r.todo_on_change ? ' checked' : ''} />
+      <label title="${esc(tr('jira.watch.todo-on-change-title'))}" class="inline-check jira-watch-todo"><input type="checkbox" data-jiratodo="${esc(r.key)}"${r.todo_on_change ? ' checked' : ''} />
         <span>${esc(tr('jira.watch.todo-on-change'))}</span></label>
       <div class="jira-watch-note-row">
         ${r.note
