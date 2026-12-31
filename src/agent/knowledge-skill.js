@@ -37,7 +37,7 @@ function clotureApres(etat, l) {
    d'un autre niveau, en gras, ou pris dans un bloc de code doit partir aussi.
    ON NE DEVINE PAS OÙ FINIT UN BLOC DE CODE : un `# commentaire` y passe pour un titre, et la suite des notes sortirait.
    Dès que les notes portent une clôture ou du HTML, plus rien ne les termine — tout ce qui suit part, et `coupe` le dit. */
-const RE_OPAQUE = /`{3}|~{3}|<[a-z!/]/i;
+const RE_OPAQUE = /`{3}|~{3}|<\S/;      // tout `<` collé à un caractère : balise, commentaire, `<?php`…
 function separerNotes(md) {
   const garde = []; const notes = [];
   let niveau = 0; let opaque = false; let coupe = false;

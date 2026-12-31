@@ -57,7 +57,7 @@ test('rien, dans SKILL.md, ne peut lancer une commande au chargement', () => {
   }
 });
 test('des notes qui portent du code ou du HTML emportent toute la suite, quelle que soit la forme du bloc', () => {
-  for (const bloc of ['```bash\n# x', '- ```\n  # x\n```\n# x', '> ```\n> a\n```\n# x', '-```\n# x', '1.```\n# x', '**```\n# x', '~~~\n# x\n~~~', '<pre>\n# x', '<!--\n# x']) {
+  for (const bloc of ['```bash\n# x', '- ```\n  # x\n```\n# x', '> ```\n> a\n```\n# x', '-```\n# x', '1.```\n# x', '**```\n# x', '~~~\n# x\n~~~', '<pre>\n# x', '<!--\n# x', '<?php\n# x', '<%\n# x']) {
     for (const fin of ['\n', '\r\n', '\r']) {
       const r = skill.separerNotes(`# Carte\ngarde\n## Team notes\n${bloc}\nSECRET\n## Suite\nSECRET`.replace(/\n/g, fin));
       assert.equal(r.sans, '# Carte\ngarde', JSON.stringify([bloc, fin]));
