@@ -608,6 +608,29 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.ok(v.carte, 'la case « workflows » cochée à la création a été gardée');
   });
 
+  test('un agent en attente de carte est rempli, jamais doublé, quel que soit le lancement', async () => {
+    const domaines = async () => (await app.api('GET', '/api/agents')).body.filter((x) => x.is_domain);
+    const finie = (id) => attendreServeur(async () => (await app.api('GET', `/api/agents/${id}`)).body.knowledge, `l’agent ${id} est cartographié`);
+    const creer = async (name, subject) => (await app.api('POST', '/api/agents/domain', { later: true, name, subject, repos: [{ repo_id: idApi }] })).body;
+    // Depuis sa carte : la session porte son nom.
+    const a = await creer('Attente carte', 'sujet en attente A');
+    const n = (await domaines()).length;
+    const { task } = (await app.api('POST', `/api/agents/${a.id}/knowledge/refresh`)).body;
+    assert.equal(task.agent_id, a.id);
+    assert.match(task.label, /— Attente carte$/);
+    await finie(a.id);
+    // Depuis « Nouvel agent de domaine », sur le même sujet.
+    const b = await creer('Attente fenêtre', 'sujet en attente B');
+    await app.api('POST', '/api/agents/domain', { subject: ' sujet en attente B ', repos: [{ repo_id: idApi }] });
+    await finie(b.id);
+    assert.equal((await domaines()).length, n + 1, 'aucun agent en double');
+    // Déjà cartographié : le même sujet relancé crée bien un autre agent, sans toucher au premier.
+    await app.api('POST', '/api/agents/domain', { name: 'Autre lecture', subject: 'sujet en attente B', repos: [{ repo_id: idApi }] });
+    await attendreServeur(async () => (await domaines()).some((x) => x.name === 'Autre lecture'), 'un nouvel agent');
+    assert.equal((await app.api('GET', `/api/agents/${b.id}`)).body.knowledge.version, 1);
+    for (const x of (await domaines()).filter((y) => [a.id, b.id].includes(y.id) || y.name === 'Autre lecture')) await app.api('DELETE', `/api/agents/${x.id}`);
+  });
+
   /* CE QUE LA CARTOGRAPHIE A ÉCARTÉ se lit sur la carte de l'agent, et se remet d'un clic. */
   test('la carte montre les dépôts gardés et écartés, et en remet un dans le périmètre', async () => {
     const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');

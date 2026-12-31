@@ -229,7 +229,7 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
     onLog(t('agents.err.no-agent-header'));
     return null;
   }
-  const majDe = task.agent_id && task.agent_id !== agentCarto.id ? modele.lire(task.agent_id) : null;
+  const majDe = task.agent_id && task.agent_id !== agentCarto.id ? modele.lire(task.agent_id) : enAttenteDe(task.agent_question);
 
   const connus = [];
   for (const r of tete.repos) {
@@ -286,6 +286,16 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
   const v = ecrireVersion(cree.id, { contenu, reposJson, taskId: task.id, gapsJson: [], status: 'active', workflowsJson });
   onLog(t('agents.log.agent-created', { name: cree.name, version: v.version }));
   return { agent_id: cree.id, version: v.version, status: 'active' };
+}
+
+/* UN AGENT CRÉÉ SANS CARTE ATTEND PEUT-ÊTRE CE SUJET : le cartographe lancé à part (sa carte, « Nouvel agent de
+   domaine ») sur le même sujet remplit celui-là, au lieu d'en créer un second à côté. Jamais un agent déjà cartographié. */
+function enAttenteDe(sujet) {
+  const s = String(sujet || '').trim();
+  if (!s) return null;
+  const l = db.prepare(`SELECT id FROM agent a WHERE TRIM(knowledge_prompt) = ?
+    AND NOT EXISTS (SELECT 1 FROM agent_knowledge k WHERE k.agent_id = a.id) ORDER BY id DESC LIMIT 1`).get(s);
+  return l ? modele.lire(l.id) : null;
 }
 
 // LE SUJET, pas le prompt composé : c'est lui qu'on relancera à chaque mise à jour.

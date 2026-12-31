@@ -58,6 +58,8 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Mapping a domain agent created without a map no longer risks a duplicate.** Starting the cartographer on the same
+  subject from elsewhere fills the waiting agent, and the session says which agent it is for.
 - **Windows open right away with Mergerie in two tabs.** Slow background reads (forge, repository updates) no longer
   use up the browser's connections, which made a click such as **Code** on an agent wait several seconds.
 - **A domain agent being mapped shows in the list at once**, and the list updates by itself when the mapping ends.

@@ -26,7 +26,8 @@ function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches =
     autoPush: 0,
     askQuestions: m.ask_questions,
     verifierId: m.verifier_id,
-    label: m.label,
+    // « Cartographe — Notifications » : la session dit pour QUEL agent de domaine elle tourne.
+    label: porteur.id === agent.id ? m.label : `${m.label} — ${porteur.name}`,
     notifyJira: m.notify_jira,
     reviewAfter: 0,
     targets: m.targets,
