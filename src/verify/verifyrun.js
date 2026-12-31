@@ -1021,7 +1021,9 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
        base, et lancer le run base ferait tourner la batterie deux fois pour comparer `develop`
        à `develop`. On le DÉDUIT des cibles plutôt que de le stocker : une colonne « type » se
        désynchronise, une donnée déduite jamais. */
-    const surBranches = !cibles.some((c) => c.mr_id);
+    /* Une cible qui porte sa MR SANS base (le côté branche de la chaîne de validation, qui vérifie la base à part) :
+       pas de run base non plus — il n'aurait rien à préparer. */
+    const surBranches = !cibles.some((c) => c.mr_id && c.base_sha);
     if (verifier.run_base && !surBranches) {
       const reposBase = await preparer('base_sha');
       noter('run base…');

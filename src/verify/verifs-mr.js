@@ -20,6 +20,32 @@ const cleVerificateur = (v) => (v.verifier_id ? `id:${v.verifier_id}` : `nom:${v
 // Au-delà, un préfiltre par MR ferait une requête trop longue : on lit tout et on trie en JS.
 const MAX_PREFILTRE = 50;
 
+/* Les commits courants des MR, par dépôt et branche source — de TOUTES les MR : la péremption d'une vérification ne
+   dépend pas de celles qu'on a demandées. */
+function shasParBranche() {
+  const out = new Map();
+  for (const m of db.prepare('SELECT repo_id, source_branch, current_sha FROM mr WHERE source_branch IS NOT NULL AND current_sha IS NOT NULL').all()) {
+    const k = `${m.repo_id}\u0000${m.source_branch}`;
+    if (!out.has(k)) out.set(k, []);
+    out.get(k).push(m.current_sha);
+  }
+  return out;
+}
+
+/**
+ * PÉRIMÉE : une cible qui nomme sa MR (`estPerime`) a vu un autre commit que la tête de cette MR, OU une cible de
+ * branche (sans `mr_id`) a vu un autre commit que la tête d'une MR de cette branche. Comme pour un lot : une seule
+ * branche qui a bougé périme le tout — une vérification de session sur A et B, rattachée à la MR de A, ne vaut plus
+ * dès que celle de B a reçu un commit. Une cible prise tel quel ne compte pas (elle ne nomme aucun commit).
+ * La même règle pour la décision et pour le rapport (`app/lib/verifications.detailVerification`).
+ */
+function perimee(cibles, shaParMr, index = null) {
+  if (estPerime(cibles, shaParMr)) return true;
+  const parBranche = index || shasParBranche();
+  return (cibles || []).some((c) => c && !Number(c.mr_id) && !c.tel_quel && c.branch && c.head_sha
+    && (parBranche.get(`${Number(c.repo_id)}\u0000${c.branch}`) || []).some((sha) => sha !== c.head_sha));
+}
+
 /** Pour chaque MR, la dernière vérification terminée de chaque vérificateur : `Map<mrId, Map<clé, { id, cibles }>>`.
  *  @param {number[]|null} mrIds  `null` : toutes */
 function dernieresParVerificateur(mrIds = null) {
@@ -90,6 +116,7 @@ function verificationsParMr(mrIds, shaParMr) {
   const ids = [...par.values()].flatMap((m) => [...m.values()].map((x) => x.id));
   const lignes = lignesParId(ids, 'id, status, verdict, imputable_json, head_run_json, verifier_id, verifier_name');
   const noms = new Map(db.prepare('SELECT id, name FROM verifier').all().map((r) => [r.id, r.name]));
+  const index = shasParBranche();
   const out = new Map();
   for (const [mr, m] of par) {
     const liste = [];
@@ -97,7 +124,7 @@ function verificationsParMr(mrIds, shaParMr) {
       const v = lignes.get(id);
       if (!v) continue;
       liste.push({
-        id: v.id, verdict: v.status === 'error' ? 'verify_error' : v.verdict, stale: estPerime(cibles, shaParMr),
+        id: v.id, verdict: v.status === 'error' ? 'verify_error' : v.verdict, stale: perimee(cibles, shaParMr, index),
         verifier_id: v.verifier_id || null,
         // Le nom courant s'il existe encore (il a pu être renommé), sinon l'archive.
         verifier_name: (v.verifier_id && noms.get(v.verifier_id)) || v.verifier_name || '',
@@ -128,4 +155,4 @@ function plusGrave(liste) {
   return fraiches.reduce((a, b) => (rang(b) < rang(a) || (rang(b) === rang(a) && b.id > a.id) ? b : a));
 }
 
-module.exports = { verificationsParMr, plusGrave, lignesParId };
+module.exports = { verificationsParMr, plusGrave, lignesParId, perimee };

@@ -71,6 +71,38 @@ describe('Chaîne de validation : ses vérifications entrent dans la décision d
     assert.deepEqual([c.branch, c.head_sha], [cible.branch, cible.commit_sha]);
   });
 
+  test('la MR déjà connue au lancement : le côté branche la porte, et un vérificateur à run base ne part pas en erreur', async () => {
+    // Une branche dont la MR existe AVANT la session, et que la session connaît (`mr_iid`).
+    const branche = 'ai/chaine-mr-connue';
+    app.state.mrs['grp/a'].push({
+      iid: 6, title: 'MR connue', state: 'opened', source_branch: branche, target_branch: 'main',
+      web_url: 'https://gitlab.test/grp/a/-/merge_requests/6', sha: a.mainSha, created_at: new Date().toISOString(), author: { name: 'Alice' },
+    });
+    await app.api('POST', '/api/discover');
+    const mr6 = (await app.api('GET', '/api/mrs')).body.find((m) => m.iid === 6).id;
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'chaine-base-'));
+    fs.writeFileSync(path.join(bin, 'v.sh'), '#!/bin/sh\necho "ok 1 - base comprise"\nexit 0\n', { mode: 0o755 });
+    const vBase = (await app.api('POST', '/api/verifiers', {
+      name: 'avec base', kind: 'commands', commands: [path.join(bin, 'v.sh')], timeout_s: 60, run_base: 1, repos: [{ repo_id: aId, mode: 'worktree' }],
+    })).body.id;
+    const t = await app.api('POST', '/api/tasks', {
+      kind: 'code', prompt: 'chaîne sur une MR connue', auto_push: true, verify_chain: [vBase], targets: [{ repo_id: aId, branch: branche }],
+    });
+    app.db.prepare('UPDATE task_target SET mr_iid = 6 WHERE task_id = ?').run(t.body.id);
+    await app.api('POST', `/api/tasks/${t.body.id}/run`);
+    await attendreServeur(async () => ['passed', 'validated', 'attention'].includes(((await app.api('GET', `/api/tasks/${t.body.id}/chaine`)).body || {}).status),
+      'la chaîne conclut', 90000);
+    const verifs = app.db.prepare('SELECT v.verdict, v.status, v.targets_json, v.base_run_json FROM verification v JOIN verif_chaine c ON c.id = v.chaine_id WHERE c.task_id = ? ORDER BY v.id').all(t.body.id);
+    const tete = verifs.filter((v) => JSON.parse(v.targets_json).some((c) => c.mr_id === mr6));
+    assert.ok(tete.length >= 1, `le côté branche porte la MR : ${JSON.stringify(verifs.map((v) => v.targets_json))}`);
+    for (const v of tete) {
+      assert.deepEqual([v.status, v.verdict], ['done', 'verified_pass'], 'pas de run base sans base : pas d’erreur');
+      assert.equal(v.base_run_json, null);
+    }
+    assert.ok(verifs.filter((v) => !tete.includes(v)).every((v) => JSON.parse(v.targets_json).every((c) => !c.mr_id)), 'le côté base ne porte jamais la MR');
+    assert.equal(((await app.api('GET', `/api/tasks/${t.body.id}/chaine`)).body || {}).status, 'passed');
+  });
+
   test('un commit de plus sur la MR : la vérification de la chaîne cesse de compter', async () => {
     app.state.mrs['grp/a'][0].sha = 'e'.repeat(40);
     await app.api('POST', '/api/discover');

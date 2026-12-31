@@ -238,6 +238,23 @@ describe('La décision sur une merge request', () => {
     });
   });
 
+  describe('la péremption d’une vérification de branche', () => {
+    let perimee;
+    before(() => { ({ perimee } = require('../src/verify/verifs-mr')); });
+    const index = new Map([['1\u0000ai/a', ['aaa']], ['2\u0000ai/b', ['bbb2']]]);
+    test('une cible de branche au commit de sa MR : à jour', () => {
+      assert.equal(perimee([{ repo_id: 1, branch: 'ai/a', head_sha: 'aaa' }], {}, index), false);
+    });
+    test('deux dépôts : la MR de B a bougé, la vérification est périmée pour la MR de A aussi', () => {
+      assert.equal(perimee([{ repo_id: 1, branch: 'ai/a', head_sha: 'aaa' }, { repo_id: 2, branch: 'ai/b', head_sha: 'bbb1' }], {}, index), true);
+    });
+    test('une branche sans MR, ou une cible prise tel quel, ne périme rien ; une cible qui nomme sa MR suit `estPerime`', () => {
+      assert.equal(perimee([{ repo_id: 1, branch: 'ai/a', head_sha: 'aaa' }, { repo_id: 3, branch: 'x', head_sha: 'zzz' }], {}, index), false);
+      assert.equal(perimee([{ repo_id: 1, branch: 'ai/a', head_sha: 'aaa' }, { repo_id: 2, branch: 'ai/b', tel_quel: true }], {}, index), false);
+      assert.equal(perimee([{ repo_id: 1, mr_id: 9, branch: 'ai/a', head_sha: 'aaa' }], { 9: 'autre' }, index), true);
+    });
+  });
+
   describe('la vérification que montre la pastille', () => {
     let plusGrave;
     before(() => { ({ plusGrave } = require('../src/verify/verifs-mr')); });

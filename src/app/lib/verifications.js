@@ -5,7 +5,6 @@ const db = require('../../db');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jobs = require('../../jobs');
-const verifyLib = require('../../verify/verify');
 const verifyrun = require('../../verify/verifyrun');
 const verifsMr = require('../../verify/verifs-mr');
 const { mrById } = require('../http');
@@ -84,7 +83,7 @@ function detailVerification(v) {
        autre run, sans que rien n'ait bougé, n'accuse pas la branche : il s'accuse lui-même. Le
        dire sur le rapport évite la demi-heure passée à chercher ce qu'on a cassé. */
     flaky: (() => { try { return verifyrun.testsInstables(v.id); } catch { return []; } })(),
-    stale: verifyLib.estPerime(cibles, shaParMr),
+    stale: verifsMr.perimee(cibles, shaParMr),
     in_place: cibles.some((c) => c.mode === 'in_place'),
     origine: jobs.origineDe(v),   // P4 : d'où vient le run, déduite pour les runs d'avant la colonne
     // Le nom courant si le vérificateur existe encore (il a pu être renommé), sinon l'archive.
