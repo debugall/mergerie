@@ -10,7 +10,7 @@ const path = require('node:path');
 // Isole la base : ces modules chargent db.js (donc paths.js) au require.
 process.env.MERGERIE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'proj-unit-'));
 
-const { test, describe } = require('node:test');
+const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { lireFichierFront } = require('./helpers/front');
 
@@ -183,6 +183,73 @@ describe('resolution : constats structurés produits par l’IA', () => {
     });
     assert.deepEqual(counts, { n_new: 0, n_persistent: 1, n_resolved: 0, n_disappeared: 1 });
     assert.equal(rows.find((r) => r.fingerprint === 'f2').status, 'disappeared');
+  });
+
+  test('la colonne « ligne » : une plage garde son début, un tiret vaut « sans ligne », un en-tête reste écarté', () => {
+    const lu = (ln) => resolution.parseFindings(`major | a.js | ${ln} | Titre`).map((f) => f.line);
+    for (const [ln, attendu] of [['12', 12], ['12-15', 12], ['12 – 15', 12], ['L12-L15', 12], ['12, 40', 12], ['12:5', 12], ['-', null], ['', null], ['n/a', null], ['0', null]]) {
+      assert.deepEqual(lu(ln), [attendu], `« ${ln} »`);
+    }
+    for (const ln of ['line', 'ligne', '---', 'douze']) assert.deepEqual(lu(ln), [], `« ${ln} »`);
+  });
+
+  describe('la preuve par git, sur un vrai dépôt', () => {
+    const { execFileSync } = require('node:child_process');
+    const fsn = require('node:fs'); const pathn = require('node:path');
+    const lignes = Array.from({ length: 40 }, (_, i) => `ligne ${i + 1}`);
+    let dir; let sha;
+    const g = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+    const ecrire = (f, l) => fsn.writeFileSync(pathn.join(dir, f), `${l.join('\n')}\n`);
+    const commit = () => { g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@e', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x'); return g('rev-parse', 'HEAD'); };
+    const constat = (file, line, title = 'Titre') => ({ file, line, title, severity: 'major', fingerprint: resolution.fingerprint(file, title) });
+    const suite = async (previous, current = []) => {
+      const neuf = commit();
+      const { rows } = await resolution.diffFindings({ cwd: dir, current, previous: [].concat(previous), oldSha: sha, newSha: neuf });
+      sha = neuf;
+      return rows;
+    };
+    beforeEach(() => {
+      dir = fsn.mkdtempSync(pathn.join(require('node:os').tmpdir(), 'resolution-'));
+      g('init', '-q'); ecrire('a.js', lignes); ecrire('[id].js', lignes); sha = commit();
+    });
+
+    test('sans ligne : le fichier a changé, mais rien ne prouve que c’est là — « disparu » ; supprimé, « résolu »', async () => {
+      ecrire('a.js', [...lignes.slice(0, 39), 'autre']);
+      const [r] = await suite(constat('a.js', null));
+      assert.equal(r.status, 'disappeared');
+      assert.equal('touche' in r, false);
+      fsn.unlinkSync(pathn.join(dir, 'a.js'));
+      assert.equal((await suite(r))[0].status, 'resolved');
+    });
+
+    test('avec ligne : touchée « résolu », ailleurs « disparu » ; un nom à crochets n’est pas un motif', async () => {
+      ecrire('a.js', [...lignes.slice(0, 39), 'autre']); ecrire('[id].js', ['autre', ...lignes.slice(1)]);
+      const rows = await suite([constat('a.js', 40), constat('a.js', 10, 'B'), constat('[id].js', 1, 'C'), constat('[id].js', 20, 'D')]);
+      assert.deepEqual(rows.map((r) => r.status), ['resolved', 'disappeared', 'resolved', 'disappeared']);
+    });
+
+    test('fichier renommé : rien n’est résolu ; re-signalé sous le nouveau nom, il persiste ; touché en plus, il l’est', async () => {
+      g('mv', 'a.js', 'b.js');
+      const rows = await suite([constat('a.js', 10), constat('a.js', 20, 'Redit')], [constat('b.js', 20, 'Redit')]);
+      assert.deepEqual(rows.map((r) => [r.title, r.file, r.status]), [['Redit', 'b.js', 'persistent'], ['Titre', 'b.js', 'disappeared']]);
+      assert.equal(rows[1].fingerprint, resolution.fingerprint('b.js', 'Titre'));
+      g('mv', 'b.js', 'c.js'); ecrire('c.js', [...lignes.slice(0, 9), 'corrige', ...lignes.slice(10)]);
+      const [r] = await suite(rows[1]);
+      assert.deepEqual([r.file, r.status], ['c.js', 'resolved']);
+    });
+
+    test('un « disparu » suit sa ligne : une retouche à son ANCIEN numéro ne le résout pas, à sa place réelle si', async () => {
+      const decale = ['n1', 'n2', 'n3', 'n4', 'n5', ...lignes.slice(0, 20), ...lignes.slice(22)];
+      ecrire('a.js', decale);
+      let rows = await suite([constat('a.js', 10), constat('a.js', 30, 'Bas')]);
+      assert.deepEqual(rows.map((r) => [r.line, r.status]), [[15, 'disappeared'], [33, 'disappeared']]);
+      assert.deepEqual([decale[14], decale[32]], ['ligne 10', 'ligne 30']);
+      decale[9] = 'sans rapport'; ecrire('a.js', decale);
+      rows = await suite(rows);
+      assert.equal(rows[0].status, 'disappeared');
+      decale[14] = 'corrigé'; ecrire('a.js', decale);
+      assert.deepEqual((await suite(rows)).map((r) => r.status), ['resolved', 'disappeared']);
+    });
   });
 });
 

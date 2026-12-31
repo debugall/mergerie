@@ -61,6 +61,15 @@ function fingerprint(file, title) {
   return crypto.createHash('sha1').update(`${normFile(file)}\n${normTitle(title)}`).digest('hex').slice(0, 16);
 }
 
+/* La colonne « ligne » telle que l'IA l'écrit : `12`, `L12`, une plage `12-15` (on garde son début), ou rien (`-`, `n/a`,
+   vide) → null. `undefined` : autre chose, donc pas une ligne de constat. Une plage faisait perdre le constat entier. */
+function lireLigne(brut) {
+  const s = String(brut || '').trim();
+  if (/^(?:[-–—?]|n\/?a|null|none|aucune?)?$/i.test(s)) return null;
+  const m = /^L?(\d+)(?:\s*(?:-|–|—|:|,|\.\.)\s*L?\d+)*$/i.exec(s);
+  return m ? (parseInt(m[1], 10) || null) : undefined;
+}
+
 /* Parse le bloc en constats. Format tolérant, une ligne par constat :
      sévérité | fichier | ligne | titre
    Les lignes d'en-tête, vides ou malformées sont ignorées silencieusement — mieux
@@ -78,7 +87,8 @@ function parseFindings(block) {
     sev = sev.toLowerCase();
     // Ligne d'en-tête (« severity | file | line | title ») : la colonne ligne n'est
     // pas un nombre. C'est le signal le plus fiable pour l'écarter.
-    if (ln && !/^\d+$/.test(ln.trim())) continue;
+    const numero = lireLigne(ln);
+    if (numero === undefined) continue;
     if (!title || /^-+$/.test(file)) continue;          // séparateur Markdown / vide
     if (!SEVERITIES.includes(sev)) sev = 'minor';       // valeur hors barème → minor
     // Un constat ne pointe jamais le dossier d'échange interne de l'app.
@@ -86,46 +96,85 @@ function parseFindings(block) {
     const fp = fingerprint(file, title);
     if (seen.has(fp)) continue;                          // doublon dans la même passe
     seen.add(fp);
-    out.push({ fingerprint: fp, file: normFile(file), line: parseInt(ln, 10) || null, severity: sev, title });
+    out.push({ fingerprint: fp, file: normFile(file), line: numero, severity: sev, title });
   }
   return out;
 }
 
-/* Le garde-fou git : entre deux SHA, les lignes du fichier `file` qui ont changé
-   côté ANCIEN état. Renvoie un ensemble de plages [a, b] (lignes de l'ancien
-   fichier). Si un SHA manque (branche force-push + GC) ou le diff échoue, renvoie
-   null → l'appelant reste prudent et ne revendique pas « résolu ». */
-async function changedOldLines(cwd, oldSha, newSha, file) {
-  // Les deux commits doivent être présents localement.
-  for (const sha of [oldSha, newSha]) {
-    try { await git.run('git', ['cat-file', '-e', sha], { cwd }); }
-    catch { return null; }
-  }
-  let out;
+/* LE GARDE-FOU GIT : ce que chaque fichier est devenu entre deux SHA. Rend une fonction `file → { chemin, supprime, blocs }`
+   (`blocs` : [début ancien, nombre ancien, nombre nouveau]), ou null si on ne peut pas savoir — SHA disparu après un
+   force-push, diff en échec : l'appelant ne revendique alors rien.
+   Les renommages se lisent sur le diff ENTIER : borné au seul ancien chemin, git montre une suppression, et chaque
+   constat du fichier passait « résolu » pour un simple `git mv`. */
+async function lireChangements(cwd, oldSha, newSha) {
+  const etats = new Map();
   try {
-    const r = await git.run('git', ['diff', '--unified=0', `${oldSha}`, `${newSha}`, '--', file], { cwd });
-    out = r.stdout || '';
+    for (const sha of [oldSha, newSha]) await git.run('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd });
+    const { stdout } = await git.run('git', ['diff', '--name-status', '-z', '-M', oldSha, newSha], { cwd });
+    const bouts = String(stdout || '').split('\0');
+    for (let i = 0; i < bouts.length && bouts[i]; i += 2) {
+      const code = bouts[i][0]; const ancien = bouts[i + 1];
+      if (code === 'R' || code === 'C') { if (code === 'R') etats.set(ancien, { code, chemin: bouts[i + 2] }); i += 1; }
+      else etats.set(ancien, { code, chemin: ancien });
+    }
   } catch { return null; }
-  if (!out.trim()) return [];                            // fichier inchangé entre les deux
-  const ranges = [];
-  for (const m of out.matchAll(/^@@ -(\d+)(?:,(\d+))? \+/gm)) {
-    const start = parseInt(m[1], 10);
-    const count = m[2] == null ? 1 : parseInt(m[2], 10);
-    if (count === 0) ranges.push([start, start]);        // suppression pure : ancrée sur `start`
-    else ranges.push([start, start + count - 1]);
-  }
-  return ranges;
+  const vus = new Map();
+  return async (file) => {
+    if (vus.has(file)) return vus.get(file);
+    const etat = etats.get(file);
+    let r;
+    if (!etat || etat.code === 'A') r = { chemin: file, supprime: false, blocs: [] };
+    else if (etat.code === 'D') r = { chemin: file, supprime: true, blocs: [] };
+    else {
+      try {
+        const chemins = [...new Set([file, etat.chemin])];
+        const { stdout } = await git.run('git', ['--literal-pathspecs', 'diff', '--unified=0', '-M', oldSha, newSha, '--', ...chemins], { cwd });
+        const nb = (x) => (x == null ? 1 : parseInt(x, 10));
+        r = { chemin: etat.chemin,
+          supprime: false,
+          blocs: [...String(stdout || '').matchAll(/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/gm)].map((m) => [parseInt(m[1], 10), nb(m[2]), nb(m[3])]) };
+      } catch { r = null; }
+    }
+    vus.set(file, r);
+    return r;
+  };
 }
 
-const lineInRanges = (line, ranges) => {
-  if (line == null) return true;      // sans ligne, on ne peut pas exiger la preuve → on l'accorde
-  return ranges.some(([a, b]) => line >= a - 1 && line <= b + 1);   // ±1 : tolérance de décalage
-};
+/* La ligne a-t-elle été touchée ? ±1 : tolérance de décalage. Un ajout pur (0 ligne ancienne) est ancré sur la ligne
+   qu'il suit. */
+const ligneTouchee = (line, blocs) => blocs.some(([a, n]) => line >= a - 1 && line <= a + Math.max(n, 1));
+// Où se trouve cette ligne dans le nouvel état : chaque bloc situé avant elle la décale.
+const ligneDecalee = (line, blocs) => line + blocs.reduce((d, [a, n, m]) => ((n ? a + n - 1 : a) < line ? d + m - n : d), 0);
 
-/* Compare les constats de la passe courante à ceux de la précédente et renvoie,
-   pour chacun, son statut. Effectue le contrôle git pour les constats disparus. */
+/* LES CONSTATS D'AVANT, RAMENÉS AU NOUVEL ÉTAT DU CODE : chemin d'arrivée d'un fichier renommé (donc nouvelle empreinte,
+   pour être reconnu s'il est re-signalé), ligne décalée, et `touche` — la seule chose qui autorise « résolu ». Un constat
+   « disparu » reste en comparaison de passe en passe : avec sa ligne d'origine, une retouche sans rapport finissait par
+   le « résoudre ».
+   SANS LIGNE, AUCUNE PREUVE : le fichier a bougé, on ne sait pas où. Seule sa suppression en est une. */
+async function recaler({ cwd, previous, oldSha, newSha }) {
+  if (!previous.length) return [];
+  const lire = await lireChangements(cwd, oldSha, newSha);
+  const out = new Map();
+  for (const f of previous) {
+    const c = lire && f.file ? await lire(f.file) : null;
+    let r;
+    // Invérifiable : la ligne ne vaut plus rien dans le nouvel état, la garder tromperait la passe suivante.
+    if (!c) r = { ...f, line: lire ? f.line : null, touche: false };
+    else if (c.supprime) r = { ...f, touche: true };
+    else {
+      r = { ...f, file: c.chemin, touche: f.line != null && ligneTouchee(f.line, c.blocs), line: f.line == null ? null : Math.max(1, ligneDecalee(f.line, c.blocs)) };
+      if (c.chemin !== f.file) r.fingerprint = fingerprint(c.chemin, f.title);
+    }
+    if (!out.has(r.fingerprint)) out.set(r.fingerprint, r);
+  }
+  return [...out.values()];
+}
+
+/* Compare les constats de la passe courante à ceux de la précédente (recalés ici s'ils ne le sont pas déjà) et rend,
+   pour chacun, son statut. */
 async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = () => {} }) {
-  const prevByFp = new Map(previous.map((f) => [f.fingerprint, f]));
+  const avant = previous.every((f) => 'touche' in f) ? previous : await recaler({ cwd, previous, oldSha, newSha });
+  const prevByFp = new Map(avant.map((f) => [f.fingerprint, f]));
   const curFps = new Set(current.map((f) => f.fingerprint));
 
   const rows = [];
@@ -133,19 +182,11 @@ async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = ()
   for (const f of current) {
     rows.push({ ...f, status: prevByFp.has(f.fingerprint) ? 'persistent' : 'new' });
   }
-  // Constats de la passe précédente ayant disparu : résolus (vérifié) ou disparus.
-  const vanished = previous.filter((f) => !curFps.has(f.fingerprint));
-  // Cache des lignes changées par fichier, pour ne pas relancer git par constat.
-  const changedCache = new Map();
-  for (const f of vanished) {
-    let ranges;
-    if (changedCache.has(f.file)) ranges = changedCache.get(f.file);
-    else { ranges = await changedOldLines(cwd, oldSha, newSha, f.file); changedCache.set(f.file, ranges); }
-    let status;
-    if (ranges === null) status = 'disappeared';         // impossible de vérifier → prudent
-    else if (ranges.length === 0) status = 'disappeared'; // fichier inchangé → non re-signalé
-    else status = lineInRanges(f.line, ranges) ? 'resolved' : 'disappeared';
-    rows.push({ ...f, status });
+  // Constats de la passe précédente ayant disparu : résolus (code touché à cet endroit) ou disparus.
+  for (const f of avant) {
+    if (curFps.has(f.fingerprint)) continue;
+    const { touche, ...constat } = f;
+    rows.push({ ...constat, status: touche ? 'resolved' : 'disappeared' });
   }
   const counts = {
     n_new: rows.filter((r) => r.status === 'new').length,
@@ -157,4 +198,4 @@ async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = ()
   return { rows, counts };
 }
 
-module.exports = { SEVERITIES, START, END, splitFindings, parseFindings, fingerprint, changedOldLines, diffFindings };
+module.exports = { SEVERITIES, START, END, splitFindings, parseFindings, fingerprint, recaler, diffFindings };

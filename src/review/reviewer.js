@@ -1080,9 +1080,13 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
       onLog(t('log.review.resolution-no-block'));
       if (!prevV) return;
       const now = new Date().toISOString();
-      db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
-        SELECT mr_id, ?, fingerprint, file, line, severity, title, status, ? FROM finding
-        WHERE mr_id = ? AND version = ? AND status != 'resolved'`).run(version, now, mr.id, prevV.version);
+      const repris = await resolution.recaler({ cwd,
+        previous: db.prepare("SELECT fingerprint, file, line, severity, title, status FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version),
+        oldSha: prevV.reviewed_sha,
+        newSha });
+      const copie = db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?)`);
+      db.transaction(() => { for (const f of repris) copie.run(mr.id, version, f.fingerprint, f.file, f.line, f.severity, f.title, f.status, now); })();
       return;
     }
     /* UN CONSTAT « RÉSOLU » (git-vérifié) NE REVIENT PLUS DANS LA BOUCLE. Sans ce filtre, il
@@ -1098,6 +1102,8 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
     try {
       previous = sansEcartes(previous, [...rejets.ecartes(mr.id, previous), ...decisionsChantier.ecartes(mr.id, previous)]);
     } catch { /* jamais au prix du suivi */ }
+    // Après les écartés (retenus sous l'ancien chemin), avant la passe sécurité (qui reconnaît par empreinte).
+    if (prevV) previous = await resolution.recaler({ cwd, previous, oldSha: prevV.reviewed_sha, newSha });
     const partage = securite.partagerPrecedents(previous, etatSecurite, findings);   // une passe sécurité muette ne résout rien
     previous = partage.previous;
 

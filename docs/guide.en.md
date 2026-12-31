@@ -714,7 +714,9 @@ overridden at launch**. A
 - **Resolution tracking** between two passes: from the second review on, a banner shows the findings
   **resolved · persistent · new** and how the score moved (`score 6.4 → 7.8`). A finding is only called
   “resolved” if the line concerned **actually changed** between the two versions of the code (checked
-  through git); otherwise it is marked “gone” — the AI may simply not have reported it again. The findings
+  through git); otherwise it is marked “gone” — the AI may simply not have reported it again. A finding
+  without a line number is therefore never “resolved”, unless its file is deleted; a renamed file keeps its
+  findings, and their line follows the code from one pass to the next. The findings
   come from a structured block the AI emits alongside the report (invisible when reading); **your review
   prompt template is not modified**, the instruction is added on the fly. The Stats tab turns this into
   a **resolution rate per project**.
@@ -765,7 +767,7 @@ overridden at launch**. A
   in this computation, and the **Ready to merge** filter, the filled **Ready** (tick) / **Blocked** (lock) pill on cards and the
   morning brief's number all read it.
 - **A finding's state, in words.** Each finding carries one state: **Open**, **Uncertain** (the check did not
-  settle it), **Gone** (no longer reported, code unchanged), **Fixed (code changed)** (git shows the targeted
+  settle it), **Gone** (no longer reported, with no proof that the targeted code changed), **Fixed (code changed)** (git shows the targeted
   code changed; no test proves it), **Rejected** (by hand, with a reason), **Refuted** (dismissed by the
   check — shown struck through, at the end of the list). From **six findings** up, chips above the list hide a state, like the
   severity ones (a shorter list reads without filters). To clear an uncertain or gone finding: reject it, or rerun the review.

@@ -739,6 +739,8 @@ Mergerie la lit, il ne la remplace pas.
   **résolus · persistants · nouveaux** et l'évolution de la note (`note 6,4 → 7,8`). Un constat n'est
   dit « résolu » que si la ligne concernée a **réellement changé** entre les deux versions du code
   (vérifié via git) ; sinon il est marqué « disparu » — l'IA a pu simplement ne pas le re-signaler.
+  Un constat sans numéro de ligne n'est donc jamais « résolu », sauf si son fichier est supprimé ; un fichier
+  renommé garde ses constats, et leur ligne suit le code d'une passe à l'autre.
   Les constats viennent d'un bloc structuré que l'IA émet en plus du rapport (invisible à la lecture) ;
   **ton template de prompt de review n'est pas modifié**, l'instruction est ajoutée à la volée.
   L'onglet Stats en tire un **taux de résolution par projet**.
@@ -793,7 +795,7 @@ Mergerie la lit, il ne la remplace pas.
   calcul, et le filtre **Prêtes à merger**, la pastille pleine **Prête** (coche) / **Bloquée** (cadenas) des cartes et le nombre du
   brief du matin le lisent tous.
 - **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
-  (le contrôle n'a pas tranché), **Disparu** (plus signalé, code inchangé), **Corrigé (code modifié)** (git
+  (le contrôle n'a pas tranché), **Disparu** (plus signalé, sans preuve que le code visé a changé), **Corrigé (code modifié)** (git
   montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
   **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). À partir de **six constats**, des puces au-dessus de la liste
   masquent un état, comme celles des gravités (une liste plus courte se lit sans filtre). Pour lever un constat incertain ou disparu : le rejeter, ou

@@ -83,6 +83,9 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **“Resolved” is no longer given without proof.** A finding without a line number, or in a file that was only renamed,
+  becomes “disappeared” instead of “resolved”; a finding carried from one review to the next follows its line. Findings
+  whose line is written as a range (`12-15`) are no longer lost.
 - **A finished mapping no longer stays stuck after “answer saved”.** Filing the map fetched every repository again, one by
   one and silently; it now reuses the clones the run just read. A frozen git connection is given up instead of blocking
   the queue forever.

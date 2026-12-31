@@ -125,7 +125,7 @@ Le clone local et ce qu’on en fait : commandes, opérations multi-dépôts, me
 | `git/mrref.js` | **la ref à relire d'une merge request**, un seul endroit pour la review ET le viewer. Ouverte : `origin/<target>...origin/<source>`. **Mergée : `base_sha..head_sha` à DEUX points** — la source est souvent supprimée, et surtout `target...head` est VIDE par construction dès que `head` est dans `target` (la review tournait sur zéro ligne). `head` vient de la ref que les deux forges conservent après le merge (`refs/merge-requests/<iid>/head`, `refs/pull/<n>/head`), rangée sous `refs/mergerie/mr/<iid>` que `fetch --prune` ne touche pas ; `base` du `diff_refs`/`base` de la forge, sinon le premier parent du merge commit ou le parent du squash. `git/git.js` porte les primitives que Période lit dans le clone : `fetchRefs`, `logFirstParent` (`--first-parent`, l'histoire telle qu'on l'a écrite), `revList`, `patchId` (l'empreinte du contenu, qui reconnaît un commit RÉÉCRIT par un rebase-merge), `isAncestor`, `diffStat` |
 | `git/gitops.js` | opérations multi-dépôts (onglet Git) : aperçu, exécution via l'API, **restauration** d'une suppression (fetch de sécurité + SHA journalisé) |
 | `git/gitpalette.js` | liste blanche de la palette git |
-| `git/resolution.js` | suivi de résolution : parsing des constats structurés, empreinte stable, **garde-fou git** (résolu ↔ disparu), diff entre passes |
+| `git/resolution.js` | suivi de résolution : parsing des constats structurés, empreinte stable, **garde-fou git** (résolu ↔ disparu : la ligne doit avoir été touchée ; sans ligne, jamais résolu sauf fichier supprimé), constats d'avant recalés (`recaler` : renommage, ligne décalée), diff entre passes |
 
 ### `agent/`
 
