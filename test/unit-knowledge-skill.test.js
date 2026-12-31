@@ -36,3 +36,24 @@ test('le nom de l’application ne sort pas : en-tête retiré, tournure neutre,
   assert.equal(md, ['# Sujet', '', '## Dépôts', '- **un autre dépôt** — NON concerné', '- supposition : l\'outil de suivi suit une autre cible',
     'L\'outil de suivi voit tout. Le suivi de l\'outil de suivi aussi.', 'Lire `.mergerie/x.yml`', '```', 'mergerie token', '```'].join('\n'));
 });
+test('dans le doute, les notes sortent : clôture jamais fermée, fausse clôture, titre en gras', () => {
+  for (const md of ['```js\nx\n## Notes de l\'équipe\nSECRET', '```a`b\n## Team notes\nSECRET', '## Team notes\n```\n```js\n# faux titre\nSECRET\n```\nSECRET',
+    '**Notes de l’équipe**\nSECRET\n## Suite\ngarde', '   ## Team notes\nSECRET']) {
+    const r = skill.separerNotes(md);
+    assert.doesNotMatch(r.sans, /SECRET/, md);
+    assert.equal(r.aDesNotes, true);
+  }
+  assert.match(skill.separerNotes('**Team notes**\nx\n## Suite\ngarde').sans, /garde/);
+});
+test('rien, dans SKILL.md, ne peut lancer une commande au chargement', () => {
+  const f = '`';
+  for (const md of [`rôle !${f}id${f}`, `!!${f}id${f}`, `${f.repeat(3)}!\nid\n${f.repeat(3)}`, `${f.repeat(3)} !!\nid`, `~~~!\nid`, '``!`! id ``!`', '`!`!`!id`']) {
+    assert.doesNotMatch(skill.sansCommande(md), /!`|(`{3}|~{3})[ \t]*!/, md);
+  }
+  // Toutes les suites courtes de ces caractères : aucune ne doit survivre au nettoyage.
+  let suites = [''];
+  for (let n = 0; n < 8; n += 1) {
+    suites = suites.flatMap((x) => ['`', '!', ' '].map((c) => x + c));
+    for (const x of suites) assert.doesNotMatch(skill.sansCommande(x), /!`|`{3}[ \t]*!/, JSON.stringify(x));
+  }
+});
