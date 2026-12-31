@@ -83,6 +83,9 @@ try { db.exec('ALTER TABLE criteria_check ADD COLUMN instruction TEXT'); } catch
 /* L'origine d'une MR (`SQL_ORIGINE` : la session d'un dépôt et d'une branche) se cherche pour chaque MR ouverte dès
    qu'une liste existe : sans cet index, chaque recherche parcourait toute la table. */
 db.exec('CREATE INDEX IF NOT EXISTS idx_task_target_repo_branch ON task_target(repo_id, branch, id)');
+/* Les vérifications qui n'ont pas fini : quelques lignes au plus. Le bilan des critères s'en sert de filigrane (une qui
+   finit change ce que disent les têtes) sans parcourir la table. */
+db.exec("CREATE INDEX IF NOT EXISTS idx_verification_en_cours ON verification(id) WHERE status IN ('queued','running')");
 db.exec('CREATE INDEX IF NOT EXISTS idx_criteria_check_task ON criteria_check(task_id, id)');
 
 db.exec(`CREATE TABLE IF NOT EXISTS criterion_verdict (

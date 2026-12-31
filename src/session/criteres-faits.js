@@ -146,6 +146,35 @@ function retenusDe(check, liste, faits = null) {
   return out;
 }
 
+/* LES VERDICTS RETENUS, EN CACHE. Les recalculer coûte deux parcours `instr` de `verification` par tête, et la liste des
+   sessions, l'en-tête de chaque MR et la fenêtre (toutes les 2 s) les redemandent sans que rien n'ait bougé. Ils ne
+   dépendent que de la lecture (ses têtes sont figées), de ses épreuves et des vérifications : l'empreinte réunit
+   l'état de la lecture, l'avancement de ses épreuves, la dernière vérification créée et celles qui n'ont pas fini
+   (index partiel : quelques lignes). Une vérification créée, finie ou importée change l'empreinte ; le calcul exact
+   reste le seul juge — jamais un résumé figé à l'instant du verdict, qui ignorerait une épreuve ou un test vu vert
+   après coup. */
+const CACHE_MAX = 500;
+const cacheRetenus = new Map();
+function empreinteRetenus(check, liste) {
+  const verifs = db.prepare('SELECT MAX(id) m FROM verification').get().m || 0;
+  const enCours = (db.prepare("SELECT group_concat(id) ids FROM verification WHERE status IN ('queued','running')").get() || {}).ids || '';
+  const epreuves = parse(check.probe_ids_json, []).map((id) => {
+    const p = db.prepare('SELECT status FROM verifier_probe WHERE id = ?').get(id);
+    const n = db.prepare("SELECT COUNT(*) n FROM verifier_probe_item WHERE probe_id = ? AND outcome <> 'pending'").get(id).n;
+    return `${id}:${p ? p.status : '-'}:${n}`;
+  });
+  return JSON.stringify([check.id, check.status, liste.map((c) => `${c.cid}:${c.repo_id || ''}`), epreuves, verifs, enCours]);
+}
+function retenusEnCache(check, liste) {
+  const cle = empreinteRetenus(check, liste);
+  const vu = cacheRetenus.get(cle);
+  if (vu) return vu;
+  const r = retenusDe(check, liste);
+  if (cacheRetenus.size >= CACHE_MAX) cacheRetenus.clear();
+  cacheRetenus.set(cle, r);
+  return r;
+}
+
 const statutLecture = (c) => (c.status === 'done' ? 'done' : (c.status === 'queued' || c.status === 'running') ? 'running' : 'error');
 
 /**
@@ -164,7 +193,7 @@ function bilanSession(x, { depot = null } = {}) {
   const lecture = check ? { id: check.id, statut: statutLecture(check), stale: !pur.memesTetes(check.heads, tetes), heads: check.heads,
     error: check.error, finished_at: check.finished_at, agent: check.agent, tokens_est: check.tokens_est, probe_ids: parse(check.probe_ids_json, []),
     consigne: check.instruction || null } : null;
-  const retenus = check && check.status === 'done' ? retenusDe(check, liste) : null;
+  const retenus = check && check.status === 'done' ? retenusEnCache(check, liste) : null;
   const decisions = criteres.decisionsDe(s.id);
   return { set: s, criteres: liste, lecture, tetes, retenus, decisions, bilan: pur.bilan({ criteres: liste, retenus, decisions, tetes, lecture }) };
 }
