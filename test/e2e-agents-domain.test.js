@@ -782,6 +782,9 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.waitForSelector('#skillModal:not([hidden])');
     assert.equal(await page.locator('#skillName').inputValue(), 'skill-paiement');
     assert.match(await page.locator('#skillDescription').inputValue(), /le paiement.*groupe\/api-core/);
+    // Chaque case dit au survol à quoi elle sert.
+    assert.match(await page.locator('#skillNotesRow').getAttribute('title'), /écrit à la main.*ne part pas/);
+    assert.match(await page.locator('#skillWorkflowsRow').getAttribute('title'), /workflows\.md/);
     const apercu = () => page.locator('#skillPreview').textContent();
     const md = await apercu();
     assert.match(md, /^---\nname: skill-paiement\ndescription: ".*\\"où\\".*"\n---\n/);

@@ -216,8 +216,8 @@
             <input id="skillName" type="text" maxlength="64" autocomplete="off" spellcheck="false" /></label>
         <label><span data-i18n="agents.skill.desc">Description : c'est elle qui décide quand l'outil l'utilise</span>
             <textarea id="skillDescription" rows="3" maxlength="1024"></textarea></label>
-        <label class="inline-check" id="skillWorkflowsRow"><input type="checkbox" id="skillWorkflows" checked /><span data-i18n="agents.skill.workflows">Joindre les workflows</span></label>
-        <label class="inline-check" id="skillNotesRow"><input type="checkbox" id="skillNotes" /><span data-i18n="agents.skill.notes">Joindre les « Notes de l'équipe »</span></label>
+        <label class="inline-check" id="skillWorkflowsRow" data-i18n-title="agents.skill.workflows-title" title="Ajoute references/workflows.md : les parcours du sujet en diagrammes, étape par étape, avec les fichiers concernés. Décochée, le skill ne contient que la connaissance."><input type="checkbox" id="skillWorkflows" checked /><span data-i18n="agents.skill.workflows">Joindre les workflows</span></label>
+        <label class="inline-check" id="skillNotesRow" data-i18n-title="agents.skill.notes-title" title="La section « Notes de l'équipe » de la connaissance : ce que vous y avez écrit à la main (contacts, habitudes, pièges internes). Décochée, elle ne part pas dans le skill. Coche-la seulement si le destinataire peut lire ces notes."><input type="checkbox" id="skillNotes" /><span data-i18n="agents.skill.notes">Joindre les « Notes de l'équipe »</span></label>
         <p id="skillErr" class="err" role="alert" hidden></p>
         <p id="skillCoupe" class="muted" role="status" hidden data-i18n="agents.skill.cut">Les notes de l'équipe contiennent un bloc de code ou du HTML : par prudence, tout ce qui les suit dans le document est retiré aussi. Pour le garder, place les notes à la fin avec « Modifier ».</p>
         <p id="skillMentions" class="muted" role="status" hidden></p>
