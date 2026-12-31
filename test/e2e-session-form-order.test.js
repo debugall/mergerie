@@ -112,6 +112,7 @@ describe('Formulaire de session : l’ordre des champs', { skip: dispo ? false :
       'groupe:task.group.before',      // COMMENT l'IA travaille
       'taskConnaissanceRow',           // ce que l'agent sait du domaine
       'taskAskQuestionsRow',           // l'IA peut demander
+      'taskCriteriaFirstRow',          // critères d'abord : ils viennent avant le plan, comme dans le déroulé
       'taskPlanFirstRow',              // …et planifier d'abord : même famille, les saveurs qui codent
       'groupe:task.group.after',       // APRÈS : les décisions qui changent le résultat
       'verifier_id',

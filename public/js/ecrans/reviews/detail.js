@@ -167,6 +167,8 @@ async function openReport(id, opts = {}) {
             ${/* L'ÉPREUVE : casser exprès quelques lignes pour voir si un test nommé le remarque. Seulement quand le serveur
                   dit qu'elle est possible (vérificateur vert, à jour, tests nommés, réglage actif). */''}
             ${epreuveBoutonHtml(d)}
+            ${/* Les critères d'acceptation de la session d'origine : leur lecture finale, à la demande seulement. */''}
+            ${criteresBoutonMrHtml(d)}
             ${m.status !== 'done' ? `<button id="aRe" role="menuitem" title="${tr('report.btn.rerun-title')}">${tr('report.btn.rerun')}</button>` : ''}
             ${m.status !== 'done' && d.stale ? `<button id="aReInc" role="menuitem" title="${tr('report.btn.rerun-inc-title')}">${tr('report.btn.rerun-inc')}</button>` : ''}
             ${m.status === 'done' ? `<button id="aReopen" role="menuitem" title="${tr('report.btn.reopen-title')}">${tr('report.btn.reopen')}</button>` : ''}
@@ -598,6 +600,7 @@ async function openReport(id, opts = {}) {
      donne un avis, le vérificateur un fait — les deux se lisent au même endroit. */
   const ver = $('#aVerify'); if (ver) ver.addEventListener('click', () => busy(ver, () => lancerVerification([id])));
   const prb = $('#aProbe'); if (prb) prb.addEventListener('click', () => ouvrirEpreuve(id));
+  const crb = $('#aCriteres'); if (crb) crb.addEventListener('click', () => lancerLectureCriteres(Number(crb.dataset.task), crb));
   const re = $('#aRe'); if (re) re.addEventListener('click', async () => {
     try { await api(`/mrs/${id}/rereview`, { method: 'POST' }); toast(tr('toast.re-review-lancee')); refreshStatus(); }
     catch (e) { toast(e.message, true); }

@@ -250,6 +250,23 @@ function mockReport(prompt, cwd, meta = {}) {
     }
     return [`<<<PROBE ${nonce}`, ...lignes.slice(0, 10), `PROBE ${nonce}>>>`].join('\n');
   }
+  /* RELEVÉ DES CRITÈRES (dry-run) : deux critères bien formés dans le bloc à nonce demandé — un à prouver par un test,
+     un par lecture. Une révision (le prompt cite la version précédente) garde leurs identifiants. */
+  if (kind === 'criteria') {
+    const nonce = (String(prompt || '').match(/<<<CRITERES (\S+)/) || [])[1] || 'dry-run';
+    const liste = [
+      { id: 'C1', enonce: t('task.crit.dryrun.c1'), origine: t('task.crit.dryrun.origine'), hypothese: false, mode: 'test' },
+      { id: 'C2', enonce: t('task.crit.dryrun.c2'), origine: t('task.crit.dryrun.origine'), hypothese: true, mode: 'lecture' },
+    ];
+    return [t('task.crit.dryrun.intro'), `<<<CRITERES ${nonce}`, JSON.stringify(liste, null, 2), `CRITERES ${nonce}>>>`].join('\n');
+  }
+  /* LECTURE FINALE (dry-run) : rien n'a été lu ni exécuté — chaque critère du prompt ressort « non vérifiable », avec
+     cette raison. Jamais « tenu » à blanc : un verdict sans lecture ne vaut rien. */
+  if (kind === 'criteria-check') {
+    const nonce = (String(prompt || '').match(/<<<JUGEMENT (\S+)/) || [])[1] || 'dry-run';
+    const ids = [...String(prompt || '').matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]);
+    return [`<<<JUGEMENT ${nonce}`, ...[...new Set(ids)].map((id) => `${id} | unverifiable | - | ${t('task.crit.dryrun.raison')}`), `JUGEMENT ${nonce}>>>`].join('\n');
+  }
   /* PASSE SÉCURITÉ (dry-run) : un constat sur le premier fichier de `git diff <base>...HEAD`, la base que
      le prompt impose — la file complète (prompt → bloc → constats préfixés → section) s'exerce sans agent. */
   if (kind === 'security') {

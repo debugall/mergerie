@@ -113,6 +113,8 @@ function applyKindToModal(kind) {
   const aq = $('#taskAskQuestionsRow'); if (aq) aq.hidden = false;
   // « Planifier d'abord » : les deux saveurs qui codent — sur dépôt, et hors dépôt (câblée dans son propre envoi).
   const pf = $('#taskPlanFirstRow'); if (pf) pf.hidden = kind !== 'code' && !isLocal;
+  // « Critères d'abord » : le codage sur dépôt seulement (la lecture finale lit les diffs et les vérifications de ses MR).
+  const cf = $('#taskCriteriaFirstRow'); if (cf) cf.hidden = kind !== 'code';
   majCaseCommune();
   // Le binaire : les trois saveurs à cible — une question libre part toujours sur le défaut.
   const cr = $('#taskCliRow'); if (cr && isAsk) cr.hidden = true;

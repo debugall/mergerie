@@ -1733,6 +1733,52 @@ db.prepare(`INSERT INTO verification
     .run(repoIds['groupe/webapp-front'], 'src/journal/trace.js', cle('src/journal/trace.js', '  console.debug(`panier ${id}`);'),
       L('trace de mise au point, sans effet sur le comportement', 'debugging trace, no effect on behaviour'), 'Karim Belkacem', fin);
   db.prepare("UPDATE local_config SET probe_enabled = '1' WHERE id = 1").run();
+
+  /* « CRITÈRES D'ABORD », pour que la démo le montre : une session poussée sur une autre MR du front, sa liste validée
+     (trois critères), une vérification verte qui nomme ses tests et la lecture finale à jour. C1 est prouvé (son test
+     est vu vert à ce commit), C3 tenu selon lecture, et C2 — la remise sur la facture — NON TENU avec sa raison :
+     l'en-tête de décision de la MR dit « 1 critère sur 3 à trancher », jamais un blocage. */
+  const mrCr = db.prepare(`SELECT mr.id, mr.iid, mr.current_sha AS sha, mr.source_branch, mr.target_branch FROM mr JOIN repo ON repo.id = mr.repo_id
+    WHERE repo.project = 'groupe/webapp-front' AND mr.merged_at IS NULL AND mr.id <> ? AND EXISTS (SELECT 1 FROM review r WHERE r.mr_id = mr.id)
+      AND NOT EXISTS (SELECT 1 FROM task_target tt WHERE tt.repo_id = mr.repo_id AND tt.mr_iid = mr.iid)
+      AND mr.id NOT IN (${membresLot.map((x) => Number(x.id)).join(',') || 0}) ORDER BY mr.id LIMIT 1`).get(mrEp.id);
+  if (mrCr) {
+    const front = repoIds['groupe/webapp-front'];
+    const debut = at(1.2);
+    const tache = db.prepare(`INSERT INTO task (repo_id, prompt, label, branch, base_branch, status, kind, auto_push, criteria_first, created_at, updated_at)
+      VALUES (?,?,?,?,?,'pushed','code',1,1,?,?)`).run(front,
+      L('La remise de 10 % s’applique à partir de 100 € de panier, et son montant s’affiche sur la facture.', 'The 10% discount applies from a €100 basket, and its amount shows on the invoice.'),
+      L('Remise dès 100 €', 'Discount from €100'), mrCr.source_branch, mrCr.target_branch || 'main', debut, at(0.3)).lastInsertRowid;
+    db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, status, commit_sha, mr_iid, mr_url, mr_merged, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?)')
+      .run(tache, front, mrCr.source_branch, mrCr.target_branch || 'main', 'pushed', mrCr.sha, mrCr.iid, `https://gitlab.demo/groupe/webapp-front/-/merge_requests/${mrCr.iid}`, at(0.3));
+    const liste = [
+      ['C1', L('La remise de 10 % s’applique dès 100 € de panier, 100 € inclus', 'The 10% discount applies from a €100 basket, €100 included'), L('à partir de 100 € de panier', 'from a €100 basket'), 0, 'test'],
+      ['C2', L('Le montant de la remise s’affiche sur la facture', 'The discount amount shows on the invoice'), L('son montant s’affiche sur la facture', 'its amount shows on the invoice'), 0, 'lecture'],
+      ['C3', L('Le calcul de la TVA ne change pas', 'The VAT calculation does not change'), '', 1, 'lecture'],
+    ];
+    const hash = require('crypto').createHash('sha256').update(JSON.stringify(liste)).digest('hex');
+    const setId = db.prepare(`INSERT INTO criteria_set (task_id, version, status, list_hash, demand_hash, validated_by, validated_at, pass_n, created_at)
+      VALUES (?,1,'validated',?,?,?,?,1,?)`).run(tache, hash, hash, 'Karim Belkacem', at(1.1), at(1.15)).lastInsertRowid;
+    const insC = db.prepare('INSERT INTO criterion (set_id, cid, position, statement, origin, hypothesis, proof_mode, verifier_id, repo_id) VALUES (?,?,?,?,?,?,?,NULL,NULL)');
+    liste.forEach(([cid, enonce, origine, hyp, mode], i) => insC.run(setId, cid, i + 1, enonce, origine, hyp, mode));
+    const nomTest = L('panier › applique la remise dès 100 €', 'cart › applies the discount from €100');
+    const quandV = at(0.28);
+    db.prepare(`INSERT INTO verification (verifier_id, verifier_name, status, verdict, targets_json, head_run_json, imputable_json, started_at, finished_at, created_at)
+      VALUES (?,?,'done','verified_pass',?,?,'[]',?,?,?)`).run(cmdId, L('tests front (démo)', 'front tests (demo)'),
+      JSON.stringify([{ repo_id: front, mr_id: mrCr.id, head_sha: mrCr.sha, branch: mrCr.source_branch, mode: 'worktree' }]),
+      JSON.stringify({ version: 1, status: 'pass', total: 3, failed: [], duration_ms: 41000, detail_source: 'tap',
+        passed: [nomTest, L('panier › pas de remise à 99,99 €', 'cart › no discount at €99.99'), L('facture › affiche le total TTC', 'invoice › shows the total incl. VAT')],
+        commands: [{ command: 'npm test', code: 0, duration_ms: 41000, output_tail: '# pass 3\n# fail 0' }] }), quandV, quandV, quandV);
+    const fini = at(0.27);
+    const check = db.prepare(`INSERT INTO criteria_check (set_id, task_id, heads_json, status, agent, tokens_est, created_at, started_at, finished_at)
+      VALUES (?,?,?,'done','demo',2400,?,?,?)`).run(setId, tache, JSON.stringify([{ repo_id: front, branch: mrCr.source_branch, sha: mrCr.sha }]), fini, fini, fini).lastInsertRowid;
+    const insV = db.prepare(`INSERT INTO criterion_verdict (check_id, cid, reader_verdict, retained_verdict, strength, proof, reason, downgrade_reason, anchor_file, anchor_line)
+      VALUES (?,?,?,?,?,?,?,NULL,?,?)`);
+    insV.run(check, 'C1', 'held', 'held', 'proven', nomTest, L('le seuil est comparé avec >= 100', 'the threshold is compared with >= 100'), 'src/panier/prix.js', 42);
+    insV.run(check, 'C2', 'not_held', 'not_held', 'reading', 'src/facture/rendu.js:18',
+      L('la facture n’affiche que le total ; la remise n’y figure nulle part', 'the invoice only shows the total; the discount appears nowhere'), null, null);
+    insV.run(check, 'C3', 'held', 'held', 'reading', 'src/panier/prix.js:57', L('le taux de TVA et son calcul ne sont pas touchés par le diff', 'the VAT rate and its calculation are untouched by the diff'), null, null);
+  }
 }
 
 /* A26 — UN TEST INSTABLE, pour que la démo le montre. Deux runs sur le MÊME code : le premier

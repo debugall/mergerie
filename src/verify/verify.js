@@ -393,8 +393,9 @@ function nouvellesLignes(sortieBase, sortieHead, max = 40) {
  * on le SIGNALE : c'est presque toujours un vrai problème dans la commande de test, et le
  * masquer rendrait un mauvais service.
  *
- * `verts` : joindre les noms des tests verts (`passed`, `passed_tronque`). Le seul témoin de l'épreuve le demande ; une
- * vérification ne les range pas, ils pèseraient dans chaque `head_run_json` pour rien.
+ * `verts` : joindre les noms des tests verts (`passed`, `passed_tronque`, bornés à `MAX_VERTS`). Le témoin de l'épreuve
+ * et le run de TÊTE d'une vérification les demandent (un critère « prouvé par ce test » exige de l'avoir vu vert) ; le
+ * run de base, non.
  */
 function composerRunCommandes(resultats, detail, { verts = false } = {}) {
   const echecs = resultats.filter((r) => r.code !== 0);

@@ -147,7 +147,7 @@ function ajouterVersion(spec, markdown, origin, instruction = null) {
 function apresRun(task, onLog = () => {}) {
   const spec = specDeTache(task.id);
   if (!spec) return null;
-  if (task.status === 'needs_input' || task.status === 'planned') { poser(spec.id, { status: 'needs_input' }); return spec; }
+  if (['needs_input', 'planned', 'criteria'].includes(task.status)) { poser(spec.id, { status: 'needs_input' }); return spec; }
   if (task.status === 'running' || task.status === 'new') return spec;
   if (task.status !== 'done') { poser(spec.id, { status: 'error', last_error: String(task.last_error || task.status).slice(0, 500) }); return spec; }
   const brut = lireMd(task.md_path);

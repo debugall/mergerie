@@ -43,7 +43,7 @@ function construire({ maintenant = new Date() } = {}) {
   // Une question ou un plan attend quel que soit son âge (`attentes.js`) : la session reste, même hors fenêtre.
   const taches = db.prepare(`SELECT t.*, EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input') cible_question
     FROM task t WHERE t.kind = 'code' AND t.local_task_id IS NULL
-      AND (t.updated_at >= ? OR t.status IN ('needs_input', 'planned')
+      AND (t.updated_at >= ? OR t.status IN ('needs_input', 'planned', 'criteria')
         OR EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input'))
     ORDER BY t.updated_at DESC LIMIT 200`).all(depuis);
   const aToi = []; const pret = []; const enCours = []; const termine = [];
@@ -166,7 +166,7 @@ function compterEnCours({ maintenant = new Date() } = {}) {
   const depuis = new Date(maintenant.getTime() - FENETRE_JOURS * 86400000).toISOString();
   const surDepot = db.prepare(`SELECT t.id, t.status, v.status chaine FROM task t
     LEFT JOIN verif_chaine v ON v.task_id = t.id AND t.verify_chain IS NOT NULL
-    WHERE t.kind = 'code' AND t.local_task_id IS NULL AND t.updated_at >= ? AND t.status NOT IN ('needs_input', 'planned')`).all(depuis)
+    WHERE t.kind = 'code' AND t.local_task_id IS NULL AND t.updated_at >= ? AND t.status NOT IN ('needs_input', 'planned', 'criteria')`).all(depuis)
     .filter((l) => jobEnCoursPour(l.id) || l.status === 'running' || (l.chaine === 'running' && l.status !== 'error')).length;
   const horsDepot = db.prepare(`SELECT lt.id, lt.status, EXISTS (SELECT 1 FROM local_task_dir d WHERE d.task_id = lt.id AND d.status = 'error') erreur,
     (SELECT v.id FROM task v WHERE v.local_task_id = lt.id ORDER BY v.id DESC LIMIT 1) val,

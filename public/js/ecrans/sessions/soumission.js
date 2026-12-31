@@ -488,6 +488,8 @@ $('#taskForm').addEventListener('submit', async (e) => {
     review_after: f.review_after ? f.review_after.checked : false,
     // « Planifier d'abord » : lu à la création ET à l'édition — la même route PUT accepte le champ.
     plan_first: f.plan_first ? f.plan_first.checked : false,
+    // « Critères d'abord » : codage sur dépôt seulement — lu à la création et à l'édition.
+    criteria_first: taskKind === 'code' && f.criteria_first ? f.criteria_first.checked : false,
     // « Un seul agent pour tous les dépôts » : codage à deux lignes ou plus — sinon la case est masquée et vaut non.
     commune: taskKind === 'code' && f.commune && !$('#taskCommuneRow').hidden ? f.commune.checked : false,
     // « …puis converger » : retenu sur la session — son premier « Lancer » converge (la carte, le cockpit).

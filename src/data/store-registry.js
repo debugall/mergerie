@@ -467,6 +467,14 @@ const REGISTRE = [
   { table: 'verifier_probe', famille: 'L', note: 'les épreuves du vérificateur lancées sur CE poste : une information sur la merge request, jamais partagée dans cette version' },
   { table: 'verifier_probe_item', famille: 'L', note: 'les cassures d’une épreuve du vérificateur de ce poste' },
   { table: 'verifier_probe_dismissal', famille: 'L', note: 'les lignes qu’une personne de ce poste a écartées de l’épreuve du vérificateur, avec sa raison' },
+  /* « CRITÈRES D'ABORD » : la liste validée, les verdicts de la lecture et les décisions restent sur CE poste dans cette
+     version — comme l'épreuve, une information sur la merge request. Les partager demande un format dans le fichier de
+     la session (versions, empreinte, décisions et têtes) : pas avant un besoin réel. */
+  { table: 'criteria_set', famille: 'L', note: 'les versions des critères d’acceptation d’une session de ce poste : brouillon, validée (par qui, quand, empreinte), remplacée' },
+  { table: 'criterion', famille: 'L', note: 'les critères d’une version : énoncé, origine, mode de preuve, vérificateur, dépôt' },
+  { table: 'criteria_check', famille: 'L', note: 'les lectures finales des critères lancées sur ce poste, avec les têtes lues' },
+  { table: 'criterion_verdict', famille: 'L', note: 'le verdict du lecteur et le verdict retenu après contrôle, critère par critère' },
+  { table: 'criterion_decision', famille: 'L', note: 'ce qu’une personne de ce poste a tranché sur un critère, avec sa raison et les têtes de ce moment' },
   { table: 'mr_releve', famille: 'L', note: 'le dernier état lu sur la forge pour MES merge requests (auteur ou relecteur) : « moi » est le compte du jeton de ce poste' },
   { table: 'mr_nouvelle', famille: 'L', note: 'ce qui est arrivé à mes merge requests et que je n’ai pas encore vu sur ce poste' },
   { table: 'mesure_geste', famille: 'L', note: 'où l’interface fait attendre et quels gestes se répètent, en totaux par jour sur CE poste : ce que quelqu’un fait dans l’outil ne se partage pas' },

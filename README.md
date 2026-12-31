@@ -41,7 +41,8 @@ flowchart LR
   M --> Y(("You merge"))
 ```
 
-Each station is a choice on the session — *Plan first*, *then converge*, a validation chain, the tests to
+Each station is a choice on the session — *Criteria first* (acceptance criteria you validate before the code, then a
+verdict per criterion from an agent that did not code), *Plan first*, *then converge*, a validation chain, the tests to
 write — and one session covers **N repositories or local folders**, each in its own pass, told which share is
 its own. When the line you need is not that one, **draw it** in **Pipelines**: nodes linked by arrows,
 started by hand, on a schedule, on an event or from a ticket, with approvals and bounded loops.

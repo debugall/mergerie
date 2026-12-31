@@ -1,0 +1,37 @@
+/* « Critères d'abord » : la ligne de la carte et la fenêtre des critères. Couleurs par variables de thème seulement :
+   le sombre et le clair tiennent sans règle de plus. */
+.sessions-crit-carte { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: var(--s-2) 0; font-size: var(--fs-sm); }
+.sessions-crit-carte.is-attente { padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--panel2); }
+
+#critModal .modal-box { max-width: 980px; }
+.sessions-crit-etat { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.sessions-crit-alerte { padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: var(--panel2); color: var(--text); }
+.sessions-crit-liste, .sessions-crit-verdicts { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: var(--s-2); }
+.sessions-crit-ligne { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); }
+.sessions-crit-id { flex: 0 0 auto; min-width: 2.4em; font-weight: var(--fw-sem); color: var(--accent); }
+.sessions-crit-champs { flex: 1 1 auto; min-width: 0; display: grid; gap: var(--s-2); }
+.sessions-crit-enonce { width: 100%; resize: vertical; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font: inherit; }
+.sessions-crit-origine { margin: 0; font-size: var(--fs-xs); font-style: italic; }
+.sessions-crit-meta { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; font-size: var(--fs-sm); }
+.sessions-crit-meta label { display: inline-flex; gap: var(--s-2); align-items: center; }
+.sessions-crit-meta label[hidden] { display: none; }
+.sessions-crit-meta select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 6px; font: inherit; }
+.sessions-crit-retirer { margin-left: auto; }
+.sessions-crit-lu { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: baseline; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.sessions-crit-texte { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.sessions-crit-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: var(--s-3) 0; }
+.sessions-crit-retours, .sessions-crit-trancher { margin-top: var(--s-2); }
+.sessions-crit-retours textarea, .sessions-crit-raison, .sessions-crit-question textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font: inherit; }
+.sessions-crit-question select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 6px; font: inherit; }
+.sessions-crit-question { margin-bottom: var(--s-3); }
+.sessions-crit-section { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.sessions-crit-section h4 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); }
+.sessions-crit-resume { font-weight: var(--fw-sem); }
+.sessions-crit-verdict { padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); }
+.sessions-crit-verdict.is-ouvert { border-left: 3px solid var(--amber); }
+.sessions-crit-verdict p { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.sessions-crit-verdict-tete { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: baseline; }
+.sessions-crit-motif { color: var(--amber-text); }
+.sessions-crit-decision { color: var(--muted-text); }
+.sessions-crit-trancher-corps { display: grid; gap: var(--s-2); margin-top: var(--s-2); }
+.sessions-crit-trancher-corps select, .sessions-crit-trancher-corps button { justify-self: start; }

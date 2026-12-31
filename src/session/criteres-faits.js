@@ -1,0 +1,199 @@
+'use strict';
+/* CE QUE LES VÉRIFICATIONS DISENT DES TÊTES D'UNE SESSION, pour le contrôle mécanique des critères : les noms des tests
+ * vus verts et rouges par la dernière vérification fraîche de chaque projet, et le dernier verdict de chaque
+ * vérificateur. Et le BILAN d'une liste validée, recalculé à chaque lecture contre ces faits : un test vu vert par une
+ * vérification arrivée après la lecture finale rend le critère « prouvé » sans relancer le lecteur.
+ *
+ * UNE définition, lue par la session, l'en-tête de décision de la MR (par `originTask`, la même jointure) et le
+ * brief. */
+
+const db = require('../db');
+const criteres = require('./criteres');
+const pur = require('./criteres-pur');
+
+const parse = (j, d) => { try { return j ? JSON.parse(j) : d; } catch { return d; } };
+const MAX_LIGNES = 200;
+
+/* Les vérifications qui ont vu ce commit de ce dépôt (une cible au même `head_sha`, hors cible prise tel quel), de la
+   plus récente à la plus ancienne. Le préfiltre `instr` évite de lire toute la table. */
+function verificationsAuCommit(repoId, sha) {
+  if (!sha) return [];
+  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json, head_run_json FROM verification
+    WHERE status IN ('done','error') AND instr(targets_json, ?) > 0 ORDER BY id DESC LIMIT ${MAX_LIGNES}`).all(sha)
+    .filter((v) => parse(v.targets_json, []).some((c) => c && !c.tel_quel && Number(c.repo_id) === Number(repoId) && c.head_sha === sha));
+}
+/* Les vérifications de la branche à un AUTRE commit : ce qui distingue « périmée » de « jamais vérifiée ». */
+function verificationsDeBranche(repoId, branche, sha) {
+  if (!branche) return [];
+  return db.prepare(`SELECT id, verifier_id, verdict, status, targets_json FROM verification
+    WHERE status IN ('done','error') AND instr(targets_json, ?) > 0 ORDER BY id DESC LIMIT ${MAX_LIGNES}`).all(`"branch":${JSON.stringify(branche)}`)
+    .filter((v) => parse(v.targets_json, []).some((c) => c && !c.tel_quel && Number(c.repo_id) === Number(repoId) && c.branch === branche && c.head_sha && c.head_sha !== sha));
+}
+
+const verdictDe = (v) => (v.status === 'error' ? 'verify_error' : v.verdict);
+
+/**
+ * Les faits d'un ensemble de têtes `[{ repo_id, branch, sha }]` :
+ *  - `parDepot` : `Map<repo_id, { tests, verificateurs }>` ;
+ *  - `tous` : la réunion, pour un critère qui ne nomme pas de dépôt.
+ * `tests.statut` : `fresh` (une vérification de ce commit nomme ses tests), `unnamed` (elle ne les nomme pas),
+ * `stale` (seule une vérification d'un autre commit de la branche existe), `none`.
+ */
+function faitsPourTetes(tetes) {
+  const parDepot = new Map();
+  for (const h of tetes || []) {
+    const auCommit = verificationsAuCommit(h.repo_id, h.sha);
+    let tests = { statut: 'none', passed: [], failed: [] };
+    const nommee = auCommit.find((v) => v.status === 'done' && Array.isArray((parse(v.head_run_json, {}) || {}).passed));
+    if (nommee) {
+      const run = parse(nommee.head_run_json, {});
+      tests = { statut: 'fresh', passed: run.passed || [], failed: (run.failed || []).map((f) => f.test).filter(Boolean), verification_id: nommee.id };
+    } else if (auCommit.length) tests = { statut: 'unnamed', passed: [], failed: [] };
+    else if (verificationsDeBranche(h.repo_id, h.branch, h.sha).length) tests = { statut: 'stale', passed: [], failed: [] };
+    const verificateurs = new Map();
+    for (const v of auCommit) if (v.verifier_id && !verificateurs.has(v.verifier_id)) verificateurs.set(v.verifier_id, { verdict: verdictDe(v), stale: false, verification_id: v.id });
+    for (const v of verificationsDeBranche(h.repo_id, h.branch, h.sha)) {
+      if (v.verifier_id && !verificateurs.has(v.verifier_id)) verificateurs.set(v.verifier_id, { verdict: verdictDe(v), stale: true, verification_id: v.id });
+    }
+    parDepot.set(Number(h.repo_id), { tests: tests.statut === 'unnamed' ? { ...tests, statut: 'none', unnamed: true } : tests, verificateurs });
+  }
+  // La réunion : frais dès qu'un projet l'est ; un vérificateur frais sur un projet l'emporte.
+  const l = [...parDepot.values()];
+  const fr = l.filter((x) => x.tests.statut === 'fresh');
+  const tous = {
+    tests: fr.length ? { statut: 'fresh', passed: fr.flatMap((x) => x.tests.passed), failed: fr.flatMap((x) => x.tests.failed) }
+      : l.some((x) => x.tests.statut === 'stale') ? { statut: 'stale', passed: [], failed: [] } : { statut: 'none', passed: [], failed: [] },
+    verificateurs: new Map(),
+  };
+  for (const x of l) {
+    for (const [id, v] of x.verificateurs) {
+      const avant = tous.verificateurs.get(id);
+      if (!avant || (avant.stale && !v.stale)) tous.verificateurs.set(id, v);
+    }
+  }
+  return { parDepot, tous };
+}
+const faitsDuCritere = (faits, c) => (c.repo_id && faits.parDepot.has(Number(c.repo_id)) ? faits.parDepot.get(Number(c.repo_id)) : faits.tous);
+
+/* ------------------------------------------------------------------ la dernière lecture et ses verdicts */
+
+function derniereLecture(setId) {
+  const c = db.prepare('SELECT * FROM criteria_check WHERE set_id = ? ORDER BY id DESC LIMIT 1').get(setId);
+  return c ? { ...c, heads: parse(c.heads_json, []) } : null;
+}
+function verdictsDe(checkId) {
+  return new Map(db.prepare('SELECT * FROM criterion_verdict WHERE check_id = ?').all(checkId).map((v) => [v.cid, v]));
+}
+/* LA CASSURE JOUÉE POUR UN CRITÈRE (second lot), lue dans les épreuves ciblées de cette lecture : celle dont les lignes
+   imposées nomment le critère, puis la cassure posée sur sa ligne d'appui (hors cassure refusée au contrôle). Une ligne
+   écartée par un humain le dit ; un critère au-delà du plafond, ou dont la ligne n'était pas candidate, n'a rien. */
+function cassureDe(check, cid) {
+  for (const id of parse(check.probe_ids_json, [])) {
+    const p = db.prepare('SELECT id, targets_json FROM verifier_probe WHERE id = ?').get(id);
+    const cible = p ? parse(p.targets_json, []).find((c) => c.cid === cid) : null;
+    if (!cible) continue;
+    if (cible.ecartee) return { ecartee: true, cassure: null };
+    const it = db.prepare("SELECT outcome, failed_tests_json FROM verifier_probe_item WHERE probe_id = ? AND file = ? AND line = ? AND outcome <> 'refused' ORDER BY id LIMIT 1")
+      .get(p.id, cible.file, Number(cible.line));
+    return { ecartee: false, cassure: it ? { outcome: it.outcome, failed: parse(it.failed_tests_json, []) } : null };
+  }
+  return { ecartee: false, cassure: null };
+}
+
+/**
+ * Les verdicts RETENUS d'une lecture : en mode `lecture`, ou quand le lecteur n'a pas dit « tenu », celui de l'instant
+ * du verdict (la citation a été contrôlée sur la tête lue, elle ne bouge plus) ; en modes `test` et `verificateur`,
+ * recalculé contre les vérifications des têtes lues ; puis le pont avec l'épreuve, s'il a joué.
+ * @returns {Map<string, any>}
+ */
+function retenusDe(check, liste, faits = null) {
+  const lus = verdictsDe(check.id);
+  const f = faits || faitsPourTetes(check.heads);
+  const out = new Map();
+  for (const c of liste) {
+    const v = lus.get(c.cid);
+    let r;
+    if (!v) r = { retenu: 'unverifiable', force: null, motif: 'no-line' };
+    else if (c.proof_mode === 'lecture' || v.reader_verdict !== 'held') r = { retenu: v.retained_verdict || 'unverifiable', force: v.strength || null, motif: v.downgrade_reason || null };
+    else r = pur.controler(c, { verdict: v.reader_verdict, preuve: v.proof, raison: v.reason }, faitsDuCritere(f, c));
+    // Sans épreuve lancée sur cette lecture, aucune mention : « non éprouvé » ne se dit qu'après un essai.
+    const essaye = parse(check.probe_ids_json, []).length > 0;
+    const k = essaye ? cassureDe(check, c.cid) : { ecartee: false, cassure: null };
+    const pont = v && essaye ? pur.ponter(r, c, v.proof, k.cassure, { appui: !!v.anchor_file, ecartee: k.ecartee }) : { ...r, epreuve: null };
+    out.set(c.cid, {
+      // `avant` : le verdict du contrôle, avant le pont — ce que l'épreuve suivante éprouve.
+      ...pont, ecartee: k.ecartee, avant: r,
+      lu: v ? { verdict: v.reader_verdict, preuve: v.proof, raison: v.reason, appui: v.anchor_file ? { file: v.anchor_file, line: v.anchor_line } : null } : null,
+    });
+  }
+  return out;
+}
+
+const statutLecture = (c) => (c.status === 'done' ? 'done' : (c.status === 'queued' || c.status === 'running') ? 'running' : 'error');
+
+/**
+ * Le bilan de la liste validée d'une session, sur ses têtes courantes. `depot` : ne garder que les critères de ce dépôt
+ * et ceux qui n'en nomment aucun (l'en-tête d'une MR d'une session à plusieurs dépôts).
+ * @returns {null | { set:any, criteres:any[], lecture:any, tetes:any[], bilan:any, retenus:Map<string,any>|null, decisions:any[] }}
+ */
+function bilanSession(task, { depot = null } = {}) {
+  if (!criteres.actif(task)) return null;
+  const s = criteres.validee(task.id);
+  if (!s) return null;
+  const liste = criteres.criteresDe(s.id).filter((c) => !depot || !c.repo_id || Number(c.repo_id) === Number(depot));
+  const tetes = criteres.tetesCourtes(criteres.tetesCourantes(task.id));
+  const check = derniereLecture(s.id);
+  const lecture = check ? { id: check.id, statut: statutLecture(check), stale: !pur.memesTetes(check.heads, tetes), heads: check.heads,
+    error: check.error, finished_at: check.finished_at, agent: check.agent, tokens_est: check.tokens_est, probe_ids: parse(check.probe_ids_json, []) } : null;
+  const retenus = check && check.status === 'done' ? retenusDe(check, liste) : null;
+  const decisions = criteres.decisionsDe(s.id);
+  return { set: s, criteres: liste, lecture, tetes, retenus, decisions, bilan: pur.bilan({ criteres: liste, retenus, decisions, tetes, lecture }) };
+}
+
+/* L'ORIGINE D'UNE MR : la dernière session qui code sur sa branche, la jointure de `originTask` (routes/mrs.js). */
+const SQL_ORIGINE = `SELECT t.* FROM task_target tt JOIN task t ON t.id = tt.task_id
+  WHERE tt.repo_id = ? AND tt.branch = ? ORDER BY tt.id DESC LIMIT 1`;
+
+/**
+ * Pour l'en-tête de décision : `Map<mrId, { liste, item, task_id }>` des MR dont la session d'origine a des critères
+ * validés. Une MR sans session, une session sans critères : absente.
+ * @param {{ id:number, repo_id:number, source_branch:string }[]} mrs
+ */
+function resumeParMr(mrs) {
+  const out = new Map();
+  if (!(mrs || []).length) return out;
+  // Un seul coup d'œil pour toutes : la plupart des MR ne viennent d'aucune session à critères.
+  if (!db.prepare("SELECT 1 FROM criteria_set WHERE status = 'validated' LIMIT 1").get()) return out;
+  const origine = db.prepare(SQL_ORIGINE);
+  for (const m of mrs) {
+    if (!m || !m.source_branch) continue;
+    const task = origine.get(m.repo_id, m.source_branch);
+    if (!task) continue;
+    const b = bilanSession(task, { depot: m.repo_id });
+    const d = b ? pur.pourDecision(b.bilan) : null;
+    if (d) out.set(m.id, { ...d, item: { ...d.item, task_id: task.id } });
+  }
+  return out;
+}
+
+/** Ce que la carte d'une session montre : rien sans l'option ; « à valider » (un brouillon plus récent que la version
+    en vigueur, ou aucune version validée) ; sinon la version validée et le bilan de sa lecture. */
+function resumeCarte(task) {
+  if (!criteres.actif(task)) return null;
+  const s = criteres.validee(task.id);
+  const b = criteres.brouillon(task.id);
+  if (b && (!s || b.version > s.version) && (!s || task.status === 'criteria')) {
+    const questions = (() => { try { return (JSON.parse(b.questions_json || '[]') || []).length; } catch { return 0; } })();
+    const n = db.prepare('SELECT COUNT(*) n FROM criterion WHERE set_id = ?').get(b.id).n;
+    return { etat: 'a_valider', n, questions: n ? 0 : questions };
+  }
+  if (!s) return { etat: 'a_relever' };
+  const bs = bilanSession(task);
+  const x = bs && bs.bilan;
+  return {
+    etat: 'validee', n: bs ? bs.criteres.length : 0, brouillon: !!b,
+    bilan: x ? { lecture: x.lecture, total: x.total, tenus: x.tenus, prouves: x.prouves, ouverts: x.ouverts } : null,
+  };
+}
+
+module.exports = { faitsPourTetes, faitsDuCritere, derniereLecture, verdictsDe, retenusDe, bilanSession, resumeParMr, resumeCarte, SQL_ORIGINE };

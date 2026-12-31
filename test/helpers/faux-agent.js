@@ -46,6 +46,9 @@ function creerFauxAgent(dir) {
     oublier() { try { fs.unlinkSync(journal); } catch { /* rien à oublier */ } },
     /** Ce que l'agent rendra à la prochaine demande de plan de tickets ; `{nonce}` y est remplacé par celui du run. */
     repondrePlan(texte) { fs.writeFileSync(path.join(dir, 'plan-reponse'), String(texte), 'utf8'); },
+    // « Critères d'abord » : la liste que rend le relevé (un tableau, écrit en JSON), et les lignes du lecteur final.
+    repondreCriteres(liste) { fs.writeFileSync(path.join(dir, 'criteres-reponse'), JSON.stringify(liste), 'utf8'); },
+    repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
     seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
       fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');

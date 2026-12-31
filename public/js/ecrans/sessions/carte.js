@@ -199,6 +199,7 @@ function taskHead(t) {
     ${coutCarte(t)}
     ${demandeCarte(t)}
     ${filCarte(t)}
+    ${criteresCarte(t)}
     ${/* Plusieurs projets : chacun porte sa frise sur sa ligne (« Replier les projets ») ; ici, l'étape en cours,
           « Continuer » et ce qui porte sur l'ensemble. */''}
     ${friseHtml({ id: t.id, kind: 'code', workflow: t.workflow }, { commun: (t.targets || []).length > 1 })}

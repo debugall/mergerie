@@ -8,6 +8,8 @@
    LE SCÉNARIO : `mode`, ou `genre=mode,genre=mode,*=mode`. Le genre de l'appel se lit dans le prompt, au
    bloc que Mergerie y demande : `questions` (session qui peut demander), `review` (FINDINGS), `controle`
    (VERDICTS), `securite` (FINDINGS et le repère de la passe sécurité), `diagnostic` (DIAGNOSTIC), `epreuve` (PROBE), `merge` (F1H1),
+   `criteres` (CRITERES : le relevé, réponse écrite par `faux.repondreCriteres`), `jugement` (JUGEMENT : la lecture finale,
+   `faux.repondreJugement`),
    `plan` (ORDRE : la réponse est celle que le test a écrite par `faux.repondrePlan`), `code` sinon. `MERGERIE_FAUX_AGENT` dans
    l'environnement l'emporte sur le fichier (passé par `MERGERIE_AGENT_ENV`, la liste blanche de l'agent).
 
@@ -52,6 +54,8 @@ function genreDe() {
   if (nonceDe('VERDICTS')) return 'controle';
   if (nonceDe('DIAGNOSTIC')) return 'diagnostic';
   if (nonceDe('PROBE')) return 'epreuve';
+  if (nonceDe('CRITERES')) return 'criteres';
+  if (nonceDe('JUGEMENT')) return 'jugement';
   if (/<<<F\d+H\d+ \S+/.test(prompt)) return 'merge';
   if (nonceDe('ORDRE')) return 'plan';
   if (nonceDe('QUESTIONS')) return 'questions';
@@ -129,12 +133,26 @@ function corps() {
     if (mode === 'hors-diff') lignes.push(JSON.stringify({ file: 'test/prix.test.js', line: 1, before: 'x', after: 'y', rule: 'test' }));
     return lignes;
   }
+  /* Le relevé : la liste écrite par le test, sinon deux critères (un `test`, un `lecture`). Le lecteur final : les lignes
+     écrites par le test, sinon « non vérifiable » pour chaque critère du prompt (`- C1 [mode] …`). */
+  if (genre === 'criteres') {
+    const ecrite = lireDir('criteres-reponse', '');
+    return [ecrite || JSON.stringify([
+      { id: 'C1', enonce: 'La remise de 10 % s’applique dès 100 €', origine: 'la remise de 10 %', hypothese: false, mode: 'test' },
+      { id: 'C2', enonce: 'La remise s’affiche sur la facture', origine: 'elle s’affiche sur la facture', hypothese: false, mode: 'lecture' },
+    ])];
+  }
+  if (genre === 'jugement') {
+    const ecrites = lireDir('jugement-reponse', '');
+    if (ecrites) return ecrites.split('\n');
+    return [...new Set([...prompt.matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]))].map((id) => `${id} | non vérifiable | - | faux agent`);
+  }
   if (genre === 'questions') {
     return [JSON.stringify([{ id: 'q1', question: 'Quel port écouter ?', context: 'Le dépôt en cite deux.', options: [{ value: '8080', label: '8080' }, { value: '9090', label: '9090' }] }])];
   }
   return [];
 }
-const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS', epreuve: 'PROBE' })[genre];
+const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS', epreuve: 'PROBE', criteres: 'CRITERES', jugement: 'JUGEMENT' })[genre];
 const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBloc()} ${nonce}>>>`].join('\n');
 
 function blocMerge(n) {
@@ -168,6 +186,11 @@ function sortie() {
     case 'bien': return sortieBien();
     case 'hors-diff': return sortieBien();
     case 'question':
+      // Le relevé d'une demande trop mince : ses questions, et un bloc de critères vide.
+      if (genre === 'criteres') {
+        const q = JSON.stringify([{ id: 'q1', question: 'Quel seuil pour la remise ?', context: 'La demande ne le dit pas.', options: null }]);
+        return `Demande trop mince.\n<<<QUESTIONS ${nonceDe('QUESTIONS')}\n${q}\nQUESTIONS ${nonceDe('QUESTIONS')}>>>\n${bloc(nonce, ['[]'])}`;
+      }
       if (genre !== 'questions') return sortieBien();
       return `J’ai besoin d’une décision.\n${bloc(nonce, corps())}`;
     case 'tronque':

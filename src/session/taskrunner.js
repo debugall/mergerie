@@ -39,6 +39,7 @@ const verifyrun = require('../verify/verifyrun');
 const commune = require('./commune');
 const demande = require('./demande');
 const espace = require('./espace');
+const criteres = require('./criteres');
 const { t, deNom } = require('../core/i18n');
 
 const WORK_REL = 'ai-dev-tools-internal';
@@ -251,7 +252,7 @@ function chantierTache(task, { proposer = false } = {}) {
    par la session « normale » (runTask) et la session « convergée » (converge.js).
    Le jour où on affine ce prompt — c'est le cœur produit — les deux chemins suivent. */
 function buildCodePrompt(task) {
-  const base = avecChantier(avecConsignes(`${t('task.prompt.code', { ici: ICI(task) })}\n\n${task.prompt}`, consignesSession(task)), chantierTache(task, { proposer: true }));
+  const base = avecChantier(avecConsignes(`${t('task.prompt.code', { ici: ICI(task) })}\n\n${task.prompt}${criteres.blocPrompt(task, { pour: 'code' })}`, consignesSession(task)), chantierTache(task, { proposer: true }));
   // Option « l'IA peut poser des questions » : on ajoute la consigne du bloc <<<QUESTIONS>>>.
   return task && task.ask_questions ? base + questions.questionsInstruction(nonceQuestionsTache(task)) : base;
 }
@@ -261,7 +262,7 @@ function buildCodePrompt(task) {
    déjà lu le dépôt et sait ce qu'elle a proposé. Pas de bloc de questions ici : le plan est
    l'endroit où l'agent pose ses questions ouvertes, et la remarque d'approbation y répond. */
 function buildPlanPrompt(task) {
-  return avecChantier(avecConsignes(`${t('task.prompt.plan', { ici: ICI(task) })}\n\n${t('task.prompt.tache')}${task.prompt}`, consignesSession(task)), chantierTache(task));
+  return avecChantier(avecConsignes(`${t('task.prompt.plan', { ici: ICI(task) })}\n\n${t('task.prompt.tache')}${task.prompt}${criteres.blocPrompt(task, { pour: 'plan' })}`, consignesSession(task)), chantierTache(task));
 }
 /* RÉVISER LE PLAN : les retours du relecteur, sans approbation. La même session relit son plan, les
    intègre et rend le PLAN COMPLET réécrit — toujours sans toucher aux fichiers. On approuve ensuite,
@@ -1363,6 +1364,19 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
 async function runTask(task, onLog = () => {}, opts = {}) {
   if (task.kind === 'explore') {
     return runExploration(task, { question: task.prompt, previous: null, onLog });
+  }
+  /* « CRITÈRES D'ABORD » : tant qu'aucune liste n'est validée, la session relève ses critères et s'arrête. Un brouillon
+     qui attend déjà un humain (pour la même demande) n'est pas relevé de nouveau : relancer reprend l'attente. Une liste
+     validée survit à la relance ; si la demande a changé depuis, l'écran le signale et propose un nouveau relevé — il
+     ne le lance pas seul. */
+  if (criteres.aRelever(task)) {
+    const b = criteres.brouillon(task.id);
+    if (b && b.demand_hash === require('./criteres-pur').empreinteDemande(task)) {
+      onLog(t('log.task.crit-attend'));
+      db.prepare("UPDATE task SET status = 'criteria', updated_at = ? WHERE id = ?").run(new Date().toISOString(), task.id);
+      return undefined;
+    }
+    return require('./criteres-releve').relever(task, onLog);
   }
   /* « Planifier d'abord » : cette passe rend un plan et s'arrête ; « Approuver et coder » fait
      la suite (`runTaskApprovePlan`). Relancer la session replanifie — c'est ce que la case dit —, SAUF un

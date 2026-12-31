@@ -15,6 +15,7 @@ const { chapeauReponse, coutParSession, dureeParSession, taskById, taskContextRe
 const reprise = require('../../session/reprise');
 const chaineVerif = require('../../jobs/chaine-verif');
 const workflow = require('../../jobs/workflow');
+const criteresFaits = require('../../session/criteres-faits');
 const { jobEnCoursPour, approbationsEnFile } = require('../../jobs');
 const identite = require('../../core/identite');
 const chantiers = require('../../notes/chantiers');
@@ -158,6 +159,8 @@ app.get('/api/tasks', wrap((req, res) => {
     cost_usd: (couts[tache.id] || {}).cost_usd ?? null,
     // Le nombre d'itérations déjà faites, affiché à côté de « Préparer un suivi ».
     passes_count: passes[tache.id] || 0,
+    // « Critères d'abord » : la ligne de la carte (à valider, validés, bilan du verdict) ; `null` sans l'option.
+    criteres: tache.criteria_first ? criteresFaits.resumeCarte(tache) : null,
     duration_ms: durees[tache.id] != null ? durees[tache.id] : null,
     ...lignee(tache, cibles),
     // La chaîne de validation, vérificateur par vérificateur : base, branche, essai.

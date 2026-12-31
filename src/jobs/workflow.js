@@ -244,6 +244,16 @@ function aConverge(task) {
     JOIN convergence_run cr ON cr.mr_id = mr.id AND cr.started_at >= ? WHERE tt.task_id = ? LIMIT 1`).get(task.created_at || '', task.id);
 }
 
+function etapeCriteres(task, job) {
+  const criteres = require('../session/criteres');
+  if (!criteres.actif(task)) return null;
+  if (criteres.validee(task.id)) return { cle: 'criteres', etat: 'fait', projet: null, detail: '' };
+  if (task.status === 'criteria') return { cle: 'criteres', etat: 'a_toi', projet: null, detail: '' };
+  if (job) return { cle: 'criteres', etat: job.enFile ? 'en_file' : 'en_cours', projet: null, detail: '' };
+  if (task.status === 'error') return { cle: 'criteres', etat: 'echec', projet: null, detail: String(task.last_error || '').split('\n')[0].slice(0, 200) };
+  return { cle: 'criteres', etat: 'a_venir', projet: null, detail: '' };
+}
+
 function frise(task, { chaine = null, job = null } = {}) {
   const cibles = db.prepare(`SELECT tt.id, tt.repo_id, tt.status, tt.commit_sha, tt.mr_iid, tt.mr_url, tt.last_error, tt.followup_failed, r.project FROM task_target tt
     JOIN repo r ON r.id = tt.repo_id WHERE tt.task_id = ? ORDER BY tt.id`).all(task.id);
@@ -259,6 +269,9 @@ function frise(task, { chaine = null, job = null } = {}) {
   /* SESSION COMMUNE (« Un seul agent pour tous les dépôts ») : le plan et le codage sont UNE passe — une phase commune
      en tête (sans cible : l'écran la range dans les étapes communes). Chaque dépôt garde ensuite son Commit
      (« inchangé » : sauté), son push et sa convergence. */
+  /* « CRITÈRES D'ABORD » : une étape commune en tête — relevés, puis validés par un humain avant tout plan ou code. */
+  const crit = etapeCriteres(task, job);
+  if (crit) etapes.push(crit);
   const enCommun = !!task.commune && plusieurs;
   if (enCommun) etapes.push(...etapesCommunes(task, cibles, { job, unTourne, scope: 'task' }));
   for (const c of cibles) {
@@ -292,9 +305,11 @@ function frise(task, { chaine = null, job = null } = {}) {
     else if (task.status === 'error' && !plusieurs) codage = 'echec';
     if (task.plan_first && !enCommun) {
       const p = etatPlan('task', task.id, c, { codeFait, job, approbationEnCours: !!(job && job.entry && job.entry.action === 'approve-plan') });
+      if (crit && crit.etat !== 'fait') { p.plan = 'a_venir'; p.code = 'a_venir'; }   // rien ne se planifie avant les critères
       etapes.push({ cle: 'plan', etat: p.plan, projet, detail: p.plan === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '' });
       if (p.code) codage = p.code;
     }
+    if (crit && crit.etat !== 'fait') codage = 'a_venir';   // ni ne se code avant les critères validés
     const erreur = codage === 'echec' ? String(c.last_error || task.last_error || '').split('\n')[0].slice(0, 200) : '';
     if (!enCommun) etapes.push({ cle: 'code', etat: codage, projet, detail: erreur });
 
@@ -340,7 +355,7 @@ function frise(task, { chaine = null, job = null } = {}) {
      un push refusé. L'attente se pose sur le codage, l'échec sur la dernière étape faite de la session. */
   // (Une session sans projet — importée, ou dont les dépôts ont disparu — n'a pas d'étape où le poser.)
   if (etapes.length && !etapes.some((e) => ACTIVES.has(e.etat)) && !job) {
-    if (task.status === 'needs_input' || task.status === 'planned') etapes[0].etat = 'a_toi';
+    if (['needs_input', 'planned', 'criteria'].includes(task.status)) etapes[0].etat = 'a_toi';
     else if (task.status === 'error') {
       const i = etapes[1] && etapes[1].cle === 'push' && etapes[0].etat === 'fait' ? 1 : 0;
       etapes[i].etat = 'echec';
@@ -362,6 +377,8 @@ function continuer(task, etapes, courante, cibles, chaine) {
   // Une question pendant une correction de convergence : une fois répondue, la convergence se reprend.
   const repondue = task.status !== 'needs_input' && !cibles.some((c) => c.status === 'needs_input');
   if (e && e.etat === 'a_toi' && e.cle === 'fix' && repondue) return { action: 'converge' };
+  if (e && e.cle === 'criteres' && e.etat === 'a_toi') return { action: 'criteres' };
+  if (e && e.cle === 'criteres' && e.etat === 'echec') return { action: 'code', targets: cibles.map((c) => c.id) };
   if (e && e.etat === 'a_toi' && e.cle === 'plan') return { action: 'repondre', plan: true };
   if (e && e.etat === 'a_toi' && (e.cle === 'code' || e.cle === 'fix')) return { action: 'repondre' };
   if (e && e.etat === 'echec') {

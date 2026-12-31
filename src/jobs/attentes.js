@@ -26,13 +26,15 @@ const demande = require('../session/demande');
 const fil = require('../session/fil');
 
 const FENETRE_JOURS = 3;
-const URGENCE = { avis: 4, question: 3, plan: 3, pipeline: 3, chaine: 2, erreur: 1 };
+const URGENCE = { avis: 4, question: 3, plan: 3, criteres: 3, pipeline: 3, chaine: 2, erreur: 1 };
 const court = (v, n = 120) => String(v || '').split('\n')[0].trim().slice(0, n);
 
 /* La règle d'une session sur dépôt (code) — partagée avec Supervision, qui range ses lignes par elle. */
 function genreTache(t, { job = null, chaine = null, cibleQuestion = false } = {}) {
   if (t.status === 'needs_input') return 'question';
   if (t.status === 'planned') return 'plan';
+  // « Critères d'abord » : la liste relevée attend sa validation — rien ne se planifie ni ne se code avant.
+  if (t.status === 'criteria') return 'criteres';
   if (job) return null;
   if (cibleQuestion) return 'question';   // une cible arrêtée sur une question, le job fini
   if (t.status === 'error') return 'erreur';
@@ -70,10 +72,10 @@ function sessionsSurDepot(depuis) {
     FROM task t WHERE t.kind = 'code' AND t.local_task_id IS NULL
       /* Les candidats par des index (statut, cible, date) — un OR sur toute la table la parcourait à chaque
          relecture de la pastille ; le tri fin se fait en JS, par les mêmes règles que Supervision. */
-      AND t.id IN (SELECT id FROM task WHERE status IN ('needs_input', 'planned')
+      AND t.id IN (SELECT id FROM task WHERE status IN ('needs_input', 'planned', 'criteria')
         UNION SELECT task_id FROM task_target WHERE status = 'needs_input'
         UNION SELECT id FROM task WHERE updated_at >= ?)
-      AND (t.status IN ('needs_input', 'planned')
+      AND (t.status IN ('needs_input', 'planned', 'criteria')
         OR EXISTS (SELECT 1 FROM task_target tt WHERE tt.task_id = t.id AND tt.status = 'needs_input')
         OR (t.updated_at >= ? AND (t.status = 'error' OR (t.verify_chain IS NOT NULL
           AND EXISTS (SELECT 1 FROM verif_chaine v WHERE v.task_id = t.id AND v.status = 'attention')))))`).all(depuis, depuis);

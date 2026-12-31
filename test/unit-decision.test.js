@@ -34,6 +34,19 @@ describe('La décision sur une merge request', () => {
     assert.deepEqual([r.blockers, r.unknowns, r.todo, r.info], [[], [], [], []]);
   });
 
+  test('les critères d’acceptation : une inconnue, une décision ou une information — jamais un blocage', () => {
+    const item = (liste, code) => ({ criteres: { liste, item: { code, total: 2, task_id: 3 } } });
+    const inconnue = d.decider(prete(item('unknowns', 'criteria-unchecked')));
+    assert.deepEqual([inconnue.verdict, codes(inconnue.unknowns), inconnue.blockers], ['unknown', ['criteria-unchecked'], []]);
+    const ouvert = d.decider(prete(item('todo', 'criteria-open')));
+    assert.deepEqual([ouvert.verdict, codes(ouvert.todo), ouvert.blockers], ['undecided', ['criteria-open'], []]);
+    const tenu = d.decider(prete(item('info', 'criteria')));
+    assert.deepEqual([tenu.verdict, codes(tenu.info)], ['ready', ['criteria']]);
+    // Un fait mal formé n'entre nulle part — surtout pas dans les blocages.
+    const bizarre = d.decider(prete({ criteres: { liste: 'blockers', item: { code: 'criteria-open' } } }));
+    assert.deepEqual([bizarre.verdict, bizarre.blockers], ['ready', []]);
+  });
+
   test('sans ticket du tout, la merge request peut être prête', () => {
     assert.equal(d.decider(prete({ ticketCategory: null, ticketKey: '' })).verdict, 'ready');
   });

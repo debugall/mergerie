@@ -23,7 +23,7 @@ const { auteurs } = require('../data/auteurs');
 const enIn = (arr) => arr.map(() => '?').join(',');
 const propre = (nom) => String(nom || '').trim().replace(/\s+/g, ' ');
 const cle = (nom) => propre(nom).toLowerCase();
-const SESSIONS_OUVERTES = ['new', 'running', 'needs_input', 'planned', 'committed', 'error'];
+const SESSIONS_OUVERTES = ['new', 'running', 'needs_input', 'planned', 'criteria', 'committed', 'error'];
 // L'ordre des blocages pour « la prochaine étape » : ce qui attend une personne passe avant ce qui attend du code.
 const ORDRE_BLOCAGE = ['question', 'plan', 'conflit', 'verification', 'chaine', 'note'];
 
@@ -88,7 +88,7 @@ function vue(w, res, { blocages = [], tickets = [], avancement = null, seuilPret
     if (!SESSIONS_OUVERTES.includes(s.status)) continue;
     const g = de(nom(auteurSession(s)));
     g.sessions += 1;
-    if (['needs_input', 'planned'].includes(s.status)) g.attente += 1;
+    if (['needs_input', 'planned', 'criteria'].includes(s.status)) g.attente += 1;
   }
   for (const m of mrs) de(nom(m.author)).mrs += 1;
   for (const tk of ouverts) de(nom(tk.assignee)).tickets += 1;

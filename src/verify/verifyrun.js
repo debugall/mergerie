@@ -989,7 +989,9 @@ async function executerVerification(verificationId, cfg, onLog = () => {}) {
     const { bac, envSup } = env;
     const lancer = async (role, reposPrets) => {
       const avant = reprise && reprise[role] ? { ...reprise[role], id: v.reprise_de } : null;
-      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup });
+      /* Les noms des tests VERTS de la tête : le verdict des critères d'une session (`session/criteres-faits.js`) ne dit
+         « prouvé par ce test » que s'il l'a vu vert. La base n'en a pas besoin. */
+      const r = await lancerCommandes(verifier, commandes, reposPrets, noterCommandes, { home: env.home, reprise: avant, bac, envSup, verts: role === 'head' });
       traces[role] = {
         shas: r.shas,
         commandes: r.faits.map((f) => ({

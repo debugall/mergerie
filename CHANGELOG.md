@@ -18,6 +18,11 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Sessions: *Criteria first*.** A read-only pass draws up checkable acceptance criteria from the request; you correct and
+  validate them before any plan or code. On request (*Check the criteria*, on the merge request), an agent that did not
+  code returns a verdict per criterion,
+  checked against the verifications (*proven* only by a test seen green). The merge request's Decision header shows it
+  without ever blocking.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
 - **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file

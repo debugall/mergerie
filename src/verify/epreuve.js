@@ -178,8 +178,17 @@ function lignesEcarteesDuDiff(lu, cles) {
 
 /* ------------------------------------------------------------------ création */
 
-/** @returns {Promise<any>} la ligne créée (`queued`) ; lève 409 avec le code de raison si l'épreuve n'est pas possible. */
-async function creer(mrId, verifierId, cfg = null) {
+/**
+ * La ligne créée (`queued`) ; lève 409 avec le code de raison si l'épreuve n'est pas possible.
+ * Le 4ᵉ argument, UNE ÉPREUVE CIBLÉE (le pont avec les critères d'une session) : ses lignes imposées, chacune avec son
+ * test attendu (`cibles`), et la lecture des critères qu'elle éprouve (`criteriaCheckId`).
+ * @param {any} mrId
+ * @param {any} verifierId
+ * @param {any} [cfg]
+ * @param {{ cibles?: {file:string, line:number, test:string, cid:string}[]|null, criteriaCheckId?: number|null }} [opts]
+ * @returns {Promise<any>}
+ */
+async function creer(mrId, verifierId, cfg = null, { cibles = null, criteriaCheckId = null } = {}) {
   const c = cfg || require('../data/config').getConfig();
   const el = await eligibilite(mrId, { avecArbre: true, cfg: c });
   const vise = verifierId ? el.tous.find((x) => x.id === Number(verifierId)) : (el.verifiers.length === 1 ? el.verifiers[0] : null);
@@ -201,9 +210,9 @@ async function creer(mrId, verifierId, cfg = null) {
       }
     }
   }
-  const info = db.prepare(`INSERT INTO verifier_probe (mr_id, repo_id, verifier_id, verifier_name, verification_id, head_sha, mode, workdir, status, created_at)
-    VALUES (?,?,?,?,?,?,?,?, 'queued', ?)`).run(mr.id, repo.id, vise.id, vise.name, vise.verification_id, vise.head_sha, vise.mode,
-    vise.mode === 'in_place' ? vise.workdir : null, nowIso());
+  const info = db.prepare(`INSERT INTO verifier_probe (mr_id, repo_id, verifier_id, verifier_name, verification_id, head_sha, mode, workdir, status, created_at, targets_json, criteria_check_id)
+    VALUES (?,?,?,?,?,?,?,?, 'queued', ?, ?, ?)`).run(mr.id, repo.id, vise.id, vise.name, vise.verification_id, vise.head_sha, vise.mode,
+    vise.mode === 'in_place' ? vise.workdir : null, nowIso(), cibles && cibles.length ? JSON.stringify(cibles) : null, criteriaCheckId || null);
   return db.prepare('SELECT * FROM verifier_probe WHERE id = ?').get(info.lastInsertRowid);
 }
 
@@ -524,8 +533,12 @@ async function executer(probeId, cfg, onLog = /** @type {any} */ ((_l) => {})) {
   }).catch(() => {});
 
   // Mode démo : aucun git, aucun agent, aucune commande — les cassures simulées, et c'est tout.
+  const imposees = (() => { try { return probe.targets_json ? JSON.parse(probe.targets_json) : null; } catch { return null; } })();
   if (demoVerify.isDemo()) {
-    const sim = demoVerify.epreuveSimulee();
+    // Ciblée : une cassure détectée par ligne imposée, sous le test attendu ; sinon le jeu de démonstration.
+    const sim = imposees && imposees.length
+      ? { items: imposees.map((c) => ({ file: c.file, line: c.line, before: `// ${c.cid}`, after: `// ${c.cid} (cassé)`, rule: 'demo', outcome: 'detected', failed: [c.test] })), temoin: demoVerify.epreuveSimulee().temoin }
+      : demoVerify.epreuveSimulee();
     noter(t('log.probe.demo'));
     sim.items.forEach((it, i) => {
       const r = insItem.run(probe.id, i + 1, it.file, it.line, it.before, it.after, it.rule, pur.cleLigne(it.file, it.before), 'pending', null);
@@ -547,8 +560,16 @@ async function executer(probeId, cfg, onLog = /** @type {any} */ ((_l) => {})) {
   catch (e) { noter(t('log.probe.echec', { message: e.message })); return finir('error', { error: e.code || String(e.message).slice(0, 500) }); }
   const candidates = pur.lignesCandidates(lu.ancrables, { classe, contenu: lu.contenu, ecartees: cles });
   if (!candidates.size) { noter(t('err.probe.aucune-ligne')); return finir('error', { error: 'aucune-ligne' }); }
-  const liste = [];
+  let liste = [];
   for (const [file, ns] of candidates) for (const n of [...ns].sort((a, b) => a - b)) liste.push({ file, line: n, texte: lu.contenu(file, n) });
+  /* CIBLÉE : seules les lignes imposées, et seulement celles qui sont candidates (ajoutées ou modifiées par la MR, hors
+     fichier de test, non écartées) — le même contrôle que pour une ligne choisie par l'agent. Une ligne d'appui qui ne
+     l'est pas laisse son critère « non éprouvé ». Au-delà du plafond, de même. */
+  if (imposees) {
+    const voulues = new Set(imposees.map((c) => `${c.file}\u0000${Number(c.line)}`));
+    liste = liste.filter((x) => voulues.has(`${x.file}\u0000${x.line}`)).slice(0, plafondCassures(cfg));
+    if (!liste.length) { noter(t('err.probe.aucune-ligne')); return finir('error', { error: 'aucune-ligne' }); }
+  }
   noter(t('log.probe.candidates', { n: liste.length, fichiers: candidates.size }));
 
   // 3. La proposition de l'agent, en lecture seule, sous la garde d'intégrité.
@@ -556,7 +577,7 @@ async function executer(probeId, cfg, onLog = /** @type {any} */ ((_l) => {})) {
   const plafond = plafondCassures(cfg);
   let reponse;
   try {
-    reponse = await proposer({ clone, repo, mr, probe, diff: lu.diff, candidates: liste, plafond, noter,
+    reponse = await proposer({ clone, repo, mr, probe, diff: lu.diff, candidates: liste, plafond: imposees ? Math.min(plafond, liste.length) : plafond, noter,
       ecarteesListe: lignesEcarteesDuDiff(lu, cles) });
   } catch (e) {
     noter(t('log.probe.echec', { message: e.message }));
@@ -570,7 +591,8 @@ async function executer(probeId, cfg, onLog = /** @type {any} */ ((_l) => {})) {
 
   // 4. Le contrôle mécanique. Chaque refus est une ligne, avec son code.
   const { acceptees, refusees } = pur.controlerPropositions(lus.propositions, {
-    candidates, fichiers: new Set(lu.ancrables.keys()), contenu: lu.contenu, classe, ecartees: cles, plafond, maxApres: pur.MAX_APRES,
+    candidates: imposees ? new Map([...new Set(liste.map((x) => x.file))].map((f) => [f, new Set(liste.filter((x) => x.file === f).map((x) => x.line))])) : candidates,
+    fichiers: new Set(lu.ancrables.keys()), contenu: lu.contenu, classe, ecartees: cles, plafond: imposees ? Math.min(plafond, liste.length) : plafond, maxApres: pur.MAX_APRES,
   });
   let position = 0;
   for (const r of refusees) {
