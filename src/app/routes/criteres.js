@@ -67,13 +67,14 @@ function lancer(p, action, opts) {
 
 /* LA BRANCHE LUE RÉÉCRIT-ELLE LES RÈGLES DE L'AGENT ? Demandé avant de lancer, pour que l'écran propose l'accord
    (`avecConfigAgent`) ; le job refait l'examen sur le commit qu'il lit (`criteres-releve.poserWorktrees`).
-   La lecture lit les têtes, comparées à leur base. Le relevé lit la BASE, que la session ou l'auteur de la MR a choisie :
-   elle se compare à la branche par défaut du dépôt (`base` null), et une base qui EST la branche par défaut passe. */
+   Ce qui est lu — la BASE pour le relevé, la TÊTE pour la lecture — se compare toujours à la branche par défaut du
+   dépôt (`base` null), jamais à la base : celle-ci est choisie par la session ou par l'auteur de la MR, et une tête bâtie
+   sur une base qui porte un `CLAUDE.md` en hérite sans que le diff tête/base le montre. */
 async function gardes(p, body, { surBase = false } = {}) {
   for (const tg of criteres.cibles(p)) {
     const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
     if (surBase) { if (tg.base_branch) await gardeConfigAgent(repo, tg.base_branch, null, body); }
-    else await gardeConfigAgent(repo, tg.branch, tg.base_branch, body);
+    else await gardeConfigAgent(repo, tg.branch, null, body);
   }
 }
 

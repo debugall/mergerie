@@ -51,13 +51,15 @@ async function poserWorktrees(x, refs, quoi, onLog, { surBase = false } = {}) {
     /* LA BRANCHE LUE PEUT RÉÉCRIRE LES RÈGLES DE L'AGENT (`data/configagent.js`) : un `CLAUDE.md`, un `.claude/`, un
        `.mcp.json` qui diffèrent de la référence deviennent un contexte actif pour l'agent qui la lit — en lecture seule
        aussi, comme l'exploration. Refusé tant qu'un humain n'a pas accepté cette empreinte.
-       Le relevé (`surBase`) lit la base, et la base n'est pas une référence sûre pour autant : c'est la branche de départ
-       choisie pour la session, ou la branche cible choisie par l'auteur de la MR. Elle se compare donc à la branche par
-       défaut du dépôt, et l'accord porte sur elle ; la branche par défaut elle-même n'a rien à prouver. */
+       LA RÉFÉRENCE EST TOUJOURS LA BRANCHE PAR DÉFAUT du dépôt, jamais la base : celle-ci est la branche de départ choisie
+       pour la session, ou la branche cible choisie par l'auteur de la MR, et une tête bâtie sur une base qui porte un
+       `CLAUDE.md` en hérite sans que le diff tête/base le montre (comparaison trois points : ce que la branche lue a de
+       plus depuis la branche par défaut, base comprise). L'accord porte sur la branche lue : la base pour le relevé
+       (`surBase`), la tête pour la lecture. La branche par défaut elle-même n'a rien à prouver. */
     if (wt && wt.sha && !copilot.isDryRun()) {
-      const defaut = surBase ? await git.defaultBranch(clone).catch(() => null) : null;
-      const [reference, lue] = surBase ? [defaut, base] : [base, tg.branch];
-      if (reference && !(surBase && base === defaut)) {
+      const reference = await git.defaultBranch(clone).catch(() => null) || base;
+      const lue = surBase ? base : tg.branch;
+      if (reference && lue !== reference) {
         const examen = await configagent.examiner(clone, `origin/${reference}`, wt.sha);
         if (examen.fichiers.length && !configagent.accepte(repo, lue, examen.empreinte)) {
           await retirerWorktrees(out);
