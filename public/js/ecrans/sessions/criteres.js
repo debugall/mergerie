@@ -201,7 +201,7 @@ function blocVerdict(v) {
   const jira = j.key && j.configured && etat === 'fresh'
     ? `<button type="button" class="btn btn-sm" data-crit-jira="verdict" title="${esc(tr('task.crit.jira.budget'))}">${esc(tr(j.verdict_commentaire ? 'task.crit.jira.verdict-update' : 'task.crit.jira.verdict', { key: j.key }))}</button>` : '';
   return `<section class="sessions-crit-section"><h4>${esc(tr('task.crit.verdict.title'))}</h4>
-    <p class="muted">${esc(entete)}</p>${resume}${lignes}
+    <p class="muted">${esc(entete)}</p>${l && l.consigne ? `<p class="sessions-crit-consigne"><span class="muted">${esc(tr('task.crit.lecture.consigne'))}</span> ${esc(l.consigne)}</p>` : ''}${resume}${lignes}
     <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('play')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
 }
 

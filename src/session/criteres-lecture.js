@@ -102,8 +102,15 @@ async function lire(x, onLog = () => {}, { checkId = null, consigne = '' } = {})
   const liste = criteres.criteresDe(s.id);
   const maintenant = () => new Date().toISOString();
   let id = checkId;
-  if (id) db.prepare("UPDATE criteria_check SET status = 'running', started_at = ? WHERE id = ?").run(maintenant(), id);
-  else id = Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, created_at, started_at) VALUES (?,?,'running',?,?)`).run(s.id, p.id, maintenant(), maintenant()).lastInsertRowid);
+  if (id) {
+    db.prepare("UPDATE criteria_check SET status = 'running', started_at = ? WHERE id = ?").run(maintenant(), id);
+    // La consigne rangée avec la lecture fait foi : c'est elle qu'on retrouvera à côté du verdict.
+    const rangee = db.prepare('SELECT instruction FROM criteria_check WHERE id = ?').get(id);
+    if (rangee && rangee.instruction) consigne = rangee.instruction;
+  } else {
+    id = Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, instruction, created_at, started_at) VALUES (?,?,'running',?,?,?)`)
+      .run(s.id, p.id, nettoyerConsigne(consigne), maintenant(), maintenant()).lastInsertRowid);
+  }
   let journal = '';
   const noter = (l) => { journal = `${journal}${l}\n`.slice(-8000); onLog(l); };
   const finir = (champs) => {
@@ -179,12 +186,16 @@ async function lire(x, onLog = () => {}, { checkId = null, consigne = '' } = {})
 }
 
 /** Met une lecture en file (son job la reprend par `checkId`). */
-function mettreEnFile(x) {
+/* La consigne gardée : la même que celle qui part (bornée), ou rien. */
+const nettoyerConsigne = (c) => String(c || '').trim().slice(0, 4000) || null;
+
+function mettreEnFile(x, { consigne = '' } = {}) {
   const p = criteres.P(x);
   const s = criteres.validee(p);
   if (!s) throw criteres.erreur('pas-validee');
   if (enCours(s.id)) throw criteres.erreur('lecture-en-cours');
-  return Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, created_at) VALUES (?,?,'queued',?)`).run(s.id, p.id, new Date().toISOString()).lastInsertRowid);
+  return Number(db.prepare(`INSERT INTO criteria_check (set_id, ${criteres.col(p)}, status, instruction, created_at) VALUES (?,?,'queued',?,?)`)
+    .run(s.id, p.id, nettoyerConsigne(consigne), new Date().toISOString()).lastInsertRowid);
 }
 
 /* Lectures restées « en file » ou « en cours » après un arrêt brutal du serveur : conclues en erreur au démarrage. */

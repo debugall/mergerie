@@ -74,9 +74,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS criteria_check (
   error TEXT,
   log_excerpt TEXT,
   probe_ids_json TEXT,
+  instruction TEXT,
   created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
 )`);
 try { db.exec('ALTER TABLE criteria_check ADD COLUMN mr_id INTEGER REFERENCES mr(id) ON DELETE CASCADE'); } catch { /* déjà présente */ }
+// La consigne facultative donnée au lecteur : elle oriente le verdict, elle se garde avec lui.
+try { db.exec('ALTER TABLE criteria_check ADD COLUMN instruction TEXT'); } catch { /* déjà présente */ }
 db.exec('CREATE INDEX IF NOT EXISTS idx_criteria_check_task ON criteria_check(task_id, id)');
 
 db.exec(`CREATE TABLE IF NOT EXISTS criterion_verdict (

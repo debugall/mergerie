@@ -1043,7 +1043,9 @@ titre, du ticket Jira, de la description et du complément de ticket — **modif
 n'y a ni ticket ni description — puis le **prompt complet**, relu à chaque frappe. L'agent lit l'état actuel de la
 **branche cible**, jamais la branche de la MR ni son diff. N'importe qui valide, rien n'est relancé ; **Vérifier les
 critères** apparaît alors dans le même menu, et montre aussi son prompt avant l'envoi, avec une **consigne**
-facultative pour préciser la lecture. Un nouveau commit périme le verdict ; le ticket, lui, n'est pas surveillé. Une MR
+facultative pour préciser la lecture — gardée avec la lecture, elle se relit à côté du verdict et part avec lui sur le
+ticket. Si ce qui est lu (la base pour le relevé, la tête pour la lecture) porte des règles d'agent (`CLAUDE.md`,
+`.claude/`…) absentes de la branche par défaut, rien ne part avant ton accord. Un nouveau commit périme le verdict ; le ticket, lui, n'est pas surveillé. Une MR
 issue d'une session « Critères d'abord » garde **les critères de la session** : un nouveau relevé lancé depuis la MR
 emporte ceux déjà définis et en fait la version suivante, sans remettre la session en attente. Une révision avec retours
 passe par le même aperçu. Ces listes restent sur le poste, comme celles des sessions.

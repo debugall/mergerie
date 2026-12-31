@@ -10,7 +10,7 @@
    ne filtre par personne. */
 const { app } = require('../app');
 const db = require('../../db');
-const { gardeConfigAgent, mrById, wrap } = require('../http');
+const { mrById, wrap } = require('../http');
 const jobs = require('../../jobs');
 const { taskById } = require('../lib/sessions');
 const { t } = require('../../core/i18n');
@@ -70,12 +70,8 @@ function lancer(p, action, opts) {
    Ce qui est lu — la BASE pour le relevé, la TÊTE pour la lecture — se compare toujours à la branche par défaut du
    dépôt (`base` null), jamais à la base : celle-ci est choisie par la session ou par l'auteur de la MR, et une tête bâtie
    sur une base qui porte un `CLAUDE.md` en hérite sans que le diff tête/base le montre. */
-async function gardes(p, body, { surBase = false } = {}) {
-  for (const tg of criteres.cibles(p)) {
-    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
-    if (surBase) { if (tg.base_branch) await gardeConfigAgent(repo, tg.base_branch, null, body); }
-    else await gardeConfigAgent(repo, tg.branch, null, body);
-  }
+function gardes(p, body, { surBase = false } = {}) {
+  return releve.garde(p, { surBase, accord: (body && body.accept_agent_config) || null });
 }
 
 /* Ce que montre l'écran : les versions, la lecture et son bilan, ligne par ligne, et ce qu'il faut pour saisir. */
@@ -199,8 +195,8 @@ for (const m of MONTAGES) {
   app.post(`${P}/check`, wrap(async (req, res) => {
     const p = actifOu409(lire(req));
     await gardes(p, req.body);
-    const checkId = lecture.mettreEnFile(p);
     const consigne = String((req.body || {}).consigne || '').trim().slice(0, 4000);
+    const checkId = lecture.mettreEnFile(p, { consigne });
     res.json({ ...lancer(p, 'check', { checkId, ...(consigne ? { consigne } : {}) }), check_id: checkId });
   }));
 

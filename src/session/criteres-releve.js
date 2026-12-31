@@ -15,6 +15,8 @@
  * lecture seule est prouvée comme pour le contrôle des constats : empreinte des worktrees avant et après, sous la
  * politique ou en mode sécurisé. */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const db = require('../db');
 const git = require('../git/git');
 const integrite = require('../git/integrite');
@@ -55,20 +57,61 @@ async function poserWorktrees(x, refs, quoi, onLog, { surBase = false } = {}) {
        pour la session, ou la branche cible choisie par l'auteur de la MR, et une tête bâtie sur une base qui porte un
        `CLAUDE.md` en hérite sans que le diff tête/base le montre (comparaison trois points : ce que la branche lue a de
        plus depuis la branche par défaut, base comprise). L'accord porte sur la branche lue : la base pour le relevé
-       (`surBase`), la tête pour la lecture. La branche par défaut elle-même n'a rien à prouver. */
+       (`surBase`), la tête pour la lecture. AUCUNE EXEMPTION PAR NOM : une tête dont la branche s'appelle comme la
+       branche par défaut (une MR de fork depuis son `main`) s'examine comme les autres ; un commit déjà sur la branche
+       par défaut, lui, ne montre aucune différence et passe de lui-même. */
     if (wt && wt.sha && !copilot.isDryRun()) {
-      const reference = await git.defaultBranch(clone).catch(() => null) || base;
       const lue = surBase ? base : tg.branch;
-      if (reference && lue !== reference) {
-        const examen = await configagent.examiner(clone, `origin/${reference}`, wt.sha);
-        if (examen.fichiers.length && !configagent.accepte(repo, lue, examen.empreinte)) {
-          await retirerWorktrees(out);
-          throw configagent.erreur(t('err.agent-config.touched', { branch: lue, files: examen.fichiers.join(', ') }), examen);
-        }
+      const examen = await examinerLu(clone, base, wt.sha);
+      if (examen && examen.fichiers.length && !configagent.accepte(repo, lue, examen.empreinte)) {
+        await retirerWorktrees(out);
+        throw configagent.erreur(t('err.agent-config.touched', { branch: lue, files: examen.fichiers.join(', ') }), examen);
       }
     }
   }
   return out;
+}
+/* Ce que le commit lu a de plus que la branche par défaut, en fichiers de règles d'agent ; `null` sans référence. */
+async function examinerLu(clone, base, sha) {
+  const reference = await git.defaultBranch(clone).catch(() => null) || base;
+  return reference ? configagent.examiner(clone, `origin/${reference}`, sha) : null;
+}
+
+/* Les refs que lira le relevé (la base) ou la lecture (la tête courante, puis le commit de la cible, puis la branche) —
+   le même ordre que les worktrees qu'ils posent. */
+function refsLues(p, tg, base, surBase) {
+  if (surBase) return [`origin/${base}`, `refs/heads/${base}`];
+  const courante = (criteres.tetesCourantes(p).find((h) => Number(h.target_id) === Number(tg.id)) || {}).sha;
+  return [courante, tg.commit_sha, `origin/${tg.branch}`, `refs/heads/${tg.branch}`].filter(Boolean);
+}
+
+/**
+ * LA GARDE AVANT LE LANCEMENT, sans réseau : examine le MÊME commit que le job lira (`refsLues`), contre la branche par
+ * défaut, pour que l'écran puisse proposer l'accord (409 `CONFIG_AGENT` avec l'empreinte). Un nom de branche ne vaut
+ * jamais exemption : une MR de fork depuis son `main` se juge sur sa tête. Le job refait l'examen sur ce qu'il a posé.
+ * `accord` : l'empreinte acceptée par l'humain — enregistrée si c'est bien celle-ci.
+ */
+async function garde(x, { surBase = false, accord = null } = {}) {
+  const p = criteres.P(x);
+  const cfg = getConfig();
+  for (const tg of criteres.cibles(p)) {
+    const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(tg.repo_id);
+    if (!repo) continue;
+    const clone = git.cloneDirFor(cfg, repo);
+    if (!fs.existsSync(path.join(clone, '.git'))) continue;
+    const base = tg.base_branch || await git.defaultBranch(clone).catch(() => null);
+    if (!base) continue;
+    let tete = null;
+    for (const r of refsLues(p, tg, base, surBase)) if (await git.refExists(clone, r)) { tete = r; break; }
+    if (!tete) continue;
+    const examen = await examinerLu(clone, base, tete);
+    const lue = surBase ? base : tg.branch;
+    if (!examen || !examen.fichiers.length || configagent.accepte(repo, lue, examen.empreinte)) continue;
+    if (accord && accord === examen.empreinte) { configagent.accepter(repo, lue, examen.empreinte); continue; }
+    const e = configagent.erreur(t('err.agent-config.touched', { branch: lue, files: examen.fichiers.join(', ') }), examen);
+    e.status = 409;
+    throw e;
+  }
 }
 async function retirerWorktrees(poses) {
   for (const p of poses) if (p.dir) await worktreeRevue.retirer(p.clone, p.dir);
@@ -204,4 +247,4 @@ async function relever(x, onLog = () => {}, opts = {}) {
   }
 }
 
-module.exports = { relever, promptReleve, poserWorktrees, retirerWorktrees, apercu, demandeParDefaut };
+module.exports = { relever, promptReleve, poserWorktrees, retirerWorktrees, apercu, demandeParDefaut, garde };

@@ -95,6 +95,7 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     await waitForJobs(app.api);
     await attendreServeur(async () => ((await vue()).lecture || {}).statut === 'done', 'la lecture est finie');
     await page.waitForSelector('#critBody .sessions-crit-verdict[data-cid="C1"]');
+    assert.match(await page.locator('#critBody .sessions-crit-consigne').textContent(), /CONSIGNE-UI/, 'la consigne se relit à côté du verdict');
     // Dry-run : rien n'a été lu ni exécuté — chaque critère sort « non vérifiable », donc à trancher.
     assert.equal(await page.locator('#critBody .sessions-crit-verdict.is-ouvert').count(), 3);
     const c1 = page.locator('#critBody .sessions-crit-verdict[data-cid="C1"]');

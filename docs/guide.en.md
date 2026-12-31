@@ -1002,7 +1002,9 @@ ticket, the description and the ticket complement — **editable**, and written 
 description — then the **full prompt**, refreshed as you type. The agent reads the current state of the **target
 branch**, never the merge request's branch or its diff. Anyone validates, nothing is rerun; **Check the criteria** then
 appears in the same menu, and also shows its prompt before sending, with an optional **instruction** to narrow the
-reading. A new commit makes the verdict stale; the ticket itself is not watched. A merge request from a “Criteria first”
+reading — kept with the reading, it shows next to the verdict and goes with it to the ticket. If what is read (the base
+for the listing, the head for the check) carries agent rules (`CLAUDE.md`, `.claude/`…) absent from the default branch,
+nothing is sent before you approve. A new commit makes the verdict stale; the ticket itself is not watched. A merge request from a “Criteria first”
 session keeps **the session's criteria**: a new listing started from the merge request carries those already defined
 and makes the next version, without putting the session back on hold. A revision with feedback goes through the same
 preview. These lists stay on the machine, like the sessions' ones.

@@ -42,3 +42,4 @@
 .sessions-crit-champ textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font: inherit; resize: vertical; }
 .sessions-crit-prompt { margin-top: var(--s-2); font-size: var(--fs-sm); }
 .sessions-crit-prompt-texte { max-height: 260px; overflow: auto; margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }
+.sessions-crit-consigne { margin: var(--s-2) 0; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line); background: var(--panel2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }

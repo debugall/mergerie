@@ -54,6 +54,8 @@ function texteVerdict(porteur) {
     t('task.crit.jira.verdict-1', { held: x.tenus, total: x.total, proven: x.prouves, probed: x.eprouves }),
     ouverts.length ? t('task.crit.jira.verdict-2', { ids: ouverts.join(', ') }) : t('task.crit.jira.verdict-2-aucun'),
     t('task.crit.jira.verdict-3', { sha, at: String(b.lecture.finished_at || '').slice(0, 16).replace('T', ' ') }),
+    // La consigne a pu orienter le verdict : qui le lit sur le ticket doit la voir.
+    ...(b.lecture.consigne ? [t('task.crit.jira.verdict-consigne', { consigne: b.lecture.consigne })] : []),
   ].join('\n');
 }
 

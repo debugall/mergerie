@@ -158,7 +158,8 @@ function bilanSession(x, { depot = null } = {}) {
   const tetes = criteres.tetesCourtes(criteres.tetesCourantes(p));
   const check = derniereLecture(s.id);
   const lecture = check ? { id: check.id, statut: statutLecture(check), stale: !pur.memesTetes(check.heads, tetes), heads: check.heads,
-    error: check.error, finished_at: check.finished_at, agent: check.agent, tokens_est: check.tokens_est, probe_ids: parse(check.probe_ids_json, []) } : null;
+    error: check.error, finished_at: check.finished_at, agent: check.agent, tokens_est: check.tokens_est, probe_ids: parse(check.probe_ids_json, []),
+    consigne: check.instruction || null } : null;
   const retenus = check && check.status === 'done' ? retenusDe(check, liste) : null;
   const decisions = criteres.decisionsDe(s.id);
   return { set: s, criteres: liste, lecture, tetes, retenus, decisions, bilan: pur.bilan({ criteres: liste, retenus, decisions, tetes, lecture }) };
