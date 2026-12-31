@@ -698,6 +698,52 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     }
   });
 
+  /* UNE BRANCHE, TAPÉE UNE FOIS : posée là où elle existe, le reste inchangé et nommé — la vraie route, une forge simulée. */
+  test('la même branche se pose sur les dépôts cochés qui l’ont, dans les deux fenêtres', async () => {
+    const forge = require('../src/forge'); // eslint-disable-line global-require
+    const vrai = forge.clientFor;
+    const demandes = [];
+    forge.clientFor = (repo) => ({ ...vrai(repo), getRef: async (cfg, projet, genre, nom) => {
+      demandes.push(projet);
+      if (projet === 'groupe/ecarte-un') throw new Error('réseau');
+      return projet === 'groupe/api-core' && nom === 'release/9' ? { name: nom } : null;
+    } });
+    try {
+      await allerAgents();
+      await page.locator('#btnNewDomainAgent').click();
+      await page.waitForSelector('#domainModal:not([hidden])');
+      const bloc = page.locator('[data-branche-commune="domainRepos"]');
+      const idUn = app.db.prepare("SELECT id FROM repo WHERE project = 'groupe/ecarte-un'").get().id;
+      for (const id of [idApi, idFront, idUn]) await page.locator(`#domainRepos .dom-repo[value="${id}"]`).click();
+      await bloc.locator('.bc-nom').fill('release/9');
+      await bloc.locator('.bc-nom').press('Enter');
+      await bloc.locator('.bc-bilan').waitFor();
+      assert.equal(await page.locator('#domainModal').isVisible(), true, 'Entrée n’envoie pas le formulaire');
+      const branche = (liste, cls, id) => page.locator(`#${liste} .agent-repo-row[data-repo="${id}"] .${cls}`).inputValue();
+      assert.equal(await branche('domainRepos', 'dom-branch', idApi), 'release/9');
+      assert.equal(await branche('domainRepos', 'cb-search', idApi), 'release/9');
+      assert.equal(await branche('domainRepos', 'dom-branch', idFront), '');
+      assert.match(await bloc.locator('.bc-bilan').innerText(), /1 dépôt sur 3.*N'existe pas dans : groupe\/webapp-front.*injoignable : groupe\/ecarte-un/s);
+      assert.deepEqual(demandes.sort(), ['groupe/api-core', 'groupe/ecarte-un', 'groupe/webapp-front'], 'seuls les cochés sont lus');
+      await page.locator('#domainCancel').click();
+
+      // L'éditeur : posée puis enregistrée.
+      const a = (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+      await page.locator(`#agentList .agent-card[data-id="${a.id}"] .btn-agent-edit`).click();
+      await page.waitForSelector('#agentModal:not([hidden])');
+      const ed = page.locator('[data-branche-commune="agentRepos"]');
+      await ed.locator('.bc-nom').fill('release/9');
+      await ed.locator('.bc-poser').click();
+      await ed.locator('.bc-bilan').waitFor();
+      await page.locator('#agentSave').click();
+      await page.waitForSelector('#agentModal', { state: 'hidden' });
+      const apres = (await app.api('GET', `/api/agents/${a.id}`)).body;
+      assert.equal(apres.repos.find((r) => r.repo_id === idApi).branch, 'release/9');
+      assert.equal(apres.repos.find((r) => r.repo_id === idUn).branch, 'dev', 'non vérifié : inchangé');
+      assert.equal((await app.api('POST', '/api/git/branche-presente', { repo_ids: [idApi] })).status, 400);
+    } finally { forge.clientFor = vrai; }
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

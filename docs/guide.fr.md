@@ -946,6 +946,11 @@ exécuter*. Tant qu'un job tourne sur la session, la liste des projets ne se cha
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
 liste, un prompt long est **replié sur trois lignes** avec un **« Voir plus »** qui le déroule entier.
 
+**La même branche sur tous les projets.** Dès deux projets, un champ au-dessus des lignes : tape le nom une fois,
+*Appliquer* (ou Entrée) le pose sur chaque projet où la branche existe ; les autres gardent la leur et sont nommés
+dessous. En exploration, c'est la branche à lire ; en codage, tu choisis entre la branche de départ et la branche de
+travail — celle-ci est posée partout, puisqu'elle est créée là où elle n'existe pas.
+
 **« Un seul agent pour tous les dépôts » : la migration qui traverse plusieurs dépôts.** Une session à
 plusieurs dépôts lance d'ordinaire une passe par dépôt, chacune isolée : l'agent du projet ne voit pas la
 librairie interne qu'il installe, et ne peut pas la corriger quand l'installation échoue. Cochée dans la modale
@@ -2025,7 +2030,9 @@ ensuite *Mettre à jour*, qui ne fouille que les dépôts du périmètre. Sans l
 chez un collègue), la ligne n'apparaît pas.
 Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
 et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
-sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :
+sélection et régler les branches, sans rien décocher. **Même branche pour les dépôts cochés** : tape
+le nom une fois et *Appliquer* le pose sur chaque dépôt coché où la branche existe ; les autres gardent la leur et sont
+nommés sous le champ (l'éditeur d'agent a le même champ). Le même résumé accompagne les autres listes de dépôts à cocher :
 éditeur d'agent, groupes, vérificateurs, Git → Explorateur et la vérification d'un plan. Quand des **groupes de dépôts**
 existent (Réglages → Groupes), leurs pastilles sont au-dessus de la liste : un clic coche les dépôts du groupe, que l'on
 peut ensuite décocher un par un — l'agent retient les dépôts cochés, pas le groupe.

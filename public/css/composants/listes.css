@@ -28,3 +28,9 @@
 [data-sel-seuls] [data-sel-off] { display: none !important; }
 @keyframes sel-eclat { from { background: var(--hover); } to { background: transparent; } }
 .sel-eclat { animation: sel-eclat 1.2s ease-out; }
+
+/* La même branche pour plusieurs dépôts (core/branche-commune.js) : le champ, « Appliquer », le bilan dessous. */
+.branche-commune { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.branche-commune > .bc-nom { flex: 1 1 220px; min-width: 0; width: auto; margin: 0; }
+.branche-commune > .bc-bilan { flex: 0 0 100%; margin: 0; overflow-wrap: anywhere; }
+.branche-commune > select { width: auto; margin: 0; }

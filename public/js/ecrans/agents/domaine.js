@@ -26,6 +26,7 @@ async function ouvrirDomainModal() {
       ${comboHtml('dom-branch', { ph: tr('agents.f.branch-ph'), wrapClass: 'ag-branch-combo' })}</div>`).join('')
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   wireCombo($('#domainRepos'), 'dom-branch', chargerBranchesAgent);
+  viderBrancheCommune('domainRepos');
   $('#domainGroupChips').innerHTML = groupeChipsHtml('domaine');
   $('#domainModal').hidden = false;
   $('#domainName').focus();

@@ -909,6 +909,11 @@ added one is *to run*. While a job runs on the session, the list of projects can
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
 long prompt is **folded to three lines** with a **“Show more”** that unrolls it.
 
+**The same branch on every project.** From two projects on, a field above the rows: type the name once, *Apply* (or
+Enter) sets it on every project that has the branch; the others keep theirs and are named below. In exploration it is
+the branch to read; in coding you choose between the starting branch and the working branch — the latter is set
+everywhere, since it is created where it does not exist.
+
 **“One agent for every repository”: the migration that spans several repositories.** A session over several
 repositories normally runs one pass per repository, each isolated: the project's agent cannot see the internal
 library it installs, nor fix it when the install fails. Ticked in the modal (shown from two lines on, repository
@@ -1928,7 +1933,9 @@ mapping only keeps the repositories involved in the subject. The agent's card sa
 machine), the line does not appear. In *Where to look*, ticking a repository
 **does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
 (the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
-branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,
+branches, without unticking anything. **Same branch for the ticked repositories**: type the name once and *Apply* sets it
+on every ticked repository that has the branch; the others keep theirs and are named under the field (the agent editor
+has the same field). The same summary comes with the other repository checklists: agent editor,
 groups, verifiers, Git → Explorer and plan verification. When **repository groups** exist (Settings → Groups), their
 chips sit above the list: a click ticks the group's repositories, which can then be unticked one by one — the agent
 keeps the ticked repositories, not the group. On the agent's card, version,

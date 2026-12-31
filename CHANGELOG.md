@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Set the same branch on all repositories at once**, in agents and in coding and exploration sessions. Type it once;
+  it is set wherever it exists, and the repositories that do not have it are named. In coding, the working branch can be
+  set everywhere too.
 - **A domain agent's card shows the repositories the mapping kept and left out.** **Put back** returns one to its scope;
   the next update then searches it.
 - **A domain agent can be created now and mapped later.** **Create without mapping** adds it to the list with no AI

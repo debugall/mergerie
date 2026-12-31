@@ -221,6 +221,29 @@ app.get('/api/git/compare/file', wrap(async (req, res) => {
     });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }));
+/* CETTE BRANCHE EXISTE-T-ELLE DANS CES DÉPÔTS ? Une lecture par dépôt, du seul nom demandé — jamais la liste entière,
+   qui compte des centaines de branches par dépôt. Cinq à la fois. Un dépôt injoignable n'est pas « sans la branche » :
+   il est rendu à part, et l'écran ne conclut rien pour lui. */
+app.post('/api/git/branche-presente', wrap(async (req, res) => {
+  const b = req.body || {};
+  const branche = String(b.branch || '').trim();
+  if (!branche) throw new Error(t('err.git.branche-requise'));
+  const ids = [...new Set((Array.isArray(b.repo_ids) ? b.repo_ids : []).map(Number).filter(Boolean))].slice(0, 500);
+  const depots = ids.map((id) => db.prepare('SELECT * FROM repo WHERE id = ?').get(id)).filter(Boolean);
+  const cfg = getConfig();
+  const out = { presents: [], absents: [], injoignables: [] };
+  const lire = async (repo) => {
+    try {
+      const ref = demoGit.isDemo()
+        ? (demoGit.refs(repo.project, 'branches', repo.url).refs || []).find((x) => x.name === branche)
+        : await forge.clientFor(repo).getRef(cfg, repo.project, 'branch', branche);
+      (ref && ref.name === branche ? out.presents : out.absents).push(repo.id);
+    } catch { out.injoignables.push(repo.id); }
+  };
+  const file = [...depots];
+  await Promise.all(Array.from({ length: 5 }, async () => { while (file.length) await lire(file.shift()); }));
+  res.json(out);
+}));
 app.get('/api/git/refs', wrap(async (req, res) => {
   const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(Number(req.query.repo_id));
   if (!repo) throw new Error(t('err.depot-introuvable'));

@@ -218,7 +218,39 @@ function renderTargetRows(list) {
   const vider = $('#clearTargets');
   if (vider) vider.hidden = list.length < 2;
   majCaseCommune();
+  majBrancheCommune(list.length);
 }
+/* LA MÊME BRANCHE SUR TOUTES LES LIGNES (core/branche-commune.js), dès deux projets. En exploration, la branche à lire ;
+   en codage, celle de départ — posées là où elles existent — ou celle de travail, posée partout : elle est souvent à
+   créer, et la ligne dit déjà quand elle existe. */
+function majBrancheCommune(n) {
+  const bloc = $('#taskBrancheCommune');
+  if (!bloc) return;
+  bloc.hidden = n < 2;
+  if (n < 2) bloc.querySelector('.bc-nom').value = '';
+  bloc.querySelector('.bc-role').hidden = taskKind !== 'code';
+  brancheCommuneBilan(bloc, '');   // les lignes viennent de changer : le bilan parlait des précédentes
+}
+async function poserBrancheSession(bloc, branche) {
+  const travail = taskKind === 'code' && bloc.querySelector('.bc-role').value === 'travail';
+  const cls = taskKind === 'code' && !travail ? '.t-base' : '.t-branch';
+  const lignes = $$('#targetRows .target-row').filter((l) => Number(l.querySelector('.t-repo').value) && !l.querySelector(cls).disabled);
+  if (!lignes.length) return;
+  const depot = (l) => Number(l.querySelector('.t-repo').value);
+  const presents = travail ? null : await depotsAyantBranche(bloc, branche, lignes.map(depot));
+  if (!travail && !presents) return;
+  for (const l of lignes) {
+    if (!travail && !presents.has(depot(l))) continue;
+    const champ = l.querySelector(cls);
+    champ.value = branche;
+    champ.dataset.touche = '1'; delete champ.dataset.propose;   // un choix : la proposition ne le réécrit plus
+  }
+  if (travail) brancheCommuneBilan(bloc, tr('task.bc.travail', { branche, n: lignes.length, count: lignes.length }));
+  avertirBrancheDejaPrise();
+  noterBrancheExistante();
+  majCroisementsSessionBientot();
+}
+cablerBrancheCommune($('#taskBrancheCommune'), poserBrancheSession);
 /* « UN SEUL AGENT POUR TOUS LES DÉPÔTS » : codage, sur dépôt ou hors dépôt, et seulement à partir de deux lignes —
    sur une seule, la passe par dépôt fait exactement la même chose. Masquée, la case garde sa valeur : l'envoi ne la
    lit pas. */
