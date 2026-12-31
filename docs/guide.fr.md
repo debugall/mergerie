@@ -2015,6 +2015,10 @@ trouvé, notes de l'équipe. **Chaque chemin cité est ouvert sous le clone** ; 
 est marqué *(non vérifié)* et compté sur la carte. L'agent est créé directement : il n'a aucun effet
 tant qu'on ne le lance pas, et sa connaissance se modifie. Un **libellé** facultatif le nomme ; laissé
 vide, c'est le cartographe qui propose un nom d'après le sujet (un numéro s'ajoute s'il est déjà pris).
+Pendant la cartographie, l'agent a déjà sa carte dans la liste (*en file*, puis *en cours*), qui mène à la session ; il
+la remplace de lui-même à la fin. **Créer sans cartographier** crée l'agent tout de suite, sans appel IA : sa carte dit
+*pas encore cartographié*, et son bouton **Cartographier** lance le travail quand tu veux. Cette première carte entre en
+service sans validation.
 Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
 et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
 sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :

@@ -7,7 +7,7 @@ const { t } = i18n;
 const knowledge = require('../knowledge');
 const tasks = require('../tasks');
 const jobs = require('../../jobs');
-const { exigerApprobation, lire, parCle, repos } = require('./modele');
+const { exigerApprobation, jsonOu, lire, parCle, repos } = require('./modele');
 const { materialize } = require('./prompt');
 
 function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches = null, triggeredBy = 'manual', agentIdSur = null, workflows = false, nomDomaine = null, cli = null } = {}) {
@@ -59,7 +59,9 @@ function lancer(agent, { mode = 'ask', question = '', repoIds = null, branches =
 async function refreshKnowledge(agent, triggeredBy = 'manual', { workflows = null } = {}) {
   const carto = parCle('cartographer');
   if (!carto) throw new Error(t('agents.err.no-cartographer'));
-  await knowledge.preparerRefresh(agent);
+  const active = knowledge.versionActive(agent.id);
+  // Première carte : ni carte précédente, ni écarts, ni commits à relire.
+  if (active) await knowledge.preparerRefresh(agent);
   const perimetre = repos(agent.id);
   const repoIds = perimetre.map((r) => r.repo_id);
   // Les branches de l'agent de domaine suivent : on recarte ce qu'on avait cartographié.
@@ -72,7 +74,7 @@ async function refreshKnowledge(agent, triggeredBy = 'manual', { workflows = nul
     triggeredBy,
     // La `task` porte l'agent de DOMAINE : c'est sur sa carte que la mise à jour doit apparaître.
     agentIdSur: agent.id,
-    workflows: workflows == null ? !!(knowledge.versionActive(agent.id) || {}).workflows_json : !!workflows,
+    workflows: workflows == null ? !!(active ? active.workflows_json : jsonOu(agent.defaults_json, {}).workflows) : !!workflows,
   });
 }
 

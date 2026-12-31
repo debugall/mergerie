@@ -18,7 +18,7 @@ let chaineAttenduSource = null; // d'où vient le scénario attendu : 'jira' (le
    dépôt de l'application, et c'est justement lui qu'on veut. */
 /* `scenario` : `{ actif, attendu, attendu_source }` (l'ancien `{ verifier_id, skill }` vaut « coché, sans
    consigne ») ; `verrouille` : l'étape tests a démarré, le scénario attendu ne se modifie plus. */
-async function initChaineVerif(ids, skill = null, scenario = null, { verrouille = false } = {}) {
+async function initChaineVerif(ids, skill = null, scenario = null, { verrouille = false, verifs = null } = {}) {
   let sk = skill;
   if (typeof sk === 'string') { try { sk = JSON.parse(sk); } catch { sk = null; } }
   chaineSkillVoulu = sk && sk.name ? `${sk.repo_id}:${sk.name}` : '';
@@ -34,7 +34,7 @@ async function initChaineVerif(ids, skill = null, scenario = null, { verrouille 
   if (typeof brut === 'string') { try { brut = JSON.parse(brut); } catch { brut = []; } }
   chaineOrdre = Array.isArray(brut) ? brut.map(Number).filter(Boolean) : [];
   const filtre = $('#taskChaineFiltre'); if (filtre) filtre.value = '';
-  try { const d = await api('/verifiers'); chaineVerifiers = Array.isArray(d) ? d : (d.verifiers || []); } catch { chaineVerifiers = []; }
+  chaineVerifiers = verifs || await lireVerificateurs();
   chaineOrdre = chaineOrdre.filter((id) => chaineVerifiers.some((v) => v.id === id));
   rendreChaineVerif();
 }

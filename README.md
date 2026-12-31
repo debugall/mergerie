@@ -99,7 +99,7 @@ and what the shell exports wins over both, as everywhere with Node.
 (reviews, scores, resolution tracking, token cost, AI sessions, and a browsable fictional repository behind
 "View diff") into an isolated `data-demo/`, then launches the tool on it in dry-run — no forge connection,
 no token required. On the **Agents** side it carries the three shipped agents, two **domain agents** with
-their editable subject and versioned knowledge — one version awaiting validation, one unverified path, one reported gap — and a
+their editable subject and versioned knowledge (mapped at creation or later) — one version awaiting validation, one unverified path, one reported gap — and a
 run triggered by a **schedule** that rewrote a note page. One coding session carries **three iterations, the
 last one with its diff**, and the local repo session likewise, so the per-follow-up diff is
 visible on both sides without an agent. A second local repo session shows the optional git flow — its

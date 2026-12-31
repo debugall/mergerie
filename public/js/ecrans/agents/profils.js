@@ -91,6 +91,7 @@ function prochainRunHtml(a) {
 function agentKnowledgeHtml(a) {
   if (!a.is_domain) return '';
   const k = a.knowledge;
+  if (!k) return `<div class="agent-knowledge"><span class="agent-k-signal">${esc(tr('agents.card.unmapped'))}</span></div>`;
   /* UNE LIGNE DISCRÈTE, PAS UNE RANGÉE DE BADGES : version, taille et âge sont des repères, pas des
      alertes. Seuls les signaux qui demandent un geste (chemins non vérifiés, trous, version à
      valider) gardent une couleur — en texte, sans pastille pleine. */
@@ -145,8 +146,8 @@ function agentCardHtml(a) {
     <div class="agent-actions">
       <button class="btn btn-sm btn-agent-ask" data-id="${a.id}" data-tip="${esc(tr('agents.tip.ask'))}"><svg class="ico ico-sm"><use href="#i-search"/></svg>${esc(tr('agents.btn.ask'))}</button>
       ${peutCoder ? `<button class="btn btn-sm btn-agent-code" data-id="${a.id}" data-tip="${esc(tr('agents.tip.code'))}"><svg class="ico ico-sm"><use href="#i-bot"/></svg>${esc(tr('agents.btn.code'))}</button>` : ''}
-      ${a.is_domain ? `<button class="btn btn-sm btn-agent-knowledge" data-id="${a.id}" data-tip="${esc(tr('agents.tip.knowledge'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('agents.btn.knowledge'))}</button>` : ''}
-      ${a.is_domain ? `<button class="btn btn-sm btn-agent-refresh" data-id="${a.id}" data-tip="${esc(tr('agents.tip.refresh'))}"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>${esc(tr('agents.btn.refresh'))}</button>` : ''}
+      ${a.is_domain && a.knowledge ? `<button class="btn btn-sm btn-agent-knowledge" data-id="${a.id}" data-tip="${esc(tr('agents.tip.knowledge'))}"><svg class="ico ico-sm"><use href="#i-doc"/></svg>${esc(tr('agents.btn.knowledge'))}</button>` : ''}
+      ${a.is_domain ? `<button class="btn btn-sm btn-agent-refresh" data-id="${a.id}" data-tip="${esc(tr(a.knowledge ? 'agents.tip.refresh' : 'agents.tip.map'))}"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>${esc(tr(a.knowledge ? 'agents.btn.refresh' : 'agents.domain.start'))}</button>` : ''}
       ${(a.knowledge && a.knowledge.pending_version) ? `<button class="btn btn-sm btn-agent-review" data-id="${a.id}" data-tip="${esc(tr('agents.tip.review'))}"><svg class="ico ico-sm"><use href="#i-check"/></svg>${esc(tr('agents.btn.review'))}</button>` : ''}
       <span class="spacer"></span>
       <button class="btn btn-sm btn-agent-runs" data-id="${a.id}" data-tip="${esc(tr('agents.tip.runs'))}">${esc(tr('agents.btn.runs'))}</button>
@@ -189,21 +190,41 @@ function resumeApprobationAgent(x) {
   ];
 }
 
+/* L'AGENT QUI SE PRÉPARE a sa carte tout de suite : le nom choisi, son sujet, et la porte vers la session qui le fabrique.
+   La vraie carte la remplace à la fin du run (`transverse/jobs/statut.js` recharge la liste). */
+let cartographies = [];
+async function chargerCartographies() {
+  try { cartographies = await api('/agents/domain/en-cours'); } catch { cartographies = []; }
+}
+function cartographieHtml(c) {
+  const nom = c.name || tr('agents.carto.sans-nom');
+  return `<div class="card agent-card agent-carto" data-carto="${c.task_id}" data-cherche="${esc(`${nom} ${c.subject}`.toLowerCase())}">
+    <div class="agent-head">
+      <strong>${esc(nom)}</strong>
+      <span class="badge">${esc(tr('agents.card.domain'))}</span>
+      <span class="spacer"></span>
+      <button type="button" class="badge-statut st-${c.queued ? 'new' : 'running'}" data-go-session="${c.task_id}" data-go-kind="explore"
+        title="${esc(tr('agents.carto.voir'))}">${esc(tr(c.queued ? 'agents.carto.en-file' : 'agents.carto.en-cours'))}</button>
+    </div>
+    <div class="muted agent-desc">${esc(c.subject)}</div>
+  </div>`;
+}
+
 async function loadAgentList() {
   const box = $('#agentList');
   if (!box) return;
   patienter(box, 3);
-  await Promise.all([chargerAgents(), loadRepoOptions()]);
+  await Promise.all([chargerAgents(), loadRepoOptions(), chargerCartographies()]);
   const warn = $('#agentListCopilotWarn');
   if (warn) warn.hidden = !agentBackendCourant || agentBackendCourant === 'claude';
-  if (!agents.length) {
+  if (!agents.length && !cartographies.length) {
     box.innerHTML = emptyState({
       icon: 'zap', title: esc(tr('agents.empty')), text: esc(tr('agents.empty-hint')),
       actions: [{ act: 'new-domain', label: esc(tr('agents.btn.new-domain')), primary: true }],
     });
     return;
   }
-  box.innerHTML = agents.map(agentCardHtml).join('')
+  box.innerHTML = cartographies.map(cartographieHtml).join('') + agents.map(agentCardHtml).join('')
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.no-match'))}</div>`;
   rendreComboDepotAgents();
   filtrerAgents();
@@ -217,7 +238,8 @@ function filtrerAgents() {
   $$('#agentList .agent-card').forEach((el) => {
     const a = agentDe(el.dataset.id) || { repos: [], scope_kind: 'all_repos' };
     const okTexte = !q || el.dataset.cherche.includes(q);
-    const okDepot = !agentFiltreDepot || a.scope_kind === 'all_repos'
+    // Une carte en préparation n'a pas encore de dépôts connus : seul le texte la filtre.
+    const okDepot = !agentFiltreDepot || !!el.dataset.carto || a.scope_kind === 'all_repos'
       || a.repos.some((r) => String(r.repo_id) === String(agentFiltreDepot));
     el.hidden = !(okTexte && okDepot);
     if (!el.hidden) visibles += 1;
@@ -249,8 +271,11 @@ function rendreComboDepotAgents() {
    différent de celui du badge qu'on vient de cliquer. */
 const agesCharges = new Map();
 
+let tourAges = 0;
 async function chargerAges() {
+  const tour = ++tourAges;   // la liste redessinée relance la lecture : l'ancienne s'arrête au lieu de doubler
   for (const el of $$('#agentList [data-agent-age]')) {
+    if (tour !== tourAges) return;
     const id = Number(el.dataset.agentAge);
     try {
       const lignes = await api(`/agents/${id}/age`);

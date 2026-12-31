@@ -27,8 +27,10 @@ let repoOptions = [];          // dépôts disponibles pour les sélecteurs
    ne charge que les dépôts (la modale de session, Git → Actions) n'en montrait aucune tant qu'on n'était pas passé
    par les réglages dans la même page. */
 async function loadRepoOptions() {
-  try { repoOptions = await api('/repos'); } catch { repoOptions = []; }
-  await loadGroupeOptions();
+  await Promise.all([
+    api('/repos').then((l) => { repoOptions = l; }).catch(() => { repoOptions = []; }),
+    loadGroupeOptions(),
+  ]);
   return repoOptions;
 }
 

@@ -41,7 +41,8 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     idFront = (await app.api('POST', '/api/repos', { url: d2.url, project: 'groupe/webapp-front' })).body.id;
 
     navigateur = await lancerNavigateur();
-    page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    // Un contexte nommé : « deux onglets » en ouvre un second dedans.
+    page = await (await navigateur.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
   });
@@ -569,6 +570,98 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await page.locator('#agentSave').click();
     await page.waitForSelector('#agentModal', { state: 'hidden' });
     assert.equal((await app.api('GET', `/api/agents/${autre.id}`)).body.is_domain, false);
+  });
+
+  /* CRÉER MAINTENANT, CARTOGRAPHIER PLUS TARD : l'agent est là tout de suite, sans session ; sa première carte entre
+     en service sans validation, et la liste se met à jour toute seule à la fin du run. */
+  test('créer sans cartographier, puis lancer la carte depuis la liste', async () => {
+    await allerAgents();
+    const avant = (await app.api('GET', '/api/tasks')).body.length;
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    await page.locator('#domainName').fill('Plus tard');
+    await page.locator('#domainSubject').fill('les notifications, à cartographier plus tard');
+    await page.locator('#domainLater').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+    const carte = page.locator('#agentList .agent-card', { hasText: 'Plus tard' }).first();
+    await carte.waitFor();
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+    const a = await lire();
+    assert.equal(a.is_domain, true);
+    assert.equal(a.knowledge, null);
+    assert.equal((await app.api('GET', '/api/tasks')).body.length, avant, 'aucune session lancée');
+    assert.match(await carte.locator('.agent-knowledge').innerText(), /pas encore cartographié/);
+    assert.equal(await carte.locator('.btn-agent-knowledge').count(), 0);
+    assert.match(await carte.locator('.btn-agent-refresh').innerText(), /Cartographier/);
+
+    await carte.locator('.btn-agent-refresh').click();
+    // Sans changer d'onglet : c'est la fin du job qui recharge la liste.
+    await page.waitForFunction((id) => {
+      const c = document.querySelector(`#agentList:not(.en-relecture) .agent-card[data-id="${id}"]`);
+      return c && c.querySelector('.btn-agent-knowledge');
+    }, a.id, { timeout: 120000 });
+    const fin = await lire();
+    assert.equal(fin.knowledge.version, 1);
+    assert.equal(fin.knowledge.status, 'active', 'la première carte n’attend pas de validation');
+    assert.equal(fin.scope_kind, 'repos');
+    const v = (await app.api('GET', `/api/agents/${a.id}/knowledge/1`)).body;
+    assert.ok(v.carte, 'la case « workflows » cochée à la création a été gardée');
+  });
+
+  test('un agent en préparation a sa carte, qui mène à sa session', async () => {
+    const jobs = require('../src/jobs'); // eslint-disable-line global-require
+    const carto = (await app.api('GET', '/api/agents')).body.find((x) => x.builtin_key === 'cartographer');
+    const id = Number(app.db.prepare(`INSERT INTO task (repo_id, branch, kind, prompt, status, agent_id, agent_question, agent_domain_name, created_at, updated_at)
+      VALUES (?, '', 'explore', 'p', 'new', ?, 'les paiements', 'Paiements', '2026-01-01', '2026-01-01')`).run(idApi, carto.id).lastInsertRowid);
+    assert.deepEqual((await app.api('GET', '/api/agents/domain/en-cours')).body, [], 'sans job, rien ne se prépare');
+    const vrai = jobs.jobEnCoursPour;
+    jobs.jobEnCoursPour = (x) => (Number(x) === id ? { enFile: true } : vrai(x));
+    try {
+      await allerAgents();
+      const carte = page.locator(`#agentList [data-carto="${id}"]`);
+      await carte.waitFor();
+      assert.match(await carte.innerText(), /Paiements[\s\S]*en file[\s\S]*les paiements/);
+      assert.equal(await carte.locator('[data-go-session]').getAttribute('data-go-session'), String(id));
+    } finally {
+      jobs.jobEnCoursPour = vrai;
+      app.db.prepare('DELETE FROM task WHERE id = ?').run(id);
+    }
+  });
+
+  /* DEUX ONGLETS : six connexions par adresse, tous onglets confondus. Les lectures lentes n'en prennent que trois. */
+  test('deux onglets : trois appels lents au plus à la fois, et « Coder » ne lit les vérificateurs qu’une fois', async () => {
+    const ctx = page.context();
+    const autre = await ctx.newPage();
+    await autre.goto(app.base);
+    await autre.waitForFunction(() => typeof api === 'function' && document.readyState === 'complete');
+    let enVol = 0; let max = 0; let total = 0; const attente = [];
+    await ctx.route('**/api/me', async (route) => {
+      total += 1; enVol += 1; max = Math.max(max, enVol);
+      await new Promise((r) => { attente.push(r); });
+      enVol -= 1;
+      await route.fulfill({ json: {} });
+    });
+    const lancer = (p) => p.evaluate(() => { window.lents = Promise.all([1, 2, 3, 4].map(() => api('/me'))); });
+    try {
+      await lancer(page); await lancer(autre);
+      await attendreServeur(async () => attente.length === 3, 'trois appels lents partis');
+      let lectures = 0;
+      const compter = (r) => { if (/\/api\/verifiers$/.test(r.url())) lectures += 1; };
+      await allerAgents();
+      page.on('request', compter);
+      await page.locator('#agentList .agent-card', { hasText: 'Plus tard' }).first().locator('.btn-agent-code').click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      page.off('request', compter);
+      assert.equal(lectures, 1);
+      await page.evaluate(() => closeTaskModal());
+      await attendreServeur(async () => { while (attente.length) attente.shift()(); return total >= 8 && enVol === 0; }, 'tous sont passés');
+      await Promise.all([page, autre].map((p) => p.evaluate(() => window.lents)));
+      assert.equal(max, 3);
+    } finally {
+      while (attente.length) attente.shift()();
+      await ctx.unroute('**/api/me');
+      await autre.close();
+    }
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

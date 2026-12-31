@@ -1,6 +1,6 @@
 'use strict';
 /* La modale de session : ouvrir, vérificateur, deux cases liées, seuil, sessions reprenables. */
-// @expose convDefauts, majVerificateursSession, openTaskForMr, openTaskModal
+// @expose convDefauts, lireVerificateurs, majVerificateursSession, openTaskForMr, openTaskModal
 /* ---- Modale ---- */
 let editingTaskId = null;
 let launchAfterCreate = false;
@@ -147,16 +147,16 @@ function applyKindToModal(kind) {
    un vérificateur qui n'en couvre que la moitié rendrait un vert qui ne dit rien de l'autre,
    et le proposer serait promettre un verdict qu'on ne peut pas tenir. La liste se refait donc
    à chaque changement de projets. */
-async function majVerificateursSession(choisi = null, { autoPick = true, chaine = [], chaineSkill = null, chaineScenario = null, chaineVerrouille = false } = {}) {
+const lireVerificateurs = () => api('/verifiers').then((d) => (Array.isArray(d) ? d : (d.verifiers || []))).catch(() => []);
+/* `verifs` : la liste (ou sa promesse) déjà demandée par l'appelant — une ouverture ne la lit qu'une fois. */
+async function majVerificateursSession(choisi = null, { autoPick = true, chaine = [], chaineSkill = null, chaineScenario = null, chaineVerrouille = false, verifs = null } = {}) {
   const sel = $('#taskVerifier');
   if (!sel) return;
   // À l'ouverture (pas sur un changement de projets) : la chaîne de la session, ou aucune.
-  if (choisi !== null) await initChaineVerif(chaine, chaineSkill, chaineScenario, { verrouille: chaineVerrouille });
+  const liste = await (verifs || lireVerificateurs());
+  if (choisi !== null) await initChaineVerif(chaine, chaineSkill, chaineScenario, { verrouille: chaineVerrouille, verifs: liste });
   const garde = choisi === null ? sel.value : String(choisi || '');
   const repos = readTargetRows().map((t) => t.repo_id).filter(Boolean);
-  let liste = [];
-  // La route rend un TABLEAU, pas un objet enveloppe : s'en assurer ici évite un écran vide.
-  try { const d = await api('/verifiers'); liste = Array.isArray(d) ? d : (d.verifiers || []); } catch { liste = []; }
   const couvrants = liste.filter((v) => repos.every((id) => (v.repos || []).some((r) => r.repo_id === id)));
   sel.innerHTML = `<option value="">${esc(tr('task.verifier.none'))}</option>`
     + couvrants.map((v) => `<option value="${v.id}">${esc(v.name)}</option>`).join('');
@@ -381,7 +381,11 @@ document.addEventListener('click', (e) => {
   if (champ) { champ.value = b.dataset.sesskey; champ.focus(); }
 });
 
-async function openTaskModal(kind = taskKind) {
+/* LA FENÊTRE N'APPARAÎT QU'UNE FOIS REMPLIE : chaque requête attendue avant se voit. Elles partent donc ENSEMBLE —
+   en file, avec deux onglets ouverts, chacune reprenait son tour derrière les appels lents (six connexions par
+   adresse, tous onglets confondus). `depotsCharges` : l'écran appelant vient de lire les dépôts, on ne les relit
+   pas ; `lignes` : les dépôts à poser à la place de ceux proposés ; `verifs` : la liste déjà demandée. */
+async function openTaskModal(kind = taskKind, { depotsCharges = false, lignes = null, verifs = null } = {}) {
   editingTaskId = null; launchAfterCreate = false; cleJiraDeLaSession = null; forcePushCreation = false;
   oublierRejeu();
   /* A18 — un essai n'est valable que pour LA session qu'on ouvre : sans cet oubli, la suivante
@@ -393,12 +397,15 @@ async function openTaskModal(kind = taskKind) {
   const f = $('#taskForm');
   f.reset(); resetTaskFiles(); oublierJetonsDepots();
   taskKind = kind;
-  if (kind !== 'local' && kind !== 'ask') await loadRepoOptions();
+  const verifsLus = kind === 'ask' ? null : (verifs || lireVerificateurs());
+  const defauts = defautsSession();   // gardés en mémoire : relus plus bas sans attendre
+  if (kind !== 'local' && kind !== 'ask' && !(depotsCharges && repoOptions.length)) await loadRepoOptions();
   if (kind === 'local') { localPicks = ['']; await loadLocalRoots(); }
   applyKindToModal(kind);
-  if (kind !== 'local' && kind !== 'ask') { renderTargetRows(lignesProposees(kind)); setupTaskJira(''); }
+  if (kind !== 'local' && kind !== 'ask') { renderTargetRows(lignes || lignesProposees(kind)); setupTaskJira(''); }
   if (kind === 'code') renderCtxRepoRows([]);
-  if (kind !== 'ask') await majVerificateursSession('');
+  if (kind !== 'ask') await majVerificateursSession('', { verifs: verifsLus });
+  await defauts;
   await appliquerDefautsSession(f);
   remplirSessionsAgent();
   $('#taskModalTitle').textContent = KIND_LABEL[kind].title;

@@ -306,6 +306,7 @@ async function refreshStatus() {
     if (running && job && job.id !== lastSeenJobId) {
       lastSeenJobId = job.id;   // n'est consommé qu'une fois le job RÉELLEMENT démarré
       if ($('#tab-task').classList.contains('active')) loadTasks();
+      if ($('#tab-agents').classList.contains('active') && job.kind === 'task') loadAgentList();   // « en file » → « en cours »
       if ($('#tab-review').classList.contains('active')) loadSegment(currentSeg);
     }
     if (running && job) {
@@ -334,6 +335,8 @@ async function refreshStatus() {
         // Et le brief, qui compte les MR fraîches et les rapports qui attendent une décision.
         if (briefOuvert()) loadBrief();
         if ($('#tab-task').classList.contains('active')) loadTasks();
+        // La fin d'une cartographie CRÉE un agent ; celle d'un run change la carte du sien.
+        if ($('#tab-agents').classList.contains('active') && job.kind === 'task') loadAgentList();
         // Un job fini intéresse aussi les plugins (une action Docker terminée recharge sa liste) : le bus front le dit.
         pluginsEvenements.emit('job.finished', { id: job.id, kind: job.kind, status: job.status });
         // `keep` : ne réécrit l'écran que si quelque chose d'affiché a changé.

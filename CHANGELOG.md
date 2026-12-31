@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **A domain agent can be created now and mapped later.** **Create without mapping** adds it to the list with no AI
+  call; **Map it** on its card starts the mapping whenever you want.
 - **Statistics → Quality lists the refuted findings, by pattern.** What the review wrongly claimed — refuted by
   the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
   rule** pre-fills a review rule telling the review not to raise it again.
@@ -51,6 +53,9 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Windows open right away with Mergerie in two tabs.** Slow background reads (forge, repository updates) no longer
+  use up the browser's connections, which made a click such as **Code** on an agent wait several seconds.
+- **A domain agent being mapped shows in the list at once**, and the list updates by itself when the mapping ends.
 - **Editing a domain agent shows the subject it was created from.** The new **Mapped subject** field can be corrected;
   the next knowledge update uses it.
 - **The activity icon spins while a plan is being analysed.** Running explorations and free questions now count as

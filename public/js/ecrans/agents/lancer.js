@@ -3,21 +3,22 @@
 // @expose majLigneAgentSession, oublierAgentSession, agentChoisiDansModale, detecterTrace, enqueterSurTexte, essaiAgent, lancerAgentDepuisPalette, ouvrirSessionsAgent, poserAgentRelu, poserFiltreAgent, rendreComboAgentSession, rendreComboFiltreAgent
 /* ---------- Lancer ---------- */
 
-async function agentDemander(a) {
-  await openTaskModal('explore');
+async function agentDemander(a, options = {}) {
+  await openTaskModal('explore', options);
   appliquerAgent(a);
   $('#taskPrompt').placeholder = tr('agents.ask.placeholder');
   $('#taskPrompt').focus();
 }
 
 async function agentCoder(a) {
+  const verifs = lireVerificateurs();   // part en même temps que la demande
   const r = await api(`/agents/${a.id}/run`, { method: 'POST', body: { mode: 'code' } });
   const p = r.prefill;
-  await openTaskModal('code');
+  await openTaskModal('code', {
+    depotsCharges: true, verifs, lignes: p.targets.map((x) => ({ repo_id: x.repo_id, branch: x.branch || '' })),
+  });
   appliquerAgent(a);
-  renderTargetRows(p.targets.map((x) => ({ repo_id: x.repo_id, branch: x.branch || '' })));
   $('#taskPrompt').value = p.prompt;
-  await majVerificateursSession('');
   $('#taskPrompt').focus();
 }
 
@@ -308,15 +309,15 @@ document.addEventListener('click', async (e) => {
 });
 
 async function actionAgent(b, a) {
-  if (b.classList.contains('btn-agent-ask')) return agentDemander(a);
-  if (b.classList.contains('btn-agent-code')) return agentCoder(a);
+  if (b.classList.contains('btn-agent-ask')) return busy(b, () => agentDemander(a, { depotsCharges: true }));
+  if (b.classList.contains('btn-agent-code')) return busy(b, () => agentCoder(a));
   if (b.classList.contains('btn-agent-edit')) return ouvrirAgentModal(a);
   if (b.classList.contains('btn-agent-knowledge')) return ouvrirConnaissance(a);
   if (b.classList.contains('btn-agent-review')) return ouvrirConnaissance(a, { pending: true });
   if (b.classList.contains('btn-agent-runs')) return ouvrirSessionsAgent(a);
   if (b.classList.contains('btn-agent-refresh')) {
     return busy(b, async () => {
-      try { await api(`/agents/${a.id}/knowledge/refresh`, { method: 'POST' }); toast(tr('agents.refresh.started')); refreshStatus(); }
+      try { await api(`/agents/${a.id}/knowledge/refresh`, { method: 'POST' }); toast(tr(a.knowledge ? 'agents.refresh.started' : 'agents.carto.lancee')); refreshStatus(); }
       catch (err) { toast(explainError(err.message), true); }
     });
   }
