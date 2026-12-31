@@ -774,7 +774,7 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     await app.api('PUT', `/api/agents/${a.id}/knowledge`, { content: `# Paiement\n\n> Exploration du 12/09/2026 22:49:30 · amady/mergerie (main)\n\n---\n\n## Périmètre\nTout le paiement, vu par Mergerie.\n\n## Configuration\nJeton : ${jeton}\n\n## Notes de l'équipe\nDemander à Zoé.\n` });
     const sha = 'a'.repeat(40);
     app.db.prepare('UPDATE agent_knowledge SET repos_json = ?, workflows_json = ? WHERE agent_id = ?').run(
-      JSON.stringify([{ repo_id: idApi, project: 'groupe/api-core', role: 'API | cœur', sha, paths: ["src/l'app.js"], unverified: [] }]),
+      JSON.stringify([{ repo_id: idApi, project: 'groupe/api-core', role: 'API | cœur !`id`', sha, paths: ["src/l'app.js"], unverified: [] }]),
       JSON.stringify({ workflows: [{ id: 'w', nom: 'Payer', but: 'Mergerie suit le paiement', etapes: [{ id: 'e1', titre: 'Clic "Payer"', type: 'action', preuves: [] }, { id: 'e2', titre: 'Payé ?', type: 'decision', preuves: [] }], transitions: [{ de: 'e1', vers: 'e2', async: true }] }] }), a.id);
     await allerAgents();
     await page.locator(`#agentList .agent-card[data-id="${a.id}"] .btn-agent-knowledge`).click();
@@ -786,7 +786,8 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     const md = await apercu();
     assert.match(md, /^---\nname: skill-paiement\ndescription: ".*\\"où\\".*"\n---\n/);
     assert.ok(md.includes(`git log --oneline ${sha}..HEAD -- 'src/l'\\''app.js'`));
-    assert.ok(md.includes('| groupe/api-core | API \\| cœur |'));
+    assert.ok(md.includes('| groupe/api-core | API \\| cœur `id` |'));
+    assert.ok(!md.includes('!`'), 'aucune commande lancée au chargement du skill');
     assert.match(await page.locator('#skillAlerts').innerText(), /knowledge\.md:\d+.*gitlab/);
     assert.ok(!(await page.locator('#skillAlerts').innerText()).includes(jeton), 'le secret n’est pas répété en clair');
 

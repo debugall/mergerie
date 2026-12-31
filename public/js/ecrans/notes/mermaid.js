@@ -55,6 +55,30 @@ function mermaidExterne(source) {
     .some((l) => l.includes('\\') || [...l.matchAll(/([a-z-]+)\s*\(/gi)].some((m) => !/^(rgba?|hsla?)$/i.test(m[1])));
 }
 
+/* UN `;` OU UN `#` DANS UN MESSAGE DE SÉQUENCE. Mermaid lit le premier comme une fin d'instruction, le second comme un
+   commentaire : une phrase ordinaire écrite par un agent casse alors tout le diagramme. On les remplace par leur
+   entité, dans le TEXTE seulement (après le `:`, ou après le mot-clé d'un bloc). Rend `null` s'il n'y a rien à réparer. */
+function sequenceReparee(source) {
+  if (!/^\s*sequenceDiagram\b/m.test(source)) return null;
+  const texte = (s) => s.replace(/\s*;\s*$/, '').replace(/#\w+;|[;#]/g, (x) => (x === ';' ? '#59;' : x === '#' ? '#35;' : x));
+  const sortie = source.split('\n').map((l) => {
+    const m = l.match(/^(\s*(?:(?:alt|else|opt|loop|par|and|critical|option|break|title)\s|(?:participant|actor)\s.*?\sas\s|(?!%%)[^:;#]*:))(.*)$/);
+    return m ? m[1] + texte(m[2]) : l;
+  }).join('\n');
+  return sortie === source ? null : sortie;
+}
+
+/* On ne répare qu'APRÈS un échec : un `;` qui sépare vraiment deux instructions reste compris comme tel. Si la réparation
+   ne suffit pas, c'est l'erreur de la source d'origine qu'on montre — ses numéros de ligne sont ceux qu'on lit. */
+async function dessinerMermaid(mermaid, source) {
+  const rendre = (s) => { mermaidSeq += 1; return mermaid.render(`mmd-${mermaidSeq}`, s); };
+  try { return await rendre(source); } catch (e) {
+    const reparee = sequenceReparee(source);
+    if (!reparee) throw e;
+    try { return await rendre(reparee); } catch { throw e; }
+  }
+}
+
 let mermaidSeq = 0;
 async function rendreMermaid() {
   const blocs = [...document.querySelectorAll('[data-mermaid]:not([data-mermaid-done])')];
@@ -85,8 +109,7 @@ async function rendreMermaid() {
     if (!source.trim()) continue;
     if (mermaidExterne(source)) { marquerMermaidKo(bloc, tr('notes.mermaid.external')); continue; }
     try {
-      mermaidSeq += 1;
-      const { svg } = await mermaid.render(`mmd-${mermaidSeq}`, source);
+      const { svg } = await dessinerMermaid(mermaid, source);
       /* La source reste dans le DOM, cachée : c'est elle qu'on relit quand le diagramme est
          faux, et c'est elle que le prochain rendu (changement de thème) réutilisera. */
       pre.hidden = true;

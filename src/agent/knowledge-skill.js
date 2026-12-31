@@ -24,27 +24,36 @@ const descriptionSkill = (s) => uneLigne(String(s || '').replace(/[<>]/g, ' ')).
 
 /* ---------- Les notes de l'équipe ---------- */
 
-const RE_NOTES = /^(#{1,6})\s+.*(notes de l['’]équipe|team notes)/i;
-/* Le texte sans ses sections de notes, et ce qu'on en a retiré. Plus large que `knowledge.section` : un titre retouché,
-   d'un autre niveau, doit partir aussi. Un `#` dans un bloc de code n'est pas un titre et ne termine pas la section. */
+const RE_NOTES = /^ {0,3}(?:(#{1,6})\s+.*(?:notes de l['’]équipe|team notes)|[*_]*(?:notes de l['’]équipe|team notes)[*_\s:]*$)/i;
+const lignesDe = (md) => String(md || '').split(/\r\n?|\n/);      // un `\r` resté en bout de ligne cacherait les clôtures
+/* Les clôtures de code, comme CommonMark : trois espaces au plus devant, aucun accent grave dans l'étiquette, et une
+   fermeture ne porte pas d'étiquette. Ouverte derrière une puce ou un `>`, elle se ferme avec le retrait de son contenu.
+   Rend l'état après la ligne (`null` : hors code). */
+function clotureApres(etat, l) {
+  if (etat) {
+    const c = l.match(etat.imbriquee ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^ {0,3}(`{3,}|~{3,})\s*$/);
+    return c && c[1][0] === etat.marque[0] && c[1].length >= etat.marque.length ? null : etat;
+  }
+  const c = l.match(/^ {0,3}((?:(?:[-*+>]|\d+[.)])\s*)*)(`{3,}|~{3,})(.*)$/);
+  if (!c || (c[2][0] === '`' && c[3].includes('`'))) return null;
+  return { marque: c[2], imbriquee: Boolean(c[1]) };
+}
+/* Le texte sans ses sections de notes, et s'il y en avait. Plus large que `knowledge.section` : un titre retouché,
+   d'un autre niveau, en gras, doit partir aussi. DANS LE DOUTE ON RETIRE : le titre des notes compte même dans un bloc de
+   code (une clôture jamais fermée les laisserait sortir), alors que seul un titre
+   collé à la marge, hors code, termine la section. */
 function separerNotes(md) {
   const garde = []; const notes = [];
   let niveau = 0; let cloture = null;
-  for (const l of String(md || '').split('\n')) {
-    const c = l.match(/^\s*(`{3,}|~{3,})/);
-    const dansCode = cloture !== null;
-    if (c && !dansCode) cloture = c[1];
-    else if (c && c[1][0] === cloture[0] && c[1].length >= cloture.length) cloture = null;
-    const titre = !dansCode && !c && l.match(/^(#{1,6})\s/);
-    if (titre) {
-      const n = l.match(RE_NOTES);
-      if (n && !(niveau && titre[1].length > niveau)) niveau = titre[1].length;
-      else if (niveau && titre[1].length <= niveau) niveau = 0;
-    }
+  for (const l of lignesDe(md)) {
+    const n = l.match(RE_NOTES);
+    const titre = !cloture && l.match(/^(#{1,6})\s/);
+    if (n && !niveau) { niveau = n[1] ? n[1].length : 2; cloture = null; }
+    else if (niveau && titre && titre[1].length <= niveau) niveau = n ? titre[1].length : 0;
+    cloture = clotureApres(cloture, l);
     (niveau ? notes : garde).push(l);
   }
-  const ecrit = notes.some((l) => l.trim() && !RE_NOTES.test(l));
-  return { sans: garde.join('\n'), aDesNotes: ecrit };
+  return { sans: garde.join('\n'), aDesNotes: notes.some((l) => l.trim() && !RE_NOTES.test(l)) };
 }
 
 /* ---------- Le nom de l'application ---------- */
@@ -63,10 +72,10 @@ const neutre = (s) => String(s == null ? '' : s)
   });
 function sansApp(md) {
   let cloture = null;
-  return String(md || '').replace(RE_ENTETE, '').split('\n').map((l) => {
-    const c = l.match(/^\s*(`{3,}|~{3,})/);
-    if (c) { if (!cloture) cloture = c[1]; else if (c[1][0] === cloture[0] && c[1].length >= cloture.length) cloture = null; return l; }
-    if (cloture || !APP.test(l)) return l;
+  return lignesDe(lignesDe(md).join('\n').replace(RE_ENTETE, '')).map((l) => {
+    const avant = cloture;
+    cloture = clotureApres(cloture, l);
+    if (avant || cloture || !APP.test(l)) return l;
     // Les morceaux impairs sont du code en ligne.
     return l.split(/(`[^`]*`)/).map((x, i) => (i % 2 ? x : neutre(x))).join('');
   }).join('\n');
@@ -79,6 +88,17 @@ const wfNeutre = (v) => (Array.isArray(v) ? v.map(wfNeutre) : v && typeof v === 
 /* ---------- Les fichiers ---------- */
 
 const apostrophes = (p) => `'${String(p).replace(/[\r\n]/g, '').replace(/'/g, "'\\''")}'`;
+/* `!` suivi d'un accent grave, dans un SKILL.md, fait EXÉCUTER la commande au chargement. Le rôle, le sujet ou un chemin
+   viennent d'un agent qui a lu des dépôts : aucune de ces formes ne doit sortir, d'où qu'elle vienne. */
+function sansCommande(md) {
+  let avant; let s = String(md);
+  // Jusqu'à stabilité : retirer un `!` peut recoller des accents graves et recréer une forme interdite.
+  do {
+    avant = s;
+    s = s.replace(/!+(?=`)/g, '').replace(/(`{3,}|~{3,})(?:[ \t]*!)+/g, '$1');
+  } while (s !== avant);
+  return s;
+}
 const cellule = (s) => uneLigne(s).replace(/\|/g, '\\|');
 
 /* Ce qui a bougé depuis : la commande, dépôt par dépôt. Sans commit connu, on le dit plutôt que d'en inventer un. */
@@ -86,14 +106,14 @@ function fraicheur(repos) {
   return repos.map((r) => {
     const sha = /^[0-9a-f]{7,64}$/i.test(String(r.sha || '')) ? r.sha : null;
     if (!sha) return `- **${uneLigne(r.project)}** — ${t('agents.skill.md.no-sha')}`;
-    const chemins = (r.paths || []).filter(Boolean);
+    const chemins = (r.paths || []).filter((p) => p && !/[`\r\n]/.test(p));
     const cible = chemins.length && chemins.length <= MAX_CHEMINS ? ` -- ${chemins.map(apostrophes).join(' ')}` : '';
     return `- **${uneLigne(r.project)}** — ${t('agents.skill.md.written-at', { sha: sha.slice(0, 10) })}\n\n  \`\`\`bash\n  git log --oneline ${sha}..HEAD${cible}\n  \`\`\``;
   }).join('\n');
 }
 
 function skillMd({ nom, description, agent, repos, avecWorkflows, nonVerifies }) {
-  return [
+  return sansCommande([
     '---', `name: ${nom}`,
     `description: ${JSON.stringify(description)}`,      // une chaîne JSON est une chaîne YAML valide, « : » compris
     '---', '',
@@ -109,7 +129,7 @@ function skillMd({ nom, description, agent, repos, avecWorkflows, nonVerifies })
     // Aucune date : le skill est un fichier versionné, et le commit d'origine dit mieux ce qui a changé.
     ...(repos.length ? [`## ${t('agents.skill.md.age-head')}`, '', t('agents.skill.md.age'), '', fraicheur(repos), ''] : []),
     ...(nonVerifies ? [t('agents.skill.md.unverified', { n: nonVerifies, count: nonVerifies }), ''] : []),
-  ].join('\n');
+  ].join('\n'));
 }
 
 // Un libellé Mermaid entre guillemets : ce qui le fermerait ou serait lu comme du HTML est remplacé.
@@ -189,4 +209,4 @@ function construire(agent, numero, opts) {
   return { nom: `${p.nom}.zip`, buffer: zipper(p.fichiers.map((f) => ({ nom: f.nom, data: Buffer.from(f.texte, 'utf8') }))) };
 }
 
-module.exports = { preparer, construire, separerNotes, nomSkill, sansApp };
+module.exports = { preparer, construire, separerNotes, nomSkill, sansApp, sansCommande };
