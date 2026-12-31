@@ -83,9 +83,20 @@ try { db.exec('ALTER TABLE criteria_check ADD COLUMN instruction TEXT'); } catch
 /* L'origine d'une MR (`SQL_ORIGINE` : la session d'un dépôt et d'une branche) se cherche pour chaque MR ouverte dès
    qu'une liste existe : sans cet index, chaque recherche parcourait toute la table. */
 db.exec('CREATE INDEX IF NOT EXISTS idx_task_target_repo_branch ON task_target(repo_id, branch, id)');
-/* Les vérifications qui n'ont pas fini : quelques lignes au plus. Le bilan des critères s'en sert de filigrane (une qui
-   finit change ce que disent les têtes) sans parcourir la table. */
-db.exec("CREATE INDEX IF NOT EXISTS idx_verification_en_cours ON verification(id) WHERE status IN ('queued','running')");
+/* LE FILIGRANE DES VERDICTS RETENUS (`criteres-faits.retenusEnCache`) : un compteur que TOUTE écriture sur les
+   vérifications et les épreuves fait avancer — création, fin, réécriture par un import, suppression par une purge. Tenu
+   par des déclencheurs, il ne dépend d'aucun chemin de code : un cache invalidé par le code oublierait le suivant.
+   Recréés à chaque démarrage, comme ceux du stockage (`17-store.js`) : un corps d'une version antérieure ne reste pas. */
+db.exec('DROP INDEX IF EXISTS idx_verification_en_cours');
+db.exec('CREATE TABLE IF NOT EXISTS criteria_watermark (id INTEGER PRIMARY KEY CHECK (id = 1), rev INTEGER NOT NULL DEFAULT 0)');
+db.exec('INSERT OR IGNORE INTO criteria_watermark (id, rev) VALUES (1, 0)');
+for (const table of ['verification', 'verifier_probe', 'verifier_probe_item']) {
+  for (const evenement of ['INSERT', 'UPDATE', 'DELETE']) {
+    const nom = `trg_crit_rev_${table}_${evenement.toLowerCase()}`;
+    db.exec(`DROP TRIGGER IF EXISTS ${nom}`);
+    db.exec(`CREATE TRIGGER ${nom} AFTER ${evenement} ON ${table} BEGIN UPDATE criteria_watermark SET rev = rev + 1 WHERE id = 1; END`);
+  }
+}
 db.exec('CREATE INDEX IF NOT EXISTS idx_criteria_check_task ON criteria_check(task_id, id)');
 
 db.exec(`CREATE TABLE IF NOT EXISTS criterion_verdict (

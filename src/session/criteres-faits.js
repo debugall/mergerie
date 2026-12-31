@@ -148,25 +148,27 @@ function retenusDe(check, liste, faits = null) {
 
 /* LES VERDICTS RETENUS, EN CACHE. Les recalculer coûte deux parcours `instr` de `verification` par tête, et la liste des
    sessions, l'en-tête de chaque MR et la fenêtre (toutes les 2 s) les redemandent sans que rien n'ait bougé. Ils ne
-   dépendent que de la lecture (ses têtes sont figées), de ses épreuves et des vérifications : l'empreinte réunit
-   l'état de la lecture, l'avancement de ses épreuves, la dernière vérification créée et celles qui n'ont pas fini
-   (index partiel : quelques lignes). Une vérification créée, finie ou importée change l'empreinte ; le calcul exact
-   reste le seul juge — jamais un résumé figé à l'instant du verdict, qui ignorerait une épreuve ou un test vu vert
-   après coup. */
+   dépendent que de la lecture (ses têtes sont figées), de sa liste, de ses épreuves et des vérifications. L'empreinte :
+   - la lecture ET ce qui la distingue d'une autre au même identifiant (SQLite réutilise le dernier rowid supprimé) —
+     sa liste, son porteur, ses dates, ses têtes — et chaque critère (ligne, mode, vérificateur, dépôt) ;
+   - `criteria_watermark.rev`, qu'avance toute écriture sur les vérifications et les épreuves, par déclencheurs
+     (`52-criteres.js`) : création, fin, import, purge.
+   Le calcul exact reste le seul juge — jamais un résumé figé à l'instant du verdict, qui ignorerait une épreuve ou un
+   test vu vert après coup. */
 const CACHE_MAX = 500;
 const cacheRetenus = new Map();
 function empreinteRetenus(check, liste) {
-  const verifs = db.prepare('SELECT MAX(id) m FROM verification').get().m || 0;
-  const enCours = (db.prepare("SELECT group_concat(id) ids FROM verification WHERE status IN ('queued','running')").get() || {}).ids || '';
-  const epreuves = parse(check.probe_ids_json, []).map((id) => {
-    const p = db.prepare('SELECT status FROM verifier_probe WHERE id = ?').get(id);
-    const n = db.prepare("SELECT COUNT(*) n FROM verifier_probe_item WHERE probe_id = ? AND outcome <> 'pending'").get(id).n;
-    return `${id}:${p ? p.status : '-'}:${n}`;
-  });
-  return JSON.stringify([check.id, check.status, liste.map((c) => `${c.cid}:${c.repo_id || ''}`), epreuves, verifs, enCours]);
+  const rev = (db.prepare('SELECT rev FROM criteria_watermark WHERE id = 1').get() || {}).rev;
+  if (rev == null) return null;   // filigrane absent : pas de cache
+  return JSON.stringify([
+    check.id, check.set_id, check.task_id, check.mr_id, check.created_at, check.finished_at, check.status, check.heads_json, check.probe_ids_json,
+    liste.map((c) => [c.id, c.cid, c.proof_mode, c.verifier_id || null, c.repo_id || null]),
+    rev,
+  ]);
 }
 function retenusEnCache(check, liste) {
   const cle = empreinteRetenus(check, liste);
+  if (!cle) return retenusDe(check, liste);
   const vu = cacheRetenus.get(cle);
   if (vu) return vu;
   const r = retenusDe(check, liste);
