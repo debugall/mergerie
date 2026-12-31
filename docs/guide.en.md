@@ -1972,7 +1972,7 @@ turns it into a readable page.
 `.claude/skills/`: a short `SKILL.md` (when to use it, the repositories, the git command showing what changed since),
 with the full knowledge and its workflows alongside. The name and description can be edited — the description decides
 when the tool loads the skill — and every file can be read before downloading. The *Team notes* only go in if you tick
-the box, and anything that looks like a secret is reported with its file and line. The skill does not name
+the box (if they contain a code block, whatever follows them is left out too, and the screen says so), and anything that looks like a secret is reported with its file and line. The skill does not name
 Mergerie, except in quoted code or when Mergerie is a repository of the subject: the screen says so. It is a copy: after updating the
 knowledge, export again. A version waiting for validation cannot be exported.
 

@@ -34,6 +34,7 @@ function montrerSkill(d) {
   if (skillFichier >= d.fichiers.length) skillFichier = 0;
   $('#skillFiles').innerHTML = d.fichiers.map((f, i) => `<button type="button" class="btn btn-sm" data-skill-file="${i}" aria-pressed="${i === skillFichier}">${esc(f.nom.split('/').slice(1).join('/'))}</button>`).join('');
   $('#skillPreview').textContent = d.fichiers[skillFichier].texte;
+  $('#skillCoupe').hidden = !d.coupe;
   const reste = d.mentions || [];
   $('#skillMentions').hidden = !reste.length;
   $('#skillMentions').textContent = reste.length ? tr('agents.skill.mentions', {

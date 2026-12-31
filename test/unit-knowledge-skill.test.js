@@ -12,8 +12,7 @@ let skill;
 before(() => { skill = require('../src/agent/knowledge-skill'); });
 
 test('les notes de l’équipe sortent en entier, quel que soit leur titre, et rien d’autre', () => {
-  const r = skill.separerNotes(['# Carte', '## Pièges', 'garde 1', "## 3. Notes de l'équipe (interne)", 'SECRET 1', '### Détail', 'SECRET 2',
-    '```bash', '# pas un titre', 'SECRET 3', '```', 'SECRET 4', '## Tests', 'garde 2', '### Team notes', 'SECRET 5', '### Suite', 'garde 3'].join('\n'));
+  const r = skill.separerNotes(['# Carte', '## Pièges', 'garde 1', "## 3. Notes de l'équipe (interne)", 'SECRET 1', '### Détail', 'SECRET 2', '## Tests', 'garde 2', '### Team notes', 'SECRET 5', '### Suite', 'garde 3'].join('\n'));
   assert.doesNotMatch(r.sans, /SECRET/);
   assert.match(r.sans, /garde 1[\s\S]*garde 2[\s\S]*garde 3/);
   assert.equal(r.aDesNotes, true);
@@ -57,15 +56,13 @@ test('rien, dans SKILL.md, ne peut lancer une commande au chargement', () => {
     for (const x of suites) assert.doesNotMatch(skill.sansCommande(x), /!`|`{3}[ \t]*!/, JSON.stringify(x));
   }
 });
-test('ni les fins de ligne Windows ni un bloc de code dans une puce ne referment la section des notes', () => {
-  for (const md of ['## Team notes\n```bash\n# commentaire\nSECRET\n```\nSECRET\n## Suite\ngarde',
-    '## Team notes\n- ```bash\n  # commentaire\n  SECRET\n  ```\n\n```\n# commentaire\nSECRET\n```\n## Suite\ngarde',
-    '## Team notes\n1. - ~~~\n     # x\n     SECRET\n     ~~~\n```\n# x\nSECRET\n```\n## Suite\ngarde',
-    '## Team notes\n> ```\n> # x\n> SECRET\n> ```\n   # retrait\nSECRET\n## Suite\ngarde']) {
+test('des notes qui portent du code ou du HTML emportent toute la suite, quelle que soit la forme du bloc', () => {
+  for (const bloc of ['```bash\n# x', '- ```\n  # x\n```\n# x', '> ```\n> a\n```\n# x', '-```\n# x', '1.```\n# x', '**```\n# x', '~~~\n# x\n~~~', '<pre>\n# x', '<!--\n# x']) {
     for (const fin of ['\n', '\r\n', '\r']) {
-      const { sans } = skill.separerNotes(md.replace(/\n/g, fin));
-      assert.doesNotMatch(sans, /SECRET/, JSON.stringify([md, fin]));
-      assert.match(sans, /## Suite\ngarde/, JSON.stringify([md, fin]));
+      const r = skill.separerNotes(`# Carte\ngarde\n## Team notes\n${bloc}\nSECRET\n## Suite\nSECRET`.replace(/\n/g, fin));
+      assert.equal(r.sans, '# Carte\ngarde', JSON.stringify([bloc, fin]));
+      assert.equal(r.coupe, true, 'la coupe est dite');
     }
   }
+  assert.equal(skill.separerNotes('## Tests\nx\n## Team notes\n```\nx\n```').coupe, false, 'rien après les notes : rien de perdu');
 });

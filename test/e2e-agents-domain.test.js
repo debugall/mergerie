@@ -805,6 +805,13 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     assert.doesNotMatch(JSON.stringify(parti), /\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2}/, 'aucune date');
     assert.ok(await page.locator('#skillMentions').isHidden());
 
+    assert.ok(await page.locator('#skillCoupe').isHidden());
+    const fichier = app.db.prepare('SELECT md_path FROM agent_knowledge WHERE agent_id = ?').get(a.id).md_path;
+    fs.appendFileSync(fichier, '\n```\n# x\n```\n## Suite\nperdue\n');
+    await page.locator('#skillWorkflows').click();
+    await page.waitForSelector('#skillCoupe:not([hidden])');
+    await page.locator('#skillWorkflows').click();
+
     // Un nom vide se dit, et rien ne part.
     await page.locator('#skillName').fill('!!');
     await page.waitForSelector('#skillErr:not([hidden])');

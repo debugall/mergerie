@@ -26,34 +26,33 @@ const descriptionSkill = (s) => uneLigne(String(s || '').replace(/[<>]/g, ' ')).
 
 const RE_NOTES = /^ {0,3}(?:(#{1,6})\s+.*(?:notes de l['’]équipe|team notes)|[*_]*(?:notes de l['’]équipe|team notes)[*_\s:]*$)/i;
 const lignesDe = (md) => String(md || '').split(/\r\n?|\n/);      // un `\r` resté en bout de ligne cacherait les clôtures
-/* Les clôtures de code, comme CommonMark : trois espaces au plus devant, aucun accent grave dans l'étiquette, et une
-   fermeture ne porte pas d'étiquette. Ouverte derrière une puce ou un `>`, elle se ferme avec le retrait de son contenu.
-   Rend l'état après la ligne (`null` : hors code). */
+/* L'état « dans un bloc de code » après la ligne (`null` : hors code). Sert à ne pas réécrire du code cité, pas à filtrer. */
 function clotureApres(etat, l) {
-  if (etat) {
-    const c = l.match(etat.imbriquee ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^ {0,3}(`{3,}|~{3,})\s*$/);
-    return c && c[1][0] === etat.marque[0] && c[1].length >= etat.marque.length ? null : etat;
-  }
-  const c = l.match(/^ {0,3}((?:(?:[-*+>]|\d+[.)])\s*)*)(`{3,}|~{3,})(.*)$/);
-  if (!c || (c[2][0] === '`' && c[3].includes('`'))) return null;
-  return { marque: c[2], imbriquee: Boolean(c[1]) };
+  const c = l.match(/^\s*(`{3,}|~{3,})(.*)$/);
+  if (!c) return etat;
+  if (!etat) return c[1][0] === '`' && c[2].includes('`') ? null : c[1];
+  return c[1][0] === etat[0] && c[1].length >= etat.length && !c[2].trim() ? null : etat;
 }
 /* Le texte sans ses sections de notes, et s'il y en avait. Plus large que `knowledge.section` : un titre retouché,
-   d'un autre niveau, en gras, doit partir aussi. DANS LE DOUTE ON RETIRE : le titre des notes compte même dans un bloc de
-   code (une clôture jamais fermée les laisserait sortir), alors que seul un titre
-   collé à la marge, hors code, termine la section. */
+   d'un autre niveau, en gras, ou pris dans un bloc de code doit partir aussi.
+   ON NE DEVINE PAS OÙ FINIT UN BLOC DE CODE : un `# commentaire` y passe pour un titre, et la suite des notes sortirait.
+   Dès que les notes portent une clôture ou du HTML, plus rien ne les termine — tout ce qui suit part, et `coupe` le dit. */
+const RE_OPAQUE = /`{3}|~{3}|<[a-z!/]/i;
 function separerNotes(md) {
   const garde = []; const notes = [];
-  let niveau = 0; let cloture = null;
+  let niveau = 0; let opaque = false; let coupe = false;
   for (const l of lignesDe(md)) {
     const n = l.match(RE_NOTES);
-    const titre = !cloture && l.match(/^(#{1,6})\s/);
-    if (n && !niveau) { niveau = n[1] ? n[1].length : 2; cloture = null; }
-    else if (niveau && titre && titre[1].length <= niveau) niveau = n ? titre[1].length : 0;
-    cloture = clotureApres(cloture, l);
+    const titre = l.match(/^(#{1,6})\s/);
+    if (niveau && titre && titre[1].length <= niveau) {
+      if (opaque) coupe = true;
+      else niveau = 0;
+    }
+    if (n && !niveau) niveau = n[1] ? n[1].length : 2;
+    if (niveau && RE_OPAQUE.test(l)) opaque = true;
     (niveau ? notes : garde).push(l);
   }
-  return { sans: garde.join('\n'), aDesNotes: notes.some((l) => l.trim() && !RE_NOTES.test(l)) };
+  return { sans: garde.join('\n'), aDesNotes: notes.some((l) => l.trim() && !RE_NOTES.test(l)), coupe };
 }
 
 /* ---------- Le nom de l'application ---------- */
@@ -192,7 +191,7 @@ function preparer(source, numero, { nom, description, notes = false, workflows =
   if (!n) throw new Error(t('agents.skill.err.name'));
   const d = description == null ? defautDescription(agent, repos) : descriptionSkill(description);
   if (!d) throw new Error(t('agents.skill.err.description'));
-  const { sans, aDesNotes } = separerNotes(v.content);
+  const { sans, aDesNotes, coupe } = separerNotes(v.content);
   const wfs = v.carte ? (estLeSujet ? v.carte.workflows : wfNeutre(v.carte.workflows)) : [];
   const avecWorkflows = Boolean(workflows && wfs.length);
   const connaissance = (md) => (estLeSujet ? md.replace(RE_ENTETE, '') : sansApp(md));
@@ -201,7 +200,7 @@ function preparer(source, numero, { nom, description, notes = false, workflows =
     { nom: `${n}/references/knowledge.md`, texte: connaissance(`${(notes ? v.content : sans).trim()}\n${ecartsMd(agent.id, v.version)}`) },
     ...(avecWorkflows ? [{ nom: `${n}/references/workflows.md`, texte: `# ${t('agents.skill.md.workflows-head')}\n\n${wfs.map(workflowMd).join('\n')}` }] : []),
   ];
-  return { nom: n, description: d, notes: aDesNotes, workflows: wfs.length, fichiers, alertes: alertesDe(fichiers), mentions: mentionsDe(fichiers) };
+  return { nom: n, description: d, notes: aDesNotes, coupe: coupe && !notes, workflows: wfs.length, fichiers, alertes: alertesDe(fichiers), mentions: mentionsDe(fichiers) };
 }
 
 function construire(agent, numero, opts) {

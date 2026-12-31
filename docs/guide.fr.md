@@ -2070,7 +2070,7 @@ l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait u
 `.claude/skills/` : un `SKILL.md` court (quand s'en servir, les dépôts, la commande git qui montre ce qui a changé
 depuis), la connaissance entière et ses workflows à côté. Le nom et la description se modifient — c'est la description
 qui décide quand l'outil charge le skill — et chaque fichier se relit avant de télécharger. Les *Notes de l'équipe* n'y
-vont que si tu coches la case, et ce qui ressemble à un secret est signalé avec son fichier et sa ligne. Le skill
+vont que si tu coches la case (si elles contiennent un bloc de code, ce qui les suit part avec elles, et l'écran le dit), et ce qui ressemble à un secret est signalé avec son fichier et sa ligne. Le skill
 ne nomme pas Mergerie, sauf dans du code cité ou si Mergerie est un dépôt du sujet : l'écran le dit. C'est une
 copie : après une mise à jour de la connaissance, réexporte. Une version à valider ne s'exporte pas.
 
