@@ -187,6 +187,8 @@ async function runReal(prompt, cwd, onLog = () => {}, meta = {}) {
       proc.tuerGroupe(child, 'SIGKILL');
       reject(new Error(t('err.cmd.timeout', { cmd: COPILOT_BIN, ms: TIMEOUT_MS })));
     }, TIMEOUT_MS);
+    // Un accent à cheval sur deux morceaux se perdait : c'est le flux qui décode.
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { stdout += d; obuf = emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; ebuf = emitLines(ebuf + d, onLog); });
     child.on('error', (e) => { clearTimeout(timer); proc.clearActive(child); reject(e); });

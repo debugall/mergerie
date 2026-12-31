@@ -963,6 +963,15 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     g('push', '-q', 'origin', ':dev');
     agentknowledge.viderCacheAge(id);
     assert.equal((await age()).commits, 5);
+    // Un « sha » venu d'ailleurs n'est jamais une option de git.
+    const piege = path.join(app.dataDir, 'piege');
+    app.db.prepare('UPDATE agent_knowledge SET repos_json = ? WHERE agent_id = ?')
+      .run(JSON.stringify([{ repo_id: repoId, project: 'groupe/age', sha: `--output=${piege}`, paths: [] }]), id);
+    agentknowledge.viderCacheAge(id);
+    assert.equal((await age()).commits, null);
+    await agentknowledge.preparerRefresh((await app.api('GET', `/api/agents/${id}`)).body);
+    assert.deepEqual(agentknowledge.prendreContexteRefresh(id).commits, []);
+    assert.deepEqual(fs.readdirSync(app.dataDir).filter((f) => f.startsWith('piege')), []);
     await app.api('DELETE', `/api/agents/${id}`); await app.api('DELETE', `/api/repos/${repoId}`);
     fs.rmSync(travail, { recursive: true, force: true });
   });

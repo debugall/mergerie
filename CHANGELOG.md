@@ -69,6 +69,7 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Accented letters no longer turn into `�` now and then in what an agent writes**, in the log or in the report.
 - **A domain agent's age is counted on the branch chosen for each repository**, as are the commits handed to its update. Both
   looked at the default branch, so a map made on another branch could look up to date when it was not.
 - **Updating a domain agent after changing its subject maps the new subject**: from scratch, set-aside repositories included. The

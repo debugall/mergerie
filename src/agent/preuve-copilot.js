@@ -166,6 +166,8 @@ function appeler(args, cwd, env) {
     proc.setActive(child);
     let out = ''; let err = '';
     const timer = setTimeout(() => { proc.tuerGroupe(child, 'SIGKILL'); resolve({ out, err, erreur: t('err.cmd.timeout', { cmd: bin, ms: TIMEOUT_MS }) }); }, TIMEOUT_MS);
+    // Un accent à cheval sur deux morceaux se perdait : c'est le flux qui décode.
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); proc.clearActive(child); resolve({ out, err, erreur: String(e.message || e) }); });

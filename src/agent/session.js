@@ -67,6 +67,8 @@ function spawnAgent({ args, cwd, env, json = false }, onLog = () => {}) {
     // Streame la sortie ligne par ligne : on voit l'agent avancer (copilot n'a pas de mode événements).
     const ev = json ? require('./sortie-copilot').lecteur(onLog) : null;
     const lignes = (buf) => { const parts = buf.split('\n'); const reste = parts.pop(); for (const p of parts) ev.ligne(p); return reste; };
+    // Un accent à cheval sur deux morceaux se perdait : c'est le flux qui décode.
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { stdout += d; obuf = ev ? lignes(obuf + d) : emitLines(obuf + d, onLog); });
     child.stderr.on('data', (d) => { stderr += d; });
     child.on('error', (e) => { clearTimeout(timer); proc.clearActive(child); reject(e); });
@@ -185,6 +187,8 @@ function runClaudeStream(args, cwd, onLog) {
         if (Array.isArray(ev.permission_denials)) denials = ev.permission_denials;
       }
     };
+    // Un accent à cheval sur deux morceaux se perdait : c'est le flux qui décode.
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { buf += d; const parts = buf.split('\n'); buf = parts.pop(); for (const p of parts) handleLine(p); });
     child.stderr.on('data', (d) => { stderr += d; });
     child.on('error', (e) => { clearTimeout(timer); proc.clearActive(child); reject(e); });

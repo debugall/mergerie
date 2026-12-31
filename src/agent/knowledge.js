@@ -513,7 +513,8 @@ async function calculerAge(agent) {
   const out = [];
   for (const r of jsonOu((v || {}).repos_json, [])) {
     const repo = r.repo_id ? db.prepare('SELECT * FROM repo WHERE id = ?').get(r.repo_id) : null;
-    if (!repo || !r.sha) { out.push({ project: r.project, commits: null, last_at: null, list: [] }); continue; }
+    // `sha` peut venir du dépôt de données partagé : un `--output=…` à sa place serait lu comme une option.
+    if (!repo || !git.estSha(r.sha)) { out.push({ project: r.project, commits: null, last_at: null, list: [] }); continue; }
     try {
       const dir = await git.ensureRepo(cfg, repo, () => {});
       const ref = await refSuivie(agent, repo, dir);
@@ -524,9 +525,9 @@ async function calculerAge(agent) {
          avec le même appel, et l'écran l'ouvre au clic. Plafonnée — une carte oubliée un an
          compte des milliers de commits, et personne n'en lit le millième. Le COMPTE, lui,
          reste exact : il vient d'un `rev-list --count`, pas de la longueur de la liste. */
-      const compte = await git.run('git', ['rev-list', '--count', `${r.sha}..${ref}`, ...bornes], { cwd: dir });
+      const compte = await git.run('git', ['rev-list', '--count', '--end-of-options', `${r.sha}..${ref}`, ...bornes], { cwd: dir });
       const n = Number(String((compte && compte.stdout) || compte || '').trim()) || 0;
-      const sortie = await git.run('git', ['log', '-n', String(MAX_COMMITS), `--format=%H%x1f%cI%x1f%an%x1f%s`, `${r.sha}..${ref}`, ...bornes], { cwd: dir });
+      const sortie = await git.run('git', ['log', '-n', String(MAX_COMMITS), `--format=%H%x1f%cI%x1f%an%x1f%s`, '--end-of-options', `${r.sha}..${ref}`, ...bornes], { cwd: dir });
       const liste = String((sortie && sortie.stdout) || '').trim().split('\n').filter(Boolean)
         .map((l) => { const [sha, at, author, subject] = l.split('\x1f'); return { sha, at, author, subject }; });
       out.push({ project: r.project, commits: n, last_at: liste.length ? liste[0].at : null, list: liste });
@@ -600,11 +601,11 @@ async function commitsDepuis(agent) {
   const out = [];
   for (const r of jsonOu((v || {}).repos_json, [])) {
     const repo = r.repo_id ? db.prepare('SELECT * FROM repo WHERE id = ?').get(r.repo_id) : null;
-    if (!repo || !r.sha) continue;
+    if (!repo || !git.estSha(r.sha)) continue;
     try {
       const dir = await git.ensureRepo(cfg, repo, () => {});
       const ref = await refSuivie(agent, repo, dir);
-      const args = ['log', '--format=%h %s (%an, %cs)', `${r.sha}..${ref}`];
+      const args = ['log', '--format=%h %s (%an, %cs)', '--end-of-options', `${r.sha}..${ref}`];
       if ((r.paths || []).length) args.push('--', ...r.paths);
       const sortie = await git.run('git', args, { cwd: dir });
       /* `git.run` résout TOUJOURS `{ stdout, stderr }`. Un repli `|| sortie` traînait ici : sur
