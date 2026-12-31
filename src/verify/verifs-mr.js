@@ -20,11 +20,18 @@ const cleVerificateur = (v) => (v.verifier_id ? `id:${v.verifier_id}` : `nom:${v
 // Au-delà, un préfiltre par MR ferait une requête trop longue : on lit tout et on trie en JS.
 const MAX_PREFILTRE = 50;
 
-/* Les commits courants des MR, par dépôt et branche source — de TOUTES les MR : la péremption d'une vérification ne
-   dépend pas de celles qu'on a demandées. */
+/* LES MR QUI DÉSIGNENT VRAIMENT UNE BRANCHE DU DÉPÔT : ouvertes, et pas venues d'un fork. Une MR de fork qui porte le
+   même nom de branche parle d'un autre dépôt ; une MR fermée ou fusionnée garde le commit d'alors, alors que Mergerie
+   réutilise une branche après une fusion (`session/apres-merge`). Ni l'une ni l'autre ne rattache ni ne périme une
+   vérification de la branche. */
+const MR_DE_BRANCHE = `SELECT id, repo_id, source_branch, current_sha FROM mr WHERE source_branch IS NOT NULL AND current_sha IS NOT NULL
+  AND COALESCE(is_fork, 0) = 0 AND COALESCE(closed_seen, 0) = 0 AND merged_at IS NULL`;
+
+/* Les commits courants de ces MR, par dépôt et branche source — de TOUTES : la péremption d'une vérification ne dépend
+   pas de celles qu'on a demandées. */
 function shasParBranche() {
   const out = new Map();
-  for (const m of db.prepare('SELECT repo_id, source_branch, current_sha FROM mr WHERE source_branch IS NOT NULL AND current_sha IS NOT NULL').all()) {
+  for (const m of db.prepare(MR_DE_BRANCHE).all()) {
     const k = `${m.repo_id}\u0000${m.source_branch}`;
     if (!out.has(k)) out.set(k, []);
     out.get(k).push(m.current_sha);
@@ -42,8 +49,12 @@ function shasParBranche() {
 function perimee(cibles, shaParMr, index = null) {
   if (estPerime(cibles, shaParMr)) return true;
   const parBranche = index || shasParBranche();
-  return (cibles || []).some((c) => c && !Number(c.mr_id) && !c.tel_quel && c.branch && c.head_sha
-    && (parBranche.get(`${Number(c.repo_id)}\u0000${c.branch}`) || []).some((sha) => sha !== c.head_sha));
+  return (cibles || []).some((c) => {
+    if (!c || Number(c.mr_id) || c.tel_quel || !c.branch || !c.head_sha) return false;
+    // À jour dès qu'une MR de la branche est au commit vu ; périmée si la branche a des MR et qu'aucune n'y est plus.
+    const shas = parBranche.get(`${Number(c.repo_id)}\u0000${c.branch}`) || [];
+    return shas.length > 0 && !shas.includes(c.head_sha);
+  });
 }
 
 /** Pour chaque MR, la dernière vérification terminée de chaque vérificateur : `Map<mrId, Map<clé, { id, cibles }>>`.
@@ -54,8 +65,7 @@ function dernieresParVerificateur(mrIds = null) {
   if (voulues && !voulues.size) return out;
   // Les MR qu'une vérification de branche peut désigner : dépôt + branche source → MR à ce commit.
   const parBranche = new Map();
-  const mrs = db.prepare('SELECT id, repo_id, source_branch, current_sha FROM mr WHERE source_branch IS NOT NULL AND current_sha IS NOT NULL').all()
-    .filter((m) => !voulues || voulues.has(m.id));
+  const mrs = db.prepare(MR_DE_BRANCHE).all().filter((m) => !voulues || voulues.has(m.id));
   for (const m of mrs) {
     const k = `${m.repo_id}\u0000${m.source_branch}`;
     if (!parBranche.has(k)) parBranche.set(k, []);

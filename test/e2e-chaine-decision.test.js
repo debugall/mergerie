@@ -103,6 +103,23 @@ describe('Chaîne de validation : ses vérifications entrent dans la décision d
     assert.equal(((await app.api('GET', `/api/tasks/${t.body.id}/chaine`)).body || {}).status, 'passed');
   });
 
+  test('une MR de fork, ou une ancienne MR fusionnée, du même nom de branche à un autre commit : rien ne change', async () => {
+    const avant = (await app.api('GET', `/api/mrs/${mrId}`)).body;
+    for (const [iid, plus] of [[7, { is_fork: 1, closed_seen: 0, merged_at: null }], [8, { is_fork: 0, closed_seen: 1, merged_at: new Date().toISOString() }]]) {
+      app.db.prepare(`INSERT INTO mr (repo_id, iid, title, source_branch, target_branch, current_sha, is_fork, closed_seen, merged_at)
+        VALUES (?, ?, 'homonyme', ?, 'main', ?, ?, ?, ?)`)
+        .run(aId, iid, cible.branch, 'c'.repeat(40), plus.is_fork, plus.closed_seen, plus.merged_at);
+    }
+    try {
+      const d = (await app.api('GET', `/api/mrs/${mrId}`)).body;
+      assert.deepEqual(d.decision.unknowns.map((x) => x.code), avant.decision.unknowns.map((x) => x.code));
+      assert.equal(d.verification.id, avant.verification.id);
+      assert.equal(d.verification.stale, false);
+    } finally {
+      app.db.prepare('DELETE FROM mr WHERE repo_id = ? AND iid IN (7, 8)').run(aId);
+    }
+  });
+
   test('un commit de plus sur la MR : la vérification de la chaîne cesse de compter', async () => {
     app.state.mrs['grp/a'][0].sha = 'e'.repeat(40);
     await app.api('POST', '/api/discover');
