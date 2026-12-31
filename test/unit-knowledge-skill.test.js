@@ -57,3 +57,15 @@ test('rien, dans SKILL.md, ne peut lancer une commande au chargement', () => {
     for (const x of suites) assert.doesNotMatch(skill.sansCommande(x), /!`|`{3}[ \t]*!/, JSON.stringify(x));
   }
 });
+test('ni les fins de ligne Windows ni un bloc de code dans une puce ne referment la section des notes', () => {
+  for (const md of ['## Team notes\n```bash\n# commentaire\nSECRET\n```\nSECRET\n## Suite\ngarde',
+    '## Team notes\n- ```bash\n  # commentaire\n  SECRET\n  ```\n\n```\n# commentaire\nSECRET\n```\n## Suite\ngarde',
+    '## Team notes\n1. - ~~~\n     # x\n     SECRET\n     ~~~\n```\n# x\nSECRET\n```\n## Suite\ngarde',
+    '## Team notes\n> ```\n> # x\n> SECRET\n> ```\n   # retrait\nSECRET\n## Suite\ngarde']) {
+    for (const fin of ['\n', '\r\n', '\r']) {
+      const { sans } = skill.separerNotes(md.replace(/\n/g, fin));
+      assert.doesNotMatch(sans, /SECRET/, JSON.stringify([md, fin]));
+      assert.match(sans, /## Suite\ngarde/, JSON.stringify([md, fin]));
+    }
+  }
+});

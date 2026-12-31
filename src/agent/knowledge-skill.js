@@ -25,23 +25,29 @@ const descriptionSkill = (s) => uneLigne(String(s || '').replace(/[<>]/g, ' ')).
 /* ---------- Les notes de l'équipe ---------- */
 
 const RE_NOTES = /^ {0,3}(?:(#{1,6})\s+.*(?:notes de l['’]équipe|team notes)|[*_]*(?:notes de l['’]équipe|team notes)[*_\s:]*$)/i;
+const lignesDe = (md) => String(md || '').split(/\r\n?|\n/);      // un `\r` resté en bout de ligne cacherait les clôtures
 /* Les clôtures de code, comme CommonMark : trois espaces au plus devant, aucun accent grave dans l'étiquette, et une
-   fermeture ne porte pas d'étiquette. Rend l'état après la ligne (`null` : hors code). */
+   fermeture ne porte pas d'étiquette. Ouverte derrière une puce ou un `>`, elle se ferme avec le retrait de son contenu.
+   Rend l'état après la ligne (`null` : hors code). */
 function clotureApres(etat, l) {
-  const c = l.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-  if (!c) return etat;
-  if (!etat) return c[1][0] === '`' && c[2].includes('`') ? null : c[1];
-  return c[1][0] === etat[0] && c[1].length >= etat.length && !c[2].trim() ? null : etat;
+  if (etat) {
+    const c = l.match(etat.imbriquee ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^ {0,3}(`{3,}|~{3,})\s*$/);
+    return c && c[1][0] === etat.marque[0] && c[1].length >= etat.marque.length ? null : etat;
+  }
+  const c = l.match(/^ {0,3}((?:(?:[-*+>]|\d+[.)])\s*)*)(`{3,}|~{3,})(.*)$/);
+  if (!c || (c[2][0] === '`' && c[3].includes('`'))) return null;
+  return { marque: c[2], imbriquee: Boolean(c[1]) };
 }
 /* Le texte sans ses sections de notes, et s'il y en avait. Plus large que `knowledge.section` : un titre retouché,
    d'un autre niveau, en gras, doit partir aussi. DANS LE DOUTE ON RETIRE : le titre des notes compte même dans un bloc de
-   code (une clôture jamais fermée les laisserait sortir), alors qu'un `#` de code ne termine pas la section. */
+   code (une clôture jamais fermée les laisserait sortir), alors que seul un titre
+   collé à la marge, hors code, termine la section. */
 function separerNotes(md) {
   const garde = []; const notes = [];
   let niveau = 0; let cloture = null;
-  for (const l of String(md || '').split('\n')) {
+  for (const l of lignesDe(md)) {
     const n = l.match(RE_NOTES);
-    const titre = !cloture && l.match(/^ {0,3}(#{1,6})\s/);
+    const titre = !cloture && l.match(/^(#{1,6})\s/);
     if (n && !niveau) { niveau = n[1] ? n[1].length : 2; cloture = null; }
     else if (niveau && titre && titre[1].length <= niveau) niveau = n ? titre[1].length : 0;
     cloture = clotureApres(cloture, l);
@@ -66,7 +72,7 @@ const neutre = (s) => String(s == null ? '' : s)
   });
 function sansApp(md) {
   let cloture = null;
-  return String(md || '').replace(RE_ENTETE, '').split('\n').map((l) => {
+  return lignesDe(lignesDe(md).join('\n').replace(RE_ENTETE, '')).map((l) => {
     const avant = cloture;
     cloture = clotureApres(cloture, l);
     if (avant || cloture || !APP.test(l)) return l;
