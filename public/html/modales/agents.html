@@ -199,11 +199,35 @@
             <button type="button" id="knowledgePublish" class="btn"><svg class="ico"><use href="#i-clip"/></svg><span data-i18n="agents.btn.publish">Publier dans les notes</span></button>
             <button type="button" id="knowledgeDrawWf" class="btn" hidden data-i18n-title="agents.wf.draw-title" title="Relance le cartographe sur ce sujet en lui demandant aussi la carte des workflows : une nouvelle version, à valider."><svg class="ico"><use href="#i-search"/></svg><span data-i18n="agents.wf.draw">Dessiner les workflows</span></button>
             <button type="button" id="knowledgeExportWf" class="btn" hidden data-i18n-title="agents.wf.export-title" title="Télécharge les workflows dans une seule page HTML, à ouvrir sans Mergerie ni réseau : mêmes diagrammes, mêmes bulles."><svg class="ico"><use href="#i-download"/></svg><span data-i18n="agents.wf.export">Exporter en HTML</span></button>
+            <button type="button" id="knowledgeExportSkill" class="btn" hidden data-i18n-title="agents.skill.btn-title" title="Télécharge cette connaissance en skill pour Claude Code ou Copilot, à donner à quelqu'un qui n'a pas Mergerie."><svg class="ico"><use href="#i-download"/></svg><span data-i18n="agents.skill.btn">Exporter en skill</span></button>
             <button type="button" id="knowledgeEditBtn" class="btn"><svg class="ico"><use href="#i-edit"/></svg><span data-i18n="ui.edit">Modifier</span></button>
             <button type="button" id="knowledgeSave" class="btn btn-primary" hidden><svg class="ico"><use href="#i-save"/></svg><span data-i18n="settings.btn.enregistrer">Enregistrer</span></button>
             <button type="button" id="knowledgeValidate" class="btn btn-primary" hidden><svg class="ico"><use href="#i-check"/></svg><span data-i18n="agents.btn.validate">Valider cette version</span></button>
         </div>
     </div>
+</div>
+
+<!-- EXPORTER EN SKILL : ce qui part, fichier par fichier, avant de télécharger. Après la connaissance, qui l'ouvre. -->
+<div id="skillModal" class="modal" hidden>
+    <form id="skillForm" class="modal-box modal-lg">
+        <h3 data-i18n="agents.skill.title">Exporter en skill</h3>
+        <p class="muted" data-i18n="agents.skill.intro">Un dossier à poser dans .claude/skills/ : celui du dépôt si le sujet y tient, sinon celui de ton dossier personnel. C'est une copie : elle ne suivra pas les mises à jour.</p>
+        <label><span data-i18n="agents.skill.name">Nom du skill</span>
+            <input id="skillName" type="text" maxlength="64" autocomplete="off" spellcheck="false" /></label>
+        <label><span data-i18n="agents.skill.desc">Description : c'est elle qui décide quand l'outil l'utilise</span>
+            <textarea id="skillDescription" rows="3" maxlength="1024"></textarea></label>
+        <label class="inline-check" id="skillWorkflowsRow"><input type="checkbox" id="skillWorkflows" checked /><span data-i18n="agents.skill.workflows">Joindre les workflows</span></label>
+        <label class="inline-check" id="skillNotesRow"><input type="checkbox" id="skillNotes" /><span data-i18n="agents.skill.notes">Joindre les « Notes de l'équipe »</span></label>
+        <p id="skillErr" class="err" role="alert" hidden></p>
+        <p id="skillMentions" class="muted" role="status" hidden></p>
+        <div id="skillAlerts" class="skill-alertes" role="alert" hidden></div>
+        <div id="skillFiles" class="agents-wf-vues" role="group" data-i18n-aria="agents.skill.files" aria-label="Fichiers du skill"></div>
+        <pre id="skillPreview" class="skill-apercu" tabindex="0"></pre>
+        <div class="modal-actions">
+            <button type="button" id="skillCancel" class="btn" data-i18n="ui.cancel">Annuler</button>
+            <button type="submit" id="skillDownload" class="btn btn-primary"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="agents.skill.download">Télécharger</span></button>
+        </div>
+    </form>
 </div>
 
 <!-- Modale : les commits qui ont vieilli la carte d'un agent de domaine.

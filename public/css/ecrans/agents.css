@@ -318,3 +318,11 @@
 @media (max-width: 640px) {
   .agents-wf-bulle { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; }
 }
+
+/* Exporter en skill : l'aperçu d'un fichier, et les secrets repérés. */
+.skill-apercu { max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); margin: 8px 0 0; }
+.skill-alertes { border: 1px solid var(--amber); border-radius: var(--r-sm, 6px); padding: 8px 12px; margin: 8px 0; font-size: var(--fs-sm); }
+.skill-alertes ul { margin: 4px 0 0; padding-left: 18px; }
+#skillErr { color: var(--red-text, var(--red)); margin: 6px 0; }
+#skillForm > label { margin-top: 10px; }
+#skillFiles { margin-top: 12px; }

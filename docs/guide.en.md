@@ -1968,6 +1968,14 @@ agent output that waits for a validation. The “Team notes” section is copied
 **by the code**, not only by the prompt: what the team wrote by hand is not lost. *Publish to notes*
 turns it into a readable page.
 
+**Giving it to someone without Mergerie.** *Export as skill*, in the Knowledge window, downloads a folder to put in
+`.claude/skills/`: a short `SKILL.md` (when to use it, the repositories, the git command showing what changed since),
+with the full knowledge and its workflows alongside. The name and description can be edited — the description decides
+when the tool loads the skill — and every file can be read before downloading. The *Team notes* only go in if you tick
+the box, and anything that looks like a secret is reported with its file and line. The skill does not name
+Mergerie, except in quoted code or when Mergerie is a repository of the subject: the screen says so. It is a copy: after updating the
+knowledge, export again. A version waiting for validation cannot be exported.
+
 **Workflows, and their overview.** With the box ticked at creation (or *Draw the workflows* on a version
 that has none), the cartographer also describes the subject's **workflows**: one state diagram per
 journey (trigger, steps, decisions, ends), each step tied to a code line that Mergerie reopens. At the top

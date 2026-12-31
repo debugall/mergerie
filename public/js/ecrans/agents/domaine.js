@@ -109,6 +109,7 @@ async function montrerVersion(n) {
   $('#knowledgeEdit').value = v.content || '';
   $('#knowledgeSave').hidden = true;
   $('#knowledgeValidate').hidden = v.status !== 'pending';
+  $('#knowledgeExportSkill').hidden = v.status === 'pending';   // rien ne sort avant d'avoir été relu
   const box = $('#knowledgeDiff');
   box.hidden = v.status !== 'pending';
   if (v.status === 'pending') {

@@ -118,7 +118,7 @@ Elle porte aussi des **vérifications objectives** déjà rendues (dont une roug
 et un **lot** de merge requests vérifiées ensemble.
 Une session de codage y porte **trois itérations, la dernière avec son diff**, et le codage sur dépôt local les siennes : de quoi voir la relecture du dernier suivi des deux côtés, sans agent.
 Côté **Agents**, elle porte les trois agents livrés, deux **agents de domaine** avec leur connaissance
-versionnée — dont une version en attente de validation, un chemin non vérifié et un écart signalé — et un
+versionnée, exportable en skill pour qui n'a pas Mergerie — dont une version en attente de validation, un chemin non vérifié et un écart signalé — et un
 run déclenché par un **horaire** qui a réécrit une page de notes.
 
 *(Enregistrer une vidéo de présentation : voir le [Guide complet → Mode démo](./docs/guide.fr.md#enregistrer-une-vidéo-de-présentation-prête-pour-youtube).)*

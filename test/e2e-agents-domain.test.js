@@ -767,6 +767,68 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     } finally { forge.clientFor = vrai; }
   });
 
+  /* EN SKILL : on voit ce qui part, on règle le nom et la description, et l'archive est exactement l'aperçu. */
+  test('« Exporter en skill » : aperçu, notes d’équipe dehors par défaut, secret signalé, archive fidèle', async () => {
+    const a = (await app.api('POST', '/api/agents/domain', { later: true, name: 'Skill : paiement', subject: 'le paiement : "où" et comment', repos: [{ repo_id: idApi }] })).body;
+    const jeton = `glpat-${'a1B2'.repeat(6)}`;
+    await app.api('PUT', `/api/agents/${a.id}/knowledge`, { content: `# Paiement\n\n> Exploration du 12/09/2026 22:49:30 · amady/mergerie (main)\n\n---\n\n## Périmètre\nTout le paiement, vu par Mergerie.\n\n## Configuration\nJeton : ${jeton}\n\n## Notes de l'équipe\nDemander à Zoé.\n` });
+    const sha = 'a'.repeat(40);
+    app.db.prepare('UPDATE agent_knowledge SET repos_json = ?, workflows_json = ? WHERE agent_id = ?').run(
+      JSON.stringify([{ repo_id: idApi, project: 'groupe/api-core', role: 'API | cœur', sha, paths: ["src/l'app.js"], unverified: [] }]),
+      JSON.stringify({ workflows: [{ id: 'w', nom: 'Payer', but: 'Mergerie suit le paiement', etapes: [{ id: 'e1', titre: 'Clic "Payer"', type: 'action', preuves: [] }, { id: 'e2', titre: 'Payé ?', type: 'decision', preuves: [] }], transitions: [{ de: 'e1', vers: 'e2', async: true }] }] }), a.id);
+    await allerAgents();
+    await page.locator(`#agentList .agent-card[data-id="${a.id}"] .btn-agent-knowledge`).click();
+    await page.locator('#knowledgeExportSkill').click();
+    await page.waitForSelector('#skillModal:not([hidden])');
+    assert.equal(await page.locator('#skillName').inputValue(), 'skill-paiement');
+    assert.match(await page.locator('#skillDescription').inputValue(), /le paiement.*groupe\/api-core/);
+    const apercu = () => page.locator('#skillPreview').textContent();
+    const md = await apercu();
+    assert.match(md, /^---\nname: skill-paiement\ndescription: ".*\\"où\\".*"\n---\n/);
+    assert.ok(md.includes(`git log --oneline ${sha}..HEAD -- 'src/l'\\''app.js'`));
+    assert.ok(md.includes('| groupe/api-core | API \\| cœur |'));
+    assert.match(await page.locator('#skillAlerts').innerText(), /knowledge\.md:\d+.*gitlab/);
+    assert.ok(!(await page.locator('#skillAlerts').innerText()).includes(jeton), 'le secret n’est pas répété en clair');
+
+    await page.locator('#skillFiles button', { hasText: 'knowledge.md' }).click();
+    assert.doesNotMatch(await apercu(), /Zoé/);
+    await page.locator('#skillNotes').click();
+    await page.waitForFunction(() => /Zoé/.test(document.querySelector('#skillPreview').textContent));
+    await page.locator('#skillNotes').click();
+    await page.waitForFunction(() => !/Zoé/.test(document.querySelector('#skillPreview').textContent));
+    await page.locator('#skillFiles button', { hasText: 'workflows.md' }).click();
+    assert.match(await apercu(), /n1\["Clic 'Payer'"\][\s\S]*n2\{"Payé \?"\}[\s\S]*n1 -\.-> n2/);
+
+    const parti = (await app.api('POST', `/api/agents/${a.id}/knowledge/1/skill/preview`, {})).body;
+    assert.doesNotMatch(JSON.stringify(parti), /mergerie/i, 'le skill ne nomme jamais l’application');
+    assert.doesNotMatch(JSON.stringify(parti), /\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2}/, 'aucune date');
+    assert.ok(await page.locator('#skillMentions').isHidden());
+
+    // Un nom vide se dit, et rien ne part.
+    await page.locator('#skillName').fill('!!');
+    await page.waitForSelector('#skillErr:not([hidden])');
+    assert.equal(await page.locator('#skillDownload').isDisabled(), true);
+    await page.locator('#skillName').fill('Paiement maison');
+    await page.waitForFunction(() => !document.querySelector('#skillDownload').disabled);
+
+    // Un secret : il faut confirmer.
+    await page.locator('#skillDownload').click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.modal:not([hidden]) button', { hasText: 'Télécharger quand même' }).click()]);
+    assert.equal(dl.suggestedFilename(), 'paiement-maison.zip');
+    const zip = path.join(app.dataDir, 'skill.zip');
+    await dl.saveAs(zip);
+    const buf = fs.readFileSync(zip);
+    const noms = []; for (let o = 0; buf.readUInt32LE(o) === 0x04034b50;) { const n = buf.readUInt16LE(o + 26); noms.push(buf.slice(o + 30, o + 30 + n).toString()); o += 30 + n + buf.readUInt16LE(o + 28) + buf.readUInt32LE(o + 18); }
+    assert.deepEqual(noms, ['paiement-maison/SKILL.md', 'paiement-maison/references/knowledge.md', 'paiement-maison/references/workflows.md']);
+    await page.waitForSelector('#skillModal', { state: 'hidden' });
+
+    // Une version à valider ne s'exporte pas.
+    app.db.prepare("UPDATE agent_knowledge SET status = 'pending' WHERE agent_id = ?").run(a.id);
+    assert.equal((await app.api('POST', `/api/agents/${a.id}/knowledge/1/skill`, {})).status, 400);
+    await page.locator('#knowledgeClose').click();
+    await app.api('DELETE', `/api/agents/${a.id}`);
+  });
+
   test('aucune erreur JavaScript pendant tout ce parcours', () => {
     assert.deepEqual(erreurs, []);
   });

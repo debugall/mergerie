@@ -11,6 +11,7 @@ const agentsession = require('../../agent/session');
 const skillscan = require('../../agent/skillscan');
 const agentprofile = require('../../agent/profile');
 const agentknowledge = require('../../agent/knowledge');
+const knowledgeSkill = require('../../agent/knowledge-skill');
 const agentschedule = require('../../agent/schedule');
 const demoAgents = require('../../demo/agents');
 const db = require('../../db');
@@ -122,6 +123,17 @@ app.post('/api/agents/:id/knowledge/:version/activate', wrap((req, res) => {
   if (r.error) throw new Error(t(r.error));
   agentknowledge.viderCacheAge(a.id);
   res.json(r);
+}));
+/* EN SKILL : l'aperçu d'abord, puis l'archive — un POST, elle ne part que sur un geste de l'application. */
+const optsSkill = ({ name, description, notes, workflows } = {}) => ({ nom: name, description, notes: notes === true, workflows: workflows !== false });
+app.post('/api/agents/:id/knowledge/:version/skill/preview', wrap((req, res) => {
+  res.json(knowledgeSkill.preparer(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {})));
+}));
+app.post('/api/agents/:id/knowledge/:version/skill', wrap((req, res) => {
+  const { nom, buffer } = knowledgeSkill.construire(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {}));
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${nom}"`);
+  res.send(buffer);
 }));
 app.post('/api/agents/:id/knowledge/publish', wrap((req, res) => {
   const a = agentOu404(req.params.id);

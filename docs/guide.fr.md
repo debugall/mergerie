@@ -2066,6 +2066,14 @@ les écarts constatés et la liste des commits : « regarde d'abord là ». Le r
 l'équipe » est recopiée d'une version à l'autre **par le code**, pas seulement par le prompt : ce que
 l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait une page consultable.
 
+**La donner à qui n'a pas Mergerie.** *Exporter en skill*, dans la fenêtre Connaissance, télécharge un dossier à poser dans
+`.claude/skills/` : un `SKILL.md` court (quand s'en servir, les dépôts, la commande git qui montre ce qui a changé
+depuis), la connaissance entière et ses workflows à côté. Le nom et la description se modifient — c'est la description
+qui décide quand l'outil charge le skill — et chaque fichier se relit avant de télécharger. Les *Notes de l'équipe* n'y
+vont que si tu coches la case, et ce qui ressemble à un secret est signalé avec son fichier et sa ligne. Le skill
+ne nomme pas Mergerie, sauf dans du code cité ou si Mergerie est un dépôt du sujet : l'écran le dit. C'est une
+copie : après une mise à jour de la connaissance, réexporte. Une version à valider ne s'exporte pas.
+
 **Les workflows, et leur vue d'ensemble.** Case cochée à la création (ou *Dessiner les workflows* sur une
 version qui n'en a pas), le cartographe décrit aussi les **workflows** du sujet : un diagramme d'état par
 parcours (déclencheur, étapes, décisions, fins), chaque étape rattachée à une ligne de code que Mergerie

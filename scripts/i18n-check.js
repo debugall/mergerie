@@ -193,6 +193,7 @@ const EXEMPT = [
 const EXEMPT_LIGNES = [
   // Reconnaissance de textes DANS LES DEUX LANGUES (ce que l'agent, Jira ou un journal ont écrit).
   [/^src\/agent\/knowledge\.js$/, /\/\^##\\s\+\(/],
+  [/^src\/agent\/knowledge-skill\.js$/, /const RE_NOTES = /],
   [/^src\/session\/taskrunner\.js$/, /positionné dans\|checked out in/],
   [/^src\/review\/securite\.js$/, /const PREFIXES = /],
   [/^src\/integrations\/jira\.js$/, /const NOMS_TEAM = /],

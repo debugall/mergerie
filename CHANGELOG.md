@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file
+  before downloading; team notes stay out unless ticked, and possible secrets are pointed out.
 - **Notes: pages written by agents have their own tab, Agent pages.** Those already written move there; the search says
   when it finds something in the other tab.
 - **Set the same branch on all repositories at once**, in agents and in coding and exploration sessions. Type it once;
