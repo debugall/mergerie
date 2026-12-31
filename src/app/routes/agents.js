@@ -130,6 +130,7 @@ app.post('/api/agents/:id/knowledge/:version/skill/preview', wrap((req, res) => 
   res.json(knowledgeSkill.preparer(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {})));
 }));
 app.post('/api/agents/:id/knowledge/:version/skill', wrap((req, res) => {
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- un zip en pièce jointe, jamais du HTML ; `nom` est réduit à [a-z0-9-] (`nomSkill`)
   const { nom, buffer } = knowledgeSkill.construire(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {}));
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${nom}"`);
