@@ -127,6 +127,19 @@ describe('Notes — les diagrammes Mermaid', { skip: dispo ? false : 'chromium a
     assert.deepEqual(dehors, [], 'aucune requête vers l’extérieur');
   });
 
+  test('un « ; » ou un « # » dans un message de séquence ne casse plus le diagramme, et se lit tel quel', async () => {
+    const src = ['sequenceDiagram', '  participant A as Boutique ; en ligne', '  A->>B: stock < 3 ?', '  alt vide ; ou presque',
+      '    A->>A: rouge → R1 ; bleu → R2 ; sinon #42, vert → R3', '    Note over A,B: fin ; vraiment', '  end'].join('\n');
+    // Deux instructions sur une ligne : le `;` garde son sens de séparateur.
+    const deux = 'sequenceDiagram\n  A->>B: un ; B->>A: deux';
+    await ouvrir('Séquence ponctuée', `\`\`\`mermaid\n${src}\n\`\`\`\n\n\`\`\`mermaid\n${deux}\n\`\`\``);
+    await page.waitForFunction(() => document.querySelectorAll('#pagePreview .mermaid-svg svg, #pagePreview .mermaid-ko').length === 2);
+    assert.equal(await page.locator('#pagePreview .mermaid-ko').count(), 0);
+    const [un, sep] = await page.locator('#pagePreview .mermaid-svg').evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+    for (const x of ['Boutique ; en ligne', 'vide ; ou presque', 'rouge → R1 ; bleu → R2 ; sinon #42, vert → R3', 'fin ; vraiment']) assert.ok(un.includes(x), `${x} absent de : ${un}`);
+    assert.ok(/un/.test(sep) && /deux/.test(sep) && !/B->>A/.test(sep), sep);
+  });
+
   test('un diagramme fautif garde sa source et n’emporte pas la page', async () => {
     await ouvrir('Page avec une faute', `# Le titre survit\n\n\`\`\`mermaid\nflowchart LR\n  A --> (((\n\`\`\`\n\nEt le texte après aussi.`);
     await page.waitForSelector('#pagePreview .mermaid-wrap.mermaid-ko');
