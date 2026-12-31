@@ -2294,8 +2294,8 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
 
   /* Une page de notes écrite par le documentaliste, et le run planifié D'HIER qui l'a
      produite : c'est ce que le brief du matin annonce, et l'état qu'aucun clic ne fabrique. */
-  const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, created_at, updated_at)
-    VALUES (?,?,0,?,?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'),
+  const pageCarte = db.prepare(`INSERT INTO note_page (title, content, pinned, by_agent, created_at, updated_at)
+    VALUES (?,?,0,1,?,?)`).run(L('Documentaliste — sortie d’agent', 'Librarian — agent output'),
     [L('> Écrit par l’agent « Documentaliste ».', '> Written by agent “Librarian”.'), '', L('# Carte des services', '# Service map'), '',
       '## groupe/api-core', L('- **Rôle** : l’API métier.', '- **Role**: the business API.'), L('- **Expose** : HTTP + événements.', '- **Exposes**: HTTP + events.'),
       '', '## groupe/webapp-front', L('- **Rôle** : l’interface web.', '- **Role**: the web interface.'), '',
@@ -2342,6 +2342,13 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
     for (const projet of ['groupe/api-core', 'groupe/webapp-front']) cibleAgent.run(id, repoIds[projet], at(quand));
     return id;
   };
+  /* La cartographie qui a créé « Notifications » : quatre dépôts fouillés, deux gardés — la carte de l'agent montre les
+     deux écartés, et de quoi les remettre. */
+  const carto = db.prepare("SELECT * FROM agent WHERE builtin_key = 'cartographer'").get();
+  const runCarto = poserRun(carto, L('les notifications : émission, routage, types, configuration, tests', 'notifications: emission, routing, types, configuration, tests'),
+    L('Carte des notifications : deux dépôts concernés sur quatre.', 'Notifications map: two repositories involved out of four.'), 20, 'manual');
+  for (const projet of ['groupe/batch-jobs', 'groupe/orders-service']) if (repoIds[projet]) cibleAgent.run(runCarto, repoIds[projet], at(20));
+  db.prepare('UPDATE agent_knowledge SET task_id = ? WHERE agent_id = ? AND version = 1').run(runCarto, notif);
   poserRun(doc, L('Mets à jour la carte des services.', 'Update the service map.'), L('Carte des services mise à jour : trois dépôts, deux flux.', 'Service map updated: three repositories, two flows.'), 1, 'schedule');
   poserRun(enq, 'TypeError: cannot read property « items » of undefined\n  at CartSession.restore (src/cart/session.js:118)',
     [L('# Où est ce code', '# Where this code lives'), '', L('## Dépôt et fichier', '## Repository and file'), '**groupe/api-core** — `src/cart/session.js:118`', '',

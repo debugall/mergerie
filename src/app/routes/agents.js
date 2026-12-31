@@ -11,8 +11,11 @@ const agentsession = require('../../agent/session');
 const skillscan = require('../../agent/skillscan');
 const agentprofile = require('../../agent/profile');
 const agentknowledge = require('../../agent/knowledge');
+const knowledgeSkill = require('../../agent/knowledge-skill');
 const agentschedule = require('../../agent/schedule');
 const demoAgents = require('../../demo/agents');
+const db = require('../../db');
+const jobs = require('../../jobs');
 const { wrap } = require('../http');
 const { reposPourScan } = require('../lib/sessions');
 const { exigerMemeEtat } = require('../lib/verifications');
@@ -121,9 +124,25 @@ app.post('/api/agents/:id/knowledge/:version/activate', wrap((req, res) => {
   agentknowledge.viderCacheAge(a.id);
   res.json(r);
 }));
+/* EN SKILL : l'aperçu d'abord, puis l'archive — un POST, elle ne part que sur un geste de l'application. */
+const optsSkill = ({ name, description, notes, workflows } = {}) => ({ nom: name, description, notes: notes === true, workflows: workflows !== false });
+app.post('/api/agents/:id/knowledge/:version/skill/preview', wrap((req, res) => {
+  res.json(knowledgeSkill.preparer(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {})));
+}));
+app.post('/api/agents/:id/knowledge/:version/skill', wrap((req, res) => {
+  const { nom, buffer } = knowledgeSkill.construire(agentOu404(req.params.id), req.params.version, optsSkill(req.body || {}));
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${nom}"`);
+  res.send(buffer);
+}));
 app.post('/api/agents/:id/knowledge/publish', wrap((req, res) => {
   const a = agentOu404(req.params.id);
   res.json(agentknowledge.publierDansNotes(a));
+}));
+app.post('/api/agents/:id/repos/:repoId/remettre', wrap((req, res) => {
+  const a = agentOu404(req.params.id);
+  const r = agentprofile.remettreRepo(a.id, req.params.repoId);
+  res.json(r);
 }));
 /* L'ÂGE fait un fetch par dépôt : jamais dans la liste, qui se recharge à chaque passage sur
    l'onglet. Route à part, appelée par la carte APRÈS son rendu, et mise en cache une heure. */
@@ -132,6 +151,16 @@ app.get('/api/agents/:id/age', wrap(async (req, res) => {
   if (!a.is_domain) return res.json([]);
   if (demoAgents.isDemo()) return res.json(demoAgents.age(a));
   res.json(await agentknowledge.age(a));
+}));
+/* LES AGENTS EN PRÉPARATION : l'agent de domaine n'existe qu'à la fin de sa cartographie. La liste montre d'ici là
+   chaque cartographie en file ou en cours — « en cours » se lit sur la file de jobs, pas sur le statut de la session,
+   qui reste « nouvelle » tant qu'elle attend. */
+app.get('/api/agents/domain/en-cours', wrap((req, res) => {
+  const lignes = db.prepare(`SELECT t.id, t.agent_question, t.agent_domain_name, t.created_at FROM task t
+    JOIN agent a ON a.id = t.agent_id WHERE a.output_kind = 'agent' AND t.status IN ('new', 'running') ORDER BY t.id DESC`).all();
+  res.json(lignes.map((l) => ({ l, job: jobs.jobEnCoursPour(l.id) })).filter((x) => x.job).map(({ l, job }) => ({
+    task_id: l.id, name: l.agent_domain_name || null, subject: l.agent_question || '', created_at: l.created_at, queued: !!job.enFile,
+  })));
 }));
 /* Créer un agent de domaine : on donne un SUJET, le cartographe fait le reste. La route ne
    crée aucun agent — elle lance une exploration dont la SORTIE en créera un. */
@@ -148,6 +177,11 @@ app.post('/api/agents/domain', wrap((req, res) => {
   const corps = req.body || {};
   const choisis = Array.isArray(corps.repos) ? corps.repos : [];
   const repoIds = choisis.length ? choisis.map((r) => r.repo_id) : corps.repo_ids;
+  // Plus tard : l'agent est créé tel quel, sans session ni appel IA.
+  if (corps.later) {
+    const repos = choisis.length ? choisis : (repoIds || []).map((id) => ({ repo_id: id }));
+    return res.status(201).json(agentknowledge.creerSansCarte({ name: corps.name || '', subject, repos, workflows: !!corps.workflows }));
+  }
   const branches = Object.fromEntries(choisis.filter((r) => r.branch).map((r) => [Number(r.repo_id), String(r.branch)]));
   res.json(agentprofile.lancer(carto, {
     mode: 'ask', question: subject, repoIds, branches, triggeredBy: 'manual', workflows: !!corps.workflows,

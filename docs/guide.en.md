@@ -909,6 +909,11 @@ added one is *to run*. While a job runs on the session, the list of projects can
 how many are filtered out. This applies to coding, local repo coding and exploration alike. In the list, a
 long prompt is **folded to three lines** with a **“Show more”** that unrolls it.
 
+**The same branch on every project.** From two projects on, a field above the rows: type the name once, *Apply* (or
+Enter) sets it on every project that has the branch; the others keep theirs and are named below. In exploration it is
+the branch to read; in coding you choose between the starting branch and the working branch — the latter is set
+everywhere, since it is created where it does not exist.
+
 **“One agent for every repository”: the migration that spans several repositories.** A session over several
 repositories normally runs one pass per repository, each isolated: the project's agent cannot see the internal
 library it installs, nor fix it when the install fails. Ticked in the modal (shown from two lines on, repository
@@ -1381,7 +1386,8 @@ while another folder waits for its plan —, saved and not yet started, running,
 card under **Coding** (*Local folders* filter), and the badge counts them.
 
 **What is running, from any screen.** At the top right, the activity icon (in place of the former work-session
-timer) spins as soon as a session is **Running** and shows how many; at rest it is grey and still. A click opens
+timer) spins as soon as a session is **Running** and shows how many — a running exploration or free question counts
+too, hence the analysis of a ticket plan; at rest it is grey and still. A click opens
 its panel: each running session with its step, its projects and for how long, opening its card; below, a reminder
 of what waits for you and **Open Supervision**. Escape or a click elsewhere closes it.
 
@@ -1917,15 +1923,26 @@ structure — scope, repositories, entry points, mechanisms, types, configuratio
 found, team notes. **Every quoted path is opened inside the clone**; a path that does not exist is marked
 *(unverified)* and counted on the card. The agent is created directly: it has no effect until you launch
 it, and its knowledge can be edited. An optional **label** names it; left empty, the cartographer suggests
-a name from the subject (a number is added if it is taken). In *Where to look*, ticking a repository
+a name from the subject (a number is added if it is taken). While the mapping runs, the agent already has its card in the
+list (*queued*, then *in progress*), which leads to the session; the real one replaces it at the end. **Create without
+mapping** creates the agent right away, with no AI call: its card says *not mapped yet*, and its **Map it** button starts
+the work whenever you want. That first map goes into service without validation. The first
+mapping only keeps the repositories involved in the subject. The agent's card says how many (*2 repositories kept out of
+4*); unfold the line to see which were kept and left out. **Put back** adds a left-out repository to the scope: then run
+*Update*, which only searches the repositories in scope. Without the mapping session (deleted, or on a colleague's
+machine), the line does not appear. In *Where to look*, ticking a repository
 **does not move the list**: above it, a summary gives the number of repositories selected and one chip per repository
 (the name scrolls to its row, × unticks it); **Ticked only** hides the others to review the selection and set the
-branches, without unticking anything. The same summary comes with the other repository checklists: agent editor,
+branches, without unticking anything. **Same branch for the ticked repositories**: type the name once and *Apply* sets it
+on every ticked repository that has the branch; the others keep theirs and are named under the field (the agent editor
+has the same field). The same summary comes with the other repository checklists: agent editor,
 groups, verifiers, Git → Explorer and plan verification. When **repository groups** exist (Settings → Groups), their
 chips sit above the list: a click ticks the group's repositories, which can then be unticked one by one — the agent
 keeps the ticked repositories, not the group. On the agent's card, version,
 size in tokens and age fit on **one discreet line**; only the signals that call for action (unverified
-paths, gaps, a version to validate) are in colour.
+paths, gaps, a version to validate) are in colour. The subject can be read and corrected by editing the agent, in the
+**Mapped subject** field: the map in service does not change, the next knowledge update starts from the new subject. It
+cannot be empty.
 
 **Trying before saving.** The editor's *Try* button opens a session carried by the profile **as it
 stands in the form** — its model, its tools, its subagents, its system prompt — without creating an
@@ -1950,6 +1967,14 @@ reported gaps and the list of commits: “look here first”. The result is a **
 agent output that waits for a validation. The “Team notes” section is copied from one version to the next
 **by the code**, not only by the prompt: what the team wrote by hand is not lost. *Publish to notes*
 turns it into a readable page.
+
+**Giving it to someone without Mergerie.** *Export as skill*, in the Knowledge window, downloads a folder to put in
+`.claude/skills/`: a short `SKILL.md` (when to use it, the repositories, the git command showing what changed since),
+with the full knowledge and its workflows alongside. The name and description can be edited — the description decides
+when the tool loads the skill — and every file can be read before downloading. The *Team notes* only go in if you tick
+the box, and anything that looks like a secret is reported with its file and line. The skill does not name
+Mergerie, except in quoted code or when Mergerie is a repository of the subject: the screen says so. It is a copy: after updating the
+knowledge, export again. A version waiting for validation cannot be exported.
 
 **Workflows, and their overview.** With the box ticked at creation (or *Draw the workflows* on a version
 that has none), the cartographer also describes the subject's **workflows**: one state diagram per
@@ -2243,6 +2268,10 @@ modified, each title **in full**, over several lines when needed, the date and t
 the content** — the word you are after is often in the
 body. On the right the editable title, then **the editor and the Markdown preview side by side** (the same
 renderer as the review reports, hence the same escaping).
+
+**Agent pages**, a separate tab: the page an agent writes and its sub-pages, the published knowledge of a domain agent,
+the page a pipeline creates. A sub-page always follows its general page. The search points out what it finds in the
+other tab, and a link to a page opens it in its own.
 
 - **Autosave** as you type, with a one-second delay and a discreet “Saved” indicator. Saving on every
   character would mean one request per letter; saving only on close would lose the work of a page left
@@ -5254,6 +5283,9 @@ page will be read; unticked, it leaves the plan. A plan reads **five pages at mo
 five, and a sixth is refused until another one is unticked.
 
 #### The plan's points: validate, launch, mark done
+
+Next to the version number, **Analysis: 3 min 12 s** says how long the AI took to produce it (the wait for your
+answers to its questions does not count).
 
 The order is first read on a **graph**: one column per step, left to right, and the points of one column can be
 done **in parallel**. A line links each point to what must be done before it. Each node carries the ticket's

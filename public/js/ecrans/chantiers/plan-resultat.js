@@ -39,6 +39,13 @@ function ordreHtml(r, tickets) {
       <th>#</th><th>${esc(tr('jira.plan.col.ticket'))}</th><th>${esc(tr('jira.plan.col.summary'))}</th><th>${esc(tr('jira.plan.col.status'))}</th><th>${esc(tr('jira.plan.col.after'))}</th><th>${esc(tr('jira.plan.col.why'))}</th>
     </tr></thead><tbody>${lignes}</tbody></table></div>${horsOrdreHtml(r, tickets)}`;
 }
+/* Une durée lisible : « 45 s », « 3 min 12 s », « 1 h 04 min ». */
+function planDureeTexte(ms) {
+  const s = Math.max(1, Math.round(Number(ms) / 1000));
+  if (s < 60) return tr('jira.plan.duree.s', { s });
+  if (s < 3600) return tr('jira.plan.duree.min', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') });
+  return tr('jira.plan.duree.h', { h: Math.floor(s / 3600), m: String(Math.floor((s % 3600) / 60)).padStart(2, '0') });
+}
 /* Ce que l'ordre ne place pas : les tickets déjà terminés à la préparation, et ceux que l'IA a oubliés. */
 function horsOrdreHtml(r, tickets, sansFinis = false) {
   const places = new Set((r.ordre || []).map((o) => o.key));
@@ -134,10 +141,14 @@ function rendreResultatPlan() {
   const ancienne = vue.version !== v.version;
   const r = vue.result || { ordre: [], complements: {}, nouveaux: [], synthese: '' };
   const enCours = v.status === 'running' || v.status === 'needs_input';
+  // Combien de temps l'IA a mis pour la version affichée.
+  const info = (v.versions || []).find((x) => x.version === vue.version);
+  const duree = info && info.duration_ms != null ? `<span class="muted jira-plan-duree" title="${esc(tr('jira.plan.duree-titre'))}">${svgIco('clock')} ${esc(tr('jira.plan.duree', { duree: planDureeTexte(info.duration_ms) }))}</span>` : '';
   const choix = (v.versions || []).slice().reverse().map((x) => `<option value="${x.version}"${x.version === vue.version ? ' selected' : ''}>${esc(tr('jira.plan.version-opt', { n: x.version, origin: tr(`jira.plan.origin.${x.origin}`), when: fmtDateTime(x.created_at) }))}</option>`).join('');
   box.innerHTML = `<section class="jira-plan-section jira-plan-resultat">
       <div class="jira-plan-result-head">
         ${(v.versions || []).length > 1 ? `<select id="jiraPlanVersion" aria-label="${esc(tr('jira.plan.versions'))}">${choix}</select>` : `<span class="jira-chip">${esc(tr('jira.spec.version', { n: vue.version }))}</span>`}
+        ${duree}
         ${ancienne ? '' : boutonRelireHtml(v, enCours)}
         <span class="spacer"></span>
         <span class="muted">${esc(tr('jira.plan.export'))}</span>

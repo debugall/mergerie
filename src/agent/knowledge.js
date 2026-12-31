@@ -229,7 +229,7 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
     onLog(t('agents.err.no-agent-header'));
     return null;
   }
-  const majDe = task.agent_id && task.agent_id !== agentCarto.id ? modele.lire(task.agent_id) : null;
+  const majDe = task.agent_id && task.agent_id !== agentCarto.id ? modele.lire(task.agent_id) : enAttenteDe(task.agent_question);
 
   const connus = [];
   for (const r of tete.repos) {
@@ -249,6 +249,17 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
   const carte = blocWf.block ? carteDe(cfg, blocWf.block, connus, onLog) : null;
   const workflowsJson = carte ? JSON.stringify(carte) : null;
 
+  /* PREMIÈRE CARTE d'un agent créé sans : rien à remplacer, donc rien à valider. Son périmètre se resserre sur les
+     dépôts concernés — sauf profil venu d'ailleurs et pas encore approuvé ici : `modifier` l'approuverait. */
+  if (majDe && !versionActive(majDe.id)) {
+    if (connus.length && require('../data/approbation').agentApprouve(majDe.id)) {
+      modele.modifier(majDe.id, { scope_kind: 'repos', repos: perimetreCartographie(task, connus) });
+    }
+    const v = ecrireVersion(majDe.id, { contenu, reposJson, taskId: task.id, gapsJson: [], status: 'active', workflowsJson });
+    viderCacheAge(majDe.id);
+    onLog(t('agents.log.first-map', { name: majDe.name, version: v.version }));
+    return { agent_id: majDe.id, version: v.version, status: 'active' };
+  }
   if (majDe) {
     const ancien = contenuActif(majDe);
     contenu = conserverNotes(contenu, ancien);
@@ -268,25 +279,48 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
 
   const nom = nomLibre(String(task.agent_domain_name || tete.name).trim());
   const cree = modele.creer({
-    name: nom,
-    description: t('agents.knowledge.created-desc', { subject: task.prompt ? '' : '' }).trim() || '',
-    kind: 'explore',
+    ...profilDomaine(nom, task.agent_question || nom),
     scope_kind: 'repos',
-    system_prompt: '',
-    prompt_template: '{question}',
-    // LE SUJET, pas le prompt composé : c'est lui qu'on relancera à chaque mise à jour.
-    knowledge_prompt: task.agent_question || nom,
-    max_turns: 60,
-    output_kind: 'report',
-    // La branche cartographiée est gardée : les mises à jour reliront la même.
-    repos: connus.map((r) => ({
-      repo_id: r.repo_id, role: 'readonly',
-      branch: (db.prepare('SELECT branch FROM task_target WHERE task_id = ? AND repo_id = ?').get(task.id, r.repo_id) || {}).branch || '',
-    })),
+    repos: perimetreCartographie(task, connus),
   });
   const v = ecrireVersion(cree.id, { contenu, reposJson, taskId: task.id, gapsJson: [], status: 'active', workflowsJson });
   onLog(t('agents.log.agent-created', { name: cree.name, version: v.version }));
   return { agent_id: cree.id, version: v.version, status: 'active' };
+}
+
+/* UN AGENT CRÉÉ SANS CARTE ATTEND PEUT-ÊTRE CE SUJET : le cartographe lancé à part (sa carte, « Nouvel agent de
+   domaine ») sur le même sujet remplit celui-là, au lieu d'en créer un second à côté. Jamais un agent déjà cartographié. */
+function enAttenteDe(sujet) {
+  const s = String(sujet || '').trim();
+  if (!s) return null;
+  const l = db.prepare(`SELECT id FROM agent a WHERE TRIM(knowledge_prompt) = ?
+    AND NOT EXISTS (SELECT 1 FROM agent_knowledge k WHERE k.agent_id = a.id) ORDER BY id DESC LIMIT 1`).get(s);
+  return l ? modele.lire(l.id) : null;
+}
+
+// LE SUJET, pas le prompt composé : c'est lui qu'on relancera à chaque mise à jour.
+const profilDomaine = (nom, sujet) => ({
+  name: nom, description: t('agents.knowledge.created-desc', { subject: '' }).trim() || '', kind: 'explore',
+  system_prompt: '', prompt_template: '{question}', knowledge_prompt: sujet, max_turns: 60, output_kind: 'report',
+});
+// Les dépôts concernés, avec la branche cartographiée : les mises à jour reliront la même.
+const perimetreCartographie = (task, connus) => connus.map((r) => ({
+  repo_id: r.repo_id, role: 'readonly',
+  branch: (db.prepare('SELECT branch FROM task_target WHERE task_id = ? AND repo_id = ?').get(task.id, r.repo_id) || {}).branch || '',
+}));
+
+/* CRÉER SANS CARTOGRAPHIER : l'agent existe tout de suite, avec son sujet et le périmètre à fouiller ; sa carte se
+   demande plus tard depuis la liste (`refreshKnowledge`), et la première entre en service sans validation, comme à la
+   création directe. Le choix « dessiner les workflows » est gardé dans `defaults_json` jusque-là. */
+function creerSansCarte({ name = '', subject, repos = [], workflows = false }) {
+  const premiere = String(subject).trim().split('\n')[0].trim();
+  const existants = repos.filter((r) => db.prepare('SELECT 1 FROM repo WHERE id = ?').get(Number(r.repo_id) || 0));
+  return modele.creer({
+    ...profilDomaine(nomLibre(String(name).trim() || premiere.slice(0, 60)), subject),
+    scope_kind: existants.length ? 'repos' : 'all_repos',
+    repos: existants.map((r) => ({ repo_id: r.repo_id, branch: r.branch || '', role: 'readonly' })),
+    defaults_json: workflows ? { workflows: true } : {},
+  });
 }
 
 /* Le bloc `<<<WORKFLOWS>>>`, rendu à la forme qu'on range : chaque preuve rouverte sous le
@@ -445,9 +479,19 @@ function cartesTouchees(index, repoId, changed) {
 
 const cacheAge = new Map();   // agent_id → { at, valeur }
 
-async function age(agent) {
+/* Deux onglets, ou une liste rechargée pendant le calcul, demandent le même âge : un seul `git fetch`, partagé. */
+const ageEnCours = new Map();   // agent_id → promesse
+function age(agent) {
   const cache = cacheAge.get(agent.id);
-  if (cache && Date.now() - cache.at < 3600000) return cache.valeur;
+  if (cache && Date.now() - cache.at < 3600000) return Promise.resolve(cache.valeur);
+  if (!ageEnCours.has(agent.id)) {
+    const p = calculerAge(agent).finally(() => { if (ageEnCours.get(agent.id) === p) ageEnCours.delete(agent.id); });
+    ageEnCours.set(agent.id, p);
+  }
+  return ageEnCours.get(agent.id);
+}
+async function calculerAge(agent) {
+  const generation = agesVides.get(agent.id) || 0;
   const cfg = getConfig();
   const v = versionActive(agent.id);
   const out = [];
@@ -472,10 +516,17 @@ async function age(agent) {
       out.push({ project: r.project, commits: n, last_at: liste.length ? liste[0].at : null, list: liste });
     } catch { out.push({ project: r.project, commits: null, last_at: null, list: [] }); }
   }
-  cacheAge.set(agent.id, { at: Date.now(), valeur: out });
+  // Oublié pendant le calcul (la connaissance vient de changer) : ce résultat est déjà périmé, on ne le garde pas.
+  if ((agesVides.get(agent.id) || 0) === generation) cacheAge.set(agent.id, { at: Date.now(), valeur: out });
   return out;
 }
-function viderCacheAge(agentId) { if (agentId) cacheAge.delete(agentId); else cacheAge.clear(); }
+const agesVides = new Map();   // agent_id → nombre d'oublis
+function viderCacheAge(agentId) {
+  for (const id of agentId ? [agentId] : [...cacheAge.keys(), ...ageEnCours.keys()]) {
+    cacheAge.delete(id); ageEnCours.delete(id);
+    agesVides.set(id, (agesVides.get(id) || 0) + 1);
+  }
+}
 
 /* ---------- Mise à jour ---------- */
 
@@ -562,12 +613,13 @@ function publierDansNotes(agent) {
   const titre = `${agent.name} — ${t('agents.knowledge.note-suffix')}`;
   const contenu = contenuActif(agent);
   const existante = notes.listerPages(titre).find((p) => p.title === titre);
-  if (existante) { notes.majPage(existante.id, { content: contenu }, msgs); return { page_id: existante.id }; }
-  const cree = notes.creerPage({ title: titre, content: contenu }, msgs);
+  if (existante) { notes.majPage(existante.id, { content: contenu }, msgs, { parAgent: true }); return { page_id: existante.id }; }
+  const cree = notes.creerPage({ title: titre, content: contenu }, msgs, { parAgent: true });
   return { page_id: cree.id };
 }
 
 module.exports = {
+  creerSansCarte,
   ingest, parseHeader, verifierChemins, age, viderCacheAge, preparerRefresh, activer, editer, addGaps,
   indexCartes, cartesTouchees, toucheCarte,
   indexFor, diffSummary, publierDansNotes, contenuActif, versions, versionDe, versionActive, tokensDe,

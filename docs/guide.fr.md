@@ -946,6 +946,11 @@ exécuter*. Tant qu'un job tourne sur la session, la liste des projets ne se cha
 rappelle combien sont filtrées. Vaut pour le codage, le codage sur dépôt local et l'exploration. Dans la
 liste, un prompt long est **replié sur trois lignes** avec un **« Voir plus »** qui le déroule entier.
 
+**La même branche sur tous les projets.** Dès deux projets, un champ au-dessus des lignes : tape le nom une fois,
+*Appliquer* (ou Entrée) le pose sur chaque projet où la branche existe ; les autres gardent la leur et sont nommés
+dessous. En exploration, c'est la branche à lire ; en codage, tu choisis entre la branche de départ et la branche de
+travail — celle-ci est posée partout, puisqu'elle est créée là où elle n'existe pas.
+
 **« Un seul agent pour tous les dépôts » : la migration qui traverse plusieurs dépôts.** Une session à
 plusieurs dépôts lance d'ordinaire une passe par dépôt, chacune isolée : l'agent du projet ne voit pas la
 librairie interne qu'il installe, et ne peut pas la corriger quand l'installation échoue. Cochée dans la modale
@@ -1440,7 +1445,8 @@ attend son plan —, enregistrée sans être lancée, en cours, terminée ; la l
 (filtre *Dossiers locaux*), et la pastille les compte.
 
 **Ce qui tourne, depuis n'importe quel écran.** En haut à droite, l'icône d'activité (à la place de l'ancien
-chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre ; au repos, elle
+chrono de session de travail) tourne dès qu'une session est **En cours** et en porte le nombre — une exploration ou
+une question libre qui tourne compte aussi, donc l'analyse d'un plan de tickets ; au repos, elle
 est grise et immobile. Un clic ouvre son panneau : chaque session en cours avec son étape, ses projets et depuis
 quand, qui ouvre sa carte ; en bas, le rappel de ce qui t'attend et **Ouvrir la Supervision**. Échap ou un clic
 ailleurs le referme.
@@ -2014,14 +2020,26 @@ trouvé, notes de l'équipe. **Chaque chemin cité est ouvert sous le clone** ; 
 est marqué *(non vérifié)* et compté sur la carte. L'agent est créé directement : il n'a aucun effet
 tant qu'on ne le lance pas, et sa connaissance se modifie. Un **libellé** facultatif le nomme ; laissé
 vide, c'est le cartographe qui propose un nom d'après le sujet (un numéro s'ajoute s'il est déjà pris).
+Pendant la cartographie, l'agent a déjà sa carte dans la liste (*en file*, puis *en cours*), qui mène à la session ; il
+la remplace de lui-même à la fin. **Créer sans cartographier** crée l'agent tout de suite, sans appel IA : sa carte dit
+*pas encore cartographié*, et son bouton **Cartographier** lance le travail quand tu veux. Cette première carte entre en
+service sans validation.
+La première cartographie ne garde que les dépôts concernés par le sujet. La carte de l'agent dit combien (*2 dépôts gardés
+sur 4*) ; déplie la ligne pour voir les gardés et les écartés. **Remettre** ajoute un dépôt écarté au périmètre : lance
+ensuite *Mettre à jour*, qui ne fouille que les dépôts du périmètre. Sans la session de cartographie (supprimée, ou restée
+chez un collègue), la ligne n'apparaît pas.
 Dans *Où chercher*, cocher un dépôt **ne déplace pas la liste** : au-dessus, un résumé donne le nombre de dépôts choisis
 et une pastille par dépôt (le nom amène à sa ligne, × le décoche) ; **Cochés seulement** masque les autres pour relire la
-sélection et régler les branches, sans rien décocher. Le même résumé accompagne les autres listes de dépôts à cocher :
+sélection et régler les branches, sans rien décocher. **Même branche pour les dépôts cochés** : tape
+le nom une fois et *Appliquer* le pose sur chaque dépôt coché où la branche existe ; les autres gardent la leur et sont
+nommés sous le champ (l'éditeur d'agent a le même champ). Le même résumé accompagne les autres listes de dépôts à cocher :
 éditeur d'agent, groupes, vérificateurs, Git → Explorateur et la vérification d'un plan. Quand des **groupes de dépôts**
 existent (Réglages → Groupes), leurs pastilles sont au-dessus de la liste : un clic coche les dépôts du groupe, que l'on
 peut ensuite décocher un par un — l'agent retient les dépôts cochés, pas le groupe.
 Sur la carte de l'agent, version, taille en tokens et âge tiennent en **une ligne discrète** ; seuls
 les signaux qui demandent un geste (chemins non vérifiés, trous, version à valider) sont en couleur.
+Le sujet se relit et se corrige en modifiant l'agent, champ **Sujet cartographié** : la carte en service ne bouge pas,
+la prochaine mise à jour de la connaissance part du nouveau sujet. Il ne peut pas être vide.
 
 **Essayer avant d'enregistrer.** Le bouton *Essai* de l'éditeur ouvre une session portée par le profil
 **tel qu'il est dans le formulaire** — son modèle, ses outils, ses sous-agents, son prompt système —
@@ -2047,6 +2065,14 @@ les écarts constatés et la liste des commits : « regarde d'abord là ». Le r
 *Relire et valider*. C'est la seule sortie d'agent qui attend une validation. La section « Notes de
 l'équipe » est recopiée d'une version à l'autre **par le code**, pas seulement par le prompt : ce que
 l'équipe a écrit à la main ne se perd pas. *Publier dans les notes* en fait une page consultable.
+
+**La donner à qui n'a pas Mergerie.** *Exporter en skill*, dans la fenêtre Connaissance, télécharge un dossier à poser dans
+`.claude/skills/` : un `SKILL.md` court (quand s'en servir, les dépôts, la commande git qui montre ce qui a changé
+depuis), la connaissance entière et ses workflows à côté. Le nom et la description se modifient — c'est la description
+qui décide quand l'outil charge le skill — et chaque fichier se relit avant de télécharger. Les *Notes de l'équipe* n'y
+vont que si tu coches la case, et ce qui ressemble à un secret est signalé avec son fichier et sa ligne. Le skill
+ne nomme pas Mergerie, sauf dans du code cité ou si Mergerie est un dépôt du sujet : l'écran le dit. C'est une
+copie : après une mise à jour de la connaissance, réexporte. Une version à valider ne s'exporte pas.
 
 **Les workflows, et leur vue d'ensemble.** Case cochée à la création (ou *Dessiner les workflows* sur une
 version qui n'en a pas), le cartographe décrit aussi les **workflows** du sujet : un diagramme d'état par
@@ -2350,6 +2376,10 @@ les plus récemment modifiées, chaque titre **en entier**, sur plusieurs lignes
 **recherche qui porte sur le titre ET le contenu** — c'est souvent
 dans le corps que se trouve le mot cherché. À droite le titre éditable, puis **la saisie et l'aperçu
 Markdown côte à côte** (le même rendu que les rapports de review, donc le même échappement).
+
+**Pages des agents**, un onglet à part : la page qu'écrit un agent et ses sous-pages, la connaissance publiée d'un agent
+de domaine, la page créée par un pipeline. Une sous-page suit toujours sa page générale. La recherche signale ce qu'elle
+trouve dans l'autre onglet, et un lien vers une page l'ouvre dans le sien.
 
 - **Autosauvegarde** à la frappe, avec un délai d'une seconde et un indicateur discret « Enregistré ».
   Enregistrer à chaque caractère ferait une requête par lettre ; n'enregistrer qu'à la fermeture perdrait
@@ -5517,6 +5547,9 @@ cochée, la page sera lue ; décochée, elle sort du plan. Un plan lit **cinq pa
 les cinq premières, et une sixième est refusée tant qu'une autre n'est pas décochée.
 
 #### Les points du plan : valider, lancer, traiter
+
+À côté du numéro de version, **Analyse : 3 min 12 s** dit le temps que l'IA a mis pour la produire (le temps
+d'attendre tes réponses à ses questions ne compte pas).
 
 L'ordre se lit d'abord sur un **graphe** : une colonne par étape, de gauche à droite, et les points d'une même
 colonne peuvent se faire **en parallèle**. Un trait relie chaque point à ce qui doit être fait avant lui. Chaque

@@ -101,6 +101,15 @@
                     <button type="button" id="clearTargets" class="btn btn-sm" hidden title="Retirer tous les projets pour les choisir un par un" data-i18n-title="task.title.tout-retirer"><svg class="ico ico-sm"><use href="#i-close"/></svg><span data-i18n="task.btn.tout-retirer">Tout retirer</span></button>
                     <button type="button" id="addTarget" class="btn btn-sm" title="Ajouter un projet à cette session" data-i18n-title="task.title.ajouter-un-projet-a-cette"><svg class="ico ico-sm"><use href="#i-plus"/></svg><span data-i18n="task.btn.ajouter-un-projet">Ajouter un projet</span></button>
                 </div>
+                <div class="branche-commune" id="taskBrancheCommune" hidden>
+                    <select class="bc-role" data-i18n-aria="task.bc.role" aria-label="Quelle branche">
+                        <option value="base" data-i18n="task.col.base-branch">Branche de départ</option>
+                        <option value="travail" data-i18n="task.col.work-branch">Branche de travail</option>
+                    </select>
+                    <input type="text" class="bc-nom" autocomplete="off" spellcheck="false" placeholder="Même branche pour tous les projets…" data-i18n-placeholder="task.bc.ph" data-i18n-aria="task.bc.ph" aria-label="Même branche pour tous les projets" />
+                    <button type="button" class="btn btn-sm bc-poser" data-i18n="ui.bc.poser" data-i18n-tip="task.bc.tip" data-tip="">Appliquer</button>
+                    <span class="field-note bc-bilan" role="status" hidden></span>
+                </div>
                 <div id="targetRows"></div>
                 <p class="muted" id="targetsHint" style="margin:6px 0 0"></p>
                 <!-- Les jetons &&dépôt de la demande qui ne posent aucune ligne : inconnus, ambigus, trop courts. -->

@@ -115,6 +115,7 @@
    la marge s'AJOUTAIT à la largeur — quel que soit le `box-sizing` — et chaque sous-page
    dépassait la colonne de 14 pixels, y ouvrant un défilement horizontal qui rognait les
    titres voisins. */
+.note-ailleurs { align-self: flex-start; margin-top: 8px; text-align: left; white-space: normal; }
 .note-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
 .note-row > .note-item { width: auto; flex: 1 1 auto; min-width: 0; }
 /* L'ARBORESCENCE SE VOIT. Une sous-page n'a pas de dépliant : sans décalage explicite, son

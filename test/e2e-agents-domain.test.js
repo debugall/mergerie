@@ -41,7 +41,8 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     idFront = (await app.api('POST', '/api/repos', { url: d2.url, project: 'groupe/webapp-front' })).body.id;
 
     navigateur = await lancerNavigateur();
-    page = await navigateur.newPage({ viewport: { width: 1500, height: 1000 } });
+    // Un contexte nommé : « deux onglets » en ouvre un second dedans.
+    page = await (await navigateur.newContext({ viewport: { width: 1500, height: 1000 } })).newPage();
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(app.base);
   });
@@ -542,6 +543,290 @@ describe('Agents de domaine', { skip: dispo ? false : MSG_NAVIGATEUR }, () => {
     const a = await parNom();
     assert.ok(a.is_domain);
     assert.match(a.knowledge_prompt, /facturation/, 'le sujet reste le sujet');
+  });
+
+  test('l’éditeur montre le sujet d’un agent de domaine, le modifie et refuse de le vider', async () => {
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Facturation maison');
+    const avant = await lire();
+    await allerAgents();
+    await page.locator(`#agentList .agent-card[data-id="${avant.id}"] .btn-agent-edit`).click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    assert.equal(await page.locator('#agentSubject').inputValue(), avant.knowledge_prompt);
+    await page.locator('#agentSubject').fill('la facturation et les avoirs');
+    await page.locator('#agentSave').click();
+    await page.waitForSelector('#agentModal', { state: 'hidden' });
+    assert.equal((await lire()).knowledge_prompt, 'la facturation et les avoirs');
+
+    const vide = await app.api('PUT', `/api/agents/${avant.id}`, { knowledge_prompt: '  ' });
+    assert.equal(vide.status, 400);
+    assert.ok(vide.body.errors.includes('agents.err.subject-required'));
+    assert.equal((await lire()).is_domain, true);
+
+    // Un agent ordinaire n'a pas de sujet : le champ reste caché et rien n'est envoyé.
+    const autre = (await app.api('GET', '/api/agents')).body.find((x) => x.builtin_key === 'investigator');
+    await page.locator(`#agentList .agent-card[data-id="${autre.id}"] .btn-agent-edit`).click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    assert.equal(await page.locator('#agentSubjectRow').isVisible(), false);
+    await page.locator('#agentSave').click();
+    await page.waitForSelector('#agentModal', { state: 'hidden' });
+    assert.equal((await app.api('GET', `/api/agents/${autre.id}`)).body.is_domain, false);
+  });
+
+  /* CRÉER MAINTENANT, CARTOGRAPHIER PLUS TARD : l'agent est là tout de suite, sans session ; sa première carte entre
+     en service sans validation, et la liste se met à jour toute seule à la fin du run. */
+  test('créer sans cartographier, puis lancer la carte depuis la liste', async () => {
+    await allerAgents();
+    const avant = (await app.api('GET', '/api/tasks')).body.length;
+    await page.locator('#btnNewDomainAgent').click();
+    await page.waitForSelector('#domainModal:not([hidden])');
+    await page.locator('#domainName').fill('Plus tard');
+    await page.locator('#domainSubject').fill('les notifications, à cartographier plus tard');
+    await page.locator('#domainLater').click();
+    await page.waitForSelector('#domainModal', { state: 'hidden' });
+    const carte = page.locator('#agentList .agent-card', { hasText: 'Plus tard' }).first();
+    await carte.waitFor();
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+    const a = await lire();
+    assert.equal(a.is_domain, true);
+    assert.equal(a.knowledge, null);
+    assert.equal((await app.api('GET', '/api/tasks')).body.length, avant, 'aucune session lancée');
+    assert.match(await carte.locator('.agent-knowledge').innerText(), /pas encore cartographié/);
+    assert.equal(await carte.locator('.btn-agent-knowledge').count(), 0);
+    assert.match(await carte.locator('.btn-agent-refresh').innerText(), /Cartographier/);
+
+    await carte.locator('.btn-agent-refresh').click();
+    // Sans changer d'onglet : c'est la fin du job qui recharge la liste.
+    await page.waitForFunction((id) => {
+      const c = document.querySelector(`#agentList:not(.en-relecture) .agent-card[data-id="${id}"]`);
+      return c && c.querySelector('.btn-agent-knowledge');
+    }, a.id, { timeout: 120000 });
+    const fin = await lire();
+    assert.equal(fin.knowledge.version, 1);
+    assert.equal(fin.knowledge.status, 'active', 'la première carte n’attend pas de validation');
+    assert.equal(fin.scope_kind, 'repos');
+    const v = (await app.api('GET', `/api/agents/${a.id}/knowledge/1`)).body;
+    assert.ok(v.carte, 'la case « workflows » cochée à la création a été gardée');
+  });
+
+  test('un agent en attente de carte est rempli, jamais doublé, quel que soit le lancement', async () => {
+    const domaines = async () => (await app.api('GET', '/api/agents')).body.filter((x) => x.is_domain);
+    const finie = (id) => attendreServeur(async () => (await app.api('GET', `/api/agents/${id}`)).body.knowledge, `l’agent ${id} est cartographié`);
+    const creer = async (name, subject) => (await app.api('POST', '/api/agents/domain', { later: true, name, subject, repos: [{ repo_id: idApi }] })).body;
+    // Depuis sa carte : la session porte son nom.
+    const a = await creer('Attente carte', 'sujet en attente A');
+    const n = (await domaines()).length;
+    const { task } = (await app.api('POST', `/api/agents/${a.id}/knowledge/refresh`)).body;
+    assert.equal(task.agent_id, a.id);
+    assert.match(task.label, /— Attente carte$/);
+    await finie(a.id);
+    // Depuis « Nouvel agent de domaine », sur le même sujet.
+    const b = await creer('Attente fenêtre', 'sujet en attente B');
+    await app.api('POST', '/api/agents/domain', { subject: ' sujet en attente B ', repos: [{ repo_id: idApi }] });
+    await finie(b.id);
+    assert.equal((await domaines()).length, n + 1, 'aucun agent en double');
+    // Déjà cartographié : le même sujet relancé crée bien un autre agent, sans toucher au premier.
+    await app.api('POST', '/api/agents/domain', { name: 'Autre lecture', subject: 'sujet en attente B', repos: [{ repo_id: idApi }] });
+    await attendreServeur(async () => (await domaines()).some((x) => x.name === 'Autre lecture'), 'un nouvel agent');
+    assert.equal((await app.api('GET', `/api/agents/${b.id}`)).body.knowledge.version, 1);
+    for (const x of (await domaines()).filter((y) => [a.id, b.id].includes(y.id) || y.name === 'Autre lecture')) await app.api('DELETE', `/api/agents/${x.id}`);
+  });
+
+  /* CE QUE LA CARTOGRAPHIE A ÉCARTÉ se lit sur la carte de l'agent, et se remet d'un clic. */
+  test('la carte montre les dépôts gardés et écartés, et en remet un dans le périmètre', async () => {
+    const lire = async () => (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+    const a = await lire();
+    const premiere = app.db.prepare('SELECT task_id FROM agent_knowledge WHERE agent_id = ? AND version = 1').get(a.id).task_id;
+    const url = app.db.prepare('SELECT url FROM repo WHERE id = ?').get(idApi).url;
+    // Deux dépôts de plus que la cartographie aurait fouillés sans les retenir.
+    const ajouts = ['groupe/ecarte-un', 'groupe/ecarte-deux'].map((project) => {
+      const id = Number(app.db.prepare('INSERT INTO repo (project, url, enabled) VALUES (?, ?, 0)').run(project, url).lastInsertRowid);
+      app.db.prepare("INSERT INTO task_target (task_id, repo_id, branch, status, updated_at) VALUES (?, ?, 'dev', 'done', '2026-01-01')").run(premiere, id);
+      return id;
+    });
+    const avant = await lire();
+    const n = avant.repos.length; const total = n + avant.repos_ecartes.length;
+    assert.ok(ajouts.every((id) => avant.repos_ecartes.some((r) => r.repo_id === id)));
+    await allerAgents();
+    const bloc = page.locator(`#agentList .agent-depots[data-id="${a.id}"]`);
+    await bloc.waitFor();
+    assert.match(await bloc.locator('summary').innerText(), new RegExp(`${n} dépôts? gardés? sur ${total}`));
+    await bloc.locator('summary').click();
+    await bloc.locator('.agent-depots-filtre').fill('ecarte-un');
+    await page.waitForFunction((id) => [...document.querySelectorAll(`#agentList .agent-depots[data-id="${id}"] .agent-depots-ligne`)].filter((l) => !l.hidden).length === 1, a.id);
+    await bloc.locator(`.btn-agent-remettre[data-repo="${ajouts[0]}"]`).click();
+    await page.waitForFunction(([id, repo]) => !document.querySelector(`#agentList .agent-depots[data-id="${id}"] [data-repo="${repo}"]`), [a.id, ajouts[0]]);
+    const apres = await lire();
+    assert.equal(apres.repos.length, n + 1);
+    assert.equal(apres.repos.find((r) => r.repo_id === ajouts[0]).branch, 'dev', 'la branche fouillée est gardée');
+    assert.equal(await page.locator(`#agentList .agent-depots[data-id="${a.id}"]`).evaluate((d) => d.open), true, 'le détail reste ouvert');
+    assert.equal((await app.api('POST', `/api/agents/${a.id}/repos/${ajouts[0]}/remettre`)).status, 404, 'déjà remis');
+    // Sans la session de cartographie, on ne sait pas ce qui a été écarté : rien n'est affirmé.
+    app.db.prepare('UPDATE agent_knowledge SET task_id = NULL WHERE agent_id = ?').run(a.id);
+    assert.deepEqual((await lire()).repos_ecartes, []);
+  });
+
+  test('un agent en préparation a sa carte, qui mène à sa session', async () => {
+    const jobs = require('../src/jobs'); // eslint-disable-line global-require
+    const carto = (await app.api('GET', '/api/agents')).body.find((x) => x.builtin_key === 'cartographer');
+    const id = Number(app.db.prepare(`INSERT INTO task (repo_id, branch, kind, prompt, status, agent_id, agent_question, agent_domain_name, created_at, updated_at)
+      VALUES (?, '', 'explore', 'p', 'new', ?, 'les paiements', 'Paiements', '2026-01-01', '2026-01-01')`).run(idApi, carto.id).lastInsertRowid);
+    assert.deepEqual((await app.api('GET', '/api/agents/domain/en-cours')).body, [], 'sans job, rien ne se prépare');
+    const vrai = jobs.jobEnCoursPour;
+    jobs.jobEnCoursPour = (x) => (Number(x) === id ? { enFile: true } : vrai(x));
+    try {
+      await allerAgents();
+      const carte = page.locator(`#agentList [data-carto="${id}"]`);
+      await carte.waitFor();
+      assert.match(await carte.innerText(), /Paiements[\s\S]*en file[\s\S]*les paiements/);
+      assert.equal(await carte.locator('[data-go-session]').getAttribute('data-go-session'), String(id));
+    } finally {
+      jobs.jobEnCoursPour = vrai;
+      app.db.prepare('DELETE FROM task WHERE id = ?').run(id);
+    }
+  });
+
+  /* DEUX ONGLETS : six connexions par adresse, tous onglets confondus. Les lectures lentes n'en prennent que trois. */
+  test('deux onglets : trois appels lents au plus à la fois, et « Coder » ne lit les vérificateurs qu’une fois', async () => {
+    const ctx = page.context();
+    const autre = await ctx.newPage();
+    await autre.goto(app.base);
+    await autre.waitForFunction(() => typeof api === 'function' && document.readyState === 'complete');
+    let enVol = 0; let max = 0; let total = 0; const attente = [];
+    await ctx.route('**/api/me', async (route) => {
+      total += 1; enVol += 1; max = Math.max(max, enVol);
+      await new Promise((r) => { attente.push(r); });
+      enVol -= 1;
+      await route.fulfill({ json: {} });
+    });
+    const lancer = (p) => p.evaluate(() => { window.lents = Promise.all([1, 2, 3, 4].map(() => api('/me'))); });
+    try {
+      await lancer(page); await lancer(autre);
+      await attendreServeur(async () => attente.length === 3, 'trois appels lents partis');
+      let lectures = 0;
+      const compter = (r) => { if (/\/api\/verifiers$/.test(r.url())) lectures += 1; };
+      await allerAgents();
+      page.on('request', compter);
+      await page.locator('#agentList .agent-card', { hasText: 'Plus tard' }).first().locator('.btn-agent-code').click();
+      await page.waitForSelector('#taskModal:not([hidden])');
+      page.off('request', compter);
+      assert.equal(lectures, 1);
+      await page.evaluate(() => closeTaskModal());
+      await attendreServeur(async () => { while (attente.length) attente.shift()(); return total >= 8 && enVol === 0; }, 'tous sont passés');
+      await Promise.all([page, autre].map((p) => p.evaluate(() => window.lents)));
+      assert.equal(max, 3);
+    } finally {
+      while (attente.length) attente.shift()();
+      await ctx.unroute('**/api/me');
+      await autre.close();
+    }
+  });
+
+  /* UNE BRANCHE, TAPÉE UNE FOIS : posée là où elle existe, le reste inchangé et nommé — la vraie route, une forge simulée. */
+  test('la même branche se pose sur les dépôts cochés qui l’ont, dans les deux fenêtres', async () => {
+    const forge = require('../src/forge'); // eslint-disable-line global-require
+    const vrai = forge.clientFor;
+    const demandes = [];
+    forge.clientFor = (repo) => ({ ...vrai(repo), getRef: async (cfg, projet, genre, nom) => {
+      demandes.push(projet);
+      if (projet === 'groupe/ecarte-un') throw new Error('réseau');
+      return projet === 'groupe/api-core' && nom === 'release/9' ? { name: nom } : null;
+    } });
+    try {
+      await allerAgents();
+      await page.locator('#btnNewDomainAgent').click();
+      await page.waitForSelector('#domainModal:not([hidden])');
+      const bloc = page.locator('[data-branche-commune="domainRepos"]');
+      const idUn = app.db.prepare("SELECT id FROM repo WHERE project = 'groupe/ecarte-un'").get().id;
+      for (const id of [idApi, idFront, idUn]) await page.locator(`#domainRepos .dom-repo[value="${id}"]`).click();
+      await bloc.locator('.bc-nom').fill('release/9');
+      await bloc.locator('.bc-nom').press('Enter');
+      await bloc.locator('.bc-bilan').waitFor();
+      assert.equal(await page.locator('#domainModal').isVisible(), true, 'Entrée n’envoie pas le formulaire');
+      const branche = (liste, cls, id) => page.locator(`#${liste} .agent-repo-row[data-repo="${id}"] .${cls}`).inputValue();
+      assert.equal(await branche('domainRepos', 'dom-branch', idApi), 'release/9');
+      assert.equal(await branche('domainRepos', 'cb-search', idApi), 'release/9');
+      assert.equal(await branche('domainRepos', 'dom-branch', idFront), '');
+      assert.match(await bloc.locator('.bc-bilan').innerText(), /1 dépôt sur 3.*N'existe pas dans : groupe\/webapp-front.*injoignable : groupe\/ecarte-un/s);
+      assert.deepEqual(demandes.sort(), ['groupe/api-core', 'groupe/ecarte-un', 'groupe/webapp-front'], 'seuls les cochés sont lus');
+      await page.locator('#domainCancel').click();
+
+      // L'éditeur : posée puis enregistrée.
+      const a = (await app.api('GET', '/api/agents')).body.find((x) => x.name === 'Plus tard');
+      await page.locator(`#agentList .agent-card[data-id="${a.id}"] .btn-agent-edit`).click();
+      await page.waitForSelector('#agentModal:not([hidden])');
+      const ed = page.locator('[data-branche-commune="agentRepos"]');
+      await ed.locator('.bc-nom').fill('release/9');
+      await ed.locator('.bc-poser').click();
+      await ed.locator('.bc-bilan').waitFor();
+      await page.locator('#agentSave').click();
+      await page.waitForSelector('#agentModal', { state: 'hidden' });
+      const apres = (await app.api('GET', `/api/agents/${a.id}`)).body;
+      assert.equal(apres.repos.find((r) => r.repo_id === idApi).branch, 'release/9');
+      assert.equal(apres.repos.find((r) => r.repo_id === idUn).branch, 'dev', 'non vérifié : inchangé');
+      assert.equal((await app.api('POST', '/api/git/branche-presente', { repo_ids: [idApi] })).status, 400);
+    } finally { forge.clientFor = vrai; }
+  });
+
+  /* EN SKILL : on voit ce qui part, on règle le nom et la description, et l'archive est exactement l'aperçu. */
+  test('« Exporter en skill » : aperçu, notes d’équipe dehors par défaut, secret signalé, archive fidèle', async () => {
+    const a = (await app.api('POST', '/api/agents/domain', { later: true, name: 'Skill : paiement', subject: 'le paiement : "où" et comment', repos: [{ repo_id: idApi }] })).body;
+    const jeton = `glpat-${'a1B2'.repeat(6)}`;
+    await app.api('PUT', `/api/agents/${a.id}/knowledge`, { content: `# Paiement\n\n> Exploration du 12/09/2026 22:49:30 · amady/mergerie (main)\n\n---\n\n## Périmètre\nTout le paiement, vu par Mergerie.\n\n## Configuration\nJeton : ${jeton}\n\n## Notes de l'équipe\nDemander à Zoé.\n` });
+    const sha = 'a'.repeat(40);
+    app.db.prepare('UPDATE agent_knowledge SET repos_json = ?, workflows_json = ? WHERE agent_id = ?').run(
+      JSON.stringify([{ repo_id: idApi, project: 'groupe/api-core', role: 'API | cœur', sha, paths: ["src/l'app.js"], unverified: [] }]),
+      JSON.stringify({ workflows: [{ id: 'w', nom: 'Payer', but: 'Mergerie suit le paiement', etapes: [{ id: 'e1', titre: 'Clic "Payer"', type: 'action', preuves: [] }, { id: 'e2', titre: 'Payé ?', type: 'decision', preuves: [] }], transitions: [{ de: 'e1', vers: 'e2', async: true }] }] }), a.id);
+    await allerAgents();
+    await page.locator(`#agentList .agent-card[data-id="${a.id}"] .btn-agent-knowledge`).click();
+    await page.locator('#knowledgeExportSkill').click();
+    await page.waitForSelector('#skillModal:not([hidden])');
+    assert.equal(await page.locator('#skillName').inputValue(), 'skill-paiement');
+    assert.match(await page.locator('#skillDescription').inputValue(), /le paiement.*groupe\/api-core/);
+    const apercu = () => page.locator('#skillPreview').textContent();
+    const md = await apercu();
+    assert.match(md, /^---\nname: skill-paiement\ndescription: ".*\\"où\\".*"\n---\n/);
+    assert.ok(md.includes(`git log --oneline ${sha}..HEAD -- 'src/l'\\''app.js'`));
+    assert.ok(md.includes('| groupe/api-core | API \\| cœur |'));
+    assert.match(await page.locator('#skillAlerts').innerText(), /knowledge\.md:\d+.*gitlab/);
+    assert.ok(!(await page.locator('#skillAlerts').innerText()).includes(jeton), 'le secret n’est pas répété en clair');
+
+    await page.locator('#skillFiles button', { hasText: 'knowledge.md' }).click();
+    assert.doesNotMatch(await apercu(), /Zoé/);
+    await page.locator('#skillNotes').click();
+    await page.waitForFunction(() => /Zoé/.test(document.querySelector('#skillPreview').textContent));
+    await page.locator('#skillNotes').click();
+    await page.waitForFunction(() => !/Zoé/.test(document.querySelector('#skillPreview').textContent));
+    await page.locator('#skillFiles button', { hasText: 'workflows.md' }).click();
+    assert.match(await apercu(), /n1\["Clic 'Payer'"\][\s\S]*n2\{"Payé \?"\}[\s\S]*n1 -\.-> n2/);
+
+    const parti = (await app.api('POST', `/api/agents/${a.id}/knowledge/1/skill/preview`, {})).body;
+    assert.doesNotMatch(JSON.stringify(parti), /mergerie/i, 'le skill ne nomme jamais l’application');
+    assert.doesNotMatch(JSON.stringify(parti), /\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2}/, 'aucune date');
+    assert.ok(await page.locator('#skillMentions').isHidden());
+
+    // Un nom vide se dit, et rien ne part.
+    await page.locator('#skillName').fill('!!');
+    await page.waitForSelector('#skillErr:not([hidden])');
+    assert.equal(await page.locator('#skillDownload').isDisabled(), true);
+    await page.locator('#skillName').fill('Paiement maison');
+    await page.waitForFunction(() => !document.querySelector('#skillDownload').disabled);
+
+    // Un secret : il faut confirmer.
+    await page.locator('#skillDownload').click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.modal:not([hidden]) button', { hasText: 'Télécharger quand même' }).click()]);
+    assert.equal(dl.suggestedFilename(), 'paiement-maison.zip');
+    const zip = path.join(app.dataDir, 'skill.zip');
+    await dl.saveAs(zip);
+    const buf = fs.readFileSync(zip);
+    const noms = []; for (let o = 0; buf.readUInt32LE(o) === 0x04034b50;) { const n = buf.readUInt16LE(o + 26); noms.push(buf.slice(o + 30, o + 30 + n).toString()); o += 30 + n + buf.readUInt16LE(o + 28) + buf.readUInt32LE(o + 18); }
+    assert.deepEqual(noms, ['paiement-maison/SKILL.md', 'paiement-maison/references/knowledge.md', 'paiement-maison/references/workflows.md']);
+    await page.waitForSelector('#skillModal', { state: 'hidden' });
+
+    // Une version à valider ne s'exporte pas.
+    app.db.prepare("UPDATE agent_knowledge SET status = 'pending' WHERE agent_id = ?").run(a.id);
+    assert.equal((await app.api('POST', `/api/agents/${a.id}/knowledge/1/skill`, {})).status, 400);
+    await page.locator('#knowledgeClose').click();
+    await app.api('DELETE', `/api/agents/${a.id}`);
   });
 
   test('aucune erreur JavaScript pendant tout ce parcours', () => {

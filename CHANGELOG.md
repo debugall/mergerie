@@ -18,6 +18,17 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file
+  before downloading; team notes stay out unless ticked, and possible secrets are pointed out.
+- **Notes: pages written by agents have their own tab, Agent pages.** Those already written move there; the search says
+  when it finds something in the other tab.
+- **Set the same branch on all repositories at once**, in agents and in coding and exploration sessions. Type it once;
+  it is set wherever it exists, and the repositories that do not have it are named. In coding, the working branch can be
+  set everywhere too.
+- **A domain agent's card shows the repositories the mapping kept and left out.** **Put back** returns one to its scope;
+  the next update then searches it.
+- **A domain agent can be created now and mapped later.** **Create without mapping** adds it to the list with no AI
+  call; **Map it** on its card starts the mapping whenever you want.
 - **Statistics → Quality lists the refuted findings, by pattern.** What the review wrongly claimed — refuted by
   the findings check or rejected by hand — grouped by title, with the reason and the merge request. **Make it a
   rule** pre-fills a review rule telling the review not to raise it again.
@@ -31,6 +42,7 @@ belongs in the guide (`docs/guide.*.md`).
   to see its detail. Each node shows the ticket's Jira status, and tickets already done keep their real place in the order;
   rework on one of them comes out as a ticket to create placed after it.
   A ticket to create can be linked afterwards to an existing Jira ticket.
+- **A plan says how long its analysis took.** Next to the version, the time the AI spent producing it.
 - **Workspaces have a Plan tab.** The plan opens directly in it instead of replacing the page, and a button shows
   it full screen.
 - **A plan picks its pages among the workspace's.** In the plan's inputs, the workspace's Confluence pages are
@@ -55,6 +67,15 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **Mapping a domain agent created without a map no longer risks a duplicate.** Starting the cartographer on the same
+  subject from elsewhere fills the waiting agent, and the session says which agent it is for.
+- **Windows open right away with Mergerie in two tabs.** Slow background reads (forge, repository updates) no longer
+  use up the browser's connections, which made a click such as **Code** on an agent wait several seconds.
+- **A domain agent being mapped shows in the list at once**, and the list updates by itself when the mapping ends.
+- **Editing a domain agent shows the subject it was created from.** The new **Mapped subject** field can be corrected;
+  the next knowledge update uses it.
+- **The activity icon spins while a plan is being analysed.** Running explorations and free questions now count as
+  running, in the header and in Supervision.
 - **The merge request link posted on a Jira ticket is clickable.** The comment templates (on creation, on merge)
   now send `[your text]({url})`, or the address alone, as a real link; the preview in Settings shows it.
 - **A session no longer fails when two git operations touch the same clone's configuration.** Creating the work

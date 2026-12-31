@@ -77,7 +77,7 @@ function versPageDeNotes(agent, task, texte, onLog) {
     racineId = id;
     onLog(t('agents.log.note-updated', { title: page.title }));
   } else {
-    const cree = notes.creerPage({ title: `${agent.name} — ${t('agents.note.title-suffix')}`, content: contenu }, msgs);
+    const cree = notes.creerPage({ title: `${agent.name} — ${t('agents.note.title-suffix')}`, content: contenu }, msgs, { parAgent: true });
     store.ecrire('agent', () => {
       db.prepare('UPDATE agent SET output_ref = ?, updated_at = ? WHERE id = ?')
         .run(String(cree.id), new Date().toISOString(), agent.id);
@@ -131,7 +131,7 @@ function rangerSousPages(agent, racineId, blocks, entete, msgs, onLog) {
       out.push(deja.id);
       vues.add(deja.id);
     } else {
-      const cree = notes.creerPage({ title: titre, content: texte, parent_id: racineId, agent_key: cle }, msgs);
+      const cree = notes.creerPage({ title: titre, content: texte, parent_id: racineId, agent_key: cle }, msgs, { parAgent: true });
       out.push(cree.id);
       vues.add(cree.id);
     }

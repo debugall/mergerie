@@ -3,10 +3,26 @@
 /* LES APPELS EN VOL. `transverse/mesure.js` pose ici deux fonctions pour dater « l'écran a fini de répondre » ; sans
    elles (elle se charge après), rien ne se passe. Une mesure ne doit jamais faire échouer un appel. */
 const apiEnVol = { debut: null, fin: null };
+/* LES APPELS LENTS N'OCCUPENT JAMAIS TOUTES LES CONNEXIONS. Le navigateur en ouvre six vers une même adresse, TOUS
+   ONGLETS CONFONDUS ; ces lectures de fond attendent la forge ou un `git fetch`. Deux onglets en lançaient huit, et
+   le moindre clic attendait plusieurs secondes derrière elles. Trois à la fois : la moitié reste libre pour les
+   gestes. Le verrou du navigateur est partagé entre onglets ; sans lui (adresse http hors localhost), on n'attend pas. */
+const APPELS_LENTS = new RegExp('^/(me|brief|agents/\\d+/age)(\\?|$)');
+const TOURS_LENTS = ['mergerie-lent-1', 'mergerie-lent-2', 'mergerie-lent-3'];
+let tourSuivant = Math.floor(Math.random() * TOURS_LENTS.length);
+async function aSonTour(path, appel) {
+  if (!navigator.locks) return appel();
+  for (const nom of TOURS_LENTS) {
+    const r = await navigator.locks.request(nom, { ifAvailable: true }, async (v) => (v ? { fait: await appel() } : null));
+    if (r) return r.fait;
+  }
+  tourSuivant = (tourSuivant + 1) % TOURS_LENTS.length;
+  return navigator.locks.request(TOURS_LENTS[tourSuivant], appel);
+}
 async function api(path, opts = {}) {
   let suivi = null;
   try { suivi = apiEnVol.debut ? apiEnVol.debut(path) : null; } catch { suivi = null; }
-  try { return await apiSansSuivi(path, opts); } finally {
+  try { return await (APPELS_LENTS.test(path) ? aSonTour(path, () => apiSansSuivi(path, opts)) : apiSansSuivi(path, opts)); } finally {
     try { if (suivi && apiEnVol.fin) apiEnVol.fin(suivi); } catch { /* idem */ }
   }
 }

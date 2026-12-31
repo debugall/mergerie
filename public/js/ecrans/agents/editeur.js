@@ -39,12 +39,34 @@ async function chargerBranchesAgent(row) {
     ...d.refs.map((x) => ({ value: x.name, label: x.name, hint: x.default ? tr('git.refs.default-suffix') : '' }))];
 }
 
+/* LA MÊME BRANCHE POUR TOUS LES DÉPÔTS COCHÉS (core/branche-commune.js). Partagé par l'éditeur et « Nouvel agent de domaine ». */
+async function poserBrancheAgent(bloc, branche) {
+  const lignes = $$(`#${bloc.dataset.brancheCommune} .agent-repo-row`).filter((l) => l.querySelector('.ag-repo, .dom-repo').checked);
+  if (!lignes.length) { toast(tr('agents.bc.aucun-coche'), true); return; }
+  const presents = await depotsAyantBranche(bloc, branche, lignes.map((l) => Number(l.dataset.repo)));
+  if (!presents) return;
+  for (const l of lignes) {
+    if (!presents.has(Number(l.dataset.repo))) continue;
+    const cache = l.querySelector('.ag-branch, .dom-branch'); const champ = l.querySelector('.cb-search');
+    cache.value = branche; cache.dataset.label = branche;
+    champ.value = branche; champ.title = branche;
+  }
+}
+function viderBrancheCommune(liste) {
+  const bloc = $(`[data-branche-commune="${liste}"]`);
+  bloc.querySelector('.bc-nom').value = '';
+  brancheCommuneBilan(bloc, '');
+}
+for (const liste of ['agentRepos', 'domainRepos']) cablerBrancheCommune($(`[data-branche-commune="${liste}"]`), poserBrancheAgent);
+
 function lireAgentForm() {
   const f = $('#agentForm');
   const liste = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
   return {
     name: $('#agentName').value,
     description: $('#agentDesc').value,
+    // Envoyé pour un agent de domaine seulement : c'est la présence du sujet qui en fait un.
+    ...($('#agentSubjectRow').hidden ? {} : { knowledge_prompt: $('#agentSubject').value }),
     kind: $('#agentKind').value,
     scope_kind: (f.querySelector('input[name="scope_kind"]:checked') || {}).value || 'all_repos',
     system_prompt: $('#agentSystemPrompt').value,
@@ -275,6 +297,10 @@ async function ouvrirAgentModal(a) {
   $('#agentModalTitle').textContent = a ? a.name : tr('agents.modal.new');
   $('#agentName').value = a ? a.name : '';
   $('#agentDesc').value = a ? a.description : '';
+  const domaine = !!(a && a.is_domain);
+  $('#agentSubjectRow').hidden = !domaine;
+  $('#agentSubject').required = domaine;
+  $('#agentSubject').value = domaine ? a.knowledge_prompt : '';
   $('#agentKind').value = a ? a.kind : 'explore';
   const scope = a ? a.scope_kind : 'all_repos';
   $$('#agentForm input[name="scope_kind"]').forEach((r) => { r.checked = r.value === scope; });
@@ -291,6 +317,7 @@ async function ouvrirAgentModal(a) {
   $('#agentOutputKind').value = a ? a.output_kind : 'report';
   $('#agentRepos').innerHTML = agentReposHtml(a ? a.repos : []);
   brancherAgentRepos();
+  viderBrancheCommune('agentRepos');
   poserHoraireForm(a ? a.schedule : '');
   poserExecutantForm(a ? a.runner : '');
   majPerimetreVisible();

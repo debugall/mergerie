@@ -33,7 +33,7 @@ module.exports = {
           notes.majPage(existante.id, { content: `${existante.content || ''}${existante.content ? '\n\n' : ''}${texte}` }, msgs());
           return { issue: 'fait', sorties: {}, lien: { genre: 'page', id: existante.id } };
         }
-        const page = notes.creerPage({ title: titre, content: texte }, msgs());
+        const page = notes.creerPage({ title: titre, content: texte }, msgs(), { parAgent: true });
         return { issue: 'fait', sorties: {}, lien: { genre: 'page', id: page && page.id } };
       }
       /* UN SEUL TODO PAR TITRE : un pipeline joué chaque nuit redirait la même chose chaque matin. Le todo qui

@@ -100,7 +100,22 @@ function lireLien(kind, ref, msgInvalide, genresExtra = []) {
 
 /* ---------------------------------------------------------------- pages ---- */
 
-const PAGE_COLS = 'id, title, pinned, shared, parent_id, agent_key, created_at, updated_at';
+const PAGE_COLS = 'id, title, pinned, shared, parent_id, agent_key, by_agent, created_at, updated_at';
+
+/* `from_agent` : L'ONGLET OÙ LA PAGE SE RANGE. Une sous-page suit sa page générale, quel que soit son auteur : la
+   séparer la couperait de ce dont elle est le détail. La page qu'un agent a pour sortie compte aussi, même créée à la
+   main : c'est lui qui la réécrit à chaque passage. */
+const sortiesDAgents = () => new Set(db.prepare("SELECT output_ref FROM agent WHERE output_kind = 'note_page' AND output_ref IS NOT NULL")
+  .all().map((r) => Number(r.output_ref)));
+function avecOrigine(pages, toutes = null) {
+  const sorties = sortiesDAgents();
+  const lireOrigine = db.prepare('SELECT id, by_agent FROM note_page WHERE id = ?');
+  const parId = new Map((toutes || []).map((p) => [p.id, p]));
+  return pages.map((p) => {
+    const racine = p.parent_id ? (parId.get(p.parent_id) || lireOrigine.get(p.parent_id) || p) : p;
+    return { ...p, from_agent: Boolean(racine.by_agent) || sorties.has(racine.id) };
+  });
+}
 
 /* La liste ne rend PAS le contenu : vingt pages de plusieurs dizaines de kilo-octets à
    chaque affichage de colonne, pour n'en lire qu'une. La recherche, elle, porte bien sur
@@ -108,7 +123,10 @@ const PAGE_COLS = 'id, title, pinned, shared, parent_id, agent_key, created_at, 
 function listerPages(q = '') {
   const s = String(q || '').trim();
   const ordre = 'ORDER BY pinned DESC, updated_at DESC';
-  if (!s) return db.prepare(`SELECT ${PAGE_COLS} FROM note_page ${ordre}`).all();
+  if (!s) {
+    const toutes = db.prepare(`SELECT ${PAGE_COLS} FROM note_page ${ordre}`).all();
+    return avecOrigine(toutes, toutes);
+  }
   const like = `%${s.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const trouvees = db.prepare(`SELECT ${PAGE_COLS} FROM note_page
     WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' ${ordre}`).all(like, like);
@@ -123,14 +141,17 @@ function listerPages(q = '') {
     const pere = db.prepare(`SELECT ${PAGE_COLS} FROM note_page WHERE id = ?`).get(p.parent_id);
     if (pere && !ids.has(pere.id)) { ids.add(pere.id); parents.push({ ...pere, contexte: 1 }); }
   }
-  return [...trouvees, ...parents];
+  return avecOrigine([...trouvees, ...parents]);
 }
 
 // Les sous-pages d'une page, dans l'ordre où on les lit : par titre, pas par date de frappe.
 const sousPages = (id) => db.prepare(`SELECT ${PAGE_COLS} FROM note_page
   WHERE parent_id = ? ORDER BY title COLLATE NOCASE`).all(Number(id) || 0);
 
-const lirePage = (id) => db.prepare('SELECT * FROM note_page WHERE id = ?').get(Number(id) || 0);
+const lirePage = (id) => {
+  const p = db.prepare('SELECT * FROM note_page WHERE id = ?').get(Number(id) || 0);
+  return p && avecOrigine([p])[0];
+};
 
 /* Le parent d'une page, validé : il doit exister, et ne pas être lui-même une sous-page.
    UN SEUL NIVEAU — « le détail du détail » veut dire qu'il fallait une page de plus, pas un
@@ -143,7 +164,8 @@ function lireParent(v, { inconnue, tropProfond }) {
   return pere.id;
 }
 
-function creerPage({ title, content, parent_id: parent, agent_key: cle } = {}, msgs) {
+// `parAgent` est à part des champs : ceux-ci viennent tels quels de la requête, l'origine jamais.
+function creerPage({ title, content, parent_id: parent, agent_key: cle } = {}, msgs, { parAgent = false } = {}) {
   const now = nowIso();
   const titre = lireTitre(title, msgs.titreVide);
   /* Le slug nomme le fichier de la page dans le dépôt partagé (`notes/deploiement-prod.md`) et
@@ -154,16 +176,16 @@ function creerPage({ title, content, parent_id: parent, agent_key: cle } = {}, m
      ligne. Si l'écriture du fichier échoue, la base revient en arrière — « enregistré » ne peut
      jamais vouloir dire « enregistré ici seulement ». */
   const page = store.ecrire('note_page', () => db.prepare(
-    `INSERT INTO note_page (title, content, pinned, parent_id, slug, agent_key, created_at, updated_at)
-     VALUES (?,?,0,?,?,?,?,?)`,
-  ).run(titre, lireContenu(content), lireParent(parent, msgs), slug, String(cle || '').trim() || null, now, now).lastInsertRowid);
+    `INSERT INTO note_page (title, content, pinned, parent_id, slug, agent_key, by_agent, created_at, updated_at)
+     VALUES (?,?,0,?,?,?,?,?,?)`,
+  ).run(titre, lireContenu(content), lireParent(parent, msgs), slug, String(cle || '').trim() || null, parAgent ? 1 : 0, now, now).lastInsertRowid);
   return lirePage(page.id);
 }
 
 /* Mise à jour PARTIELLE : l'autosauvegarde n'envoie que le contenu, le bouton épingler que
    `pinned`. Envoyer l'objet entier à chaque frappe obligerait le client à garder une copie
    fidèle du reste — et à l'écraser dès qu'elle serait périmée. */
-function majPage(id, patch = {}, msgs) {
+function majPage(id, patch = {}, msgs, { parAgent = false } = {}) {
   const page = lirePage(id);
   if (!page) throw erreur(msgs.inconnue, 404);
   const champs = [];
@@ -173,6 +195,7 @@ function majPage(id, patch = {}, msgs) {
   if (patch.pinned !== undefined) { champs.push('pinned = ?'); vals.push(patch.pinned ? 1 : 0); }
   // Posée par l'agent qui range la page (jamais par l'écran) : une page d'avant la clé la reçoit au passage qui la retrouve.
   if (patch.agent_key !== undefined) { champs.push('agent_key = ?'); vals.push(String(patch.agent_key || '').trim() || null); }
+  if (parAgent && !page.by_agent) champs.push('by_agent = 1');
   const partage = patch.shared === undefined ? null : (patch.shared ? 1 : 0);
   if (partage !== null) { champs.push('shared = ?'); vals.push(partage); }
   /* DÉPLACER une page sous une autre. Deux refus : se ranger sous soi-même, et ranger sous

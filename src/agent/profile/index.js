@@ -10,11 +10,11 @@
    (`session/taskrunner.js`, `agent/knowledge.js`) importe `modele`, `prompt` ou `apres`
    directement, jamais ce fichier : passer par ici chargerait `lancer`, donc `jobs/`, et le cycle
    se refermerait. */
-const { lister, lire, parCle, creer, modifier, supprimer, dupliquer, restaurer, seedBuiltins, valider, brouillonValide, repos, OUTILS_DEFAUT, jsonOu } = require('./modele');
+const { lister, lire, parCle, creer, modifier, supprimer, dupliquer, remettreRepo, restaurer, seedBuiltins, valider, brouillonValide, repos, OUTILS_DEFAUT, jsonOu } = require('./modele');
 const { optionsFor, systemPromptFor, composer, materialize, previewFor } = require('./prompt');
 const { lancer, refreshKnowledge } = require('./lancer');
 const { apresRun, ecrireEntrees, blocEntrees } = require('./apres');
 
 module.exports = {
-  lister, lire, parCle, creer, modifier, supprimer, dupliquer, restaurer, seedBuiltins, valider, brouillonValide, repos, OUTILS_DEFAUT, jsonOu, optionsFor, systemPromptFor, composer, materialize, previewFor, lancer, refreshKnowledge, apresRun, ecrireEntrees, blocEntrees,
+  lister, lire, parCle, creer, modifier, supprimer, dupliquer, remettreRepo, restaurer, seedBuiltins, valider, brouillonValide, repos, OUTILS_DEFAUT, jsonOu, optionsFor, systemPromptFor, composer, materialize, previewFor, lancer, refreshKnowledge, apresRun, ecrireEntrees, blocEntrees,
 };

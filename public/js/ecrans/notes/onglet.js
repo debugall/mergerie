@@ -20,16 +20,27 @@ const NOTES = {
   affichees: [],        // la liste RÉELLEMENT à l'écran (le filtre courant), pour l'édition
 };
 
-const NOTES_SUBS = { todos: 'notesSubTodos', pages: 'notesSubPages' };
+// « Pages » et « Pages des agents » sont le même écran : la liste ne montre que les unes ou les autres.
+const NOTES_SUBS = { todos: 'notesSubTodos', pages: 'notesSubPages', agents: 'notesSubPages' };
 
-function showNotesSub(sub) {
+function marquerNotesSub(sub) {
   NOTES.sub = NOTES_SUBS[sub] ? sub : 'todos';   // « today », « periode » d'un ancien stockage : les todos
   $$('#tab-notes .subnav button').forEach((b) => b.classList.toggle('active', b.dataset.nsub === NOTES.sub));
-  Object.entries(NOTES_SUBS).forEach(([k, id]) => { const el = $(`#${id}`); if (el) el.hidden = k !== NOTES.sub; });
+  for (const id of new Set(Object.values(NOTES_SUBS))) { const el = $(`#${id}`); if (el) el.hidden = id !== NOTES_SUBS[NOTES.sub]; }
+  $('#pageNew').parentElement.hidden = NOTES.sub === 'agents';   // une page créée à la main n'y serait pas rangée
   try { localStorage.setItem('mergerie_notes_sub', NOTES.sub); } catch { /* stockage indisponible */ }
-  if (NOTES.sub !== 'pages') viderPageSave();
-  if (NOTES.sub === 'todos') loadTodos();
-  if (NOTES.sub === 'pages') loadPages();
+}
+
+function showNotesSub(sub) {
+  marquerNotesSub(sub);
+  if (NOTES.sub === 'todos') { viderPageSave(); loadTodos(); return; }
+  // La page ouverte appartient à l'autre onglet : elle se ferme, sa frappe en attente enregistrée.
+  if (NOTES.page && Boolean(NOTES.page.from_agent) !== (NOTES.sub === 'agents')) {
+    viderPageSave();
+    NOTES.page = null; NOTES.pageId = null;
+    renderPageEditor();
+  }
+  loadPages();
 }
 $$('#tab-notes .subnav button').forEach((b) => b.addEventListener('click', () => showNotesSub(b.dataset.nsub)));
 

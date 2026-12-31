@@ -26,6 +26,7 @@ async function ouvrirDomainModal() {
       ${comboHtml('dom-branch', { ph: tr('agents.f.branch-ph'), wrapClass: 'ag-branch-combo' })}</div>`).join('')
     + `<div class="muted" data-no-match hidden>${esc(tr('agents.skills.no-match'))}</div>`;
   wireCombo($('#domainRepos'), 'dom-branch', chargerBranchesAgent);
+  viderBrancheCommune('domainRepos');
   $('#domainGroupChips').innerHTML = groupeChipsHtml('domaine');
   $('#domainModal').hidden = false;
   $('#domainName').focus();
@@ -47,23 +48,27 @@ onEl($('#domainGroupChips'), 'click', (e) => {
    l'on perdait sa place à chaque case. La liste ne bouge plus ; le résumé montre la sélection (core/selection.js). */
 selectionCochee($('#domainReposBox'), { ligne: '.agent-repo-row', coche: '.dom-repo' });
 onEl($('#domainCancel'), 'click', () => { $('#domainModal').hidden = true; });
-onEl($('#domainForm'), 'submit', async (e) => {
-  e.preventDefault();
+/* DEUX SORTIES : cartographier maintenant, ou créer l'agent et le cartographier plus tard depuis sa carte. Dans les
+   deux cas on reste sur la liste, où l'agent — ou sa préparation — apparaît aussitôt. */
+async function creerAgentDomaine(bouton, plusTard) {
   const subject = $('#domainSubject').value.trim();
   if (!subject) return;
   const repos = $$('#domainRepos .dom-repo:checked').map((c) => ({
     repo_id: Number(c.value), branch: c.closest('.agent-repo-row').querySelector('.dom-branch').value,
   }));
   try {
-    await busy($('#domainStart'), () => api('/agents/domain', { method: 'POST', body: { subject, name: $('#domainName').value.trim(), repos, workflows: $('#domainWorkflows').checked } }));
+    await busy(bouton, () => api('/agents/domain', {
+      method: 'POST',
+      body: { subject, name: $('#domainName').value.trim(), repos, workflows: $('#domainWorkflows').checked, later: plusTard },
+    }));
     $('#domainModal').hidden = true;
-    toast(tr('agents.domain.started'));
-    // La cartographie est une session comme une autre : on va la regarder tourner.
-    navTab('task');
-    loadTasks();
+    toast(tr(plusTard ? 'agents.domain.created-later' : 'agents.domain.started'));
+    await loadAgentList();
     refreshStatus();
   } catch (err) { toast(explainError(err.message), true); }
-});
+}
+onEl($('#domainForm'), 'submit', (e) => { e.preventDefault(); creerAgentDomaine($('#domainStart'), false); });
+onEl($('#domainLater'), 'click', (e) => { if ($('#domainForm').reportValidity()) creerAgentDomaine(e.currentTarget, true); });
 
 async function ouvrirConnaissance(a, { pending = false } = {}) {
   knowledgeAgent = a;
@@ -104,6 +109,7 @@ async function montrerVersion(n) {
   $('#knowledgeEdit').value = v.content || '';
   $('#knowledgeSave').hidden = true;
   $('#knowledgeValidate').hidden = v.status !== 'pending';
+  $('#knowledgeExportSkill').hidden = v.status === 'pending';   // rien ne sort avant d'avoir été relu
   const box = $('#knowledgeDiff');
   box.hidden = v.status !== 'pending';
   if (v.status === 'pending') {
