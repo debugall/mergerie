@@ -537,6 +537,29 @@ async function surVerrouConfig(fn) {
     }
   }
 }
+/* UN GIT TUÉ PENDANT QU'IL ÉCRIT SA CONFIGURATION LAISSE `.git/config.lock` DERRIÈRE LUI (Stop, délai dépassé, arrêt de
+   l'application) — mesuré, SIGTERM compris. Plus rien ne le retire : chaque « Lancer » suivant du dépôt échouait sur
+   « could not lock config file », pour toujours. Git ne tient ce verrou que quelques millisecondes : le MÊME fichier
+   encore là après `VERROU_MORT_MS` n'a plus de propriétaire. Clones de Mergerie seulement, jamais un dossier de l'utilisateur. */
+const VERROU_MORT_MS = 5000;
+async function leverVerrouMort(gitDir, onLog = () => {}) {
+  const verrou = path.join(gitDir, 'config.lock');
+  const lire = () => { try { return fs.statSync(verrou); } catch { return null; } };
+  const vu = lire();
+  if (!vu) return false;
+  const meme = (s) => !!s && s.ino === vu.ino && s.mtimeMs === vu.mtimeMs;
+  // Un âge négatif (horloge reculée) ne prouve rien : on observe alors le délai entier.
+  const fin = Date.now() + VERROU_MORT_MS - Math.max(0, Date.now() - vu.mtimeMs);
+  while (Date.now() < fin) {
+    if (proc.isCancelled()) return false;
+    await new Promise((r) => { setTimeout(r, Math.min(200, Math.max(1, fin - Date.now()))); });   // eslint-disable-line no-await-in-loop
+    if (!meme(lire())) return false;
+  }
+  if (!meme(lire())) return false;
+  try { fs.unlinkSync(verrou); } catch { return false; }
+  onLog(t('git.stale-config-lock'));
+  return true;
+}
 async function poserOrigine(dir, url, opts = {}) {
   try {
     const { stdout } = await run('git', ['config', '--get', 'remote.origin.url'], { cwd: dir, okCodes: [1] });
@@ -554,6 +577,7 @@ async function ensureRepoSeul(cfg, repo, onLog) {
   const secrets = secretsOf(cfg);
   if (fs.existsSync(gitDir)) {
     onLog(`fetch ${repo.project}`);
+    await leverVerrouMort(gitDir, onLog);
     // met à jour l'origin (au cas où le token/protocole a changé) puis fetch.
     // `--force` : un tag supprimé/recréé sur un autre SHA ferait sinon échouer le fetch
     // entier (« would clobber existing tag »). Le clone est un miroir : il suit le remote.

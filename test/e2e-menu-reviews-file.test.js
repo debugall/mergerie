@@ -127,6 +127,19 @@ describe('Menu Reviews — la file « À traiter »', { skip: dispo ? false : MS
       }
     }
   }
+  // Même course pour le menu ▾ de « Reviewer » : redessinée entre les deux clics, la carte le referme.
+  async function reviewerDepuisMenu(i, explain) {
+    for (let essai = 0; ; essai += 1) {
+      const menu = carte(i).locator('.btn-split:has([data-review-menu]) .split-menu');
+      if (await menu.isHidden()) await carte(i).locator(`[data-review-menu="${id[i]}"]`).click();
+      try {
+        await carte(i).locator(`[data-review-run="${id[i]}"][data-explain="${explain}"]`).click({ timeout: 2000 });
+        return;
+      } catch (e) {
+        if (essai >= 4) throw e;
+      }
+    }
+  }
   const cocher = (i) => carte(i).locator('.mr-pick').click();
   async function toutDecocher() {
     if (!(await page.locator('#mrBulkBar').isHidden())) await page.locator('#btnBulkClear').click();
@@ -383,8 +396,7 @@ describe('Menu Reviews — la file « À traiter »', { skip: dispo ? false : MS
   });
 
   test('▾ → « avec explication » produit un rapport ET une explication', async () => {
-    await carte(2).locator(`[data-review-menu="${id[2]}"]`).click();
-    await carte(2).locator(`[data-review-run="${id[2]}"][data-explain="1"]`).click();
+    await reviewerDepuisMenu(2, 1);
     await attendreServeur(async () => await statut(2) === 'reviewed', '!2 est reviewée');
     await waitForJobs(app.api);
     const { review } = (await app.api('GET', `/api/mrs/${id[2]}`)).body;
@@ -393,8 +405,7 @@ describe('Menu Reviews — la file « À traiter »', { skip: dispo ? false : MS
   });
 
   test('▾ → « sans explication » produit un rapport sans explication', async () => {
-    await carte(3).locator(`[data-review-menu="${id[3]}"]`).click();
-    await carte(3).locator(`[data-review-run="${id[3]}"][data-explain="0"]`).click();
+    await reviewerDepuisMenu(3, 0);
     await attendreServeur(async () => await statut(3) === 'reviewed', '!3 est reviewée');
     await waitForJobs(app.api);
     const { review } = (await app.api('GET', `/api/mrs/${id[3]}`)).body;
