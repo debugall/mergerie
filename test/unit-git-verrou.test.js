@@ -55,4 +55,13 @@ describe('Verrou de configuration abandonné dans un clone', () => {
     assert.equal(fs.readFileSync(verrou, 'utf8'), 'second');
     fs.unlinkSync(verrou);
   });
+
+  test('un serveur qui accepte la connexion puis se tait : git abandonne au lieu d’attendre sans fin', { timeout: 60000 }, async () => {
+    const muet = require('node:net').createServer(() => {});
+    await new Promise((r) => { muet.listen(0, '127.0.0.1', r); });
+    process.env.GIT_HTTP_LOW_SPEED_TIME = '2';
+    try {
+      await assert.rejects(git.run('git', ['fetch', `http://127.0.0.1:${muet.address().port}/x.git`], { cwd: clone }), /too slow|timed out/i);
+    } finally { delete process.env.GIT_HTTP_LOW_SPEED_TIME; muet.close(); }
+  });
 });

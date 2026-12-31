@@ -21,7 +21,7 @@ async function aSonTour(path, appel) {
 }
 async function api(path, opts = {}) {
   let suivi = null;
-  try { suivi = apiEnVol.debut ? apiEnVol.debut(path) : null; } catch { suivi = null; }
+  try { suivi = apiEnVol.debut ? apiEnVol.debut(path, opts.method) : null; } catch { suivi = null; }
   try { return await (APPELS_LENTS.test(path) ? aSonTour(path, () => apiSansSuivi(path, opts)) : apiSansSuivi(path, opts)); } finally {
     try { if (suivi && apiEnVol.fin) apiEnVol.fin(suivi); } catch { /* idem */ }
   }

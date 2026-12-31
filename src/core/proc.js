@@ -21,7 +21,7 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const als = new AsyncLocalStorage();
-const newCtx = () => ({ cancelled: false, activeChild: null });
+const newCtx = () => ({ cancelled: false, cancelledAt: 0, activeChild: null });
 const ambient = newCtx();          // hors job : jamais annulé
 const ctx = () => als.getStore() || ambient;
 
@@ -79,6 +79,7 @@ function isCancelled() { return ctx().cancelled; }
 function cancel(c) {
   const target = c || ctx();
   target.cancelled = true;
+  target.cancelledAt = target.cancelledAt || Date.now();   // « arrêté depuis longtemps et toujours là » : `jobs/forcer.js`
   const child = target.activeChild;
   if (child) {
     tuerGroupe(child, 'SIGTERM');
@@ -97,7 +98,7 @@ function tuerTout(signal = 'SIGTERM') {
 
 // Rétablit le contexte ambiant (hors job). Conservé pour les tests et les cas de secours :
 // un contexte ambiant annulé ferait échouer à tort les opérations git lancées d'un écran.
-function reset() { ambient.cancelled = false; ambient.activeChild = null; }
+function reset() { ambient.cancelled = false; ambient.cancelledAt = 0; ambient.activeChild = null; }
 
 /* Le contexte d'annulation du job courant, et de quoi y RENTRER : un travail qui arrive d'ailleurs (le relais d'un plugin tiers, dont les
    opérations passent par un message) lance ses processus « dans » le job, et c'est son Stop qui les tue. */

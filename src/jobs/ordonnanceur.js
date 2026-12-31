@@ -63,8 +63,12 @@ function launch(entry, lane) {
      expirée entre-temps, c'est la nouvelle qui juge. */
   try { require('../core/politique').aJour(); } catch { /* le contrôle de chaque lancement relit de toute façon */ }
   const { ctx, done } = proc.run(() => runEntry(entry));
-  active.set(entry.jobId, { ctx, entry, lane });
-  return done.finally(() => {
+  let libere = false;
+  /* UNE SEULE FOIS : à la fin du job, ou d'autorité (`forcer.js`) — le job abandonné qui se réveille ensuite ne doit
+     pas rendre une seconde fois une voie que le suivant occupe. */
+  const liberer = () => {
+    if (libere) return;
+    libere = true;
     active.delete(entry.jobId);
     if (lane === 'main') mainRunning = false;
     /* On retente la file à la fin de N'IMPORTE quel job, pas seulement d'un job principal :
@@ -78,7 +82,9 @@ function launch(entry, lane) {
     if (!active.size) proc.reset();
     // Le job est sorti des actifs, son statut est écrit : un lancement de pipeline qui l'attendait avance.
     notifierFinDeJob(entry.jobId);
-  });
+  };
+  active.set(entry.jobId, { ctx, entry, lane, liberer });
+  return done.finally(liberer);
 }
 /* LE PARALLÉLISME EST AUTOMATIQUE POUR CE QUI NE SE TOUCHE PAS. Une review automatique sur le
    dépôt A n'a aucune raison de retarder une session sur le dépôt B : les clés de conflit
@@ -472,5 +478,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, conclureVerifAnnulee, isRunning,
 };

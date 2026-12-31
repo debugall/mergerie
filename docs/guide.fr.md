@@ -632,7 +632,8 @@ Mergerie la lit, il ne la remplace pas.
   fois**), les jobs lancés à la main avant les automatiques ; celui dont le périmètre est inconnu attend,
   et on peut le **promouvoir** à la main — la collision, elle, est refusée, pas arbitrée : deux agents sur
   le même clone le corrompraient. Chaque job promu a **son onglet** dans le panneau, avec **son propre
-  bouton Stop** ; l'onglet reste après la fin, pour relire la sortie. Un job **interrompu** peut être
+  bouton Stop** ; l'onglet reste après la fin, pour relire la sortie. Un job arrêté ou terminé qui
+  tient encore la file fait apparaître **« Forcer la fin »** : sa place est libérée, les suivants partent. Un job **interrompu** peut être
   **relancé** depuis la file.
 - **Modifier son propre commentaire.** Un commentaire posté depuis Mergerie — **en ligne** dans
   l'explorateur ou **en général** sur la MR — peut être **réécrit** sans passer par la forge. Seuls les
@@ -2010,6 +2011,8 @@ ne réinvente pas d'orchestrateur : l'intelligence reste dans le CLI. Un **run d
 ordinaire — mêmes suivis, mêmes questions, mêmes passes archivées, même file de jobs, même coût.
 Sur la liste, **« Demander »** reste neutre et ne prend la couleur principale que sur la carte survolée
 (ou qui a le focus) : « Nouvel agent de domaine » est le seul bouton principal de l'écran.
+**Un clic sur la carte** ouvre la **fiche** de l'agent, en lecture : rôle, périmètre et branches, outils, sortie,
+horaire. « Modifier » y est.
 
 Une session lancée dans un clone a déjà beaucoup : le code, le `CLAUDE.md` du dépôt, ses skills. Ce
 qu'elle n'a pas, Mergerie l'a : **les vingt autres clones**, ce qui vient d'être mergé, et une
@@ -6126,7 +6129,8 @@ compactés : rien ne se restaure — puis lance la passe quotidienne tout de sui
 tableaux sur sept jours : les dix actions qui font le plus attendre (temps moyen entre le clic et l'affichage,
 réponse du serveur comprise ; au moins trois mesures, et la moyenne passe à l'ambre au-delà d'une seconde), et
 les actions faites plus de dix fois dans une même journée, avec le nombre de clics qu'il a fallu pour y arriver
-depuis l'entrée sur l'écran. C'est la liste de ce qui mérite d'être accéléré ou raccourci. Le relevé **ne quitte
+depuis l'entrée sur l'écran, ou depuis la dernière fois. « Appel le plus lent » dit quelle demande au serveur a fait
+attendre ; ce qui se remplit après l'affichage (l'âge des cartes d'agents, les sondages) n'est pas compté. C'est la liste de ce qui mérite d'être accéléré ou raccourci. Le relevé **ne quitte
 pas le poste** : il n'est ni partagé avec l'équipe ni envoyé ailleurs. Il ne garde que des totaux par jour, par
 écran et par action — une action y est le nom d'un bouton, jamais un titre de merge request ni un texte saisi —
 pendant trente jours ; « Effacer le relevé » le vide tout de suite.

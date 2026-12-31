@@ -146,7 +146,7 @@ function agentCardHtml(a) {
   const peutCoder = a.kind === 'code' || a.is_domain;
   return `<div class="card agent-card" data-id="${a.id}" data-cherche="${esc(`${a.name} ${a.description} ${a.repos.map((r) => r.project).join(' ')}`.toLowerCase())}">
     <div class="agent-head">
-      <strong>${esc(a.name)}</strong>
+      <strong><button type="button" class="agent-nom" data-tip="${esc(tr('agents.fiche.tip'))}">${esc(a.name)}</button></strong>
       ${a.builtin_key ? `<span class="badge">${esc(tr('agents.card.builtin'))}</span>` : ''}
       ${a.is_domain ? `<span class="badge">${esc(tr('agents.card.domain'))}</span>` : ''}
       ${(a.policy_nonconform || []).length ? `<span class="badge k-warn" data-policy-nonconform title="${esc(tr('agents.card.policy-nonconform-title', { outils: a.policy_nonconform.join(', ') }))}">${esc(tr('agents.card.policy-nonconform'))}</span>` : ''}
@@ -308,6 +308,9 @@ async function chargerAges() {
   const tour = ++tourAges;   // la liste redessinée relance la lecture : l'ancienne s'arrête au lieu de doubler
   for (const el of $$('#agentList [data-agent-age]')) {
     if (tour !== tourAges) return;
+    /* On a quitté la liste : chaque âge est un `git fetch` par dépôt, qui occuperait le poste pendant qu'on travaille
+       ailleurs. Revenir sur l'onglet recharge la liste, donc reprend ici. */
+    if (!el.offsetParent && !el.closest('.agent-card[hidden]')) return;
     const id = Number(el.dataset.agentAge);
     try {
       const lignes = await api(`/agents/${id}/age`);

@@ -41,6 +41,10 @@ app.post('/api/jobs/stop', wrap((req, res) => {
 app.post('/api/jobs/:id/stop', wrap((req, res) => {
   res.json(jobs.stopJob(Number(req.params.id)));
 }));
+// Le job ne rend pas la main : on libère sa place d'autorité (`jobs/forcer.js`).
+app.post('/api/jobs/:id/force-stop', wrap(async (req, res) => {
+  res.json(await jobs.forcerFin(Number(req.params.id)));
+}));
 /* Ce qui tourne et ce qui attend. Les jobs en attente portent leurs `keys` (dépôts et
    dossiers touchés) et les `conflicts` avec ce qui tourne : l'écran peut ainsi dire
    POURQUOI un job ne peut pas démarrer tout de suite, au lieu de griser un bouton. */
@@ -148,6 +152,8 @@ function jobLogPayload(job, after) {
     running: jobs.isRunning(),
     // Les autres jobs EN COURS : le panneau en tire ses onglets sans requête de plus.
     running_ids: jobs.runningJobs().map((j) => j.id),
+    // Ceux qui tiennent la file alors qu'ils devraient l'avoir quittée : l'écran propose de forcer leur fin.
+    stuck_ids: jobs.jobsFiges(),
     queued: jobs.queueCount(),
     message: job.message,
     // En file : pourquoi il n'a pas démarré.

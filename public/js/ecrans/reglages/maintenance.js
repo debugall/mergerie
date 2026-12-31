@@ -76,14 +76,15 @@ async function voirMesures({ vider = true } = {}) {
   const ligneLente = (r) => `<tr data-mesure-lente="${esc(r.action)}">
       <td>${esc(mesureEcran(r.ecran))}</td><td><code>${esc(mesureAction(r.action))}</code></td>
       <td class="disk-size${r.moyenne_ms >= d.seuil_lent_ms ? ' mesure-lente' : ''}">${esc(mesureDuree(r.moyenne_ms))}</td>
-      <td class="disk-size muted">${esc(mesureDuree(r.max_ms))}</td><td class="disk-size muted">${esc(nombre(r.n))}</td></tr>`;
+      <td class="disk-size muted">${r.max_ms >= d.plafond_ms ? '≥ ' : ''}${esc(mesureDuree(r.max_ms))}</td><td class="disk-size muted">${esc(nombre(r.n))}</td>
+      <td class="muted">${r.appel ? `<code>${esc(r.appel)}</code> ${esc(mesureDuree(r.appel_ms))}` : ''}</td></tr>`;
   const ligneRepetee = (r) => `<tr data-mesure-repetee="${esc(r.action)}">
       <td>${esc(mesureEcran(r.ecran))}</td><td><code>${esc(mesureAction(r.action))}</code></td>
       <td class="disk-size">${esc(nombre(r.par_jour))}</td><td class="disk-size muted">${esc(nombre(r.clics))}</td><td class="disk-size muted">${esc(nombre(r.n))}</td></tr>`;
-  const tete = (...cles) => `<thead><tr>${cles.map((c, i) => `<th${i > 1 ? ' class="disk-size"' : ''}>${esc(tr(c))}</th>`).join('')}</tr></thead>`;
+  const tete = (...cles) => `<thead><tr>${cles.map((c, i) => `<th${i > 1 && c !== 'settings.mesures.col.appel' ? ' class="disk-size"' : ''}>${esc(tr(c))}</th>`).join('')}</tr></thead>`;
   box.innerHTML = `<p class="field-note" data-mesures-total>${esc(tr('settings.mesures.total', { n: d.gestes, count: d.gestes, jours: d.jours_mesures, lents: d.gestes_lents }))}</p>
     <h4>${esc(tr('settings.mesures.lents'))}</h4>
-    ${d.lents.length ? `<table class="disk-table mesures-table">${tete('settings.mesures.col.ecran', 'settings.mesures.col.action', 'settings.mesures.col.moyenne', 'settings.mesures.col.pire', 'settings.mesures.col.fois')}<tbody>${d.lents.map(ligneLente).join('')}</tbody></table>` : `<p class="muted">${esc(tr('settings.mesures.lents.rien'))}</p>`}
+    ${d.lents.length ? `<table class="disk-table mesures-table">${tete('settings.mesures.col.ecran', 'settings.mesures.col.action', 'settings.mesures.col.moyenne', 'settings.mesures.col.pire', 'settings.mesures.col.fois', 'settings.mesures.col.appel')}<tbody>${d.lents.map(ligneLente).join('')}</tbody></table>` : `<p class="muted">${esc(tr('settings.mesures.lents.rien'))}</p>`}
     <h4>${esc(tr('settings.mesures.repetes'))}</h4>
     ${d.repetes.length ? `<table class="disk-table mesures-table">${tete('settings.mesures.col.ecran', 'settings.mesures.col.action', 'settings.mesures.col.par-jour', 'settings.mesures.col.clics', 'settings.mesures.col.fois')}<tbody>${d.repetes.map(ligneRepetee).join('')}</tbody></table>` : `<p class="muted">${esc(tr('settings.mesures.repetes.rien'))}</p>`}`;
 }

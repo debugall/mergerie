@@ -467,6 +467,52 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
     await page.waitForSelector('#knowledgeModal', { state: 'hidden' });
   });
 
+  /* ---------- La fiche, en lecture ---------- */
+
+  test('un clic sur la carte ouvre la fiche en lecture ; un bouton garde son geste ; « Modifier » mène au formulaire', async () => {
+    await allerListe();
+    const fiche = page.locator('#agentFicheModal');
+    await carte('Coureur').locator('.agent-nom').focus();
+    await page.keyboard.press('Enter');
+    await fiche.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#agentFicheTitle').innerText(), 'Coureur');
+    assert.match(await page.locator('#agentFicheBody').innerText(), /grp\/reel/);
+    assert.equal(await fiche.locator('input, textarea, select').count(), 0, 'rien à modifier');
+    await page.locator('#agentFicheClose').click();
+    await fiche.waitFor({ state: 'hidden' });
+
+    await carte('Coureur').locator('.agent-head').click({ position: { x: 500, y: 4 } });
+    await fiche.waitFor({ state: 'visible' });
+    await page.locator('#agentFicheEdit').click();
+    await page.waitForSelector('#agentModal:not([hidden])');
+    assert.equal(await fiche.isHidden(), true);
+    assert.equal(await page.locator('#agentName').inputValue(), 'Coureur');
+    await page.evaluate(() => { document.querySelector('#agentModal').hidden = true; });
+
+    await carte('Coureur').locator('.btn-agent-runs').click();
+    assert.equal(await fiche.isHidden(), true, 'le bouton de la carte n’ouvre pas la fiche');
+  });
+
+  test('quitter l’onglet arrête le calcul des âges : le suivant n’est pas demandé', async () => {
+    const domaine = (id) => ({ id, name: `D${id}`, description: '', kind: 'explore', is_domain: true, knowledge_prompt: 'x', repos: [], scope_kind: 'repos',
+      knowledge: { version: 1 }, run_count: 0, system_prompt: '', prompt_template: '{question}', permission_mode: '' });
+    const demandes = []; let liberer; const retenu = new Promise((r) => { liberer = r; });
+    await page.route('**/api/agents', (route) => route.fulfill({ json: [domaine(9901), domaine(9902)] }));
+    await page.route('**/api/agents/*/age', async (route) => { demandes.push(route.request().url()); await retenu; await route.fulfill({ json: {} }); });
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.locator('nav button[data-tab="agents"]').click();
+    await attendreServeur(async () => demandes.length === 1, 'le premier âge est demandé');
+    await page.locator('nav button[data-tab="review"]').click();
+    await page.waitForSelector('#tab-review.active');
+    const recu = page.waitForResponse((r) => /\/age$/.test(r.url()));
+    liberer();
+    await recu;
+    await page.evaluate(() => fetch('/api/status').then((r) => r.text()));   // un aller-retour : la boucle a eu la main
+    assert.equal(demandes.some((u) => /9902/.test(u)), false);
+    await page.unroute('**/api/agents/*/age');
+    await page.unroute('**/api/agents');
+  });
+
   /* ---------- L'état vide (en dernier : il supprime tout) ---------- */
 
   test('sans aucun agent, l’état vide propose de créer un agent de domaine', async () => {

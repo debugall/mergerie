@@ -40,6 +40,15 @@
    une colonne — sans ce `stretch`, chaque bloc de la carte se retrouvait centré et la carte
    n'avait plus de bord gauche à suivre. */
 .agent-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.agent-card[data-id] { cursor: pointer; }
+.agent-nom { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.agent-nom:hover { text-decoration: underline; text-underline-offset: 3px; }
+.agent-fiche { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: var(--fs-sm); }
+.agent-fiche dt { color: var(--muted); }
+.agent-fiche dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.agent-fiche-texte { margin: 0; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+.agent-fiche-depots { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; }
+@media (max-width: 640px) { .agent-fiche { grid-template-columns: minmax(0, 1fr); } }
 .agent-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .agent-desc { font-size: var(--fs-sm); }
 .agent-knowledge { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }

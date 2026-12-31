@@ -6,6 +6,7 @@
         <span id="logElapsed" class="logelapsed" hidden></span>
         <span class="spacer"></span>
         <button id="logStop" class="btn btn-sm btn-danger" hidden title="Arrêter immédiatement le job en cours" data-i18n-title="ui.title.arreter-immediatement-le-job-en"><svg class="ico"><use href="#i-stop"/></svg><span data-i18n="ui.btn.stop">Stop</span></button>
+        <button id="logForce" class="btn btn-sm btn-danger" type="button" hidden title="Ce job ne rend pas la main et bloque les suivants : libère sa place tout de suite" data-i18n-title="job.force.title"><svg class="ico"><use href="#i-stop"/></svg><span></span></button>
         <button id="logResult" class="btn btn-sm btn-primary" type="button" hidden><svg class="ico ico-sm"><use href="#i-eye"/></svg><span data-i18n="job.result.open">Voir le rapport</span></button>
     <button id="logRetry" class="btn btn-sm" hidden title="Rejouer ce job sur le même objet — une review reprend là où elle s'est arrêtée" data-i18n-title="job.retry.title"><svg class="ico"><use href="#i-repeat"/></svg><span data-i18n="job.retry.btn">Relancer</span></button>
     <!-- Un « Relancer » absent sur un job en échec se lit comme un oubli : on dit pourquoi. -->

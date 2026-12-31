@@ -185,6 +185,20 @@ describe('agentknowledge : créer puis mettre à jour', () => {
     assert.equal(v.unverified, 3, 'absent.js, .. et le chemin absolu');
   });
 
+  test('ranger la carte ne refait aucun fetch d’un dépôt déjà cloné, et le journal dit ce qui se passe', async () => {
+    const gitMod = require('../src/git/git');
+    const vrai = gitMod.ensureRepo; let appels = 0; const journal = [];
+    gitMod.ensureRepo = async () => { appels += 1; return new Promise(() => {}); };   // un fetch figé : le job n'en finirait pas
+    try {
+      const carto = agentprofile.parCle('cartographer');
+      const r = await agentknowledge.ingest(poserTask(carto, 'sans réseau'), carto, `${enTete(protocol.nonceAgentRun(carto.id))}\n\n${CORPS}`, (m) => journal.push(m));
+      assert.ok(r.agent_id !== agentId && r.status === 'active');
+      agentprofile.supprimer(r.agent_id);
+    } finally { gitMod.ensureRepo = vrai; }
+    assert.equal(appels, 0);
+    assert.match(journal.join('\n'), /Rangement de la carte/);
+  });
+
   test('une mise à jour rend une version EN ATTENTE — l’agent continue sur l’ancienne', async () => {
     const a = agentprofile.lire(agentId);
     // L'équipe a écrit une note à la main : c'est ce qu'aucune cartographie ne reproduit.

@@ -324,6 +324,13 @@ async function pumpLogUneFois() {
   /* Ce bouton arrête TOUT et vide la file. Tant qu'un seul job tournait, « le job en cours »
      était exact ; à plusieurs il faut le dire, sinon on croit n'arrêter que ce qu'on lit. */
   stopBtn.title = vivants > 1 ? tr('job.stop.all-title', { n: vivants }) : tr('job.stop.one-title');
+  // Un job fini ou arrêté qui tient encore la file : le seul geste qui débloque les suivants.
+  const fige = (d.stuck_ids || [])[0];
+  const force = $('#logForce');
+  if (force) {
+    force.hidden = !fige;
+    if (fige && !force.dataset.busy) { force.dataset.job = fige; force.querySelector('span').textContent = tr('job.force.btn', { id: fige }); }
+  }
   /* « Relancer » ne s'affiche que sur un job qui n'est pas allé au bout ET dont le serveur
      sait rejouer l'intention. Le bandeau disait « arrêté » et laissait deviner où cliquer. */
   const retry = $('#logRetry');
@@ -363,7 +370,7 @@ async function pumpLogUneFois() {
      « Voir », pas assez pour s'installer. Rien n'est perdu — la pastille du pied de page le
      rouvre, et déplier le journal suspend le repli dans les deux cas. */
   const DELAI_REPLI = menePar ? 30000 : 6000;
-  if (running) { autoHideJobId = null; clearTimeout(autoHideTimer); }
+  if (running || fige) { autoHideJobId = null; clearTimeout(autoHideTimer); }
   else if ((d.status === 'done' || d.status === 'stopped') && d.job_id && autoHideJobId !== d.job_id) {
     autoHideJobId = d.job_id;
     clearTimeout(autoHideTimer);

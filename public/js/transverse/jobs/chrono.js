@@ -87,6 +87,13 @@ $('#logCopy').addEventListener('click', () => {
   // laisser croire que c'est l'intégralité. Le journal complet reste côté serveur.
   copyText(p2.textContent, $('#logCopy'));
 });
+onEl($('#logForce'), 'click', async (e) => {
+  const b = e.currentTarget; const id = Number(b.dataset.job);
+  if (!await confirmDialog({ text: tr('confirm.job-force', { id }), confirmLabel: tr('job.force.confirm') })) return;
+  try { await busy(b, () => api(`/jobs/${id}/force-stop`, { method: 'POST' })); toast(tr('job.force.done', { id })); }
+  catch (err) { toast(explainError(err.message), true); }
+  refreshStatus();
+});
 $('#logStop').addEventListener('click', async () => {
   // Stop ne se contente pas d'interrompre le job courant : il VIDE aussi la file
   // d'attente. On l'annonce, sinon on perd des jobs sans s'en rendre compte.

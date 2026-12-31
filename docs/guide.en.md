@@ -604,7 +604,8 @@ discovery. The assignment itself happens on the forge: Mergerie reads it, it doe
 - Jobs on the **same repository run one after the other**, in the order they were asked; a **live log panel**
   shows the commands, the output and the progress, with a **Stop** button (which also empties the queue — the
   confirmation says so), a **stopwatch** since the start and, once a rhythm is established, an **estimate of
-  the time left** (it goes quiet rather than lie when the pace drifts).
+  the time left** (it goes quiet rather than lie when the pace drifts). A stopped or finished job that still holds
+  the queue brings up **Force to end**: its slot is freed and the next jobs start.
 - **Jobs on different repositories run in parallel by themselves** (up to **3 at a time**): a review on
   repository A no longer waits for a session on repository B. Two jobs that touch **a repository or a folder
   in common** keep their order — a collision is refused, not arbitrated: two agents in the same clone would
@@ -1917,6 +1918,8 @@ orchestrator: the intelligence stays in the CLI. An **agent run is an ordinary s
 follow-ups, same questions, same archived passes, same job queue, same cost.
 In the list, **Ask** stays neutral and only takes the primary colour on the hovered (or focused) card:
 "New domain agent" is the screen's only primary button.
+**Clicking the card** opens the agent's **sheet**, read-only: role, scope and branches, tools, output, schedule.
+**Edit** is there too.
 
 A session launched inside a clone already has a lot: the code, the repository's `CLAUDE.md`, its skills.
 What it does not have, Mergerie has: **the twenty other clones**, what was just merged, and
@@ -5848,7 +5851,8 @@ folder weigh; “Clean up now” runs the daily pass right away — behind a con
 seven days: the ten actions that make you wait the most (average time between the click and the display, server
 answer included; at least three measures, and the average turns amber above one second), and the actions made
 more than ten times in a single day, with the number of clicks it took to reach them from the moment you entered
-the screen. It is the list of what deserves to be made faster or shorter. The record **never leaves the
+the screen, or from the last time. “Slowest call” says which request to the server made you wait; what fills in
+after the display (the age of agent maps, polling) is not counted. It is the list of what deserves to be made faster or shorter. The record **never leaves the
 machine**: it is neither shared with the team nor sent anywhere. It keeps daily totals only, by screen and by
 action — an action is the name of a button, never a merge request title or typed text — for thirty days; “Clear
 the record” empties it at once.

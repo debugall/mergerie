@@ -58,12 +58,12 @@ describe('Mesures · lenteurs et gestes répétés, relevés sur le poste', { sk
 
   test('le serveur garde des totaux par jour, et ignore ce qui n’a pas la forme d’une action', async () => {
     const r = ok(await app.api('POST', '/api/mesures', { lignes: [
-      { ecran: 'review', action: '#btnDiscover', n: 2, ms: 900, max: 700, lents: 0, clics: 4 },
-      { ecran: 'review', action: '#btnDiscover', n: 1, ms: 1500, max: 1500, lents: 1, clics: 1 },
+      { ecran: 'review', action: '#btnDiscover', n: 2, ms: 900, max: 700, lents: 0, clics: 4, appel: 'GET /mrs/:x', appel_ms: 600 },
+      { ecran: 'review', action: '#btnDiscover', n: 1, ms: 1500, max: 1500, lents: 1, clics: 1, appel: 'POST /discover', appel_ms: 1400 },
       { ecran: 'review', action: 'Refonte du panier de Claire', n: 1, ms: 10, max: 10 },   // un TEXTE : refusé
       { ecran: 'un écran', action: '#x', n: 1, ms: 10, max: 10 },
       { ecran: 'task', action: 'i18n:ui.cancel', n: 0, ms: 10 },                            // zéro geste : rien
-      { ecran: 'task', action: '[data-seg=done]', n: 3, ms: 9e12, max: 9e12, lents: 99, clics: -4 },
+      { ecran: 'task', action: '[data-seg=done]', n: 3, ms: 9e12, max: 9e12, lents: 99, clics: -4, appel: 'GET /jira/issue/SECRET-12', appel_ms: 900 },
       null, 'n’importe quoi',
     ] }));
     assert.equal(r.gardees, 3);
@@ -71,6 +71,8 @@ describe('Mesures · lenteurs et gestes répétés, relevés sur le poste', { sk
       ['review', '#btnDiscover', 3, 2400, 1500, 1, 5],
       ['task', '[data-seg=done]', 3, 180000, 60000, 3, 0],   // bornés : une minute au plus par geste, pas plus de lents que de gestes
     ]);
+    assert.deepEqual(lignes().map((l) => [l.appel, l.appel_ms]), [['POST /discover', 1400], ['', 0]], 'le plus lent reste ; un appel qui porte une clé est refusé');
+    assert.deepEqual((await resume()).lents.map((l) => l.appel), ['', 'POST /discover']);
     assert.equal(ok(await app.api('POST', '/api/mesures', { lignes: 'pas une liste' })).gardees, 0);
   });
 
@@ -125,6 +127,37 @@ describe('Mesures · lenteurs et gestes répétés, relevés sur le poste', { sk
     assert.ok(l.moyenne_ms >= 1000, `l’attente de 1,2 s est dans la moyenne (${l.moyenne_ms} ms)`);
     assert.equal(l.lents, 3, 'trois gestes au-delà d’une seconde');
     assert.equal((await resume()).lents[0].action, '[data-sub=rules]', 'c’est la pire attente du relevé');
+    assert.equal(l.appel, 'GET /rules');
+    assert.ok(l.appel_ms >= 1000);
+  });
+
+  test('l’âge des cartes d’agents, chargé après l’affichage, ne compte pas dans l’attente de l’onglet', async () => {
+    const faux = { id: 9901, name: 'Domaine', description: '', kind: 'explore', is_domain: true, knowledge_prompt: 'x', repos: [], scope_kind: 'repos',
+      knowledge: { version: 1 }, run_count: 0, system_prompt: '', prompt_template: '{question}', permission_mode: '' };
+    let demande = 0;
+    let liberer; const retenu = new Promise((r) => { liberer = r; });
+    await page.route('**/api/agents', (route) => route.fulfill({ json: [faux] }));
+    await page.route('**/api/agents/9901/age', async (route) => { demande += 1; await retenu; await route.fulfill({ json: {} }); });
+    await page.locator('nav button[data-tab="agents"]').click();
+    await attendreServeur(async () => demande > 0, 'l’âge est demandé', ATTENTE);
+    // La mesure se clôt alors que l'âge n'a toujours pas répondu.
+    await attendreServeur(async () => { await vider(); return lignes().some((l) => l.action === '[data-tab=agents]'); }, 'l’onglet est mesuré sans attendre l’âge', ATTENTE);
+    liberer();
+    await page.unroute('**/api/agents/9901/age');
+    await page.unroute('**/api/agents');
+    assert.equal(lignes().some((l) => /\/age$/.test(l.appel)), false);
+  });
+
+  test('le bouton d’une carte est nommé par sa classe, et un geste en série compte un clic chacun', async () => {
+    await page.evaluate(() => {
+      const b = document.createElement('button');
+      b.id = ''; b.className = 'btn btn-sm btn-essai-mesure'; b.dataset.id = '12'; b.textContent = 'x';
+      document.querySelector('.tab.active, section.active').prepend(b);
+    });
+    for (let i = 0; i < 4; i += 1) await page.locator('.btn-essai-mesure').click();
+    await jusqua(() => (lignes().find((l) => l.action === '.btn-essai-mesure') || {}).n >= 4, 'le bouton est relevé sous son nom');
+    const l = lignes().find((x) => x.action === '.btn-essai-mesure');
+    assert.ok(l.clics_total >= 4 && l.clics_total - 3 <= 6, `trois des quatre n’ont coûté qu’un clic (${l.clics_total})`);
   });
 
   test('un geste fait onze fois dans la journée ressort, avec le nombre de clics pour y arriver', async () => {
@@ -170,6 +203,7 @@ describe('Mesures · lenteurs et gestes répétés, relevés sur le poste', { sk
     assert.equal(await lente.locator('.mesure-lente').count(), 1, 'au-delà d’une seconde, la moyenne est mise en avant');
     assert.equal(await lente.locator('td').first().innerText(), 'Réglages', 'le nom de l’onglet, sans ses compteurs');
     assert.match(await lente.locator('.mesure-lente').innerText(), /^1[,.]\d s$/);
+    assert.match(await lente.locator('td').last().innerText(), /^GET \/rules 1[,.]\d s$/);
     assert.equal(await page.locator('#mesuresVue [data-mesure-repetee="[data-seg=reviewed]"]').count(), 1);
     assert.match(await page.locator('#mesuresVue [data-mesures-total]').innerText(), /gestes relevés sur 1 jour/);
     assert.equal(await page.locator('#btnMesuresEffacer').isHidden(), false);

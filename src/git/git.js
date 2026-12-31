@@ -103,6 +103,10 @@ function envGit(supplement = {}) {
   // Rien de ce qu'on configure plus bas ne doit venir d'ailleurs.
   for (const k of Object.keys(env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(k)) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';             // jamais de demande de mot de passe : on ne la verrait pas
+  /* UNE CONNEXION FIGÉE (VPN tombé, proxy muet) n'a pas de délai chez git : le job attendait sans fin, et bloquait les
+     suivants. Moins d'un octet par seconde pendant deux minutes : git abandonne. Un gros dépôt lent, lui, avance. */
+  if (!env.GIT_HTTP_LOW_SPEED_LIMIT) env.GIT_HTTP_LOW_SPEED_LIMIT = '1';
+  if (!env.GIT_HTTP_LOW_SPEED_TIME) env.GIT_HTTP_LOW_SPEED_TIME = '120';
   env.GIT_LFS_SKIP_SMUDGE = '1';             // un pointeur LFS suffit à relire du code
   let cfg = null;
   // eslint-disable-next-line global-require
@@ -510,6 +514,7 @@ async function updateSubmodules(dir, tls, secrets, onLog, { chemins = null } = {
    disputent `.git/config.lock` (« could not lock config file … File exists ») et le second échoue — le projet
    tombait en erreur ; deux fetch simultanés se disputent de même les refs. Le second appel attend la fin du
    premier, puis fait le sien : il lui faut un état relu APRÈS sa demande, pas celui d'un fetch déjà parti. */
+const FETCH_MAX_MS = 15 * 60000;   // en SSH, git n'a pas de seuil de débit : la borne est la durée
 const clonesEnCours = new Map();
 function ensureRepo(cfg, repo, onLog = () => {}) {
   let dir;
@@ -582,7 +587,7 @@ async function ensureRepoSeul(cfg, repo, onLog) {
     // `--force` : un tag supprimé/recréé sur un autre SHA ferait sinon échouer le fetch
     // entier (« would clobber existing tag »). Le clone est un miroir : il suit le remote.
     await poserOrigine(dir, url, { onLog, redactSecrets: secrets });
-    await run('git', [...tls, 'fetch', 'origin', '--prune', '--force'], { cwd: dir, onLog, redactSecrets: secrets });
+    await run('git', [...tls, 'fetch', 'origin', '--prune', '--force'], { cwd: dir, onLog, redactSecrets: secrets, timeoutMs: FETCH_MAX_MS });
   } else {
     onLog(`clone ${repo.project}`);
     ensureDir(path.dirname(dir));

@@ -18,6 +18,10 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Force a stuck job to end.** When a stopped or finished job still holds the queue, the log panel offers **Force to end**:
+  its slot is freed and the next jobs start, without restarting Mergerie.
+- **Click an agent's card to read its settings.** Role, scope and branches, tools, schedule: no need to open **Edit** and
+  cancel. **Edit** is one click away.
 - **Sessions: *Criteria first*.** A read-only pass draws up checkable acceptance criteria from the request; you correct and
   validate them before any plan or code. On request (*Check the criteria*, on the merge request), an agent that did not
   code returns a verdict per criterion,
@@ -79,6 +83,12 @@ belongs in the guide (`docs/guide.*.md`).
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
 ### Fixed
+- **A finished mapping no longer stays stuck after “answer saved”.** Filing the map fetched every repository again, one by
+  one and silently; it now reuses the clones the run just read. A frozen git connection is given up instead of blocking
+  the queue forever.
+- **Slow spots and repeated gestures: figures you can act on.** Work that goes on after the display no longer counts as
+  waiting, each button has its own name, and the slowest server call is shown. Clear the old record to start afresh.
+- **Leaving the Agents tab stops the age checks of the remaining maps.** They kept fetching repositories in the background.
 - **A job waiting its turn says why.** The banner showed an untranslated “queued” under “Main job”. It now reads “queued”
   with the reason — the job it waits for, one still storing its results, or the limit of simultaneous jobs.
 - **A repository no longer stays stuck after a Stop.** Interrupting git at the wrong moment could leave a lock in the

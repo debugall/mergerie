@@ -21,7 +21,7 @@ const TOUJOURS = new Set([
 
 /* ARRÊTER reste toujours permis (revue) : le passage en restreint coupe les planificateurs, pas les jobs déjà
    partis — un agent qui tourne doit pouvoir être stoppé. Ni le mode restreint ni le débit ne le refusent. */
-const ARRET = /^\/api\/(jobs(\/[^/]+)?|pipeline-runs\/[^/]+)\/stop$/;
+const ARRET = /^\/api\/(jobs(\/[^/]+)?|pipeline-runs\/[^/]+)\/(?:force-)?stop$/;
 const toujours = (req) => TOUJOURS.has(`${req.method} ${req.path}`) || (req.method === 'POST' && ARRET.test(req.path));
 
 function permise(req) {

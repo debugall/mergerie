@@ -1033,13 +1033,13 @@ db.prepare('INSERT INTO task_target (task_id, repo_id, branch, base_branch, stat
       // eslint-disable-next-line global-require
       const mesures = require('../src/data/mesures');
       const gestes = [
-        ['review', '#btnDiscover', 6, 2300, 4100, 1.2], ['review', '[data-seg=reviewed]', 14, 140, 420, 2.4],
+        ['review', '#btnDiscover', 6, 2300, 4100, 1.2, 'POST /discover', 3900], ['review', '[data-seg=reviewed]', 14, 140, 420, 2.4],
         ['review', 'button.card-open', 12, 380, 900, 3.1], ['task', '[data-tab=review]', 9, 210, 600, 1],
-        ['admin', '[data-sub=rules]', 4, 640, 1300, 2], ['mrModal', '#aMore', 5, 60, 110, 1.5],
+        ['admin', '[data-sub=rules]', 4, 640, 1300, 2, 'GET /rules', 1200], ['mrModal', '#aMore', 5, 60, 110, 1.5],
       ];
       for (const j of [3, 2, 1, 0]) {
-        mesures.enregistrer(gestes.map(([ecran, action, n, moy, max, clics]) => ({
-          ecran, action, n, ms: n * moy, max, lents: moy >= 1000 ? n : 0, clics: Math.round(n * clics),
+        mesures.enregistrer(gestes.map(([ecran, action, n, moy, max, clics, appel = '', appelMs = 0]) => ({
+          ecran, action, n, ms: n * moy, max, lents: moy >= 1000 ? n : 0, clics: Math.round(n * clics), appel, appel_ms: appelMs,
         })), new Date(Date.now() - j * 86400e3));
       }
     }

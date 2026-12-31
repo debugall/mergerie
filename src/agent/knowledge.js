@@ -237,10 +237,14 @@ async function ingest(task, agentCarto, texte, onLog = () => {}) {
     if (!repo) { onLog(t('agents.log.unknown-project', { project: r.project })); continue; }
     connus.push({ ...r, repo_id: repo.id });
   }
-  // Chaque dépôt cité est rafraîchi avant qu'on vérifie ses chemins : vérifier sur un clone
-  // d'il y a trois semaines marquerait « non vérifié » un fichier qui existe.
+  if (connus.length) onLog(t('agents.log.filing', { n: connus.length, count: connus.length }));
+  /* On vérifie sur ce que l'agent a LU : les fichiers extraits par le run. Un `fetch` ici n'y changerait rien (il ne
+     touche pas aux fichiers), et trente et un d'affilée, muets, ont figé un job fini. Seul un dépôt sans clone en demande un. */
   for (const r of connus) {
     const repo = db.prepare('SELECT * FROM repo WHERE id = ?').get(r.repo_id);
+    let present = false;
+    try { present = fs.existsSync(path.join(git.cloneDirFor(cfg, repo), '.git')); } catch { /* adresse illisible : la suite le dira */ }
+    if (present) continue;
     try { await git.ensureRepo(cfg, repo, () => {}); } catch { /* dépôt injoignable : on vérifie sur ce qu'on a */ }
   }
   const { verified, unverified } = verifierChemins(cfg, tete.paths.filter((p) => connus.some((r) => r.project === p.project)));
