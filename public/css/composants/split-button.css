@@ -13,14 +13,24 @@
 .list .card.menu-open { position: relative; z-index: var(--z-dessus); }
 .split-menu {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-pop);
-  min-width: 210px; padding: 4px;
+  min-width: 250px; padding: 4px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
   box-shadow: var(--sh-2); display: flex; flex-direction: column; gap: 2px;
 }
 .split-menu button {
   text-align: left; background: transparent; border: 0; color: var(--text);
   padding: 7px 10px; border-radius: var(--r-sm); cursor: pointer; font: inherit; font-size: var(--fs-sm);
+  display: flex; align-items: center; gap: 8px;
 }
+/* L'icône d'un geste : même place, même taille, un peu en retrait du texte — elle se reconnaît, elle ne crie pas. */
+.split-menu button > .ico { flex: none; opacity: .75; }
+.split-menu button:hover > .ico { opacity: 1; }
+/* Un bouton du socle posé dans le menu (« Ajouter aux todos », « Copier la commande de reprise ») s'y range comme les
+   autres gestes : même alignement, même hauteur, sans sa pilule. */
+.split-menu .btn { justify-content: flex-start; height: auto; padding: 7px 10px; gap: 8px; border: 0; background: transparent;
+  font-size: var(--fs-sm); border-radius: var(--r-sm); white-space: normal; }
+.split-menu .btn:hover { background: var(--hover); }
+.split-menu .btn > .ico { flex: none; opacity: .75; }
 .split-menu button:hover { background: var(--hover); }
 .split-menu button.danger { color: var(--danger-text); }
 /* Séparateur avant l'action destructrice, pour qu'elle ne se clique pas par inertie. */

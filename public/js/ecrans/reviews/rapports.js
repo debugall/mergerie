@@ -136,7 +136,7 @@ function renderReports() {
           ${verifyBadge(m.verification)}
           ${origineHtml(m)}
           ${/* Une MR déjà reviewée se vérifie aussi : la review est un avis, le verdict un fait. */''}
-          ${m.verifiable ? `<button class="btn btn-sm" data-verify-report="${m.id}" title="${tr('verify.btn.verify-title')}">${svgIco('check')}${tr('verify.btn.verify')}</button>` : ''}
+          ${m.verifiable ? `<button class="btn btn-sm" data-verify-report="${m.id}" title="${tr('verify.btn.verify-title')}">${svgIco('shield')}${tr('verify.btn.verify')}</button>` : ''}
           ${mrFermetureTag(m)}
           ${m.stale ? `<span class="tag stale" data-stale-mr="${m.id}">${tr('mr.tag.stale')}</span>` : ''}
         </div>

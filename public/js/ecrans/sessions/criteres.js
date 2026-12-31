@@ -46,8 +46,8 @@ function criteresBoutonMrHtml(d) {
   if (!m || m.merged_at || m.closed_seen) return '';
   const dec = (d && d.decision) || {};
   const valide = [...(dec.unknowns || []), ...(dec.todo || []), ...(dec.info || [])].some((i) => String(i.code).startsWith('criteria'));
-  return `<button id="aCriteres" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.mr-title'))}">${esc(tr('task.crit.btn.mr'))}</button>`
-    + (valide ? `<button id="aCriteresCheck" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.check-mr-title'))}">${esc(tr('task.crit.btn.check'))}</button>` : '');
+  return `<button id="aCriteres" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.mr-title'))}">${svgIco('list-check')}${esc(tr('task.crit.btn.mr'))}</button>`
+    + (valide ? `<button id="aCriteresCheck" role="menuitem" data-mr="${Number(m.id)}" title="${esc(tr('task.crit.btn.check-mr-title'))}">${svgIco('clipboard-check')}${esc(tr('task.crit.btn.check'))}</button>` : '');
 }
 
 function fermerCriteres() {
@@ -195,14 +195,14 @@ function blocVerdict(v) {
   const occupe = v.lecture_en_cours || (l && l.statut === 'running');
   const ep = v.epreuve || {};
   const epreuve = ep.disponible && etat === 'fresh'
-    ? `<button type="button" class="btn btn-sm" data-crit-probe="1" title="${esc(tr('task.crit.btn.probe-title'))}">${svgIco('bolt')}${esc(tr('task.crit.btn.probe', { n: ep.n, count: ep.n }))}</button>` : '';
+    ? `<button type="button" class="btn btn-sm" data-crit-probe="1" title="${esc(tr('task.crit.btn.probe-title'))}">${svgIco('flask')}${esc(tr('task.crit.btn.probe', { n: ep.n, count: ep.n }))}</button>` : '';
   const probes = (ep.probes || []).map((p) => `<button type="button" class="btn btn-sm" data-crit-probe-open="${p.id}">${esc(tr('task.crit.probe.see', { status: tr(`probe.status.${p.status}`) }))}</button>`).join(' ');
   const j = v.jira || {};
   const jira = j.key && j.configured && etat === 'fresh'
     ? `<button type="button" class="btn btn-sm" data-crit-jira="verdict" title="${esc(tr('task.crit.jira.budget'))}">${esc(tr(j.verdict_commentaire ? 'task.crit.jira.verdict-update' : 'task.crit.jira.verdict', { key: j.key }))}</button>` : '';
   return `<section class="sessions-crit-section"><h4>${esc(tr('task.crit.verdict.title'))}</h4>
     <p class="muted">${esc(entete)}</p>${l && l.consigne ? `<p class="sessions-crit-consigne"><span class="muted">${esc(tr('task.crit.lecture.consigne'))}</span> ${esc(l.consigne)}</p>` : ''}${resume}${lignes}
-    <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('play')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
+    <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('clipboard-check')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
 }
 
 /* LE PANNEAU « CE QUI VA PARTIR » : avant un relevé, la demande (modifiable) — et les retours d'une révision — ; avant

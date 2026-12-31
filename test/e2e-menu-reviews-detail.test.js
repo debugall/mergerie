@@ -108,6 +108,11 @@ describe('Menu Reviews — le rapport ouvert', { skip: dispo ? false : MSG_NAVIG
   async function menu() {
     await page.locator('#aMore').click();
     await page.waitForSelector('#reportDetail .split-menu:not([hidden])');
+    // Chaque geste du menu porte son icône, et elle existe dans le sprite (une icône absente ne se voit pas : un vide).
+    const sansIcone = await page.evaluate(() => [...document.querySelectorAll('#reportDetail .split-menu [role="menuitem"]')]
+      .filter((b) => { const u = b.querySelector(':scope > svg.ico use'); return !u || !document.querySelector(u.getAttribute('href')); })
+      .map((b) => b.id || b.textContent.trim()));
+    assert.deepEqual(sansIcone, [], 'gestes du menu ⋯ sans icône');
   }
   // La forge annonce la nouvelle tête de branche : c'est ce qui rend un rapport « périmé ».
   function avancerBranche(sha) {

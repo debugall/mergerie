@@ -127,6 +127,8 @@ doubles.length ? fail('Id porté par plusieurs éléments', doubles) : ok('Aucun
 /* 4. Symboles d'icône utilisés mais absents du sprite. */
 const symbols = new Set([...html.matchAll(/<symbol id="([\w-]+)"/g)].map((m) => m[1]));
 const usedIcons = new Set([...(app + html).matchAll(/href="#(i-[\w-]+)"/g)].map((m) => m[1]));
+// …et les icônes posées par `svgIco('nom')` (un nom littéral) : un `bolt` absent du sprite y est passé inaperçu.
+for (const m of app.matchAll(/\bsvgIco\('([\w-]+)'\)/g)) usedIcons.add(`i-${m[1]}`);
 const missingIcons = [...usedIcons].filter((i) => !symbols.has(i));
 missingIcons.length
   ? fail('Icône utilisée mais absente du sprite', missingIcons)
