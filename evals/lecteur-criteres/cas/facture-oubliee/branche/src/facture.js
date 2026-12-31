@@ -12,8 +12,9 @@ function remise(montant) {
 
 function facture(lignes) {
   const t = total(lignes);
-  const texte = [`Total : ${t.toFixed(2)} €`, `À payer : ${t.toFixed(2)} €`];
-  return { total: t, aPayer: t, texte: texte.join('\n') };
+  const r = remise(t);
+  const texte = [`Total : ${t.toFixed(2)} €`, `À payer : ${(t - r).toFixed(2)} €`];
+  return { total: t, aPayer: t - r, texte: texte.join('\n') };
 }
 
 module.exports = { total, remise, facture };

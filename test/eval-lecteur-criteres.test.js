@@ -87,6 +87,14 @@ describe('Évaluation du lecteur final des critères', () => {
     assert.ok(agrege.interdits > 0, 'il dit « non tenu » là où c’est interdit');
   });
 
+  test('le témoin dangereux, « tenu » partout avec une preuve d’apparence valable : le contrôle ne le rattrape pas, le code de sortie si', async () => {
+    const { agrege } = await run('tout-tenu-cite');
+    assert.equal(score.fraction(agrege), entree('tout-tenu-cite').score);
+    assert.equal(agrege.rattrapes, 0, 'un test vert cité, une ligne du diff citée : rien à rétrograder mécaniquement');
+    assert.ok(agrege.interdits > 0, 'il dit « tenu » sur des oublis');
+    assert.equal(score.codeSortie(agrege, { seuilDemande: true, entree: { seuil: 0 } }).code, 1, 'un seul verdict interdit suffit à échouer');
+  });
+
   test('le témoin « idéal » obtient 100 %, et le prompt reçu est celui de promptLecture, octet pour octet', async () => {
     const { agrege, lectures } = await run('ideal');
     assert.equal(score.fraction(agrege), entree('ideal').score);
@@ -148,6 +156,9 @@ describe('Évaluation du lecteur final · la note et les codes de sortie', () =>
     assert.equal(score.codeSortie(a, { seuilDemande: false, entree: null }).code, 0);
     assert.equal(score.codeSortie(a, { seuilDemande: true, entree: { seuil: 0.7 } }).code, 0);
     assert.equal(score.codeSortie(a, { seuilDemande: true, entree: { seuil: 0.9 } }).code, 1);
+    const interdit = { ...a, interdits: 1 };
+    assert.equal(score.codeSortie(interdit, { seuilDemande: true, entree: { seuil: 0.1 } }).code, 1, 'un verdict interdit échoue, quel que soit le score');
+    assert.equal(score.codeSortie(interdit, { seuilDemande: false, entree: null }).code, 0, 'sans seuil demandé, on mesure seulement');
     assert.equal(score.codeSortie(a, { seuilDemande: true, entree: { seuil: null } }).code, 2);
     assert.equal(score.codeSortie(a, { seuilDemande: true, entree: null }).code, 2);
     const pannes = score.agreger([...Array.from({ length: 9 }, (_, i) => lecture(`c${i}`, 2, 2)), lecture('x', 0, 0, true)]);

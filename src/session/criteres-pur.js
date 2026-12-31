@@ -28,22 +28,27 @@ const DEBUT_RELEVE = (n) => `<<<CRITERES ${n}`;
 const FIN_RELEVE = (n) => `CRITERES ${n}>>>`;
 const DEBUT_JUGEMENT = (n) => `<<<JUGEMENT ${n}`;
 const FIN_JUGEMENT = (n) => `JUGEMENT ${n}>>>`;
-/* LA FIN D'UN BLOC, LUE AVEC TOLÉRANCE : `NOM nonce` en début de ligne, suivi de zéro à trois chevrons. Un agent (Codex,
-   mesuré par `evals/lecteur-criteres`) en perd parfois un, et une réponse juste était rejetée comme illisible. Le nonce
-   reste exigé — une donnée ne le connaît pas —, et un bloc sans fin (tronqué) reste refusé. Rend `{ debut, fin }` : le
-   corps, et où il s'arrête ; `null` sans fin. */
+/* LA FIN D'UN BLOC, LUE AVEC TOLÉRANCE : `NOM nonce` suivi d'au moins un chevron, où qu'il soit (collé à la dernière
+   ligne, en gras…), ou seul sur sa ligne. Un agent (Codex, mesuré par `evals/lecteur-criteres`) en perd un, en ajoute
+   deux, ou laisse derrière un jeton de son modèle (`<|fim_suffix|>`) : une réponse juste était rejetée comme illisible.
+   Le nonce reste exigé — une donnée ne le connaît pas —, une ouverture (`<<<NOM nonce>>>`) n'est jamais une fin, et un
+   bloc sans fin (tronqué) reste refusé. Rend l'index où la fin commence, `-1` sans fin. */
 function finDeBloc(s, nom, nonce, depuis) {
-  const re = new RegExp(`(^|\n)[ \t]*${nom} ${String(nonce).replace(/[^0-9a-zA-Z]/g, '')}[ \t]*>{0,3}[ \t]*(?=\r?\n|$)`, 'g');
+  const m0 = `${nom} ${String(nonce).replace(/[^0-9a-zA-Z]/g, '')}`;
+  const re = new RegExp(`(?<!<)${m0}[ \t]*>|(?<=^|\n)[ \t]*${m0}[ \t]*(?=\r?\n|$)`, 'g');
   re.lastIndex = depuis;
   const m = re.exec(s);
-  return m ? m.index + m[1].length : -1;
+  return m ? m.index : -1;
 }
-/* LE DERNIER BLOC FERMÉ du texte : `{ i, j }` (où commence son ouverture, où commence sa fin), ou `null`. Une ouverture laissée seule
-   APRÈS le vrai bloc (Codex en écrit parfois une, vide, sous ses lignes) ne fait plus perdre la réponse. */
+/* LE DERNIER BLOC du texte : `{ i, j }` (où commence son ouverture, où commence sa fin), ou `null`. La dernière ouverture
+   compte ; on ne remonte à la précédente que si elle est VIDE (rien après elle que des blancs ou des chevrons) : Codex en
+   laisse parfois une sous ses lignes. Une ouverture qui a un corps mais pas de fin — une correction coupée — rend la
+   réponse illisible : y substituer le bloc d'avant ferait retenir le brouillon que l'agent corrigeait. */
 function dernierBlocFerme(s, debut, nom, nonce) {
-  for (let k = s.lastIndexOf(debut); k >= 0; k = k > 0 ? s.lastIndexOf(debut, k - 1) : -1) {
+  for (let k = s.lastIndexOf(debut), fin = s.length; k >= 0; fin = k, k = k > 0 ? s.lastIndexOf(debut, k - 1) : -1) {
     const j = finDeBloc(s, nom, nonce, k + debut.length);
-    if (j >= 0) return { i: k, j };
+    if (j >= 0 && j < fin) return { i: k, j };
+    if (!/^[\s>]*$/.test(s.slice(k + debut.length, fin))) return null;
   }
   return null;
 }

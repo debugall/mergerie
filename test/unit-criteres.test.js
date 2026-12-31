@@ -76,15 +76,23 @@ describe('lire le jugement', () => {
   });
   test('la fin du bloc : un chevron perdu ou trois, toujours au nonce et en début de ligne ; sans fin, rien', () => {
     const corps = `${pur.DEBUT_JUGEMENT(N)}\nC1 | tenu | t | ok\n`;
-    for (const fin of [`JUGEMENT ${N}>>>`, `JUGEMENT ${N}>>`, `JUGEMENT ${N}>`, `JUGEMENT ${N}`, `  JUGEMENT ${N} >>> `]) {
+    for (const fin of [`JUGEMENT ${N}>>>`, `JUGEMENT ${N}>>`, `JUGEMENT ${N}>`, `JUGEMENT ${N}`, `  JUGEMENT ${N} >>> `,
+      `JUGEMENT ${N}>>>>>`, `JUGEMENT ${N}>>><|fim_suffix|>`]) {
       const lus = pur.lireJugement(`${corps}${fin}\ntokens used`, N, ['C1']);
       assert.equal(lus && lus.get('C1').verdict, 'held', JSON.stringify(fin));
     }
     assert.equal(pur.lireJugement(corps, N, ['C1']), null, 'tronqué : pas de fin, pas de verdict');
     assert.equal(pur.lireJugement(`${corps}JUGEMENT autre>>>`, N, ['C1']), null, 'la fin d’un autre nonce ne ferme rien');
-    assert.equal(pur.lireJugement(`${corps}texte JUGEMENT ${N}>>>`, N, ['C1']), null, 'en milieu de ligne, ce n’est pas une fin');
+    for (const colle of [`C1 | tenu | t | ok JUGEMENT ${N}>>>`, `C1 | tenu | t | ok\n**JUGEMENT ${N}>>>**`]) {
+      const lus = pur.lireJugement(`${pur.DEBUT_JUGEMENT(N)}\n${colle}`, N, ['C1']);
+      assert.equal(lus && lus.get('C1').verdict, 'held', `collée ou en gras, la fin reste lue : ${colle}`);
+    }
+    assert.equal(pur.lireJugement(`${corps}JUGEMENT ${N} suite`, N, ['C1']), null, 'sans chevron ni ligne à elle, ce n’est pas une fin');
+    assert.equal(pur.lireJugement(`C1 | tenu | t | ok\n<<<JUGEMENT ${N}>>>>>`, N, ['C1']), null, 'une ouverture fermée sur elle-même n’a pas de corps');
     const rouvert = pur.lireJugement(`${corps}JUGEMENT ${N}>>>\n${pur.DEBUT_JUGEMENT(N)}\n`, N, ['C1']);
     assert.equal(rouvert && rouvert.get('C1').verdict, 'held', 'une ouverture laissée seule après le bloc ne le fait pas perdre');
+    const corrige = `${corps}JUGEMENT ${N}>>>\n${pur.DEBUT_JUGEMENT(N)}\nC1 | non tenu | - | en fait non\n`;
+    assert.equal(pur.lireJugement(corrige, N, ['C1']), null, 'une correction coupée : illisible, jamais le brouillon d’avant');
     const r = pur.lireReleve(`${pur.DEBUT_RELEVE(N)}\n[{"enonce":"A"}]\nCRITERES ${N}>>\n`, N);
     assert.deepEqual([r.erreur, r.criteres.length], [null, 1], 'le relevé aussi');
   });

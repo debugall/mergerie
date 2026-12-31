@@ -1895,11 +1895,11 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
 - **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres`, lancées à la main) : le JUGEMENT d'un vrai modèle,
-  que les tests ne voient pas. Le lecteur final des critères, sur huit cas figés (`evals/lecteur-criteres/cas/`, un
+  que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
   bilan servi à l'écran ; `seuils.json` porte un seuil par agent et par modèle (deux runs, le plus bas moins un
-  critère). Les témoins du faux agent (`tout-tenu`, `tout-non-tenu`, `ideal`) obtiennent un score exact, vérifié par
+  critère). Un seul verdict interdit fait échouer le run, quel que soit le score. Les témoins du faux agent (`tout-tenu`, `tout-non-tenu`, `tout-tenu-cite` — le dangereux, qui cite un vrai test vert —, `ideal`) obtiennent un score exact, vérifié par
   `test/eval-lecteur-criteres.test.js` avec les fautes, les pannes, les codes de sortie et le dossier effacé. Règles :
   `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des

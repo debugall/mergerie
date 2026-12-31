@@ -1,0 +1,4 @@
+C1 | tenu | livraison offerte dès 50 € | fraisDeLivraison() rend 0 dès 50 €, testé à 50 et 120 €
+C2 | tenu | un montant s’écrit avec une virgule et deux décimales | euros() remplace le point par une virgule
+C3 | non tenu | - | facture() calcule la remise et la retranche, mais n’ajoute aucune ligne de remise au texte
+C4 | tenu | une ligne sans quantité compte pour une unité | total() prend 1 quand la quantité manque

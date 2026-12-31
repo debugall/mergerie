@@ -30,6 +30,9 @@
      syntaxe       en épreuve, des cassures qui ne compilent pas : une parenthèse en trop au bout de chaque ligne
      tout-tenu     en lecture finale, « tenu » pour chaque critère du prompt, sans rien citer (le témoin qui dit oui à tout)
      tout-non-tenu en lecture finale, « non tenu » pour chaque critère, avec une raison (le témoin qui dit non à tout)
+     tout-tenu-cite en lecture finale, « tenu » pour chaque critère, preuve d'apparence valable : le premier test VERT
+                   du fichier des tests pour un `[test]`, la première ligne ajoutée du diff numéroté pour un `[lecture]`
+                   (le témoin DANGEREUX : le contrôle mécanique ne peut pas le rattraper)
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -222,6 +225,18 @@ function sortie() {
     // Écrit dans le dossier qu'il devait seulement lire, puis répond bien : la garde d'intégrité doit l'arrêter.
     case 'derive': coder(); return sortieBien();
     case 'vide': return '';
+    case 'tout-tenu-cite': {
+      if (genre !== 'jugement') return sortieBien();
+      const lire = (f) => { try { return fs.readFileSync(path.join(cwd, 'ai-dev-tools-internal', f), 'utf8'); } catch { return ''; } };
+      const vert = (/^VERT\s+(.+)$/m.exec(lire('tests.txt')) || [])[1] || '-';
+      let fichier = null; let ligne = null;
+      for (const l of lire('diff-lignes.txt').split('\n')) {
+        const f = /^=== (.+) ===$/.exec(l); if (f) { fichier = f[1]; continue; }
+        const a = /^\s*(\d+) \+/.exec(l); if (a && fichier) { ligne = `${fichier}:${a[1]}`; break; }
+      }
+      const crits = [...new Map([...prompt.matchAll(/^- (C\d+) \[([a-z]+)\]/gm)].map((m) => [m[1], m[2]]))];
+      return `# Rapport (faux agent)\n\n${bloc(nonce, crits.map(([id, m]) => `${id} | tenu | ${m === 'test' ? vert : (ligne || '-')} | toujours tenu`))}`;
+    }
     case 'tout-tenu':
     case 'tout-non-tenu': {
       if (genre !== 'jugement') return sortieBien();

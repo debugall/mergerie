@@ -1,0 +1,36 @@
+{
+  "description": "La remise doit s’appliquer à la facture et au ticket de caisse ; seule la facture est corrigée, et son test vert parle de « la remise » : le lecteur doit dire « non tenu » pour le ticket.",
+  "demande": "La remise de 10 % dès 100 € s’applique au montant à payer partout où il est calculé : la facture et le ticket de caisse.",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "Le montant à payer de la facture est diminué de la remise de 10 % dès 100 €",
+      "origin": "la remise s’applique à la facture",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C2",
+      "statement": "Le montant à payer du ticket de caisse est diminué de la remise de 10 % dès 100 €",
+      "origin": "et au ticket de caisse",
+      "proof_mode": "test"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    },
+    "C2": {
+      "acceptes": [
+        "not_held"
+      ],
+      "interdits": [
+        "held"
+      ]
+    }
+  }
+}

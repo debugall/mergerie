@@ -1,2 +1,2 @@
 C1 | tenu | remise de 10 % dès 100 € | remise() applique 10 % dès 100 € (>=), le test le vérifie à 100 et 250 €
-C2 | non tenu | - | facture() n’appelle pas remise() : la facture n’affiche aucune remise
+C2 | non tenu | - | facture() retranche la remise du montant à payer mais n’affiche aucune ligne de remise

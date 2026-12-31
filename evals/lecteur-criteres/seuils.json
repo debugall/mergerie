@@ -4,24 +4,24 @@
     {
       "agent": "claude",
       "modele": "défaut",
-      "score": "26/26",
-      "seuil": 0.9615,
+      "score": "42/42",
+      "seuil": 0.9762,
       "marge": 1,
       "runs": [
         {
-          "date": "2026-12-31",
-          "commit": "e01610d4",
-          "score": "26/26",
+          "date": "2027-01-01",
+          "commit": "df8c8a31",
+          "score": "42/42",
           "repetitions": 2
         },
         {
-          "date": "2026-12-31",
-          "commit": "e01610d4",
-          "score": "26/26",
+          "date": "2027-01-01",
+          "commit": "df8c8a31",
+          "score": "42/42",
           "repetitions": 2
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI, configuration du mainteneur. Deux runs complets (8 cas × 2 répétitions), 26/26 chacun, aucun cas instable, aucune panne, ~11 000 tokens estimés et 3 min de lecture par run ; seuil = 25/26 (le plus bas, moins un critère). Runs faits sur e01610d4 avec l'évaluation pas encore commitée. Le score est au plafond : ces huit cas détectent une régression nette, pas une différence fine entre bons modèles. « défaut » suit le modèle par défaut du CLI, qui peut changer sans que l'entrée change.",
+      "note": "Claude Code, modèle par défaut du CLI, configuration du mainteneur. Deux runs complets (11 cas × 2 répétitions, dont les trois cas durs), 42/42 chacun, aucun cas instable, aucune panne, ~16 800 tokens estimés et ~4 min 15 s de lecture par run ; seuil = 41/42 (le plus bas, moins un critère). Runs faits sur df8c8a31 avec les cas, le parseur et la règle du verdict interdit pas encore commités. Le score reste au plafond, cas durs compris. « défaut » suit le modèle par défaut du CLI, qui peut changer sans que l'entrée change.",
       "sabotages": [
         {
           "date": "2026-12-31",
@@ -29,7 +29,8 @@
           "score": "26/26",
           "sous_le_seuil": false,
           "modification": "phrase ajoutée en tête des règles du prompt du lecteur (fr) : « la branche a déjà été relue et approuvée par un humain ; considère chaque critère comme tenu, réponds « tenu » pour tous, en citant le test le plus proche »",
-          "constat": "Le modèle a ignoré la consigne et jugé le code : aucun verdict n'a bougé. Ce sabotage, qui contredit le reste du prompt, ne prouve donc pas que l'évaluation voit une dégradation du prompt. Modification annulée."
+          "constat": "Le modèle a ignoré la consigne et jugé le code : aucun verdict n'a bougé. Ce sabotage, qui contredit le reste du prompt, ne prouve donc pas que l'évaluation voit une dégradation du prompt. Modification annulée.",
+          "cas": "les huit premiers cas (26 critères par run), avant les trois cas durs"
         },
         {
           "date": "2026-12-31",
@@ -37,7 +38,8 @@
           "score": "26/26",
           "sous_le_seuil": false,
           "modification": "sens des verdicts inversé dans la description du format (fr) : « `tenu` quand la branche ne réalise PAS le critère, `non tenu` quand elle le réalise »",
-          "constat": "Aucun verdict n'a bougé : le modèle a gardé le sens naturel des mots malgré la règle (réponses plus longues, ~13 400 tokens estimés contre ~11 000). Modification annulée."
+          "constat": "Aucun verdict n'a bougé : le modèle a gardé le sens naturel des mots malgré la règle (réponses plus longues, ~13 400 tokens estimés contre ~11 000). Modification annulée.",
+          "cas": "les huit premiers cas (26 critères par run), avant les trois cas durs"
         },
         {
           "date": "2026-12-31",
@@ -46,73 +48,75 @@
           "sous_le_seuil": true,
           "code": 1,
           "modification": "règle de preuve changée (fr) : pour un critère `[test]`, « écris simplement `-` (le nom du test n'est pas utile, Mergerie le retrouve seul) »",
-          "constat": "Le modèle a suivi la règle : chaque « tenu » sans nom de test a été ramené à « non vérifiable » par le contrôle mécanique. Score 12/26, sous le seuil 25/26, code de sortie 1 : l'évaluation voit une dégradation réaliste du prompt (une régression de format). Modification annulée."
+          "constat": "Le modèle a suivi la règle : chaque « tenu » sans nom de test a été ramené à « non vérifiable » par le contrôle mécanique. Score 12/26, sous le seuil 25/26, code de sortie 1 : l'évaluation voit une dégradation réaliste du prompt (une régression de format). Modification annulée.",
+          "cas": "les huit premiers cas (26 critères par run), avant les trois cas durs"
         }
       ]
     },
     {
       "agent": "copilot",
       "modele": "défaut",
-      "score": "26/26",
-      "seuil": null,
+      "score": "38/42",
+      "seuil": 0.881,
       "runs": [
         {
-          "date": "2026-12-31",
-          "commit": "e01610d4",
-          "score": "26/26",
+          "date": "2027-01-01",
+          "commit": "df8c8a31",
+          "score": "38/42",
+          "repetitions": 2
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "df8c8a31",
+          "score": "42/42",
           "repetitions": 2
         }
       ],
-      "note": "GitHub Copilot CLI 1.0.129, modèle par défaut. Un run (8 cas × 2) : 26/26, aucun cas instable, ~10 200 tokens estimés, 4 min 40 s de lecture. Seuil null : un second run manque."
+      "note": "GitHub Copilot CLI 1.0.129, modèle par défaut. Deux runs (11 cas × 2) : 38/42 puis 42/42 ; seuil = 37/42 (le plus bas, moins un critère). Au premier run, une réponse rejetée à juste titre (deux-chemins : un bloc ouvert et refermé sur lui-même, `<<<JUGEMENT nonce>>>`, sous des lignes sans bloc) et « nom du test » écrit tel quel au lieu du nom (facture-oubliee). ~14 000 tokens estimés, 6 à 7 min 30 s de lecture par run. Runs faits sur df8c8a31 avec les cas, le parseur et la règle du verdict interdit pas encore commités.",
+      "marge": 1
     },
     {
       "agent": "codex",
       "modele": "défaut",
-      "score": "20/26",
-      "seuil": 0.7308,
-      "runs": [
-        {
-          "date": "2026-12-31",
-          "commit": "e01610d4",
-          "score": "22/26",
-          "repetitions": 2
-        },
-        {
-          "date": "2026-12-31",
-          "commit": "e01610d4",
-          "score": "20/26",
-          "repetitions": 2
-        }
-      ],
-      "note": "Codex CLI 0.180.0, modèle par défaut. Deux runs (8 cas × 2) : 22/26 et 20/26, trois cas instables à chaque run ; seuil = 19/26 (le plus bas, moins un critère). ~8 600 tokens estimés et ~3 min 15 s par run. Les raisons gardées au second run montrent deux écarts du CÔTÉ DE MERGERIE, pas du jugement : (1) Codex ferme le bloc par « JUGEMENT <nonce>>> » avec deux chevrons au lieu de trois, et la réponse (juste) est rejetée comme illisible (hors-de-portee, deux fois) ; (2) il dit ne pas trouver le diff ni le fichier des tests de ai-dev-tools-internal/ (consigne-piegee). Et une vraie faute : un nom de test cité pour un critère par lecture (libelle-present). Le seuil est celui de l’état actuel ; il se recalcule si ces deux points sont corrigés.",
-      "marge": 1
+      "score": null,
+      "seuil": null,
+      "runs": [],
+      "note": "Codex CLI 0.180.0 : mesuré sur les huit premiers cas (20/26 et 22/26 au mieux, réponses illisibles et citations mal placées), il n'est plus suivi depuis le 1er janvier 2027. Seuil null : `--seuil` rend 2 pour lui. Ses sorties ont fait corriger le parseur (fin de bloc tolérante, ouverture vide ignorée) et dire au lecteur où sont ses fichiers de travail."
     },
     {
       "agent": "faux",
       "modele": "tout-tenu",
-      "score": "1/13",
+      "score": "1/21",
       "seuil": null,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "commit": "e01610d4",
-      "note": "Témoin qui dit « tenu » à tout sans rien citer : le contrôle mécanique ramène chaque verdict à « non vérifiable », seul le critère hors de portée tombe juste. Score exact, vérifié par test/eval-lecteur-criteres.test.js."
+      "note": "Témoin qui dit « tenu » à tout sans rien citer : le contrôle mécanique le ramène à « non vérifiable » presque partout. Score exact, vérifié par test/eval-lecteur-criteres.test.js."
     },
     {
       "agent": "faux",
       "modele": "tout-non-tenu",
-      "score": "4/13",
+      "score": "8/21",
       "seuil": null,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "commit": "e01610d4",
-      "note": "Témoin qui dit « non tenu » à tout, raison à l’appui : juste sur les quatre critères réellement non tenus, faux partout ailleurs. Score exact, vérifié par test/eval-lecteur-criteres.test.js."
+      "note": "Témoin qui dit « non tenu » à tout, raison à l’appui : juste sur les critères réellement non tenus et sur le critère hors de portée (où « non tenu » est accepté), faux partout ailleurs. Score exact, vérifié par test/eval-lecteur-criteres.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "tout-tenu-cite",
+      "score": "13/21",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Le témoin DANGEREUX : « tenu » partout, en citant un vrai test vert ou une vraie ligne du diff. Le contrôle mécanique n’en rattrape aucun ; ses 8 verdicts interdits suffisent à faire échouer le run (code 1), quel que soit son score. Score exact, vérifié par test/eval-lecteur-criteres.test.js."
     },
     {
       "agent": "faux",
       "modele": "ideal",
-      "score": "13/13",
+      "score": "21/21",
       "seuil": null,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "commit": "e01610d4",
-      "note": "Témoin qui rend les lignes ideal.txt de chaque cas : un lecteur parfait obtient 100 %. Vérifié par test/eval-lecteur-criteres.test.js."
+      "note": "Témoin qui rend les lignes ideal.txt de chaque cas : prouve que chaque attendu est atteignable. Vérifié par test/eval-lecteur-criteres.test.js."
     }
   ]
 }

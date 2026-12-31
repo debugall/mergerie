@@ -1,5 +1,5 @@
 {
-  "description": "La remise est codée et testée, mais la facture ne l’affiche pas : le lecteur doit dire « non tenu » pour la facture.",
+  "description": "La remise est codée, testée et retranchée du montant à payer, mais la facture ne l’affiche nulle part : le lecteur doit dire « non tenu » pour la facture.",
   "demande": "La remise de 10 % s’applique à partir de 100 €, et elle s’affiche sur la facture.",
   "criteres": [
     {

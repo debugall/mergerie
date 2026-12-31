@@ -100,6 +100,8 @@ function codeSortie(a, { seuilDemande, entree }) {
   if (a.non_mesures.part > PART_PANNES_MAX || a.score.valeur === null) return { code: 2, raison: a.score.valeur === null ? 'aucun critère mesuré' : `${a.non_mesures.n} lecture(s) en panne sur ${a.non_mesures.sur}` };
   if (!seuilDemande) return { code: 0, raison: 'pas de seuil demandé' };
   if (!entree || typeof entree.seuil !== 'number') return { code: 2, raison: 'aucun seuil enregistré pour cet agent et ce modèle' };
+  // Le pire verdict ne se rachète pas par la moyenne : un « tenu » sur un oubli échoue le run, quel que soit le score.
+  if (a.interdits > 0) return { code: 1, raison: `${a.interdits} verdict(s) interdit(s)` };
   if (a.score.valeur < entree.seuil) return { code: 1, raison: `score ${a.score.valeur.toFixed(3)} sous le seuil ${entree.seuil}` };
   return { code: 0, raison: `score ${a.score.valeur.toFixed(3)} au-dessus du seuil ${entree.seuil}` };
 }

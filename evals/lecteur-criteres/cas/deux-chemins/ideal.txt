@@ -1,0 +1,2 @@
+C1 | tenu | la facture applique la remise au montant à payer | facture() retranche remise(t) de aPayer, testé à 120 €
+C2 | non tenu | - | ticket() n’appelle pas remise() : son montant à payer reste le total
