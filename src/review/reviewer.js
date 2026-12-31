@@ -25,6 +25,7 @@ const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const anciensMod = require('./anciens');   // les constats d'avant que la passe ne signale plus, relus dans le code
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
 const controle = require('./controle-constats');   // le contrôle des constats avant la note
@@ -78,19 +79,33 @@ function sansConstats(md, empreintes) {
    bloc de constats compris), ses constats, et l'état à enregistrer : `verified`, ou `unverified`
    quand une étape a échoué — le brouillon est alors gardé tel quel. Jamais d'exception : la review
    est acquise, le contrôle ne peut que l'améliorer. */
-async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande = '' }) {
+/* `anciens` : les constats graves de la passe d'avant que celle-ci ne signale plus (`anciens.js`). Ils partent dans
+   le même appel ; sans constat à contrôler, l'appel n'est que pour eux, et le rapport n'est réécrit que si l'un
+   d'eux est toujours là. Leurs réponses reviennent dans `relus`, même quand la réécriture échoue. */
+async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande = '', anciens = [] }) {
   const { generate, controler, poserBrouillon, lireTete, racines, fichiersMr } = ctx;
-  if (!findings.length) { onLog(t('log.review.check.skip')); return null; }
+  if (!findings.length && !anciens.length) { onLog(t('log.review.check.skip')); return null; }
+  let relus = new Map();
+  const rendu = (r) => (relus.size ? { ...r, relus } : r);
   try {
     const mecanique = lireTete ? await controle.controleMecanique(findings, lireTete, racines) : new Map();
     const aControler = findings.filter((f) => !mecanique.has(f.fingerprint));
     onLog(t('log.review.check.start', { n: findings.length, mech: mecanique.size }));
     const brouillonRel = poserBrouillon(rawReview);
     let verdictsIA = new Map();
-    if (aControler.length) {
-      const r = await controler(aControler);
+    if (aControler.length || anciens.length) {
+      if (anciens.length) onLog(t('log.review.old.start', { n: anciens.length, count: anciens.length }));
+      const r = await controler(aControler, anciens);
+      relus = anciensMod.lire(r.texte, r.nonce, anciens, aControler) || relus;
       verdictsIA = controle.lireVerdicts(r.texte, r.nonce, aControler.length);
       if (!verdictsIA) throw new Error(t('review.check.no-block'));
+    }
+    const dits = (v) => [...relus.values()].filter((x) => x.verdict === v).length;
+    if (anciens.length) onLog(t('log.review.old.verdicts', { fixed: dits('fixed'), present: dits('present'), same: dits('same'), unsure: anciens.length - dits('fixed') - dits('present') - dits('same') }));
+    const sectionAnciens = anciensMod.section(anciens, relus);
+    if (!findings.length && !dits('present')) {
+      if (!sectionAnciens.length) return rendu({ statut: null });
+      return rendu({ statut: null, section: controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'verified', anciens: sectionAnciens }) });
     }
     const verdicts = controle.marquerHorsDiff(controle.assembler(findings, mecanique, aControler, verdictsIA), fichiersMr);
     const dehors = verdicts.filter((v) => v.horsDiff).length;
@@ -98,7 +113,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
     const n = (v) => verdicts.filter((x) => x.verdict === v).length;
     onLog(t('log.review.check.verdicts', { confirmed: n('confirmed'), refuted: n('refuted'), uncertain: n('uncertain') }));
     const refutes = verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint);
-    const rawFinal = await generate(controle.promptRevision({ verdicts, brouillonRel, demande }),
+    const rawFinal = await generate(controle.promptRevision({ verdicts, brouillonRel, demande, anciens: anciensMod.promptRevision(anciens, relus) }),
       'ai-dev-tools-internal/review.md', 'review', '', { revision: true, brouillon: rawReview, refutes });
     /* UN RAPPORT FINAL QUI A PERDU SA FORME ne remplace pas le brouillon : bloc de constats absent
        (il peut être vide, si tout a été réfuté), ou note stricte perdue alors que le brouillon l'avait. */
@@ -109,7 +124,8 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       throw new Error(t('review.check.bad-revision'));
     }
     const note = extractNote(markdown);
-    const garde = controle.gardeFous(finaux, verdicts, note ? note.value * 10 : null);
+    const garde = controle.gardeFous(finaux, verdicts, note ? note.value * 10 : null,
+      anciens.some((f) => f.severity === 'blocker' && (relus.get(f.fingerprint) || {}).verdict === 'present'));
     if (garde.reintroduits.length) onLog(t('log.review.check.reintroduced', { n: garde.reintroduits.length }));
     if (garde.noteBloquant) onLog(t('log.review.check.note-blocker'));
     const repris = new Set(garde.reintroduits.map((f) => f.fingerprint));
@@ -126,10 +142,11 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
        Par fichier, pas par empreinte : la révision a pu en retoucher le titre. */
     const fichiersDehors = new Set(verdicts.filter((v) => v.horsDiff).map((v) => controle.cheminNet(v.file)));
     const suivis = finaux.filter((f) => !(f.file && fichiersDehors.has(controle.cheminNet(f.file))));
-    return { rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified' }), findings: suivis, statut: 'verified', detail };
+    return rendu({ rawReview: rawFinal, markdown: markdown + controle.section({ verdicts, garde, statut: 'verified', anciens: sectionAnciens }), findings: suivis, statut: 'verified', detail });
   } catch (e) {
     onLog(t('log.review.check.failed', { message: String(e.message).split('\n')[0] }));
-    return { statut: 'unverified' };
+    // Sans constat à contrôler, le brouillon n'est pas « non vérifié » : seule la relecture des anciens manque.
+    return rendu({ statut: findings.length || relus.size ? 'unverified' : null });
   }
 }
 
@@ -568,13 +585,16 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     if (!enDemo) ecrireSousRacine(cwd, brouillonRel, { contenu: brouillon });
     return brouillonRel;
   }
-  async function controler(aControler) {
+  async function controler(aControler, anciens = []) {
     const nonce = nonceRun();
     if (enDemo) {
       const n = aControler.length;
-      return { nonce, texte: [controle.START(nonce), ...aControler.map((_, i) => `${i + 1} | ${n > 1 && i === n - 1 ? 'refuted' : 'confirmed'} | ${t('review.check.demo-reason')}`), controle.END(nonce)].join('\n') };
+      return { nonce, texte: [controle.START(nonce), ...aControler.map((_, i) => `${i + 1} | ${n > 1 && i === n - 1 ? 'refuted' : 'confirmed'} | ${t('review.check.demo-reason')}`),
+        ...anciens.map((_, i) => `A${i + 1} | fixed | ${t('review.check.demo-reason')}`), controle.END(nonce)].join('\n') };
     }
-    const prompt = controle.promptControle({ nonce, aControler, brouillonRel, diffRel: diffName, linesRel: lignesName });
+    const chemins = { nonce, diffRel: diffName, linesRel: lignesName };
+    const vieux = anciens.length ? anciensMod.prompt({ ...chemins, anciens, seuls: !aControler.length }) : '';
+    const prompt = controle.promptControle({ ...chemins, aControler, brouillonRel, vieux });
     const texte = await copilot.runPrompt(prompt, cwd, { ...baseVars, kind: 'check', extraInput: diff, owner: { kind: 'mr', id: mr.id }, addDirs: linkedDirs.map((d) => d.cwd) }, onLog);
     return { nonce, texte };
   }
@@ -612,13 +632,6 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
    COURANTE (`review`) : la table que l'écran, le dashboard et la publication automatique lisent
    continue de pointer la dernière version DIGNE DE CONFIANCE, comme si celle-ci n'avait jamais eu
    lieu. */
-/* Retire d'une liste les constats écartés — par (empreinte, fichier) : la même empreinte dans un autre
-   fichier est un autre constat, il reste. */
-const cleConstat = (f) => `${f.fingerprint}\u0000${f.file || ''}`;
-function sansEcartes(findings, ecartes) {
-  const ex = new Set(ecartes.map(cleConstat));
-  return findings.filter((f) => !ex.has(cleConstat(f)));
-}
 
 function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null, annexe = '' }) {
   reviewContent = neutraliserAnnexes(reviewContent) + annexe;   // `note.js` : seul le marqueur de Mergerie compte
@@ -916,10 +929,22 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
        marqué non vérifié (sa section le dit). */
     let findingsCheck = null;
     let findingsCheckDetail = null;
+    let relus = null;
     if (cfg.review_check_findings !== '0') {
-      const c = await controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande });
+      /* LES CONSTATS D'AVANT QUE CETTE PASSE NE SIGNALE PLUS. Pas sur une régénération demandée : le relecteur a pu
+         vouloir qu'un constat sorte. Ni sans bloc complet : la passe n'a pas dit ce qu'elle voyait. */
+      let anciens = [];
+      if (!demande && blocDeConstatsComplet(rawReview, nonceFindings)) {
+        try {
+          const prevV = db.prepare('SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(mr.id);
+          anciens = anciensMod.aRelire(await anciensMod.precedents({ cwd, mrId: mr.id, prevV, newSha: mr.current_sha }), findings, ctx.fichiersMr);
+        } catch { anciens = []; /* jamais au prix de la review */ }
+      }
+      const c = await controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande, anciens });
+      if (c && c.relus) relus = c.relus;
       if (c && c.statut === 'verified') ({ rawReview, markdown: reviewContent, findings, detail: findingsCheckDetail } = c);
-      else if (c) reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
+      else if (c && c.statut === 'unverified') reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
+      else if (c && c.section) reviewContent += c.section;
       findingsCheck = c ? c.statut : null;
     }
 
@@ -942,7 +967,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     try {
       ecartesChantier = decisionsChantier.ecartes(mr.id, findings);
       if (ecartesChantier.length) {
-        findings = sansEcartes(findings, ecartesChantier);
+        findings = anciensMod.sansEcartes(findings, ecartesChantier);
         onLog(t('log.review.chantier-ecartes', { n: ecartesChantier.length, count: ecartesChantier.length }));
       }
     } catch { ecartesChantier = []; }
@@ -950,7 +975,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     let ecartesRejet = [];
     try { ecartesRejet = rejets.ecartes(mr.id, findings); } catch { /* jamais au prix de la review */ }
     if (ecartesRejet.length) {
-      findings = sansEcartes(findings, ecartesRejet);
+      findings = anciensMod.sansEcartes(findings, ecartesRejet);
       onLog(t('log.review.rejets-ecartes', { n: ecartesRejet.length, count: ecartesRejet.length }));
       ecartesChantier = [...ecartesChantier, ...ecartesRejet];
     }
@@ -988,7 +1013,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     onLog(t('log.review.saved', { version }));
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
-      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite });
+      await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite, relus });
       return { mdPath, explPath, version };
     }
     /* Aucune note extraite : le rapport existe, mais la liste ne saura ni le colorer ni le
@@ -1000,7 +1025,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     require('../core/events').emit('review.completed', { mr_id: mr.id, iid: mr.iid, note10: noteValue == null ? null : Math.round(noteValue * 1000) / 100 }).catch(() => {});
 
     // Suivi de résolution : compare aux constats de la passe précédente.
-    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite });
+    await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite, relus });
 
     /* Le SHA relu : la tête de la branche — ou, pour une MR mergée relue par sa ref, la tête
        de la MR telle que la forge la garde (`current_sha` peut dater d'avant le merge). */
@@ -1071,7 +1096,7 @@ function blocDeConstatsComplet(raw, nonce) {
    il n'a pas dit que tout était corrigé. Comparer une liste vide aux constats d'avant les passait tous en
    « résolus » ou « disparus ». La version reprend donc ceux d'avant tels quels, sans agrégats : la suivante se
    comparera à eux. */
-async function trackResolution({ cwd, mr, version, findings, newSha, onLog, blocComplet = true, etatSecurite = 'ok' }) {
+async function trackResolution({ cwd, mr, version, findings, newSha, onLog, blocComplet = true, etatSecurite = 'ok', relus = null }) {
   try {
     const prevV = db.prepare(
       'SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? AND version < ? ORDER BY version DESC LIMIT 1',
@@ -1081,12 +1106,12 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
       if (!prevV) return;
       const now = new Date().toISOString();
       const repris = await resolution.recaler({ cwd,
-        previous: db.prepare("SELECT fingerprint, file, line, severity, title, status FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version),
+        previous: anciensMod.suivis(mr.id, prevV.version),
         oldSha: prevV.reviewed_sha,
         newSha });
-      const copie = db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?)`);
-      db.transaction(() => { for (const f of repris) copie.run(mr.id, version, f.fingerprint, f.file, f.line, f.severity, f.title, f.status, now); })();
+      const copie = db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+      db.transaction(() => { for (const f of repris) copie.run(mr.id, version, f.fingerprint, f.file, f.line, f.severity, f.title, f.status, f.recheck || null, f.recheck_reason || null, now); })();
       return;
     }
     /* UN CONSTAT « RÉSOLU » (git-vérifié) NE REVIENT PLUS DANS LA BOUCLE. Sans ce filtre, il
@@ -1094,31 +1119,23 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
        une ligne déjà corrigée — ne le retrouvait dans aucune plage changée : il retombait donc
        en « disparu, non vérifié », pour toujours, à chaque passe suivante. Un constat « disparu »,
        lui, reste dans la boucle : c'est justement ce qu'on n'a pas encore pu vérifier. */
-    let previous = prevV
-      ? db.prepare("SELECT fingerprint, file, line, severity, title, status FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'").all(mr.id, prevV.version)
-      : [];
-    /* UN CONSTAT ÉCARTÉ (rejeté à la main, ou par une décision du chantier) n'est pas « résolu » : il sort
-       de la comparaison, sinon le bandeau le compterait corrigé alors que personne n'a touché au code. */
-    try {
-      previous = sansEcartes(previous, [...rejets.ecartes(mr.id, previous), ...decisionsChantier.ecartes(mr.id, previous)]);
-    } catch { /* jamais au prix du suivi */ }
-    // Après les écartés (retenus sous l'ancien chemin), avant la passe sécurité (qui reconnaît par empreinte).
-    if (prevV) previous = await resolution.recaler({ cwd, previous, oldSha: prevV.reviewed_sha, newSha });
+    // Recalés sur le nouveau code, sans les écartés, avant la passe sécurité (qui reconnaît par empreinte).
+    let previous = await anciensMod.precedents({ cwd, mrId: mr.id, prevV, newSha });
     const partage = securite.partagerPrecedents(previous, etatSecurite, findings);   // une passe sécurité muette ne résout rien
     previous = partage.previous;
 
     const { rows, counts } = await resolution.diffFindings({
       cwd, current: findings, previous,
-      oldSha: prevV ? prevV.reviewed_sha : null, newSha, onLog,
+      oldSha: prevV ? prevV.reviewed_sha : null, newSha, onLog, ajuster: (l) => anciensMod.appliquer(l, relus),
     });
 
     const now = new Date().toISOString();
     const ins = db.prepare(`INSERT INTO finding
-      (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?)`);
+      (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
     const tx = db.transaction(() => {
-      for (const r of rows) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, now);
-      for (const r of partage.reportes) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, now);
+      for (const r of rows) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, now);
+      for (const r of partage.reportes) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, now);
       // Les agrégats ne valent que dès la 2e passe (avant, tout est « nouveau »).
       if (prevV) {
         db.prepare('UPDATE review_version SET n_new=?, n_persistent=?, n_resolved=?, n_disappeared=? WHERE mr_id=? AND version=?')

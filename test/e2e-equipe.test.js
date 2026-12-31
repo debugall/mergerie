@@ -302,7 +302,7 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
     app.db.prepare('UPDATE mr SET merged_at = ?, closed_seen = 1 WHERE id = ?').run(new Date(maintenant + 2000).toISOString(), id[51]);
     b = ok(await app.api('GET', '/api/equipe/bilan'));
     assert.deepEqual(b.gain, { mrs: 1, blocker: 1, major: 0 });
-    assert.match(b.texte, /^Mergerie — les 7 derniers jours\n- Corrigé avant le merge : 1 défaut bloquant, sur 1 merge request\./);
+    assert.match(b.texte, /^Mergerie — les 7 derniers jours\n- Résolu avant le merge : 1 défaut bloquant, sur 1 merge request\./);
     assert.match(b.texte, /grp\/app : 1 merge request, la plus ancienne depuis \d+ j/);
   });
 
@@ -310,7 +310,7 @@ describe('Équipe · invitation, nouvelles des collègues, bilan par dépôt', {
     await page.goto(app.base);
     await page.locator('nav button[data-tab="dashboard"]').click();
     await page.waitForSelector('#dashEquipe [data-equipe="gain"]', { timeout: ATTENTE });
-    assert.match(await page.locator('#dashEquipe [data-equipe="gain"]').innerText(), /Corrigé avant le merge : 1 défaut bloquant, sur 1 merge request\./);
+    assert.match(await page.locator('#dashEquipe [data-equipe="gain"]').innerText(), /Résolu avant le merge : 1 défaut bloquant, sur 1 merge request\./);
     assert.match(await page.locator('#dashEquipe [data-equipe="regles"]').innerText(), /1 règle de review d’équipe/);
     assert.match(await page.locator('#dashEquipe [data-equipe="attente"]').innerText(), /grp\/app : 1 merge request/);
     await page.locator('#dashEquipeCopier').click();

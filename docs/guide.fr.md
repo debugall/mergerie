@@ -718,6 +718,18 @@ Mergerie la lit, il ne la remplace pas.
   quand la re-review ne relit que le delta — peut être vrai, et le contrôleur le confirme alors : il reste
   dans le rapport **à titre d'information**, marqué *(hors diff)* et listé dans la section de contrôle : il
   **ne compte pas dans la note**, sort de la liste des constats suivis, et la convergence ne le corrige pas.
+- **Les anciens constats sont relus eux aussi.** Quand une nouvelle review ne signale plus un **bloquant** ou un
+  **majeur** de la précédente, elle a pu l'oublier. Le même second agent, dans le même appel, ouvre alors le code et répond :
+  - **toujours là** : le constat reste ouvert (*persistant*) et la review le remet dans son rapport et dans sa note ;
+  - **corrigé** : si git montre aussi que le code a changé à cet endroit, l'état devient **Résolu (relu)**. Sinon le
+    constat reste **Disparu**, avec l'explication au survol : à toi de trancher ;
+  - **dit autrement** : le nouveau constat est le même défaut, il compte comme *persistant*, pas comme nouveau. S'il est
+    moins grave, ou dans un autre fichier, l'ancien reste ouvert à côté ;
+  - **ne sait pas**, ou pas de réponse : le suivi par git s'applique seul.
+
+  L'IA peut donc rouvrir un constat, **jamais le déclarer résolu toute seule**. Aucun appel de plus quand la review a
+  des constats à contrôler ; si elle n'en a aucun, un appel, puis un second seulement si un ancien constat est toujours
+  là. Rien de tel sans le contrôle des constats, sur *Régénérer le rapport*, ni pour les constats de la passe sécurité.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
   d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
@@ -738,7 +750,8 @@ Mergerie la lit, il ne la remplace pas.
 - **Suivi de résolution** entre deux passes : dès la 2e review, un bandeau indique les constats
   **résolus · persistants · nouveaux** et l'évolution de la note (`note 6,4 → 7,8`). Un constat n'est
   dit « résolu » que si la ligne concernée a **réellement changé** entre les deux versions du code
-  (vérifié via git) ; sinon il est marqué « disparu » — l'IA a pu simplement ne pas le re-signaler.
+  (constaté par git) ; sinon il est marqué « disparu » — l'IA a pu simplement ne pas le re-signaler.
+  « Résolu » ne veut pas dire « correction prouvée » : git voit que le code a changé, aucun test ne le confirme.
   Un constat sans numéro de ligne n'est donc jamais « résolu », sauf si son fichier est supprimé ; un fichier
   renommé garde ses constats, et leur ligne suit le code d'une passe à l'autre.
   Les constats viennent d'un bloc structuré que l'IA émet en plus du rapport (invisible à la lecture) ;
@@ -795,8 +808,9 @@ Mergerie la lit, il ne la remplace pas.
   calcul, et le filtre **Prêtes à merger**, la pastille pleine **Prête** (coche) / **Bloquée** (cadenas) des cartes et le nombre du
   brief du matin le lisent tous.
 - **L'état d'un constat, en toutes lettres.** Chaque constat porte un seul état : **Ouvert**, **Incertain**
-  (le contrôle n'a pas tranché), **Disparu** (plus signalé, sans preuve que le code visé a changé), **Corrigé (code modifié)** (git
-  montre que le code visé a changé ; aucun test ne le prouve), **Rejeté** (à la main, avec une raison),
+  (le contrôle n'a pas tranché), **Disparu** (plus signalé, sans preuve que le code visé a changé), **Résolu (code modifié)** (git
+  montre que le code visé a changé ; aucun test ne le prouve), **Résolu (relu)** (en plus, un second agent a relu le code et n'y
+  voit plus le défaut), **Rejeté** (à la main, avec une raison),
   **Réfuté** (écarté par le contrôle — affiché barré, en fin de liste). À partir de **six constats**, des puces au-dessus de la liste
   masquent un état, comme celles des gravités (une liste plus courte se lit sans filtre). Pour lever un constat incertain ou disparu : le rejeter, ou
   relancer la review.
@@ -2277,13 +2291,13 @@ autres ont fait pour toi dans Mergerie : un collègue a **repris ta session**, y
 ligne par objet, la même coche « vu » ; ouvrir la ligne mène à la session, au rapport ou aux règles. La première
 lecture ne dit rien : elle sert de point de départ. Une réponse arrivée après ta coche fait revenir la ligne.
 
-**Corrigé avant le merge.** Une section liste les merge requests **mergées depuis sept jours** sur lesquelles
-la review a relevé un défaut ensuite corrigé : `!208 — Cache Redis sur le catalogue · 1 défaut bloquant, 1 défaut
+**Résolu avant le merge.** Une section liste les merge requests **mergées depuis sept jours** sur lesquelles
+la review a relevé un défaut ensuite résolu : `!208 — Cache Redis sur le catalogue · 1 défaut bloquant, 1 défaut
 majeur · mergée il y a 2 jours`. Un clic ouvre le rapport, où les constats résolus se lisent un par un. Quand ta
-propre merge request est mergée par un autre, la nouvelle le dit aussi : « Mergée par Paul — la review a fait
-corriger 1 défaut bloquant ». Le compte est volontairement serré :
-- seulement les constats **résolus**, donc une correction vérifiée dans git par la review suivante — jamais un
-  constat « disparu » ;
+propre merge request est mergée par un autre, la nouvelle le dit aussi : « Mergée par Paul — résolu avant
+le merge : 1 défaut bloquant ». Le compte est volontairement serré :
+- seulement les constats **résolus**, donc plus signalés par la review suivante et dont git montre que le code a
+  changé (aucun test ne prouve la correction) — jamais un constat « disparu » ;
 - seulement les **bloquants** et les **majeurs** ;
 - seulement ce qu'une review faite **avant le merge** a établi ;
 - ni un constat revenu ensuite et encore ouvert à la dernière review, ni un constat rejeté à la main.
@@ -3402,7 +3416,7 @@ navigation. Entrée ouvre — un lien externe dans un nouvel onglet, un objet in
   fraîche. Seule la *réponse* est bornée — à douze lignes, ce qu'un menu déroulant peut montrer.
 
 ### Stats
-**L'équipe, sur sept jours** (en tête de la Vue d'ensemble). Ce que la review a fait corriger avant un merge
+**L'équipe, sur sept jours** (en tête de la Vue d'ensemble). Les défauts relevés par la review et résolus avant un merge
 (défauts bloquants et majeurs, comptés comme dans le brief), le nombre de règles de review d'équipe et celles
 ajoutées depuis trente jours, ce que les agents savent du code, les merge requests sans première review depuis
 plus longtemps que le seuil des MR dormantes, et les sessions de codage actives — **par dépôt, jamais par

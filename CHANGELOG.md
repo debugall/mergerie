@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Earlier findings are re-read in the code.** When a review no longer reports a blocking or major finding of the previous
+  one, the agent that checks findings looks for it in the code: still there, it stays open and counts in the score;
+  fixed and changed according to git, it reads **Resolved (re-read)**. Usually no extra AI call.
 - **Force a stuck job to end.** When a stopped or finished job still holds the queue, the log panel offers **Force to end**:
   its slot is freed and the next jobs start, without restarting Mergerie.
 - **Click an agent's card to read its settings.** Role, scope and branches, tools, schedule: no need to open **Edit** and
@@ -82,6 +85,9 @@ belongs in the guide (`docs/guide.*.md`).
   undetected lines can be dismissed with a reason. Policy keys `verificateurs.epreuve` and `epreuve_en_place`.
 
 ### Changed
+- **“Resolved” no longer reads as “proven fixed”.** The report, the merge request's decision, the brief and the Stats tab
+  now say what it means: the finding is no longer reported and the code at that place changed. No test proves the fix.
+  In the brief, “Fixed before the merge” becomes “Resolved before the merge”.
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
 
@@ -89,7 +95,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Checking the criteria keeps a correct answer whose end marker is a little off.** A missing or extra chevron, the
   marker stuck to the last line or in bold, a stray token after it: the verdicts are read. A correction cut short is
   still rejected rather than replaced by the draft before it, and the reader is told where its work files are.
-- **“Resolved” is no longer given without proof.** A finding without a line number, or in a file that was only renamed,
+- **“Resolved” is no longer given when the code did not change.** A finding without a line number, or in a file that was only renamed,
   becomes “disappeared” instead of “resolved”; a finding carried from one review to the next follows its line. Findings
   whose line is written as a range (`12-15`) are no longer lost.
 - **A finished mapping no longer stays stuck after “answer saved”.** Filing the map fetched every repository again, one by

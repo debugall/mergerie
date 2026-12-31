@@ -61,6 +61,7 @@ const TRANCHES = [
   '46-pipelines-disponibles',
   '47-chantier-fichiers', '48-plan-depots-locaux', '49-plan-points', '50-notes-agents', '51-epreuve', '52-criteres',
   '53-mesures-appel',
+  '54-relecture-constats',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();

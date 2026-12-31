@@ -133,7 +133,7 @@ and code are really worth. Mergerie is the frame.
   session opened from the ticket: a plan you approve, code, commit, push, merge request — on one
   repository or several at once.
 - **Reviews you can trust** — every GitLab merge request and GitHub pull request reviewed and scored, each
-  finding **checked in the code by a second agent before the score**; an optional security pass; fix and
+  finding **checked in the code by a second agent before the score**, earlier findings it no longer reports re-read too; an optional security pass; fix and
   re-review until the score you set.
 - **Objective verification** — your own commands (tests, build) run before and after the change: a
   verdict, not an opinion. Several repositories verified together. **Probe the verifier** breaks a few changed
@@ -148,7 +148,7 @@ and code are really worth. Mergerie is the frame.
   machine only (Settings → General), to fix what actually gets in the way.
 - **A brief that opens the day** — what happened to your merge requests since you last looked (comments,
   approvals, a failing CI, a merge by a teammate), who is waiting for your review, what needs a gesture, and the
-  defects the review got fixed before this week's merges.
+  defects found by the review and resolved before this week's merges.
 - **Knowing the code** — an agent maps a subject across repositories, draws how it works, and finds where
   an incident comes from.
 - **Git across repositories** — branches, tags, versions and merges on twenty repositories in one

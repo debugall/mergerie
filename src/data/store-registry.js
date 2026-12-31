@@ -575,6 +575,8 @@ const REGISTRE = [
           .map((f) => ({
             uid: f.uid, fingerprint: f.fingerprint, file: f.file, line: f.line,
             severity: f.severity, title: f.title, status: f.status, created_at: f.created_at,
+            // Absent d'un constat non relu : les fichiers d'avant ne changent pas.
+            ...(f.recheck ? { recheck: f.recheck, recheck_reason: f.recheck_reason || null } : {}),
           })),
       };
     },
@@ -621,13 +623,15 @@ const REGISTRE = [
          toucher à ceux des autres passes de la même merge request. */
       remplace: (db2, parent, items) => {
         db2.prepare('DELETE FROM finding WHERE mr_id = ? AND version = ?').run(parent.mr_id, parent.version);
-        const ins = db2.prepare(`INSERT INTO finding (uid, mr_id, version, fingerprint, file, line, severity, title, status, created_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?)
-          ON CONFLICT (uid) DO UPDATE SET version = excluded.version, status = excluded.status`);
+        const ins = db2.prepare(`INSERT INTO finding (uid, mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT (uid) DO UPDATE SET version = excluded.version, status = excluded.status,
+            recheck = excluded.recheck, recheck_reason = excluded.recheck_reason`);
         for (const f of items) {
           if (!f || !f.uid) continue;
           ins.run(f.uid, parent.mr_id, parent.version, f.fingerprint, f.file, f.line,
-            f.severity, f.title, f.status, f.created_at);
+            f.severity, f.title, f.status, ['fixed', 'present', 'unsure'].includes(f.recheck) ? f.recheck : null,
+            f.recheck && f.recheck_reason ? String(f.recheck_reason).replace(/\s+/g, ' ').slice(0, 400) : null, f.created_at);
         }
       },
     }],
