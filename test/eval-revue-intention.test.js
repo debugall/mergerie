@@ -73,7 +73,7 @@ describe('Évaluation de la review avec l’intention de la session', () => {
     }
   });
 
-  test('une session de correction créée après la MR n’est pas la demande ; un brouillon de critères ne passe pas', async () => {
+  test('une correction créée après la MR et une vieille session sur le même nom de branche ne sont pas la demande ; un brouillon ne passe pas', async () => {
     const { db } = ctx.app;
     const intention = require(path.join(ROOT, 'src', 'review', 'intention-session'));
     const c = cas.find((x) => x.nom === 'critere-oublie');
@@ -82,6 +82,11 @@ describe('Évaluation de la review avec l’intention de la session', () => {
         const tache = banc.poserSession(ctx, c, mrId);
         const mr = db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId);
         const apres = new Date(Date.now() + 60 * 1000).toISOString();
+        // Le nom de branche réutilisé : une session d'il y a des mois, sans rapport, n'est pas l'origine.
+        const jadis = new Date(Date.now() - 200 * 86400 * 1000).toISOString();
+        const vieille = Number(db.prepare(`INSERT INTO task (repo_id, kind, prompt, branch, status, created_at, updated_at)
+          VALUES (?, 'code', 'ANCIENNE DEMANDE SANS RAPPORT', ?, 'pushed', ?, ?)`).run(mr.repo_id, mr.source_branch, jadis, jadis).lastInsertRowid);
+        db.prepare('INSERT INTO task_target (task_id, repo_id, branch) VALUES (?, ?, ?)').run(vieille, mr.repo_id, mr.source_branch);
         const corr = Number(db.prepare(`INSERT INTO task (repo_id, kind, prompt, branch, status, created_at, updated_at)
           VALUES (?, 'code', 'CORRIGER LES CONSTATS DE LA REVIEW PRÉCÉDENTE', ?, 'pushed', ?, ?)`).run(mr.repo_id, mr.source_branch, apres, apres).lastInsertRowid);
         db.prepare('INSERT INTO task_target (task_id, repo_id, branch) VALUES (?, ?, ?)').run(corr, mr.repo_id, mr.source_branch);
@@ -98,9 +103,11 @@ describe('Évaluation de la review avec l’intention de la session', () => {
     assert.ok(p.includes(c.session.demande), 'la demande d’origine manque');
     assert.ok(!p.includes('CORRIGER LES CONSTATS'), 'le prompt d’une correction a été pris pour la demande');
     assert.ok(!p.includes('CRITÈRE JAMAIS VALIDÉ'), 'un brouillon de critères est passé');
+    assert.ok(!p.includes('ANCIENNE DEMANDE'), 'une vieille session sur le même nom de branche a été prise pour l’origine');
     const mr = db.prepare('SELECT * FROM mr WHERE id = ?').get(m.mrId);
     assert.equal(intention.sessionDe(mr).prompt, c.session.demande);
     assert.equal(intention.bloc(mr, { review_session_context: '0' }), '', 'réglage décoché : aucun bloc');
+    assert.equal(intention.sessionDe({ ...mr, gitlab_created_at: null }), null, 'sans date de MR, on ne sépare pas l’origine des corrections : rien');
   });
 
   test('le réglage décoché : la même review ne reçoit ni la demande ni les critères', async () => {

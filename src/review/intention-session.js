@@ -16,21 +16,24 @@ const criteres = require('../session/criteres');
 
 const DEMANDE_MAX = 4000;
 
-/* LA SESSION D'ORIGINE : la PLUS ANCIENNE session de codage humaine sur la branche, créée avant la MR. Pas la dernière :
-   « Corriger » depuis une MR, une vérification ou Converger crée des sessions sur la même branche, APRÈS la MR, dont
-   le prompt est fabriqué à partir d'une review — le redonner à la review, c'est lui relire ses propres constats. Une
-   session d'agent (`agent_id`) n'est pas une demande humaine. Sans date de MR connue, la plus ancienne. */
-const SQL_PREMIERE = `SELECT t.* FROM task_target tt JOIN task t ON t.id = tt.task_id
-  WHERE tt.repo_id = ? AND tt.branch = ? AND COALESCE(t.kind, 'code') = 'code' AND t.agent_id IS NULL
-  ORDER BY t.created_at, t.id LIMIT 1`;
+/* LA SESSION D'ORIGINE : la PLUS RÉCENTE session de codage humaine sur la branche, créée AVANT la MR.
+   - Avant la MR : « Corriger » depuis une MR, une vérification ou Converger crée des sessions sur la même branche,
+     APRÈS elle, dont le prompt est fabriqué à partir d'une review — le redonner à la review, c'est lui relire ses
+     propres constats.
+   - La plus récente, pas la plus ancienne : un nom de branche se réutilise (`fix/login`), et une session d'il y a des
+     mois, sans rapport avec cette MR, y serait lue comme « ce qui était demandé ».
+   - Sans date de MR connue, aucune : on ne saurait pas séparer l'origine des corrections.
+   Une session d'agent (`agent_id`) n'est pas une demande humaine. */
+const SQL_ORIGINE = `SELECT t.* FROM task_target tt JOIN task t ON t.id = tt.task_id
+  WHERE tt.repo_id = ? AND tt.branch = ? AND COALESCE(t.kind, 'code') = 'code' AND t.agent_id IS NULL AND t.created_at <= ?
+  ORDER BY t.created_at DESC, t.id DESC LIMIT 1`;
 
-/** La session qui a ouvert la branche de la MR, ou `null`. */
+/** La session qui a produit la MR, ou `null`. */
 function sessionDe(mr) {
-  if (!mr || !mr.source_branch || Number(mr.is_fork || 0) !== 0) return null;
-  const tache = db.prepare(SQL_PREMIERE).get(mr.repo_id, mr.source_branch);
-  if (!tache) return null;
-  if (mr.gitlab_created_at && tache.created_at && Date.parse(tache.created_at) > Date.parse(mr.gitlab_created_at)) return null;
-  return tache;
+  if (!mr || !mr.source_branch || Number(mr.is_fork || 0) !== 0 || !mr.gitlab_created_at) return null;
+  const quand = Date.parse(mr.gitlab_created_at);
+  if (Number.isNaN(quand)) return null;
+  return db.prepare(SQL_ORIGINE).get(mr.repo_id, mr.source_branch, new Date(quand).toISOString()) || null;
 }
 
 /** Le bloc à ajouter au prompt de la review ; '' sans session ni critères, ou réglage décoché. */

@@ -140,6 +140,12 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **An AI merge proposal can no longer carry protocol text into your file.** When the AI left one conflict's block
+  unclosed, its proposal swallowed the next block, secret marker included, and accepting it wrote that into the
+  repository. Such a block is now unreadable and the conflict stays unresolved.
+- **A push retried after a refusal no longer crowds out the intent edits the next review must see**: the same lines
+  are no longer recorded again.
+- **The cost of a review pass run in a resumable session is recorded**, as announced by Claude.
 - **A change request can no longer drop a real blocker without a trace.** Asking *Request a change* to remove a
   finding used to take it out whenever the AI complied. The earlier blocking and major findings the new report no
   longer lists are now re-read in the code, as after a review: still there, they stay open. To set one aside, use

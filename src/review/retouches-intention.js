@@ -149,7 +149,17 @@ async function noterAvantPush(cwd, repoId, branche, cfg) {
     if (!r || !r.n) return null;
     const at = new Date().toISOString();
     const date = { soldees: [], tronque: r.tronque ? crypto.randomBytes(8).toString('hex') : null };
-    for (const g of GENRES) date[g] = r[g].map((l) => ({ ...l, at }));
+    /* Une ligne DÉJÀ EN ATTENTE (même fichier, numéro et texte) n'est pas relevée une seconde fois : un push refusé puis
+       relancé relit le même `origin/<branche>..<branche>`, et la date neuve en faisait une autre ligne — quelques
+       relances remplissaient le plafond et écartaient les lignes vraiment nouvelles. Une ligne déjà SOLDÉE par une
+       revue, elle, n'est plus en attente : retirée à nouveau, elle se relève. */
+    const sansDate = (l) => `${l.fichier}\u0000${l.ligne}\u0000${l.texte}`;
+    const attente = etat.normaliser(mr.intent_edits_json);
+    for (const g of GENRES) {
+      const deja = new Set(((attente && attente[g]) || []).map(sansDate));
+      date[g] = r[g].filter((l) => !deja.has(sansDate(l))).map((l) => ({ ...l, at }));
+    }
+    if (!GENRES.some((g) => date[g].length) && !date.tronque) return r;
     db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(mr.intent_edits_json, date)), mr.id);
     return r;
   } catch { return null; }

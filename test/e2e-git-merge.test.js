@@ -262,6 +262,11 @@ describe('Git · Merge de branche à branche', () => {
     assert.equal(lireBloc(`<<<F1H1 autre\nx\nF1H1 autre>>>`, 'F1H1', n), null, 'un autre nonce ne compte pas');
     assert.equal(lireBloc(`<<<F1H1 ${n}\nx`, 'F1H1', n), null, 'jamais refermé');
     assert.equal(lireBloc(`<<<F1H10 ${n}\nx\nF1H10 ${n}>>>`, 'F1H1', n), null, 'F1H10 n’est pas F1H1');
+    // Laissé ouvert, le bloc n'avale pas le suivant : son ouverture, sa raison et le nonce n'entrent pas dans la résolution.
+    const ouvert = `<<<F1H1 ${n}\nconst a = 1;\n<<<R1H1 ${n}\nparce que\nR1H1 ${n}>>>\n`;
+    assert.equal(lireBloc(ouvert, 'F1H1', n), null, 'un bloc non fermé suivi de sa raison est illisible');
+    assert.equal(lireBloc(ouvert, 'R1H1', n), 'parce que', 'le bloc suivant, lui, se lit');
+    assert.equal(lireBloc(`<<<F1H1 ${n}\nconst a = 1;\nFiHj ${n}>>>\n<<<R1H1 ${n}\nparce que\nR1H1 ${n}>>>`, 'F1H1', n), 'const a = 1;', 'fermé d’un nom mal recopié avant le suivant : lu');
   });
 
   test('choisir « ia » sans proposition retombe sur « ours »', async () => {

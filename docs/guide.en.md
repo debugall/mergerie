@@ -719,8 +719,9 @@ overridden at launch**. A
   and criteria*, ticked by default). When the merge request comes from a Mergerie coding session, the review gets
   **the request typed** in that session and, if any, its **validated acceptance criteria** — as an intent to check in
   the code, never as proof. It can then report "this criterion does not hold" or "this part of the request is
-  missing". The originating session is the oldest coding session on the branch, created before the MR: a *Fix* or
-  Converge session, which comes later and whose prompt is built from a review, is never taken for the request. A draft
+  missing". The originating session is the latest coding session on the branch created before the MR: a *Fix* or
+  Converge session, which comes later and whose prompt is built from a review, is never taken for the request, nor an
+  old session on a reused branch name. Without the MR's creation date, nothing is passed on. A draft
   of criteria does not go through. **What the coding agent wrote or claimed is not passed on**: a review that reads
   "I handled the empty case" drifts to "it is handled". No extra call.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by

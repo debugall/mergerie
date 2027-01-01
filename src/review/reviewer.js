@@ -521,6 +521,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     // reprenable est reconnu et hors dry-run ; sinon appel one-shot (comportement historique).
     const useSession = !copilot.isDryRun() && (kind === 'review' || kind === 'modify' || kind === 'question') && agentsession.reprenable();
     let stdout = '';
+    let coutAnnonce = null;   // le coût que le backend annonce pour la passe en session (Claude le donne)
     if (useSession) {
       const key = `review-mr-${mr.id}`;
       /* Le handle de la session de review vit dans `local_session` : il ne vaut que dans le
@@ -541,6 +542,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
         created = true;
       }
       stdout = r.text || '';
+      coutAnnonce = r.costUsd;
       if (created) localsession.ecrire('mr', uidMr, { session_key: r.handle, session_backend: r.backend, session_cwd: cwd });
     } else {
       stdout = await copilot.runPrompt(prompt, cwd, { ...baseVars, out_file: outRel, kind, extraInput: diff, owner: { kind: 'mr', id: mr.id }, addDirs: linkedDirs.map((d) => d.cwd) }, onLog);
@@ -557,7 +559,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     // Le run en session ne passe pas par copilot.runPrompt : on compte ici l'appel (prompt +
     // diff en entrée, rapport en sortie).
-    if (useSession) copilot.recordUsage(kind, prompt, content, diff, { kind: 'mr', id: mr.id });
+    if (useSession) copilot.recordUsage(kind, prompt, content, diff, { kind: 'mr', id: mr.id }, coutAnnonce);
     /* UNE REVIEW SANS RAPPORT EST UN ÉCHEC, pas un rapport vide : un CLI qui sort en code 0 sans rien
        écrire (session expirée, quota) passait la MR en « relue », avec un « aucun contenu produit » pour
        rapport. On lève : la MR garde son rapport précédent et son erreur dit pourquoi. */

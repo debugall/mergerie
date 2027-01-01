@@ -50,7 +50,9 @@ const protocolesecret = require('../core/protocolesecret');
    fermeture exacte mettait ce déchet dans le fichier. Ici :
    - la DERNIÈRE ouverture de ce conflit compte (une reprise remplace ce qui précède) ;
    - le bloc se ferme à la première ligne de fermeture qui porte le nonce de la demande, quel que soit le nom de balise
-     — un nom mal recopié ferme aussi ;
+     — un nom mal recopié ferme aussi — mais AVANT la prochaine ouverture au même nonce : un bloc laissé ouvert
+     n'avale pas le suivant (son ouverture, sa raison et le nonce secret finissaient dans la résolution proposée, à un
+     clic du fichier du dépôt) ; sans fermeture avant elle, le bloc est illisible et le conflit reste non résolu ;
    - l'indentation de la première ligne est gardée : seules les lignes vides autour sautent (du Python, du YAML ne
      survivent pas à un `trim`).
    Le nonce est secret : un fichier en conflit ne peut ni ouvrir ni fermer un bloc. */
@@ -59,7 +61,9 @@ function lireBloc(texte, nom, nonce) {
   const debut = `<<<${nom} ${nonce}`;
   const i = s.lastIndexOf(debut);
   if (i === -1) return null;
-  const reste = s.slice(i + debut.length);
+  const apres = s.slice(i + debut.length);
+  const suivante = apres.search(new RegExp(`^[ \\t]*<<<[^\\s<]+ ${nonce}`, 'm'));
+  const reste = suivante === -1 ? apres : apres.slice(0, suivante);
   const ferme = new RegExp(`^[ \\t]*[^\\s<]+ ${nonce}>>>`, 'm').exec(reste);
   if (!ferme) return null;
   const texteBloc = reste.slice(0, ferme.index).replace(/^[^\n]*\n/, '').replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '');

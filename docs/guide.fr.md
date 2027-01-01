@@ -743,9 +743,10 @@ Mergerie la lit, il ne la remplace pas.
   les critères de la session*, coché d'office). Quand la merge request vient d'une session de codage de Mergerie, la
   review reçoit **la demande tapée** dans cette session et, s'il y en a, ses **critères d'acceptation validés** —
   comme une intention à vérifier dans le code, jamais comme une preuve. Elle peut alors relever « ce critère n'est pas
-  tenu » ou « cette partie de la demande manque ». La session d'origine est la plus ancienne session de codage sur la
-  branche, créée avant la MR : une session *Corriger* ou Converger, venue après et dont le prompt sort d'une review,
-  n'est jamais prise pour la demande. Un brouillon de critères ne passe pas. **Ce que l'agent de codage a écrit ou
+  tenu » ou « cette partie de la demande manque ». La session d'origine est la plus récente session de codage sur la
+  branche créée avant la MR : une session *Corriger* ou Converger, venue après et dont le prompt sort d'une review,
+  n'est jamais prise pour la demande, ni une vieille session sur un nom de branche réutilisé. Sans date de création
+  de la MR, rien n'est transmis. Un brouillon de critères ne passe pas. **Ce que l'agent de codage a écrit ou
   affirmé n'est pas transmis** : une review qui lit « j'ai géré le cas vide » glisse vers « c'est géré ». Aucun appel
   de plus.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée

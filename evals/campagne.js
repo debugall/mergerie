@@ -62,8 +62,8 @@ const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
 /** L'arbre où lancer les runs : le dépôt, ou un worktree de la ref avec le banc d'aujourd'hui. */
 function preparerArbre(o, dire) {
   if (!o.ref) {
-    const sale = git(RACINE, 'status', '--porcelain', '--', 'src', 'public', 'plugins').stdout.trim() !== '';
-    return { dir: RACINE, ref: null, modifie: sale, fermer: () => {} };
+    // Relu AVANT CHAQUE RUN : un fichier retouché pendant la campagne est chargé par les runs suivants.
+    return { dir: RACINE, ref: null, get modifie() { return git(RACINE, 'status', '--porcelain', '--', 'src', 'public', 'plugins').stdout.trim() !== ''; }, fermer: () => {} };
   }
   const sha = git(RACINE, 'rev-parse', '--verify', `${o.ref}^{commit}`);
   if (sha.status !== 0) throw new Usage(`ref inconnue : ${o.ref}`);
@@ -133,13 +133,14 @@ async function principal(argv, { dire = (s) => process.stdout.write(`${s}\n`) } 
     for (const nom of noms) {
       for (let k = 1; k <= o.runs; k += 1) {
         const debut = Date.now();
+        const modifie = arbre.modifie;
         const { code, r, sortie } = await unRun(arbre.dir, nom, o, path.join(tmp, `${nom}-${k}.json`));
         let ligne;
-        if (r) ligne = historique.normaliser(r, { etiquette, ref: arbre.ref, modifie: arbre.modifie, env: o.env });
+        if (r) ligne = historique.normaliser(r, { etiquette, ref: arbre.ref, modifie, env: o.env });
         else {
           // Rien de mesuré : la ligne le dit, avec la raison, et ne porte aucun score.
           const raison = sortie.trim().split('\n').filter(Boolean).slice(-3).join(' | ').slice(0, 400);
-          ligne = { evaluation: nom, agent: null, modele: null, etiquette, ref: arbre.ref, commit: git(arbre.dir, 'rev-parse', '--short', 'HEAD').stdout.trim(), modifie: arbre.modifie, env: Object.keys(o.env).length ? o.env : undefined, date: new Date().toISOString(), score: null, code: 2, non_mesurable: raison || `code ${code}` };
+          ligne = { evaluation: nom, agent: null, modele: null, etiquette, ref: arbre.ref, commit: git(arbre.dir, 'rev-parse', '--short', 'HEAD').stdout.trim(), modifie, env: Object.keys(o.env).length ? o.env : undefined, date: new Date().toISOString(), score: null, code: 2, non_mesurable: raison || `code ${code}` };
         }
         historique.ajouter(ligne, o.historique);
         pire = Math.max(pire, ligne.code == null ? 2 : ligne.code);

@@ -100,10 +100,18 @@ describe('Le garde-fou de l’intention, hors de Converger', () => {
     await waitForJobs(app.api);
     targetId = (await app.api("GET", `/api/tasks/${taskId}`)).body.task.targets[0].id;
     assert.equal(ligneMr().intent_edits_json, null, 'pas encore poussée : rien');
+    /* UN PUSH REFUSÉ PUIS RELANCÉ relit le même `origin/<branche>..<branche>` : relevées à nouveau, les mêmes lignes ne
+       doivent pas s'ajouter (datées autrement, elles remplissaient le plafond de 40 et écartaient les vraies). */
+    /* eslint-disable global-require */
+    const retouches = require('../src/review/retouches-intention');
+    const cfg = require('../src/data/config').getConfig();
+    const cwd = require('../src/git/git').cloneDirFor(cfg, app.db.prepare('SELECT * FROM repo WHERE id = (SELECT repo_id FROM mr WHERE id = ?)').get(mrId));
+    /* eslint-enable global-require */
+    for (let i = 0; i < 3; i += 1) assert.ok(await retouches.noterAvantPush(cwd, app.db.prepare('SELECT repo_id FROM mr WHERE id = ?').get(mrId).repo_id, repo.branch, cfg));
     await pousser();
     const attente = JSON.parse(ligneMr().intent_edits_json);
     assert.deepEqual(attente.commentaires.map((l) => [l.fichier, l.ligne, l.texte]), [['src/app.js', 2, COMMENTAIRE]]);
-    assert.equal(attente.n, 1);
+    assert.equal(attente.n, 1, 'trois relevés et un push : une seule ligne');
   });
 
   test('la revue suivante, demandée en delta, porte sur toute la branche avec la ligne, la garde sur sa version et solde la merge request', async () => {
