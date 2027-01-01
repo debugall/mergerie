@@ -119,6 +119,9 @@ belongs in the guide (`docs/guide.*.md`).
 - **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
   copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
   the test repository: the declared one is named and linked to the session, read-only.
+- **The AI's conflict resolution during *Update with main* now counts in the session's cost.**
+- ***Have the AI fix it* and each Converge pass now receive the list of open findings, not only the review's text.**
+  A report whose prose left a finding out no longer gives a blind fix; findings rejected by hand stay out of the list.
 - **Pushing after *Update with main* no longer always fails on a branch that existed before the repository was cloned.**
   The forced push was refused whatever happened; it now goes through, and is still refused when someone else pushed in
   the meantime.

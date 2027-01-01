@@ -33,6 +33,7 @@ const approbation = require('../data/approbation');
 const groupes = require('../data/groupes');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const consigneCorrection = require('./consigne-correction');
 
 /* LA CONSIGNE DE CORRECTION d'une passe de convergence : le gabarit `prompt_fix` (celui de « Faire corriger par
    l'IA »), puis les DÉCISIONS DU CHANTIER de la MR. Sans elles, un correcteur qui ne reprend pas la session de dev —
@@ -55,7 +56,8 @@ function promptCorrection(cfg, mr, reviewMd, onLog = () => {}) {
   // …et un constat hors diff n'y est qu'à titre d'information : la correction ne sort pas de la MR.
   let blocDehors = '';
   try { blocDehors = require('./controle-constats').blocHorsDiff((latestVersion(mr.id) || {}).findings_check_detail); } catch { /* jamais au prix de la correction */ }
-  return prompts.avecChantier([consigne, blocRejets, blocDehors].filter(Boolean).join('\n\n'), bloc);
+  const blocConstats = consigneCorrection.blocConstatsOuverts(mr.id);
+  return prompts.avecChantier([consigne, blocConstats, blocRejets, blocDehors].filter(Boolean).join('\n\n'), bloc);
 }
 
 function latestVersion(mrId) {

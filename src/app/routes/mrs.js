@@ -19,6 +19,7 @@ const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
 const rejets = require('../../review/rejets');
+const consigneCorrection = require('../../review/consigne-correction');
 const prompts = require('../../core/prompts');
 const converge = require('../../review/converge');
 const decision = require('../../review/decision');
@@ -576,8 +577,10 @@ function promptCorrection(mr, reviewMd) {
     source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
   });
   // Les constats rejetés à la main : le rapport est complet, la consigne dit de ne pas les traiter.
+  // La liste des constats ouverts : le texte du rapport seul ne suffit pas quand sa prose est maigre.
+  const blocConstats = consigneCorrection.blocConstatsOuverts(mr.id);
   const blocRejets = rejets.blocPrompt(mr.id);
-  return blocRejets ? `${consigne}\n\n${blocRejets}` : consigne;
+  return [consigne, blocConstats, blocRejets].filter(Boolean).join('\n\n');
 }
 app.post('/api/mrs/:id/fix-review', wrap(async (req, res) => {
   const mr = mrById(Number(req.params.id));

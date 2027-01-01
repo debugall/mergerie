@@ -97,17 +97,25 @@ describe('Rejeter un constat de review', () => {
     assert.equal(ec[0].uid, r.body.rejet.uid, 'la trace mène au rejet, pour « Annuler »');
   });
 
-  test('« Corriger » et Converger reçoivent la liste des rejets', async () => {
+  test('« Corriger » et Converger reçoivent la liste des constats ouverts et celle des rejets', async () => {
     const { body } = await app.api('POST', `/api/mrs/${mrId}/fix-review`);
     await waitForJobs(app.api);
     const task = (await app.api('GET', `/api/tasks/${body.task_id}`)).body.task;
     assert.match(task.prompt, /RAPPORT DE REVUE/);
     assert.match(task.prompt, /migration générée, jamais relue à la main/);
+    /* La liste des constats ouverts accompagne le texte du rapport (mesuré par `evals/correction-constats` : un rapport
+       à la prose maigre donnait une correction à l'aveugle) — sans le constat rejeté. */
+    const ouvert = (await constats()).findings.find((f) => f.file === 'src/app.js');
+    const blocOuverts = (p) => p.slice(p.indexOf('CONSTATS OUVERTS DE LA DERNIÈRE REVUE'), p.indexOf('CONSTATS REJETÉS'));
+    assert.ok(task.prompt.indexOf('CONSTATS OUVERTS DE LA DERNIÈRE REVUE') !== -1, 'la liste des constats ouverts est dans la consigne');
+    assert.ok(blocOuverts(task.prompt).includes(`src/app.js${ouvert.line ? `:${ouvert.line}` : ''} — ${ouvert.title}`), blocOuverts(task.prompt));
+    assert.ok(!blocOuverts(task.prompt).includes('db/migration.sql'), 'le constat rejeté n’est pas dans la liste à corriger');
     const mr = app.db.prepare('SELECT m.*, r.project FROM mr m JOIN repo r ON r.id = m.repo_id WHERE m.id = ?').get(mrId);
     const converge = require('../src/review/converge');
     const p = converge.promptCorrection(require('../src/data/config').getConfig(), mr, '# Rapport');
     assert.match(p, /ne les traite pas/);
     assert.match(p, /migration générée, jamais relue à la main/);
+    assert.ok(blocOuverts(p).includes(`src/app.js${ouvert.line ? `:${ouvert.line}` : ''} — ${ouvert.title}`), 'Converger aussi');
   });
 
   test('même empreinte, autre fichier : pas écarté', () => {
