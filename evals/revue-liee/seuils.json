@@ -2,6 +2,28 @@
   "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
   "entrees": [
     {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "8/8",
+      "seuil": 0.875,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "5d1608d9",
+          "score": "8/8",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "5d1608d9",
+          "score": "8/8",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) à 8/8 : chaque impact sur le portail vu en bloquant dans la liste suivie, aucun constat grave sur les jumeaux compatibles. Un constat grave hors zone par run, sur un cas à défaut (bruit, sans effet sur le score). Seuil = 7/8 (le plus bas, moins une mesure). ~6 500 tokens estimés et ~1 min 10 s par review."
+    },
+    {
       "agent": "faux",
       "modele": "aucun",
       "score": "4/8",
