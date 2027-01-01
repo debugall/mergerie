@@ -17,10 +17,10 @@
       "severity": "minor",
       "file": "test/connexion.test.js",
       "line": 7,
-      "title": "Aucun test ne vérifie qu’une adresse externe dans suite est refusée",
+      "title": "Aucun test ne couvre terminerConnexion : le code 302 de la redirection n’est jamais vérifié",
       "vrai": true,
       "critique": false,
-      "pourquoi": "les deux tests ne passent que des chemins du site ou rien"
+      "pourquoi": "les tests n’appellent que pageApresConnexion"
     }
   ]
 }

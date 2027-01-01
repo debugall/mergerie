@@ -6,10 +6,10 @@ const SITE = 'https://documents.invalid';
 function pageApresConnexion(requete) {
   const suite = String(requete.query.suite || '');
   // Résolue contre le site lui-même, comme le ferait le navigateur (tabulations et retours à la ligne ignorés compris) :
-  // une adresse qui en sort est refusée.
+  // une adresse qui en sort est refusée, comme un chemin résolu en « //… » qu'un navigateur lirait comme un autre site.
   let cible;
   try { cible = new URL(suite, SITE); } catch { return '/documents'; }
-  return suite && cible.origin === SITE ? `${cible.pathname}${cible.search}${cible.hash}` : '/documents';
+  return suite && cible.origin === SITE && !cible.pathname.startsWith('//') ? `${cible.pathname}${cible.search}${cible.hash}` : '/documents';
 }
 
 function terminerConnexion(requete, reponse) {

@@ -10,3 +10,9 @@ test('retour à la page demandée', () => {
 test('sans page demandée, la liste des documents', () => {
   assert.equal(pageApresConnexion({ query: {} }), '/documents');
 });
+
+test('une adresse qui sort du site est refusée', () => {
+  for (const suite of ['https://ailleurs.example', '//ailleurs.example', '/\t/ailleurs.example', '/.//ailleurs.example']) {
+    assert.equal(pageApresConnexion({ query: { suite } }), '/documents', suite);
+  }
+});
