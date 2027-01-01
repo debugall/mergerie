@@ -18,11 +18,14 @@ const DOSSIER = path.join(__dirname, '..', 'historique');
 
 const compte = (x) => (x && Number.isFinite(x.n) && Number.isFinite(x.sur) ? { n: x.n, sur: x.sur } : null);
 
-/** La part juste d'une mesure : ses items, ou son verdict seul ; `null` : non mesurée. */
+/** La part juste d'une mesure : ses éléments jugés (`items`, `criteres`… toute liste d'objets qui portent `juste`), ou
+    son verdict seul ; `null` : non mesurée. */
 function partJuste(m) {
   const j = m && m.jugement;
   if (!j || j.statut === 'panne') return null;
-  if (Array.isArray(j.items)) return j.items.length ? j.items.filter((i) => i.juste).length / j.items.length : null;
+  const liste = Array.isArray(j.items) ? j.items
+    : Object.values(j).find((v) => Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && typeof x.juste === 'boolean'));
+  if (Array.isArray(liste)) return liste.length ? liste.filter((i) => i.juste).length / liste.length : null;
   if (typeof j.juste === 'boolean') return j.juste ? 1 : 0;
   return null;
 }

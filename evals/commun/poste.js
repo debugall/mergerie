@@ -13,7 +13,7 @@ class Usage extends Error {}
 
 /** Les options communes ; `defauts` : la valeur par défaut des répétitions et du plafond d'appels de l'évaluation. */
 function lireArgs(argv, { repetitions = 2, maxAppels = 40, seuils }) {
-  const o = { cas: [], repetitions, seuil: false, json: null, seuils, agentBin: null, agentArgs: null, agentCli: null, donnees: null, faux: null, maxAppels, aide: false };
+  const o = { cas: [], repetitions, seuil: false, json: null, seuils, agentBin: null, agentArgs: null, agentCli: null, donnees: null, faux: null, maxAppels, aide: false, etiquette: null, historique: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const valeur = () => { if (i + 1 >= argv.length) throw new Usage(`${a} attend une valeur`); i += 1; return argv[i]; };
@@ -28,11 +28,15 @@ function lireArgs(argv, { repetitions = 2, maxAppels = 40, seuils }) {
     else if (a === '--donnees') o.donnees = valeur();
     else if (a === '--faux') o.faux = valeur();
     else if (a === '--max-appels') o.maxAppels = Number(valeur());
+    else if (a === '--etiquette') o.etiquette = valeur().trim();
+    else if (a === '--historique') o.historique = path.resolve(valeur());
     else if (a === '--aide' || a === '--help' || a === '-h') o.aide = true;
     else throw new Usage(`option inconnue : ${a}`);
   }
   if (!Number.isInteger(o.repetitions) || o.repetitions < 1 || o.repetitions > 10) throw new Usage('--repetitions : un entier de 1 à 10');
   if (!Number.isInteger(o.maxAppels) || o.maxAppels < 1) throw new Usage('--max-appels : un entier positif');
+  if (o.etiquette === '') throw new Usage('--etiquette : un nom non vide');
+  if (o.historique && !o.etiquette) throw new Usage('--historique sans --etiquette : rien ne serait écrit');
   return o;
 }
 
@@ -80,6 +84,8 @@ function agentAMesurer(o) {
 }
 
 const commitMergerie = () => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RACINE_MERGERIE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+/* Le code mesuré diffère-t-il du commit ? Seul ce que l'agent exécute compte (src, public, plugins), pas evals/. */
+const arbreModifie = () => { try { return execFileSync('git', ['status', '--porcelain', '--', 'src', 'public', 'plugins'], { cwd: RACINE_MERGERIE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() !== ''; } catch { return false; } };
 const lireSeuils = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const entreeSeuil = (seuils, agent, modele) => (seuils.entrees || []).find((e) => e.agent === agent && e.modele === modele) || null;
 
@@ -100,4 +106,4 @@ function proteger(avant) {
 const duree = (ms) => { const s = Math.round(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`; };
 const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1).replace('.', ',')} %`);
 
-module.exports = { RACINE_MERGERIE, Usage, lireArgs, dossierDuPoste, agentDuPoste, agentAMesurer, commitMergerie, lireSeuils, entreeSeuil, proteger, duree, pct };
+module.exports = { RACINE_MERGERIE, Usage, lireArgs, dossierDuPoste, agentDuPoste, agentAMesurer, commitMergerie, arbreModifie, lireSeuils, entreeSeuil, proteger, duree, pct };

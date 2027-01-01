@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const poste = require('./poste');
 const { codeSortie } = require('./score');
+const historique = require('./historique');
 
 function aide(e) {
   return `usage : npm run eval -- ${e.nom} [options]
@@ -20,6 +21,8 @@ function aide(e) {
   --repetitions <n>    rejouer chaque cas n fois (défaut ${e.repetitions})
   --seuil              comparer au seuil enregistré (seuils.json) et régler le code de sortie
   --json <fichier>     écrire le résultat complet dans ce fichier
+  --etiquette <nom>    ajouter ce run à l'historique (evals/historique/, à commiter) sous ce nom ; sans elle, rien n'y est écrit
+  --historique <dos.>  un autre dossier d'historique (essais, tests)
   --seuils <fichier>   un autre fichier des seuils que seuils.json (essais, tests)
   --agent-bin <bin>    un autre CLI que celui du poste
   --agent-args "<a>"   d'autres arguments (par exemple « --model … »)
@@ -87,15 +90,21 @@ async function executer(e, argv, { sortie = process.stdout, erreur = process.std
     const entree = poste.entreeSeuil(poste.lireSeuils(o.seuils), qui.agent, qui.modele);
     const issue = codeSortie(agrege, { seuilDemande: o.seuil, entree });
     dire(`Issue : ${issue.raison} → code ${issue.code}`);
+    const resultat = {
+      evaluation: e.nom, agent: qui.agent, modele: qui.modele, bin: qui.bin, args: qui.args,
+      date: new Date().toISOString(), commit: poste.commitMergerie(), repetitions: o.repetitions, cas: noms,
+      [e.cleMesures || 'mesures']: mesures, agrege, seuil: entree ? entree.seuil : null, code: issue.code,
+      axes: e.axes || null, usage: usage(ctx),
+    };
     if (o.json) {
-      const resultat = {
-        evaluation: e.nom, agent: qui.agent, modele: qui.modele, bin: qui.bin, args: qui.args,
-        date: new Date().toISOString(), commit: poste.commitMergerie(), repetitions: o.repetitions, cas: noms,
-        [e.cleMesures || 'mesures']: mesures, agrege, seuil: entree ? entree.seuil : null, code: issue.code,
-        axes: e.axes || null, usage: usage(ctx),
-      };
       fs.writeFileSync(path.resolve(o.json), `${JSON.stringify(resultat, null, 2)}\n`);
       dire(`Résultat écrit : ${path.resolve(o.json)}`);
+    }
+    // L'historique seulement sur demande nommée : un essai sans étiquette ne laisse aucune trace à trier.
+    if (o.etiquette) {
+      const dossier = o.historique || historique.DOSSIER;
+      historique.ajouter(historique.normaliser(resultat, { etiquette: o.etiquette, modifie: poste.arbreModifie() }), dossier);
+      dire(`Ajouté à l’historique : ${path.join(dossier, `${e.nom}.jsonl`)} (étiquette « ${o.etiquette} »)`);
     }
     return issue.code;
   } catch (x) {

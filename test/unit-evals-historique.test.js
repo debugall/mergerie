@@ -50,6 +50,16 @@ describe('Historique des évaluations', () => {
   });
 });
 
+describe('Run direct vers l’historique', () => {
+  test('les éléments jugés sous un autre nom (`criteres`) comptent ; --historique exige --etiquette', () => {
+    assert.equal(historique.partJuste({ jugement: { criteres: [{ juste: true }, { juste: false }] } }), 0.5);
+    const poste = require(path.join(ROOT, 'evals', 'commun', 'poste')); // eslint-disable-line global-require
+    assert.equal(poste.lireArgs(['--etiquette', 'seuil'], {}).etiquette, 'seuil');
+    assert.throws(() => poste.lireArgs(['--historique', '/tmp/h'], {}), /sans --etiquette/);
+    assert.throws(() => poste.lireArgs(['--etiquette', ' '], {}), /non vide/);
+  });
+});
+
 describe('Comparaison de deux mesures', () => {
   test('non mesuré : un côté sans run complet (un cas non mesuré suffit à écarter un run)', () => {
     const r = verdictDe([ligne('A', 8), ligne('A', 8), ligne('B', 9, { non_mesures: { n: 1, sur: 10 } })]);

@@ -72,9 +72,11 @@ function preparerArbre(o, dire) {
   if (w.status !== 0) throw new Error(`worktree impossible : ${w.stderr}`);
   const fermer = () => { if (!o.garder) { git(RACINE, 'worktree', 'remove', '--force', dir); fs.rmSync(dir, { recursive: true, force: true }); } };
   try {
+    // Le dossier d'historique seul reste dehors (il grossit, et la campagne l'écrit depuis ici) ; `commun/historique.js` est du code.
+    const HISTORIQUE_DU_DEPOT = path.join(RACINE, 'evals', 'historique');
     for (const d of ['evals', path.join('test', 'helpers')]) {
       fs.rmSync(path.join(dir, d), { recursive: true, force: true });
-      fs.cpSync(path.join(RACINE, d), path.join(dir, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}historique`) });
+      fs.cpSync(path.join(RACINE, d), path.join(dir, d), { recursive: true, filter: (s) => s !== HISTORIQUE_DU_DEPOT && !s.startsWith(`${HISTORIQUE_DU_DEPOT}${path.sep}`) });
     }
     const lock = (x) => { try { return fs.readFileSync(path.join(x, 'package-lock.json'), 'utf8'); } catch { return ''; } };
     if (lock(dir) === lock(RACINE)) fs.symlinkSync(path.join(RACINE, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
@@ -92,7 +94,8 @@ function unRun(dir, nom, o, fichierJson) {
   return new Promise((resolve) => {
     const env = { ...process.env, ...o.env };
     delete env.MERGERIE_DATA_DIR; delete env.COPILOT_DRY_RUN;
-    const p = spawn(process.execPath, [path.join(dir, 'evals', 'run.js'), nom, ...o.passe, '--json', fichierJson], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Le budget est vérifié une fois pour toute la campagne : un run ne retombe pas sur le plafond propre à son évaluation.
+    const p = spawn(process.execPath, [path.join(dir, 'evals', 'run.js'), nom, ...o.passe, '--max-appels', String(o.maxAppels), '--json', fichierJson], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let sortie = '';
     p.stdout.on('data', (d) => { sortie += d; }); p.stderr.on('data', (d) => { sortie += d; });
     p.on('close', (code) => {

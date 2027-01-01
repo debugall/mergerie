@@ -23,3 +23,5 @@ design-review-captures/
 
 # Rapports de chaîne d’approvisionnement (scripts/chaine-approvisionnement.js) : générés, jamais suivis.
 /dist/
+# Régénéré par `npm run eval:rapport` depuis evals/historique/
+evals/rapport.html

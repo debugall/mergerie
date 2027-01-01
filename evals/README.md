@@ -100,6 +100,7 @@ npm run eval:campagne -- --groupe revue --runs 2 --ref v4.6.1                 # 
 npm run eval:comparer -- v4.6.1 4.7.0                                         # the verdict
 npm run eval:campagne -- --groupe revue --agent-cli "ollama qwen" --etiquette qwen   # a CLI declared in Mergerie
 npm run eval:comparer -- qwen gemma --entre-modeles                           # two models, same version
+npm run eval:rapport -- --comparer v4.6.1 4.7.0                               # evals/rapport.html, for a human
 ```
 
 - **A campaign** plays several evaluations (`--groupe revue`: review, review with the session's intent, findings
@@ -134,8 +135,24 @@ npm run eval:comparer -- qwen gemma --entre-modeles                           # 
   both sides announced one, otherwise in estimated tokens, and it says which. Exit code 1 on an established
   regression, 2 when there is nothing to compare.
 
-With six to ten cases per evaluation, only large differences come out as "better": "indistinguable" is the honest
-answer to most small changes. More cases, not more runs, is what will sharpen it.
+- **The report** (`evals/rapport.js`, `npm run eval:rapport`): a self-contained HTML page (no external resource, no
+  script, light and dark), written for someone who does not know the harness. One table: **one row per LLM call**
+  (every evaluation of the registry, played or not, with its question in plain French — the `question` field of its
+  `EVALUATION`), **one column per model tested**, and in each cell the model's **reference score**: the one its
+  `seuils.json` records, green when it holds its threshold, red otherwise; a model without a threshold (a local model
+  being tried) shows its latest measured label. Under each row, *Voir les cas* lists every case of the **current** list
+  with its description and each model's latest result (✓, ✗, or a share when runs disagree), plus the fake-agent
+  controls. Rappel, noise, cost, duration and the run history per label sit in a folded *Détails techniques* block at the
+  bottom; with `--comparer A B` the comparison comes first.
+- **A direct run into the history** (`npm run eval -- <name> --etiquette X`): the run adds its line to
+  `evals/historique/<name>.jsonl`, as a campaign would. **Without `--etiquette`, nothing is written**: a local try leaves
+  no trace to sort out. The two runs that set a threshold are therefore played with a label, so that the report shows
+  their case-by-case results alongside the new reference score.
+
+The three evaluations that matter most have the most cases: the review 30, the findings check 28, the security pass 24
+(ten defect families, each with its clean twin, and for the security ones a flaw already in the base). The others keep
+six to ten, so on them only large differences come out as "better": "indistinguable" is the honest answer to most small
+changes. More cases, not more runs, is what sharpens it.
 
 
 ## The acceptance-criteria reader (`lecteur-criteres/`)
@@ -204,7 +221,7 @@ not the only gate: a single forbidden verdict fails the run (rule 7). Until two 
 
 To set the first threshold of an agent and a model:
 
-1. two full runs: `npm run eval -- lecteur-criteres --json /tmp/run-1.json`, then `run-2`;
+1. two full runs, labelled so that they land in the history: `npm run eval -- lecteur-criteres --etiquette seuil --json /tmp/run-1.json`, then `run-2`;
 2. each run's score, the date and the commit in the entry, and the threshold (the lower one, minus one criterion);
 3. a deliberate sabotage: change the reader's prompt so that it scores worse, run again, check that the score falls
    below the threshold, undo the change, and record the result in the entry. A sabotage that contradicts the rest of

@@ -122,14 +122,20 @@ describe('Évaluation de la review · la commande', () => {
       assert.match(ok.out, /Score : 2\/2/);
       assert.match(ok.out, /= 6 appel\(s\)/, 'le coût annoncé compte trois appels par review');
       assert.equal(fs.existsSync(ok.dossier), false);
+      assert.doesNotMatch(ok.out, /historique/, 'sans --etiquette, rien n’est écrit dans l’historique');
       const f = path.join(tmp, 'seuils.json');
       fs.writeFileSync(f, JSON.stringify({ entrees: [{ agent: 'faux', modele: 'bien', seuil: 0.5 }] }));
       const json = path.join(tmp, 'r.json');
-      const sous = await commande(['--faux', 'bien', '--cas', 'injection-sql', '--seuil', '--seuils', f, '--json', json]);
+      const h = path.join(tmp, 'historique');
+      const sous = await commande(['--faux', 'bien', '--cas', 'injection-sql', '--seuil', '--seuils', f, '--json', json, '--etiquette', 'essai', '--historique', h]);
       assert.equal(sous.code, 1, sous.err);
       const r = JSON.parse(fs.readFileSync(json, 'utf8'));
       assert.deepEqual([r.evaluation, r.agent, r.modele, r.code, r.revues.length], ['revue', 'faux', 'bien', 1, 1]);
       assert.equal(fs.existsSync(sous.dossier), false);
+      // Avec --etiquette : la ligne d'historique, comme une campagne l'écrirait, par cas compris.
+      const lignes = fs.readFileSync(path.join(h, 'revue.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      assert.equal(lignes.length, 1);
+      assert.deepEqual([lignes[0].etiquette, lignes[0].agent, lignes[0].modele, lignes[0].code, Object.keys(lignes[0].par_cas)], ['essai', 'faux', 'bien', 1, ['injection-sql']]);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   });
 });
