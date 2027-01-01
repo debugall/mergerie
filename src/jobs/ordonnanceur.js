@@ -33,6 +33,7 @@ function retryJob(jobId) {
   if (sp.fn === 'merge-ai') return startMergeAiJob(sp.mergeId);
   if (sp.fn === 'periode') return startPeriodeJob(sp.periodeId);
   if (sp.fn === 'periode-resume') return startPeriodeResumeJob(sp.periodeId);
+  if (sp.fn === 'habitudes') return startHabitudesJob(sp.runId);
   return startJob(sp.kind, sp.mrIds, sp.opts);
 }
 /* Aiguillage : quel exécutant pour quelle sorte de job. Chaque exécutant s'est INSCRIT dans
@@ -53,6 +54,7 @@ function runEntry(e) {
   if (e.kind === 'merge-ai') return RUNNERS['merge-ai'](e.jobId, e.mergeId);
   if (e.kind === 'periode') return RUNNERS['periode'](e.jobId, e.periodeId);
   if (e.kind === 'periode-resume') return RUNNERS['periode-resume'](e.jobId, e.periodeId);
+  if (e.kind === 'habitudes') return RUNNERS['habitudes'](e.jobId, e.runId);
   if (e.kind === 'fil-avis') return RUNNERS['fil-avis'](e.jobId, e.taskId, e.opts);
   return RUNNERS.review(e.jobId, e.rows, e.kind, e.opts);
 }
@@ -317,6 +319,17 @@ function startPeriodeResumeJob(periodeId) {
   setImmediate(pump);
   return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
 }
+/* « Chercher les habitudes » dans les constats : un appel, sur demande, aucun clone touché. */
+function startHabitudesJob(runId) {
+  const info = db.prepare(`INSERT INTO job (kind, status, total, done_count, message, started_at)
+    VALUES ('habitudes', 'queued', 1, 0, 'en file', ?)`).run(new Date().toISOString());
+  const jobId = info.lastInsertRowid;
+  setJobTarget(jobId, 'habitudes', runId);
+  rememberRetry(jobId, { fn: 'habitudes', runId });
+  queue.push({ jobId, kind: 'habitudes', runId });
+  setImmediate(pump);
+  return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
+}
 /* L'avis de l'IA dans le fil d'une session d'équipe (`session/fil-ia.js`) : un appel en lecture seule, dans un
    dossier à lui. Sa cible est le FIL (`fil`), pas la session : la carte ne doit pas se dire « en cours », et la
    session peut tourner pendant qu'on demande. Pas de relance d'ici : on redemande depuis le fil. */
@@ -478,5 +491,5 @@ function isRunning() {
 }
 
 module.exports = {
-  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, conclureVerifAnnulee, isRunning,
+  mainRunning, retryJob, runEntry, launch, pump, prochainLancable, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, questionsEnCours, approbationsEnFile, startNow, startJob, startGitJob, clearTaskError, startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startReconcileJob, startPeriodeJob, startPeriodeResumeJob, startHabitudesJob, startFilAvisJob, setJobTarget, startTaskJob, startLocalJob, startAskJob, startConvergeJob, startConvergeSessionJob, startMergeAiJob, stopJob, conclureVerifAnnulee, isRunning,
 };

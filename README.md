@@ -176,7 +176,8 @@ and code are really worth. Mergerie is the frame.
 **What you can measure**
 
 - **Quality** — average score per project, share of review findings refuted by the code, merge requests
-  touched up after merge, green verification rate, recurring findings, refuted findings by pattern.
+  touched up after merge, green verification rate, recurring findings — including those worded differently each time, grouped by the AI
+  on request and turned into a suggested rule —, refuted findings by pattern.
 - **Flow** — reviews per week, cycle time, time spent between two Jira statuses.
 - **Cost** — tokens per session, per review and per agent.
 - **Agents compared** — the same check applied to Claude and to Copilot, on your own code.

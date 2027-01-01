@@ -168,7 +168,7 @@ function dashQualiteHtml(s) {
   return dashQualiteBref(s)
     + dashSection('notes', `${projHtml}<div class="dash-grid">${notesHtml}${trendHtml}</div>`)
     + dashSection('confiance', dashControleHtml(s.findingsCheck) + demHtml + fixHtml)
-    + dashSection('agir', `<div class="dash-grid dash-grid-impair">${vpdHtml}${recHtml}${recCrossHtml}</div>`);
+    + dashSection('agir', `<div class="dash-grid dash-grid-impair">${vpdHtml}${recHtml}${recCrossHtml}</div>${habitudesCarte()}`);
 }
 
 
@@ -196,6 +196,7 @@ function dashQualiteBrancher(s) {
       `mergerie-projets-${new Date().toISOString().slice(0, 10)}.csv`);
   });
   fillDashboardCommits();
+  chargerHabitudes();
 }
 
 /* Un chiffre du haut mène à sa carte : elle défile en vue et prend le focus (lecteur d'écran, clavier). */

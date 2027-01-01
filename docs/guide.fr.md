@@ -3549,6 +3549,15 @@ de trois nulle part. Celle-ci attrape exactement ce cas — trois merge requests
 propose une règle **sans dépôt ni chemin** (un déclencheur `**`) : deux dépôts sans lien ne partagent aucun
 préfixe de chemin qui vaille d'être déduit.
 
+**Habitudes.** Les deux cartes précédentes comparent des **titres**, et l'IA rédige chaque constat à neuf : la même
+erreur porte rarement deux fois le même titre. `Chercher les habitudes` fait **un appel IA** qui rapproche les constats
+**par le sens**. Pour chaque erreur vue sur au moins trois merge requests, tu as une règle proposée, les dépôts et les
+constats rapprochés, pour juger. `En faire une règle` pré-remplit le formulaire — limité au dépôt, et au dossier commun
+s'il y en a un, quand l'habitude n'en concerne qu'un seul — et **rien n'est enregistré sans ton clic**. Seuls les
+titres, les noms de fichiers et de dépôts partent, jamais le code ; les constats rejetés à la main sont écartés, et les
+600 plus récents sont lus. Le filtre de dépôt s'applique, pas la période. La dernière recherche reste affichée jusqu'à
+la suivante.
+
 **Chaque nombre est une porte.** Cliquer « pire 5,5 » ou « en attente 3 » ouvre Reviews filtré sur ce dépôt,
 au bon stade — au lieu de laisser retrouver à la main ce que le chiffre désigne.
 

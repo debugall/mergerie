@@ -3392,6 +3392,14 @@ This twin catches exactly that case — three merge requests, at least two repos
 scoped to **no repository and no path** (a `**` trigger: two unrelated repositories share no path prefix worth
 deducing).
 
+**Habits.** The two cards above compare **titles**, and the AI words each finding afresh: the same mistake rarely
+carries the same title twice. `Look for habits` makes **one AI call** that groups findings **by meaning**. For each
+mistake found on at least three merge requests, you get a suggested rule, the repositories and the grouped findings to
+check it against. `Make it a rule` pre-fills the form — limited to the repository, and to the shared folder if there is
+one, when the habit belongs to a single repository — and **nothing is saved until you click**. Only titles, file names
+and repository names are sent, never code; findings rejected by hand are left out, and the 600 most recent are used. The
+repository filter applies, the period does not. The last search stays displayed until you run another.
+
 **Every number is a door.** Clicking “worst 5.5” or “pending 3” opens Reviews filtered on that repository,
 at the right stage — instead of leaving you to find by hand what the figure points at.
 

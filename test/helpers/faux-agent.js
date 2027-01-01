@@ -59,6 +59,8 @@ function creerFauxAgent(dir) {
         appel de revue seulement (une boucle qui relit après correction). */
     repondreRapport(texte, n = null) { const f = path.join(dir, n ? `rapport-reponse-${n}` : 'rapport-reponse'); if (texte) fs.writeFileSync(f, String(texte), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Les groupes de « Chercher les habitudes » (`numéros | titre | règle`). */
+    repondreHabitudes(lignes) { fs.writeFileSync(path.join(dir, 'habitudes-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
     repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les questions (un tableau) que rend le mode `question` d'une passe qui peut en poser ; `null` : celle par défaut. */

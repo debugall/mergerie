@@ -75,6 +75,7 @@ function genreDe() {
   if (nonceDe('PROBE')) return 'epreuve';
   if (nonceDe('CRITERES')) return 'criteres';
   if (nonceDe('JUGEMENT')) return 'jugement';
+  if (nonceDe('HABITUDES')) return 'habitudes';
   if (/<<<F\d+H\d+ \S+/.test(prompt)) return 'merge';
   if (nonceDe('ORDRE')) return 'plan';
   if (nonceDe('QUESTIONS')) return 'questions';
@@ -129,6 +130,8 @@ function coder() {
 
 /* Les lignes d'un bloc bien formé, pour le genre de l'appel. */
 function corps() {
+  // « Chercher les habitudes » : les groupes que le test a écrits (`faux.repondreHabitudes`).
+  if (genre === 'habitudes') return lireDir('habitudes-reponse', '').split('\n').filter(Boolean);
   if (genre === 'review') {
     if (mode === 'aucun') return [];
     const choisis = lireDir('constats-reponse', '').split('\n').filter(Boolean);
@@ -203,7 +206,7 @@ function corps() {
   }
   return [];
 }
-const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS', epreuve: 'PROBE', criteres: 'CRITERES', jugement: 'JUGEMENT' })[genre];
+const nomBloc = () => ({ review: 'FINDINGS', securite: 'FINDINGS', controle: 'VERDICTS', diagnostic: 'DIAGNOSTIC', questions: 'QUESTIONS', epreuve: 'PROBE', criteres: 'CRITERES', jugement: 'JUGEMENT', habitudes: 'HABITUDES' })[genre];
 const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBloc()} ${nonce}>>>`].join('\n');
 
 function blocMerge(n) {

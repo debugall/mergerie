@@ -238,6 +238,17 @@ function mockReport(prompt, cwd, meta = {}) {
     const vieux = (String(prompt || '').match(/^A\d+\. \[/gm) || []).map((_, i) => `A${i + 1} | unsure | dry-run`);
     return [`<<<VERDICTS ${nonce}`, ...lignes, ...vieux, `VERDICTS ${nonce}>>>`].join('\n');
   }
+  /* HABITUDES (dry-run) : les constats numérotés du prompt, groupés par dossier — assez pour exercer la file, la lecture
+     du bloc et l'écran. Le seuil de merge requests est appliqué à la lecture. */
+  if (kind === 'habits') {
+    const nonce = (String(prompt || '').match(/<<<HABITUDES (\S+)/) || [])[1] || 'dry-run';
+    const parDossier = new Map();
+    for (const m of String(prompt || '').matchAll(/^(\d+) \| MR \d+ \| .+? \| (\S+) \| /gm)) {
+      const d = m[2].split('/')[0];
+      parDossier.set(d, [...(parDossier.get(d) || []), m[1]]);
+    }
+    return [`<<<HABITUDES ${nonce}`, ...[...parDossier].map(([dossier, n]) => `${n.join(',')} | ${t('agents.dryrun.habits.titre', { dossier })} | ${t('agents.dryrun.habits.regle', { dossier })}`), `HABITUDES ${nonce}>>>`].join('\n');
+  }
   /* ÉPREUVE DU VÉRIFICATEUR (dry-run) : une cassure bien formée par ligne candidate citée dans le prompt
      (`fichier:ligne`), dans le bloc à nonce demandé — `>=` → `>` si la ligne en porte un, sinon `true` → `false`,
      sinon la ligne commentée n'est pas une cassure : on inverse le premier `===`. Le contrôle mécanique décide ensuite. */

@@ -6,7 +6,7 @@ const db = require('../../db');
 const store = require('../../data/store');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
-const glob = require('../../core/glob');
+const groupes = require('../../data/groupes');
 const { wrap } = require('../http');
 const { auteurs } = require('../lib/partage');
 
@@ -22,22 +22,11 @@ app.get('/api/rules', wrap((req, res) => {
      plus rien reste dans la liste sans qu'on le sache. Le calcul est LOCAL et sans IA : les
      chemins modifiés sont en base, le nom de branche aussi — exactement ce que la règle
      regarde. Sur quelques centaines de merge requests, c'est instantané. */
-  const ouvertes = db.prepare(`SELECT id, source_branch, changed_paths FROM mr
-    WHERE status IN ('to_review','reviewed') AND (closed_seen IS NULL OR closed_seen = 0)`).all();
+  const ouvertes = db.prepare(`SELECT repo_id, source_branch, changed_paths FROM mr
+    WHERE status IN ('to_review','reviewed') AND (closed_seen IS NULL OR closed_seen = 0)`).all()
+    .map((m) => ({ ...m, chemins: String(m.changed_paths || '').split('\n').filter(Boolean) }));
   const regles = db.prepare('SELECT * FROM review_rule ORDER BY id').all().map((r) => {
-    let n = 0;
-    for (const m of ouvertes) {
-      /* Le nom de branche se compare comme `reviewer.js` le fait : par INCLUSION, pas par
-         glob — c'est une sous-chaîne (« hotfix », « PROJ- »), et deux règles de comparaison
-         pour un même champ donneraient deux comptes différents du même fait. */
-      if (r.branch_match && !String(m.source_branch || '').includes(r.branch_match)) continue;
-      if (r.path_match) {
-        const chemins = String(m.changed_paths || '').split('\n').filter(Boolean);
-        if (!chemins.length || !glob.matchingPaths(r.path_match, chemins).length) continue;
-      }
-      if (!r.branch_match && !r.path_match) continue;   // une règle sans critère ne « touche » rien
-      n += 1;
-    }
+    const n = ouvertes.filter((m) => groupes.declencheurs(r, { repoId: m.repo_id, branche: m.source_branch, chemins: m.chemins })).length;
     return { ...r, open_mrs: n };
   });
   /* QUI A ÉCRIT CETTE RÈGLE, lu dans git. Une règle alimente chaque review : elle peut changer

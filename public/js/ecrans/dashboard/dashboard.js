@@ -23,9 +23,13 @@ function motifDepuisFichiers(fichiers) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-rec-rule]');
   if (!b) return;
+  const f = $('#ruleForm');
+  /* `data-rec-limite` (une habitude d'un seul dépôt) : la règle proposée s'y limite. Posé AVANT l'ouverture de
+     l'onglet, dont le chargement reconstruit le choix du dépôt. */
+  const limite = b.dataset.recLimite && repoOptions.find((r) => r.project === b.dataset.recProject);
+  if (f) { if (limite) f.dataset.depot = String(limite.id); else delete f.dataset.depot; }
   navTab('admin');
   showAdminSub('rules');
-  const f = $('#ruleForm');
   if (!f) return;
   f.reset();
   /* SANS FICHIERS (`data-rec-files` absent : un constat cross-dépôt), aucun préfixe ne se

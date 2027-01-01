@@ -25,7 +25,7 @@ async function loadRules() {
     await loadRepoOptions();
     /* `defaultFirst: false` : vide, la règle vaut pour TOUS les dépôts — c'est ce que dit l'aide.
        Pré-choisir le premier la bornait en silence à lui. */
-    boxRegle.innerHTML = repoComboHtml(null, { idClass: 'rule-repo', defaultFirst: false });
+    boxRegle.innerHTML = repoComboHtml(Number($('#ruleForm').dataset.depot) || null, { idClass: 'rule-repo', defaultFirst: false });
     wireRepoCombos(boxRegle);
   }
   /* …ou un GROUPE : la règle vaut pour tous ses membres, présents et futurs. */
@@ -112,7 +112,7 @@ $('#ruleForm').addEventListener('submit', async (e) => {
       repo_id: Number(($('#ruleRepoBox .rule-repo') || {}).value || 0) || null,
       group_id: Number(($('#ruleGroupBox') || {}).value || 0) || null,
     } });
-    f.branch_match.value = ''; f.path_match.value = ''; f.label.value = ''; f.content.value = ''; loadRules(); toast(tr('toast.regle-ajoutee'));
+    f.branch_match.value = ''; f.path_match.value = ''; f.label.value = ''; f.content.value = ''; delete f.dataset.depot; loadRules(); toast(tr('toast.regle-ajoutee'));
   } catch (err) { toast(err.message, true); }
 });
 

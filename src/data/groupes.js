@@ -10,6 +10,7 @@
  * du dépôt dit d'où vient chaque valeur. Aucun réglage par dépôt n'existe encore : « dépôt »
  * est le dernier cran, réservé. */
 const db = require('../db');
+const glob = require('../core/glob');
 
 const CHAMPS_HERITES = ['prompt_review', 'prompt_fix', 'ai_extra_instructions'];
 
@@ -79,7 +80,19 @@ function regleVautPour(regle, repoId) {
   return !!(parDepot || parGroupe);
 }
 
+/** CE QUI DÉCLENCHE une règle sur une merge request : son fragment de branche OU son motif de chemin, dans sa limite de
+ *  dépôt ou de groupe. Rend `{ branche, chemin }`, ou null si elle ne s'applique pas. La review et le compteur des
+ *  Réglages lisent cette fonction : deux calculs avaient fini par donner deux réponses. */
+function declencheurs(regle, { repoId, branche, chemins }) {
+  if (!regleVautPour(regle, repoId)) return null;
+  const d = {
+    branche: !!regle.branch_match && String(branche || '').includes(regle.branch_match),
+    chemin: !!regle.path_match && glob.matchingPaths(regle.path_match, chemins).length > 0,
+  };
+  return d.branche || d.chemin ? d : null;
+}
+
 module.exports = {
   CHAMPS_HERITES, lister, parId, membres, groupesDuDepot, appartient, configPourDepot, consignesPour,
-  couvertureVerifier, couvre, regleVautPour,
+  couvertureVerifier, couvre, regleVautPour, declencheurs,
 };

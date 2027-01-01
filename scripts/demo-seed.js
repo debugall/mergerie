@@ -348,6 +348,23 @@ for (const projet of ['groupe/api-core', 'groupe/webapp-front']) {
 db.prepare('INSERT INTO review_rule (branch_match, path_match, label, content, group_id, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)')
   .run('', 'src/api/**', L('contrat API', 'API contract'), L('Un changement de route ou de schéma de réponse met à jour le contrat OpenAPI et ses tests.', 'A change to a route or a response schema updates the OpenAPI contract and its tests.'), groupeBackend, at(44));
 
+// ---------- les habitudes : une recherche déjà faite (Statistiques → Qualité) ----------
+db.prepare('INSERT INTO habitude_run (project, created_at, done_at, n_findings, n_total, result_json) VALUES (\'\', ?, ?, 58, 58, ?)')
+  .run(at(1), at(1), JSON.stringify([
+    {
+      title: L('Entrée utilisateur acceptée sans limite', 'User input accepted without a limit'), count: 5,
+      rule: L('Vérifie que chaque donnée reçue d\'un client a une taille et un type bornés côté serveur. Signale-la si le contrôle n\'existe que dans le navigateur.', 'Check that every value received from a client has a bounded size and type on the server. Report it when the check only exists in the browser.'),
+      projects: ['groupe/api-core', 'groupe/webapp-front'], files: [],
+      examples: [L('limiter la taille du fichier', 'limit the file size'), L('valider le type MIME réel', 'validate the real MIME type'), L('pagination sans plafond : ?limit=100000 accepté', 'pagination without a cap: ?limit=100000 accepted')],
+    },
+    {
+      title: L('Cache sans expiration ni clé complète', 'Cache without expiry or a complete key'), count: 3,
+      rule: L('Pour chaque cache ajouté, vérifie que la clé porte tout ce qui change la réponse et qu\'une expiration existe.', 'For each cache added, check that the key holds everything that changes the answer and that it expires.'),
+      projects: ['groupe/api-core'], files: ['src/catalogue/cache.js', 'src/catalogue/prix.js'],
+      examples: [L('clé de cache sans le pays', 'cache key without the country'), L('aucune expiration : un prix modifié reste servi', 'no expiry: a changed price keeps being served')],
+    },
+  ]));
+
 // ---------- rapport Markdown réaliste ----------
 function reviewMd(mr, note, findings) {
   return L(`# Revue de code — !${mr.iid} ${mr.title}

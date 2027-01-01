@@ -8,7 +8,7 @@
    — `runners/<sorte>.js` : l'exécutant d'une sorte de job, inscrit dans le registre au chargement.
    Charger les exécutants ICI est ce qui les inscrit : un exécutant absent de cette liste ne
    tournerait jamais, et `startJob` échouerait sur « RUNNERS[kind] is not a function ». */
-const { startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob, startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, isRunning, retryJob, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile } = require('./ordonnanceur');
+const { startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob, startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startHabitudesJob, startFilAvisJob, startNow, stopJob, isRunning, retryJob, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile } = require('./ordonnanceur');
 const { verifyBloquePar, currentJob, activeJob, runningJobs, queuedJobs, queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, canRetry, jobTargets, runningTargets, raisonAttente } = require('./file');
 const { forcerFin, jobsFiges } = require('./forcer');
 const { preparerVerificationApres } = require('./apres-session');
@@ -32,6 +32,7 @@ require('./runners/epreuve');
 require('./runners/criteres');
 require('./runners/merge-ai');
 require('./runners/periode');
+require('./runners/habitudes');
 require('./runners/fil-avis');
 
 const { envoyerSuivisUnites, rejouerSuivisEchoues } = require('./suivis-unites');
@@ -42,7 +43,7 @@ module.exports = {
   startVerifyJob, startProbeJob, startCriteresMrJob, jobCriteresPourMr, verifyBloquePar, preparerVerificationApres,
   verifierPour, appliquerModes, creerVerification, ciblesDepuisBranches, origineDe, planVerif,
   startJob, startTaskJob, startGitJob, startConvergeJob, startConvergeSessionJob,
-  startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startFilAvisJob, startNow, stopJob, currentJob, activeJob, runningJobs, queuedJobs, isRunning,
+  startLocalJob, startAskJob, startReconcileJob, startMergeAiJob, startPeriodeJob, startPeriodeResumeJob, startHabitudesJob, startFilAvisJob, startNow, stopJob, currentJob, activeJob, runningJobs, queuedJobs, isRunning,
   queueCount, parallelBusy, runningCount, MAX_RUNNING, jobKeys, keysClash, retryJob, canRetry, raisonAttente,
   jobTargets, runningTargets, programmation, recurrences, attendreFin, jobEnCoursPour, jobLocalEnCoursPour, approbationsEnFile,
 };

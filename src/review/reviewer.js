@@ -15,7 +15,6 @@ const { nonFiable, nonceRun } = require('../core/nonfiable');
 const agentsession = require('../agent/session');
 const { extractNote, extractNoteStricte, neutraliserAnnexes } = require('./note');
 const resolution = require('../git/resolution');
-const glob = require('../core/glob');
 const empilees = require('./empilees');   // les MR empilées : une phrase de fait dans le contexte
 const diffnum = require('../git/diffnum');
 const demoReview = require('../demo/review');
@@ -346,18 +345,13 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      dans le nom de branche, OU si son motif de CHEMIN matche un fichier du diff.
      Le risque d'une MR vient de ce qu'elle touche, pas de comment elle s'appelle. */
   let rulesBlock = '';
-  const rules = db.prepare('SELECT * FROM review_rule WHERE enabled = 1').all().filter((r) => {
-    /* Une règle limitée à un dépôt — ou à un GROUPE de dépôts — ne sort pas de sa limite, quel
-       que soit son motif : c'est la raison d'être de la limite. Sans limite = toutes, comme avant. */
-    if (!groupes.regleVautPour(r, mr.repo_id)) return false;
-    const branchHit = r.branch_match && (mr.source_branch || '').includes(r.branch_match);
-    const pathHit = r.path_match && glob.matchingPaths(r.path_match, changedPaths).length > 0;
-    return branchHit || pathHit;
-  });
+  const rules = db.prepare('SELECT * FROM review_rule WHERE enabled = 1').all()
+    .map((r) => ({ ...r, par: groupes.declencheurs(r, { repoId: mr.repo_id, branche: mr.source_branch, chemins: changedPaths }) }))
+    .filter((r) => r.par);
   if (rules.length) {
     rulesBlock = `\n\n${t('review.prompt.regles')}`;
     for (const r of rules) {
-      const why = r.path_match && glob.matchingPaths(r.path_match, changedPaths).length
+      const why = r.par.chemin
         ? t('review.prompt.regle-chemin', { motif: r.path_match }) : t('review.prompt.regle-branche', { motif: r.branch_match });
       rulesBlock += `\n- ${t('review.prompt.regle', { why })} ${r.content}`;
     }

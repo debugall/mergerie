@@ -157,3 +157,7 @@ button.pab:hover .pab-name { color: var(--accent); }
 .dash-defile .md-table > :first-child > tr:first-child > * { border-top-width: 1px; }
 .dash-defile .md-table tr > :first-child { border-left-width: 1px; }
 .dash-defile thead { position: sticky; top: 0; z-index: 1; }
+/* Habitudes : la portée de la recherche à gauche, le bouton qui la relance à droite. */
+.habitudes-cours { display: flex; align-items: center; gap: var(--s-2); }
+.habitudes-pied { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
+#dashHabitudes .dem-seuls ul { margin: 4px 0 0; padding-left: 18px; }

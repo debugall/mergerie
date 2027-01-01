@@ -153,6 +153,7 @@ function jobKeys(entry) {
       return keys;
     }
     case 'periode-resume':                            // un appel IA sur la base : aucun clone, aucun dossier
+    case 'habitudes':
       return keys;
     /* L'avis de l'IA RAFRAÎCHIT les clones de la session (fetch, sous-modules) avant d'en sortir un worktree à lire
        (`session/fil-depots.js`) : il réserve ces dépôts, comme une review — il attend la session qui y code. */

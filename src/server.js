@@ -154,6 +154,7 @@ require('./app/routes/mrs-resume');
 require('./app/routes/mrs-ci');
 require('./app/routes/notes');
 require('./app/routes/periode');
+require('./app/routes/habitudes');
 require('./app/routes/plans-verif');
 require('./app/routes/pieces');
 require('./app/routes/plugins');
