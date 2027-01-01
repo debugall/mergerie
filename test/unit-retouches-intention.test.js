@@ -48,6 +48,52 @@ describe('Le relevé des retouches d\'intention', () => {
     ].join('\n'), motifs);
     assert.deepEqual([r.docs.length, r.commentaires.length, r.n], [1, 0, 1]);
   });
+  /* LE DIFF LU D'APRÈS SES COMPTES (revue de sécurité du garde-fou) : une ligne retirée « -- commentaire » s'écrit
+     « --- commentaire » dans le diff, une ligne ajoutée « ++ x » s'écrit « +++ x » — du contenu, pas des en-têtes. */
+  test('un commentaire SQL retiré et une ligne « ++ » ajoutée restent du contenu', () => {
+    const texte = [
+      'diff --git a/db/vue.sql b/db/vue.sql', '--- a/db/vue.sql', '+++ b/db/vue.sql',
+      '@@ -3,2 +3,1 @@', '--- Le total inclut la TVA.', '--- Arrondi au centime.', '+-- Total hors taxe.',
+      'diff --git a/test/a.test.js b/test/a.test.js', '--- a/test/a.test.js', '+++ b/test/a.test.js',
+      '@@ -1,0 +2,1 @@', '+++i;', '@@ -5 +6 @@', '-assert.equal(a, 1);', '+assert.equal(a, 2);',
+    ].join('\n');
+    const r = R.releverDiff(texte, motifs);
+    assert.deepEqual(r.commentaires.map((l) => [l.fichier, l.ligne, l.texte]), [['db/vue.sql', 3, '-- Le total inclut la TVA.'], ['db/vue.sql', 4, '-- Arrondi au centime.']]);
+    assert.deepEqual(r.tests.map((l) => [l.fichier, l.ligne, l.texte]), [['test/a.test.js', 5, 'assert.equal(a, 1);']], 'la ligne « +++i; » n’a pas renommé le fichier');
+  });
+  test('un test ou une doc supprimé en entier est relevé ; un chemin cité par git est décodé', () => {
+    const texte = [
+      'diff --git a/test/remise.test.js b/test/remise.test.js', 'deleted file mode 100644', '--- a/test/remise.test.js', '+++ /dev/null',
+      '@@ -1,2 +0,0 @@', "-const assert = require('node:assert');", '-assert.equal(remise(100), 10);',
+      'diff --git "a/docs/r\\303\\250gles.md" "b/docs/r\\303\\250gles.md"', '--- "a/docs/r\\303\\250gles.md"', '+++ "b/docs/r\\303\\250gles.md"',
+      '@@ -2 +2 @@', '-La remise vaut à partir de 100 € inclus.', '+La remise vaut au-delà de 100 €.',
+    ].join('\n');
+    const r = R.releverDiff(texte, motifs);
+    assert.deepEqual(r.tests.map((l) => [l.fichier, l.ligne]), [['test/remise.test.js', 1], ['test/remise.test.js', 2]]);
+    assert.deepEqual(r.docs.map((l) => [l.fichier, l.ligne]), [['docs/règles.md', 2]]);
+  });
+  test('la revue reçoit l’attente de la MR et le relevé de Converger sans doublon', () => {
+    const l = { fichier: 'src/a.js', ligne: 2, texte: '// x' };
+    const f = R.fusionner({ tests: [], commentaires: [l], docs: [], n: 1 }, { tests: [], commentaires: [{ ...l }, { ...l, ligne: 9 }], docs: [], n: 2 });
+    assert.deepEqual(f.commentaires.map((x) => x.ligne), [2, 9]);
+  });
+  /* SOLDER N'EFFACE QUE CE QUE LA REVUE A LU : un push arrivé pendant la revue attend la suivante. */
+  test('ce qu’un push ajoute pendant la revue n’est pas effacé par la fin de cette revue', () => {
+    const db = require('../src/db');
+    const repo = db.prepare("INSERT INTO repo (project, url) VALUES ('grp/x', 'file:///x')").run().lastInsertRowid;
+    const mr = db.prepare("INSERT INTO mr (repo_id, iid, source_branch) VALUES (?, 1, 'f')").run(repo).lastInsertRowid;
+    const un = { tests: [], commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a' }], docs: [], n: 1 };
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(un), mr);
+    const lu = R.pourRevue(mr);
+    assert.equal(lu.releve.n, 1);
+    const deux = R.fusionner(un, { tests: [], commentaires: [{ fichier: 'b.js', ligne: 2, texte: '// b' }], docs: [], n: 1 });
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(deux), mr);   // le push, pendant
+    R.solder(mr, null, lu.releve, lu.brut);
+    assert.equal(R.enAttente(mr).n, 2, 'gardé pour la revue suivante');
+    const relu = R.pourRevue(mr);
+    R.solder(mr, null, relu.releve, relu.brut);
+    assert.equal(R.enAttente(mr), null, 'lu puis soldé');
+  });
   test('plafonné, et un diff illisible ne relève rien', () => {
     const moins = Array.from({ length: 60 }, (_, i) => `// ligne ${i}`);
     assert.equal(R.releverDiff(diff('src/a.js', [[1, moins, ['// résumé']]]), motifs).n, R.MAX_LIGNES);

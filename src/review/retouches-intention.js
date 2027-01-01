@@ -22,21 +22,49 @@ const MAX_LIGNES = 40;
 const RE_COMMENTAIRE = /^\s*(\/\/|#|\*|\/\*|\*\/|--|<!--|-->|"""|''')/;
 const RE_DOC = /(^|\/)docs?\/|\.(md|markdown|rst|adoc|txt)$/i;
 
-/* Le diff `-U0` en fichiers et hunks : { fichier, ancien, hunks: [{ retirees: [{ n, texte }], ajoutees: [texte] }] }. */
+/* Un chemin d'en-tête (`a/x`, `b/x`, ou entre guillemets avec des échappements octaux si git l'a cité). */
+function chemin(brut, prefixe) {
+  let p = String(brut || '');
+  if (p === '/dev/null') return null;
+  if (p.startsWith('"') && p.endsWith('"')) {
+    const octets = [];
+    const corps = p.slice(1, -1);
+    for (let i = 0; i < corps.length; i += 1) {
+      if (corps[i] === '\\' && /[0-7]{3}/.test(corps.slice(i + 1, i + 4))) { octets.push(parseInt(corps.slice(i + 1, i + 4), 8)); i += 3; }
+      else if (corps[i] === '\\' && i + 1 < corps.length) { octets.push(corps.charCodeAt(i + 1)); i += 1; }
+      else octets.push(...Buffer.from(corps[i], 'utf8'));
+    }
+    p = Buffer.from(octets).toString('utf8');
+  }
+  return p.startsWith(prefixe) ? p.slice(prefixe.length) : p;
+}
+
+/* Le diff `-U0` en fichiers et hunks : { fichier, ancien, hunks: [{ retirees: [{ n, texte }], ajoutees: [texte] }] }.
+   Les lignes d'un hunk se comptent d'après son en-tête `@@ -a,b +c,d @@` : une ligne retirée qui commence par `-- `
+   (un commentaire SQL) ou ajoutée par `++ ` reste du contenu, jamais un en-tête de fichier. Un fichier SUPPRIMÉ garde son
+   ancien chemin : un test ou une doc effacé en entier est bien une intention retirée. Seul un fichier neuf est écarté. */
 function lireDiff(texte) {
   const fichiers = [];
-  let f = null; let h = null; let nAncien = 0;
+  let f = null; let h = null; let nAncien = 0; let resteAncien = 0; let resteNouveau = 0;
   for (const l of String(texte || '').split('\n')) {
-    if (l.startsWith('diff --git ')) { f = { fichier: null, ancien: true, hunks: [] }; fichiers.push(f); h = null; continue; }
+    if (h && (resteAncien > 0 || resteNouveau > 0)) {
+      if (l.startsWith('-') && resteAncien > 0) { h.retirees.push({ n: nAncien, texte: l.slice(1) }); nAncien += 1; resteAncien -= 1; continue; }
+      if (l.startsWith('+') && resteNouveau > 0) { h.ajoutees.push(l.slice(1)); resteNouveau -= 1; continue; }
+      if (l.startsWith('\\')) continue;   // « \ No newline at end of file »
+      resteAncien = 0; resteNouveau = 0;   // diff tronqué : on cesse de compter, la ligne est relue comme en-tête
+    }
+    if (l.startsWith('\\')) continue;
+    if (l.startsWith('diff --git ')) { f = { fichier: null, ancienChemin: null, ancien: true, hunks: [] }; fichiers.push(f); h = null; continue; }
     if (!f) continue;
-    if (l.startsWith('--- ')) { f.ancien = l !== '--- /dev/null'; continue; }
-    if (l.startsWith('+++ ')) { f.fichier = l === '+++ /dev/null' ? null : l.replace(/^\+\+\+ b\//, ''); continue; }
-    const m = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(l);
-    if (m) { h = { retirees: [], ajoutees: [] }; f.hunks.push(h); nAncien = Number(m[1]); continue; }
-    if (!h) continue;
-    if (l.startsWith('-')) { h.retirees.push({ n: nAncien, texte: l.slice(1) }); nAncien += 1; } else if (l.startsWith('+')) h.ajoutees.push(l.slice(1));
+    if (!f.hunks.length && l.startsWith('--- ')) { f.ancienChemin = chemin(l.slice(4), 'a/'); f.ancien = f.ancienChemin != null; continue; }
+    if (!f.hunks.length && l.startsWith('+++ ')) { f.fichier = chemin(l.slice(4), 'b/'); continue; }
+    const m = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(l);
+    if (m) {
+      h = { retirees: [], ajoutees: [] }; f.hunks.push(h); nAncien = Number(m[1]);
+      resteAncien = m[2] == null ? 1 : Number(m[2]); resteNouveau = m[3] == null ? 1 : Number(m[3]);
+    }
   }
-  return fichiers.filter((x) => x.fichier && x.ancien);
+  return fichiers.filter((x) => x.ancien).map((x) => ({ ...x, fichier: x.fichier || x.ancienChemin })).filter((x) => x.fichier);
 }
 
 /** Le relevé d'un diff déjà lu : les lignes d'intention retirées, par genre (`tests`, `commentaires`, `docs`). */
@@ -66,7 +94,7 @@ function releverDiff(texteDiff, motifs) {
 async function relever(cwd, avant, apres, cfg, repoId) {
   if (!cwd || !avant || !apres || avant === apres) return null;
   try {
-    const { stdout } = await run('git', ['diff', '-U0', '--no-color', '--no-ext-diff', avant, apres], { cwd });
+    const { stdout } = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', avant, apres], { cwd });
     return releverDiff(stdout, testsTouches.motifsPour(cfg, repoId));
   } catch { return null; }
 }
@@ -84,9 +112,14 @@ function lire(json) {
 /** Deux relevés en un, plafonné (les plus anciens d'abord : ce que la première correction a retiré compte autant). */
 function fusionner(a, b) {
   const out = vide();
+  const vus = new Set();   // une même ligne relevée deux fois (Converger en session commune : la passe ET le push)
   for (const x of [a, b]) {
     for (const g of GENRES) {
-      for (const l of (x && x[g]) || []) if (out.n < MAX_LIGNES) { out[g].push(l); out.n += 1; }
+      for (const l of (x && x[g]) || []) {
+        const cle = `${g}\u0000${l.fichier}\u0000${l.ligne}\u0000${l.texte}`;
+        if (vus.has(cle) || out.n >= MAX_LIGNES) continue;
+        vus.add(cle); out[g].push(l); out.n += 1;
+      }
     }
   }
   return out;
@@ -114,9 +147,18 @@ function enAttente(mrId) {
   const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId));
   return row ? lire(row.intent_edits_json) : null;
 }
-/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit), la merge request n'attend plus rien. */
-function solder(mrId, version, releve) {
-  db.prepare('UPDATE mr SET intent_edits_json = NULL WHERE id = ?').run(Number(mrId));
+/** Ce que la revue qui démarre doit recevoir : le relevé de l'appelant ET ce que la MR attend, sans doublon ; `brut` est
+    la valeur lue, pour que `solder` n'efface que ce que la revue a vraiment reçu. */
+function pourRevue(mrId, duCaller = null) {
+  const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId)) || {};
+  const r = fusionner(lire(row.intent_edits_json), duCaller);
+  return { releve: r.n ? r : null, brut: row.intent_edits_json ?? null };
+}
+/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit). La merge request n'attend plus ce
+    qu'elle a lu — mais ce qu'un push a ajouté PENDANT la revue reste pour la suivante (`brut` : la valeur lue au départ). */
+function solder(mrId, version, releve, brut = undefined) {
+  if (brut === undefined) db.prepare('UPDATE mr SET intent_edits_json = NULL WHERE id = ?').run(Number(mrId));
+  else db.prepare('UPDATE mr SET intent_edits_json = NULL WHERE id = ? AND intent_edits_json IS ?').run(Number(mrId), brut);
   if (version && releve && releve.n) {
     db.prepare('UPDATE review_version SET intent_edits_json = ? WHERE mr_id = ? AND version = ?').run(JSON.stringify(releve), Number(mrId), version);
   }
@@ -129,4 +171,4 @@ function blocPrompt(r) {
   return `${t('review.retouches.consigne')}\n\n${nonFiable(t('review.retouches.label'), lignes.join('\n'))}`;
 }
 
-module.exports = { MAX_LIGNES, lireDiff, releverDiff, relever, blocPrompt, lire, fusionner, noterAvantPush, enAttente, solder };
+module.exports = { MAX_LIGNES, lireDiff, releverDiff, relever, blocPrompt, lire, fusionner, noterAvantPush, enAttente, pourRevue, solder };
