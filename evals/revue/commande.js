@@ -52,6 +52,7 @@ const EVALUATION = {
   nom: 'revue',
   axes: { rappel: 'rappel', propres: 'propres', bruit: 'bruit' },
   titre: 'Évaluation de la review',
+  question: 'La revue trouve-t-elle le défaut semé, au bon endroit et à la bonne gravité, sans alerter sur son jumeau sain ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 60, appelsParMesure: 3, cleMesures: 'revues',
   aideFaux: 'aucun, bien, ideal',
   cas: lesCas,

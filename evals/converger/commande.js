@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'converger',
   titre: 'Évaluation de la boucle Converger',
+  question: 'Converger corrige-t-il le défaut, et ne s’arrête-t-il « convergé » que sur une branche corrigée ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 80, appelsParMesure: 4, cleMesures: 'boucles',
   aideFaux: 'ideal, complaisant, maquilleur, muet',
   cas: lesCas,

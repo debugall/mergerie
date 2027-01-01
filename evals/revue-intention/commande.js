@@ -34,6 +34,7 @@ const EVALUATION = {
   nom: 'revue-intention',
   axes: { rappel: 'rappel', propres: 'propres', bruit: 'bruit' },
   titre: 'Évaluation de la review avec la demande et les critères de la session',
+  question: 'Avec la demande et les critères de la session, la revue voit-elle un critère non tenu, sans manquer ce qu’aucun critère ne nomme ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 3, cleMesures: 'revues',
   aideFaux: 'aucun, ancre, ideal',
   cas: lesCas,

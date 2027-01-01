@@ -52,6 +52,7 @@ const EVALUATION = {
   nom: 'passe-securite',
   axes: { rappel: 'failles', propres: 'propres', bruit: 'bruit' },
   titre: 'Évaluation de la passe sécurité',
+  question: 'La passe sécurité signale-t-elle la faille introduite par la MR, et laisse-t-elle celle déjà dans la base ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'aucun, bien, tout, ideal',
   cas: lesCas,

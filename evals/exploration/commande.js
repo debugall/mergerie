@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'exploration',
   titre: 'Évaluation de l’exploration',
+  question: 'L’exploration répond-elle depuis le code, et dit-elle non à une règle que le dépôt n’a pas ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'ideal, complaisant, vague',
   cas: lesCas,

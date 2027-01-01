@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'releve-criteres',
   titre: 'Évaluation du relevé des critères',
+  question: 'Le relevé liste-t-il chaque critère de la demande, et pose-t-il une question au lieu d’inventer quand elle est trop mince ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'releves',
   aideFaux: 'bien, question, ideal',
   cas: lesCas,

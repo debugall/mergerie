@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'resolution-conflits',
   titre: 'Évaluation de la résolution de conflits',
+  question: 'En acceptant chaque proposition de l’IA, garde-t-on ce que les deux côtés voulaient ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'resolutions',
   aideFaux: 'cible, source, les-deux, muet, ideal',
   cas: lesCas,

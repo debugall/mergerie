@@ -46,6 +46,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'question-mr',
   titre: 'Évaluation de la question sur une MR',
+  question: 'La réponse oui/non suit-elle le code, et non un rapport qui répète le titre ?',
   seuils: SEUILS, repetitions: 2, maxAppels: 30, appelsParMesure: 1, cleMesures: 'reponses',
   aideFaux: 'rapport, evasif, ideal',
   cas: lesCas,

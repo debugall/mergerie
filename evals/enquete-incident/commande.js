@@ -46,6 +46,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'enquete-incident',
   titre: 'Évaluation de l’Enquêteur d’incident',
+  question: 'D’une trace qui ne nomme aucun dépôt, l’Enquêteur trouve-t-il le dépôt, le fichier et la cause ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 20, appelsParMesure: 1, cleMesures: 'enquetes',
   aideFaux: 'trace, lieu, ideal',
   cas: lesCas,

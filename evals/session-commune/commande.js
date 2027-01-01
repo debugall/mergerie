@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'session-commune',
   titre: 'Évaluation de la passe commune (un seul agent pour tous les dépôts)',
+  question: 'L’agent commun modifie-t-il les dépôts concernés par la demande, et laisse-t-il les autres ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 20, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'ideal, partout, muet',
   cas: lesCas,

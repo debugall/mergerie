@@ -48,6 +48,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'epreuve-verificateur',
   titre: 'Évaluation de l’épreuve du vérificateur',
+  question: 'L’épreuve montre-t-elle le trou que laissent les tests d’une MR, sans fausse piste ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'epreuves',
   aideFaux: 'bien, prudent, ideal',
   cas: lesCas,

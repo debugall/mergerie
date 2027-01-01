@@ -48,6 +48,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'questions-avant-code',
   titre: 'Évaluation des questions avant de coder',
+  question: 'La session pose-t-elle ses questions quand la demande est ambiguë, et code-t-elle quand tout est dit ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'ideal, jamais, toujours',
   cas: lesCas,

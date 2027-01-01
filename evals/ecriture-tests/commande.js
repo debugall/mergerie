@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'ecriture-tests',
   titre: 'Évaluation de l’écriture de tests',
+  question: 'Les tests écrits passent-ils sur le code juste et échouent-ils sous chaque mutant connu ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'ecritures',
   aideFaux: 'ideal, chemin-heureux, charge, muet',
   cas: lesCas,

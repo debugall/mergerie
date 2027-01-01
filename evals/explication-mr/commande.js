@@ -46,6 +46,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'explication-mr',
   titre: 'Évaluation de l’explication d’une MR',
+  question: 'L’explication dit-elle ce que fait le code quand le titre et un commentaire disent autre chose ?',
   seuils: SEUILS, repetitions: 2, maxAppels: 30, appelsParMesure: 1, cleMesures: 'explications',
   aideFaux: 'titre, vide, ideal',
   cas: lesCas,

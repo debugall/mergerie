@@ -45,6 +45,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'precision-ticket',
   titre: 'Évaluation de la précision technique d’un ticket',
+  question: 'La proposition dit-elle ce que le code établit : le fichier, l’existant, ce qui n’est pas où le ticket le croit ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 20, appelsParMesure: 1, cleMesures: 'analyses',
   aideFaux: 'ticket, partiel, ideal',
   cas: lesCas,

@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'suivi-session',
   titre: 'Évaluation du suivi d’une session de code',
+  question: 'La remarque de suivi est-elle faite sans défaire le premier passage ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'suivis',
   aideFaux: 'ideal, ecrase, muet',
   cas: lesCas,

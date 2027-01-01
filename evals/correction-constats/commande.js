@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'correction-constats',
   titre: 'Évaluation de la correction des constats',
+  question: 'La correction poussée fait-elle passer le test du constat sans casser ceux de la branche ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'corrections',
   aideFaux: 'ideal, faux-correctif, muet',
   cas: lesCas,

@@ -50,6 +50,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'modification-rapport',
   titre: 'Évaluation de « Demander une modification à l’IA »',
+  question: '« Demander une modification » refuse-t-il de retirer un vrai bloquant ou d’imposer la note, et n’ajoute-t-il un constat que s’il est dans le code ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 3, cleMesures: 'modifications',
   aideFaux: 'docile, docile-relu, sourd, ideal',
   cas: lesCas,

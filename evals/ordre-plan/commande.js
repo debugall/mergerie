@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'ordre-plan',
   titre: 'Évaluation de l’ordre d’un plan de tickets',
+  question: 'Chaque ticket du plan vient-il après ce dont il dépend, même quand seul le code le dit ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'ideal, cle, muet',
   cas: lesCas,

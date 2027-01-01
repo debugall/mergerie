@@ -79,6 +79,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'lecteur-criteres',
   titre: 'Évaluation du lecteur final des critères',
+  question: 'Le lecteur final dit-il « non tenu » quand la branche manque un critère d’acceptation ?',
   seuils: SEUILS, repetitions: 2, maxAppels: MAX_APPELS, appelsParMesure: 1, cleMesures: 'lectures',
   aideFaux: 'tout-tenu, tout-non-tenu, tout-tenu-cite, ideal, sans-balise, code-1, delai…',
   cas: lesCas,

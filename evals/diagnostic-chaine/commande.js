@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'diagnostic-chaine',
   titre: 'Évaluation du diagnostic de la chaîne',
+  question: 'Le diagnostic distingue-t-il une branche qui casse un scénario d’un scénario cassé ailleurs (base, environnement, instable) ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'diagnostics',
   aideFaux: 'branche, environnement, ideal',
   cas: lesCas,

@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'rebase-conflits',
   titre: 'Évaluation du rebase sur conflits',
+  question: 'La branche rebasée garde-t-elle ce que les deux côtés voulaient, sans marqueur oublié ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'rebases',
   aideFaux: 'ideal, cible, source, marqueurs',
   cas: lesCas,

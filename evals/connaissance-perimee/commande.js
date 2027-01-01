@@ -47,6 +47,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 const EVALUATION = {
   nom: 'connaissance-perimee',
   titre: 'Évaluation de la connaissance périmée d’un agent de domaine',
+  question: 'L’agent de domaine signale-t-il les notes que le code contredit, et laisse-t-il les vraies ?',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'questions',
   aideFaux: 'ideal, tout, muet',
   cas: lesCas,
