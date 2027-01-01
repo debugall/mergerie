@@ -13,7 +13,7 @@ const db = require('../db');
 const copilot = require('../agent/copilot');
 const { TASKS_DIR, ensureDir } = require('../core/paths');
 const { t } = require('../core/i18n');
-const { nonFiable, nonceRun } = require('../core/nonfiable');
+const { nonFiable, nonceRun, avecPreambule } = require('../core/nonfiable');
 
 const SEUIL = 3;            // merge requests distinctes, comme « Constats qui reviennent »
 const MAX_CONSTATS = 600;   // les plus récents : au-delà, le prompt enfle sans rien apprendre
@@ -32,10 +32,38 @@ function constats(projet = '') {
     GROUP BY f.mr_id, f.fingerprint ORDER BY id DESC`).all(projet, projet);
 }
 
-function prompt(liste, nonce) {
+/* LE PROMPT EN DEUX MORCEAUX. La CONSIGNE s'ajuste avant le départ ; la SUITE, non : le format que `lire` attend, et les
+   constats, en donnée balisée. Une consigne réécrite ne peut donc pas casser la lecture de la réponse. */
+const MAX_CONSIGNE = 8000;
+const consigneOrigine = () => t('review.habits.prompt', { seuil: SEUIL, max: MAX_GROUPES });
+function suite(liste, nonce) {
   // Le numéro de MR est celui de la base : il dit seulement à l'agent quels constats viennent de la même.
   const lignes = liste.map((c, i) => `${i + 1} | MR ${c.mr_id} | ${c.project} | ${uneLigne(c.file, 160) || '-'} | ${uneLigne(c.title, 200)}`);
-  return `${t('review.habits.prompt', { seuil: SEUIL, max: MAX_GROUPES, debut: START(nonce), fin: END(nonce) })}\n\n${nonFiable(t('review.habits.nf'), lignes.join('\n'))}`;
+  return `${t('review.habits.format', { debut: START(nonce), fin: END(nonce) })}\n\n${nonFiable(t('review.habits.nf'), lignes.join('\n'))}`;
+}
+const prompt = (liste, nonce, consigne = null) => `${consigne || consigneOrigine()}\n\n${suite(liste, nonce)}`;
+
+/** La consigne reçue de l'écran : NULL si c'est celle d'origine, pour que la suivante suive la langue et ses mises à jour. */
+function lireConsigne(x) {
+  if (x == null) return null;
+  const c = String(x).replace(/\r\n/g, '\n').trim();
+  if (!c) throw new Error(t('err.habits.empty-prompt'));
+  if (c.length > MAX_CONSIGNE) throw new Error(t('err.habits.prompt-too-long', { max: MAX_CONSIGNE }));
+  return c === consigneOrigine().trim() ? null : c;
+}
+
+/** Ce qui partira, avant de partir : la consigne (la dernière utilisée, sinon l'origine) et ce que Mergerie met autour. */
+function apercu(projet = '') {
+  const tous = constats(projet);
+  const liste = tous.slice(0, MAX_CONSTATS);
+  const derniere = db.prepare('SELECT consigne FROM habitude_run WHERE project = ? ORDER BY id DESC LIMIT 1').get(projet);
+  const consigne = (derniere && derniere.consigne) || consigneOrigine();
+  const reste = suite(liste, nonceRun());
+  const entier = avecPreambule(`${consigne}\n\n${reste}`);
+  return {
+    consigne, origine: consigneOrigine(), avant: entier.slice(0, entier.indexOf(consigne)).trim(), apres: reste,
+    n: liste.length, total: tous.length, tokens: copilot.countTokens(entier),
+  };
 }
 
 /** Les groupes du bloc `numéros | titre | règle`, ou null sans bloc complet. Un constat ne compte que dans le premier
@@ -67,8 +95,8 @@ function lire(texte, nonce, liste) {
   return groupes.sort((a, b) => b.count - a.count).slice(0, MAX_GROUPES);
 }
 
-function creer(projet = '') {
-  return Number(db.prepare('INSERT INTO habitude_run (project, created_at) VALUES (?, ?)').run(projet, new Date().toISOString()).lastInsertRowid);
+function creer(projet = '', consigne = null) {
+  return Number(db.prepare('INSERT INTO habitude_run (project, consigne, created_at) VALUES (?, ?, ?)').run(projet, consigne, new Date().toISOString()).lastInsertRowid);
 }
 
 async function chercher(runId, onLog = () => {}) {
@@ -81,7 +109,7 @@ async function chercher(runId, onLog = () => {}) {
   ensureDir(cwd);
   onLog(t('log.habits.run', { n: liste.length, total: tous.length }));
   // Lancé comme une question libre (lecture seule, aucun réglage de dépôt), compté sous son propre nom.
-  const texte = await copilot.runPrompt(prompt(liste, nonce), cwd, { kind: 'habits', saveur: 'ask', owner: { kind: 'habitudes', id: run.id } }, onLog);
+  const texte = await copilot.runPrompt(prompt(liste, nonce, run.consigne), cwd, { kind: 'habits', saveur: 'ask', owner: { kind: 'habitudes', id: run.id } }, onLog);
   const groupes = lire(texte, nonce, liste);
   if (!groupes) throw new Error(t('err.habits.no-block'));
   db.prepare('UPDATE habitude_run SET done_at = ?, n_findings = ?, n_total = ?, result_json = ? WHERE id = ?')
@@ -99,4 +127,4 @@ function etat(projet = '') {
   return { project: projet, enough: mrs >= SEUIL, run: r ? { at: r.done_at, n: r.n_findings, total: r.n_total, groups } : null };
 }
 
-module.exports = { SEUIL, MAX_CONSTATS, constats, prompt, lire, creer, chercher, etat };
+module.exports = { SEUIL, MAX_CONSTATS, constats, prompt, apercu, lireConsigne, lire, creer, chercher, etat };

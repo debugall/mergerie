@@ -15,6 +15,7 @@ const i18n = require('../../core/i18n');
 const { t } = i18n;
 const jira = require('../../integrations/jira');
 const glob = require('../../core/glob');
+const groupes = require('../../data/groupes');
 const notes = require('../../notes/notes');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
@@ -136,7 +137,7 @@ app.get('/api/mrs', wrap((req, res) => {
   const cfg = getConfig();
   // Badge « risque » : sans IA, juste sur les chemins du diff × les règles par chemin.
   // Chargées une fois pour toute la liste.
-  const pathRules = db.prepare("SELECT id, path_match, label FROM review_rule WHERE enabled = 1 AND path_match IS NOT NULL AND path_match != ''").all();
+  const pathRules = db.prepare("SELECT id, path_match, label, repo_id, group_id FROM review_rule WHERE enabled = 1 AND path_match IS NOT NULL AND path_match != ''").all();
   /* B7 — LES CARTES DE DOMAINE TOUCHÉES. Même mécanique que le badge « risque » : le produit
      des chemins du diff par ceux que les cartes citent, calculé sans IA et sans réseau. L'index
      est construit UNE fois pour toute la liste. */
@@ -150,11 +151,12 @@ app.get('/api/mrs', wrap((req, res) => {
   // LES MR EMPILÉES : « contient !214 » — l'inclusion des listes de commits, une requête, zéro réseau.
   const empiles = empilees.pourCartes(cfg);
   const retouchees = retouches.pourCartes(cfg);
-  const riskOf = (changed) => {
+  const riskOf = (changed, repoId) => {
     if (!changed || !pathRules.length) return [];
     const paths = String(changed).split('\n').filter(Boolean);
     return pathRules
-      .filter((rule) => glob.matchingPaths(rule.path_match, paths).length > 0)
+      // Le badge dit « règle appliquée » : une règle d'un autre dépôt ou d'un autre groupe ne l'est pas.
+      .filter((rule) => groupes.regleVautPour(rule, repoId) && glob.matchingPaths(rule.path_match, paths).length > 0)
       .map((rule) => ({ label: rule.label || rule.path_match, path_match: rule.path_match }));
   };
   /* Les tickets SURVEILLÉS, avec leur état : la seule information Jira que le serveur possède
@@ -245,7 +247,7 @@ app.get('/api/mrs', wrap((req, res) => {
       has_ticket: !!(r.ticket_text || r.ticket_image || r.ticket_jira_text),
       ticket_key: key,
       ticket_url: ticketUrl(cfg, key),
-      risk: riskOf(r.changed_paths),
+      risk: riskOf(r.changed_paths, r.repo_id),
       cards: agentknowledge.cartesTouchees(indexCartes, r.repo_id, r.changed_paths),
       stale: r.reviewed_sha && r.reviewed_sha !== r.current_sha,
       new_for_me: !!nouveauPourMoi[r.id],
@@ -576,7 +578,7 @@ app.post('/api/mrs/:id/converge', wrap(async (req, res) => {
    autres gabarits. Vide → le défaut de la langue courante. */
 function promptCorrection(mr, reviewMd) {
   // Le gabarit du GROUPE du dépôt s'il en porte un, sinon le global (`data/groupes.js`).
-  const cfgDepot = require('../../data/groupes').configPourDepot(getConfig(), mr.repo_id).config;
+  const cfgDepot = groupes.configPourDepot(getConfig(), mr.repo_id).config;
   const consigne = reviewer.fillTemplate(prompts.gabarit('prompt_fix', cfgDepot), {
     source: mr.source_branch, target: mr.target_branch || '', report: nonFiable('rapport de revue', reviewMd),
   });

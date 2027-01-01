@@ -49,11 +49,36 @@ async function chargerHabitudes() {
   if (!el) return;
   el.innerHTML = habitudesCorps(d);
   if (d.running) { clearTimeout(habitudesTimer); habitudesTimer = setTimeout(chargerHabitudes, 2000); return; }
-  onEl($('#habitsRun'), 'click', async () => {
-    try {
-      await busy($('#habitsRun'), () => api('/habitudes', { method: 'POST', body: { project: projet } }));
-      refreshStatus();
-    } catch (e) { toast(explainError(e.message), true); }
-    await chargerHabitudes();
-  });
+  onEl($('#habitsRun'), 'click', () => ouvrirHabitudes(projet));
 }
+
+/* AVANT DE PARTIR : ce que l'IA recevra, en entier. La consigne s'ajuste ; le reste (format de réponse, constats) se lit. */
+const habitudesDemande = { projet: '', origine: '' };
+async function ouvrirHabitudes(projet) {
+  let d;
+  try { d = await busy($('#habitsRun'), () => api(`/habitudes/prompt${projet ? `?project=${encodeURIComponent(projet)}` : ''}`)); } catch (e) {
+    toast(explainError(e.message), true);
+    return;
+  }
+  Object.assign(habitudesDemande, { projet, origine: d.origine });
+  $('#habitsIntro').textContent = tr('stats.habits.modal.intro', { n: d.n, count: d.n, scope: projet || tr('stats.period.all-projects'), tokens: fmtNum(d.tokens) });
+  $('#habitsConsigne').value = d.consigne;
+  $('#habitsReste').textContent = [d.avant, tr('stats.habits.modal.here'), d.apres].filter(Boolean).join('\n\n');
+  $('#habitsModal').hidden = false;
+  $('#habitsConsigne').focus();
+  $('#habitsConsigne').setSelectionRange(0, 0);
+  $('#habitsConsigne').scrollTop = 0;
+  $('#habitsReste').scrollTop = 0;
+}
+const fermerHabitudes = () => { $('#habitsModal').hidden = true; };
+$('#habitsCancel').addEventListener('click', fermerHabitudes);
+fermerAuFond('#habitsModal', fermerHabitudes);
+$('#habitsReset').addEventListener('click', () => { $('#habitsConsigne').value = habitudesDemande.origine; });
+$('#habitsGo').addEventListener('click', async (e) => {
+  try {
+    await busy(e.currentTarget, () => api('/habitudes', { method: 'POST', body: { project: habitudesDemande.projet, consigne: $('#habitsConsigne').value } }));
+  } catch (err) { toast(explainError(err.message), true); return; }
+  fermerHabitudes();
+  refreshStatus();
+  await chargerHabitudes();
+});

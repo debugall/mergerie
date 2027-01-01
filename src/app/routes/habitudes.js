@@ -17,10 +17,15 @@ app.get('/api/habitudes', wrap((req, res) => {
   const job = dernierJob(projet);
   res.json({ ...habitudes.etat(projet), job, running: enCours(job) });
 }));
+/* Ce qui partira, pour la fenêtre de confirmation. */
+app.get('/api/habitudes/prompt', wrap((req, res) => {
+  res.json(habitudes.apercu(String(req.query.project || '').trim()));
+}));
 app.post('/api/habitudes', wrap((req, res) => {
   const projet = String((req.body || {}).project || '').trim();
   const job = dernierJob(projet);
   if (enCours(job)) { res.json({ job }); return; }   // un second clic, un second onglet : un seul appel payé
   if (!habitudes.etat(projet).enough) throw new Error(t('err.habits.not-enough', { n: habitudes.SEUIL }));
-  res.json({ job: jobs.startHabitudesJob(habitudes.creer(projet)) });
+  const consigne = habitudes.lireConsigne((req.body || {}).consigne);
+  res.json({ job: jobs.startHabitudesJob(habitudes.creer(projet, consigne)) });
 }));

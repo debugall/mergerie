@@ -3556,7 +3556,9 @@ constats rapprochés, pour juger. `En faire une règle` pré-remplit le formulai
 s'il y en a un, quand l'habitude n'en concerne qu'un seul — et **rien n'est enregistré sans ton clic**. Seuls les
 titres, les noms de fichiers et de dépôts partent, jamais le code ; les constats rejetés à la main sont écartés, et les
 600 plus récents sont lus. Le filtre de dépôt s'applique, pas la période. La dernière recherche reste affichée jusqu'à
-la suivante.
+la suivante. Avant tout envoi, une fenêtre montre **le prompt entier** et sa taille estimée : la consigne s'ajuste (ta
+version est gardée pour la fois d'après, un clic rend celle d'origine) ; le format de réponse et les constats se lisent
+seulement.
 
 **Chaque nombre est une porte.** Cliquer « pire 5,5 » ou « en attente 3 » ouvre Reviews filtré sur ce dépôt,
 au bon stade — au lieu de laisser retrouver à la main ce que le chiffre désigne.

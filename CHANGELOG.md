@@ -19,8 +19,8 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Added
 - **Habits: the same mistake under different titles.** Statistics → Quality: on request, one AI call groups the findings
-  by meaning and suggests a review rule for each mistake seen on at least three merge requests. You check it, then
-  save it — or not.
+  by meaning and suggests a review rule for each mistake seen on at least three merge requests. The prompt is
+  shown, and can be adjusted, before it is sent; nothing becomes a rule until you save it.
 - **The acceptance criteria window says what to do.** At each screen it shows the step you are at — list, review, check,
   settle — and the next action, and explains the proof modes and the verdicts. The verifier probe's detail also says
   what to do with an undetected break.
@@ -148,6 +148,8 @@ belongs in the guide (`docs/guide.*.md`).
 ### Fixed
 - **A review rule's count of open merge requests is right.** With both a branch and a path, it required both while the
   review needs only one; it also ignored the rule's repository or group.
+- **The risk badge respects a rule's scope.** A merge request no longer shows the badge of a rule limited to another
+  repository or group.
 - **A review whose rewrite leaves its findings block unclosed keeps its findings.** After the findings check, a rewrite
   that opened the block without closing it read as "everything refuted", and confirmed findings — a blocking SQL
   injection among them — left the list. The draft is now kept, marked not verified, as when the block is missing.

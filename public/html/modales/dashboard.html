@@ -8,3 +8,23 @@
         </div>
     </div>
 </div>
+<!-- « Chercher les habitudes » : le prompt qui partira, relu et ajusté avant le lancement. Seule la consigne se modifie. -->
+<div id="habitsModal" class="modal" hidden>
+    <div class="modal-box modal-wide" role="dialog" aria-modal="true" aria-labelledby="habitsTitle">
+        <h3 id="habitsTitle" data-i18n="stats.habits.modal.title">Chercher les habitudes</h3>
+        <p class="muted" id="habitsIntro"></p>
+        <div class="modal-fields">
+            <label for="habitsConsigne" data-i18n="stats.habits.modal.prompt">Consigne (modifiable)</label>
+            <textarea id="habitsConsigne" class="habits-consigne" rows="14" maxlength="8000" spellcheck="false"></textarea>
+            <p class="field-note" data-i18n="stats.habits.modal.note">Ta version est gardée pour la prochaine recherche. Le seuil de trois merge requests est vérifié par Mergerie, quoi que dise la consigne.</p>
+            <details class="habits-reste"><summary data-i18n="stats.habits.modal.rest">Le reste du prompt : format de réponse et constats envoyés (non modifiable)</summary>
+                <pre id="habitsReste" tabindex="0"></pre></details>
+        </div>
+        <div class="modal-actions">
+            <button id="habitsReset" type="button" class="btn" data-i18n="stats.habits.modal.reset">Revenir à la consigne d'origine</button>
+            <span class="spacer"></span>
+            <button id="habitsCancel" type="button" class="btn" data-i18n="ui.cancel">Annuler</button>
+            <button id="habitsGo" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-bot"/></svg><span data-i18n="stats.habits.modal.go">Lancer la recherche</span></button>
+        </div>
+    </div>
+</div>

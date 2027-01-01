@@ -66,6 +66,18 @@ describe('le compteur d’une règle compte comme la review l’applique', () =>
   });
 });
 
+describe('le badge « risque »', () => {
+  test('une règle par chemin limitée à un dépôt ne marque que ses merge requests', async () => {
+    app.db.prepare('DELETE FROM review_rule').run();
+    app.db.prepare("UPDATE mr SET changed_paths = 'db/003.sql' WHERE id = ?").run(mr.b1);
+    const risque = async (id) => (await app.api('GET', '/api/mrs')).body.find((m) => m.id === id).risk.map((r) => r.label);
+    await app.api('POST', '/api/rules', { label: 'sql alpha', content: 'x', path_match: '*.sql', repo_id: repos['grp/alpha'] });
+    assert.deepEqual([await risque(mr.a2), await risque(mr.b1)], [['sql alpha'], []]);
+    await app.api('POST', '/api/rules', { label: 'sql partout', content: 'x', path_match: '*.sql' });
+    assert.deepEqual([await risque(mr.a2), await risque(mr.b1)], [['sql alpha', 'sql partout'], ['sql partout']]);
+  });
+});
+
 describe('les habitudes', () => {
   test('sans constats sur trois merge requests : refusé, sans appel', async () => {
     seed.insererConstat(app.db, mr.a1, 'Requête sans index sur task', 'src/db/task.js');
@@ -125,6 +137,21 @@ describe('les habitudes', () => {
     faux.jouer('bien');
   });
 
+  test('la consigne ajustée part, le format et les constats restent ; vide, elle est refusée', async () => {
+    const avant = faux.appels().length;
+    assert.notEqual((await app.api('POST', '/api/habitudes', { project: '', consigne: '  ' })).status, 200);
+    assert.equal(faux.appels().length, avant, 'rien n’est parti');
+    assert.equal((await app.api('POST', '/api/habitudes', { project: '', consigne: 'Ne garde que la base de données.' })).status, 200);
+    await fini();
+    assert.equal((await etat()).job.status, 'done', 'le bloc se lit encore');
+    const p = (await app.api('GET', '/api/habitudes/prompt')).body;
+    assert.equal(p.consigne, 'Ne garde que la base de données.', 'gardée pour la fois d’après');
+    assert.match(p.apres, /<<<HABITUDES [\s\S]*Requête sans index sur task/);
+    // Revenue à l'origine, elle n'est plus « la mienne ».
+    await app.api('POST', '/api/habitudes', { project: '', consigne: p.origine }); await fini();
+    assert.equal(app.db.prepare('SELECT consigne FROM habitude_run ORDER BY id DESC LIMIT 1').get().consigne, null);
+  });
+
   test('chaque dépôt a sa recherche', async () => {
     assert.equal((await etat('grp/alpha')).run, null);
     assert.equal((await etat('grp/beta')).enough, false);
@@ -145,6 +172,7 @@ describe('la carte « Habitudes »', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     preparer('', [[['Requête sans index', 'derniers()', 'Index manquant'], 'Accès sans index', 'Vérifier les index.']]);
     await allerStats(page, 'qualite');
     await page.locator('#habitsRun').click();
+    await page.locator('#habitsGo').click();
     const ligne = page.locator('#dashHabitudes [data-habit]').filter({ hasText: 'Accès sans index' });
     await ligne.waitFor();
     assert.match(await ligne.textContent(), /Vérifier les index\.[\s\S]*3 merge requests/);
@@ -160,10 +188,35 @@ describe('la carte « Habitudes »', { skip: dispo ? false : MSG_NAVIGATEUR }, (
     await page.waitForFunction(() => document.querySelector('#ruleRepoBox .rule-repo').value === '', null);
   });
 
+  test('la fenêtre montre le prompt ; annuler n’envoie rien, l’origine se rétablit, la version ajustée part', async () => {
+    await allerStats(page, 'qualite');
+    const avant = faux.appels().length;
+    await page.locator('#habitsRun').click();
+    const champ = page.locator('#habitsConsigne');
+    await champ.waitFor();
+    assert.match(await page.locator('#habitsIntro').textContent(), /constats \(.+\), environ [\d\s]+ tokens/);
+    assert.match(await page.locator('#habitsReste').textContent(), /ta consigne, ici[\s\S]*HABITUDES[\s\S]*Requête sans index sur task/);
+    const origine = await champ.inputValue();
+    await champ.fill('Autre chose');
+    await page.locator('#habitsReset').click();
+    assert.equal(await champ.inputValue(), origine);
+    await page.keyboard.press('Escape');
+    await page.locator('#habitsModal').waitFor({ state: 'hidden' });
+    assert.equal(faux.appels().length, avant, 'fermer n’envoie rien');
+    await page.locator('#habitsRun').click();
+    await champ.fill('Seulement les index.');
+    await page.locator('#habitsGo').click();
+    await page.locator('#habitsModal').waitFor({ state: 'hidden' });
+    await fini();
+    assert.equal((await app.api('GET', '/api/habitudes/prompt')).body.consigne, 'Seulement les index.');
+    await page.locator('#habitsRun').waitFor();
+  });
+
   test('un titre venu d’une merge request reste du texte', async () => {
     preparer('', [[['Requête sans index', 'derniers()', 'Libellé'], 'Mélange <img src=x>', 'Règle <i>x</i>.']]);
     await allerStats(page, 'qualite');
     await page.locator('#habitsRun').click();
+    await page.locator('#habitsGo').click();
     const ligne = page.locator('#dashHabitudes [data-habit]').filter({ hasText: 'Mélange <img src=x>' });
     await ligne.waitFor();
     assert.equal(await ligne.locator('img, i, b').count(), 0);

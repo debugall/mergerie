@@ -13,3 +13,5 @@ db.exec(`CREATE TABLE IF NOT EXISTS habitude_run (
   n_total INTEGER NOT NULL DEFAULT 0,
   result_json TEXT
 )`);
+/* La consigne ajustée avant le départ ; NULL : celle d'origine. APRÈS le `CREATE TABLE` : la table a existé sans elle. */
+try { db.exec('ALTER TABLE habitude_run ADD COLUMN consigne TEXT'); } catch { /* déjà présente */ }

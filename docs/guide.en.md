@@ -3399,6 +3399,8 @@ check it against. `Make it a rule` pre-fills the form — limited to the reposit
 one, when the habit belongs to a single repository — and **nothing is saved until you click**. Only titles, file names
 and repository names are sent, never code; findings rejected by hand are left out, and the 600 most recent are used. The
 repository filter applies, the period does not. The last search stays displayed until you run another.
+Before anything is sent, a window shows **the whole prompt** and its estimated size: you can adjust the instructions (your
+version is kept for next time, one click restores the original); the answer format and the findings are read-only.
 
 **Every number is a door.** Clicking “worst 5.5” or “pending 3” opens Reviews filtered on that repository,
 at the right stage — instead of leaving you to find by hand what the figure points at.
