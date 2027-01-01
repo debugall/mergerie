@@ -85,6 +85,16 @@ describe('Comparaison de deux mesures', () => {
     assert.deepEqual(r.nonMesurables, ['B : route absente']);
   });
 
+  test('--entre-modeles : deux modèles sous deux étiquettes se comparent ; un côté qui en mélange deux, non', () => {
+    const q = (e, j, modele) => ligne(e, j, { modele });
+    const sans = comparer.comparer([q('A', 5, 'qwen'), q('A', 5, 'qwen'), q('B', 8, 'gemma'), q('B', 9, 'gemma')], { a: 'A', b: 'B' });
+    assert.equal(sans.length, 2, 'sans l’option : une ligne par modèle, rien de comparé');
+    const [r] = comparer.comparer([q('A', 5, 'qwen'), q('A', 5, 'qwen'), q('B', 8, 'gemma'), q('B', 9, 'gemma')], { a: 'A', b: 'B', entreModeles: true });
+    assert.deepEqual([r.verdict, r.agent], ['mieux', 'claude · qwen → claude · gemma']);
+    const [m] = comparer.comparer([q('A', 5, 'qwen'), q('A', 5, 'mistral'), q('B', 8, 'gemma')], { a: 'A', b: 'B', entreModeles: true });
+    assert.equal(m.verdict, 'non comparable');
+  });
+
   test('une étiquette ou un commit désigne la mesure', () => {
     const res = comparer.comparer([ligne('A', 5), ligne('B', 8)], { a: 'aaaaaaa', b: 'B' });
     assert.equal(res[0].A.runs, 1);

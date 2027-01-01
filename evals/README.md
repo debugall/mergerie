@@ -98,12 +98,16 @@ what cost?*
 npm run eval:campagne -- --groupe revue --runs 2 --etiquette 4.7.0            # the working tree
 npm run eval:campagne -- --groupe revue --runs 2 --ref v4.6.1                 # another version
 npm run eval:comparer -- v4.6.1 4.7.0                                         # the verdict
+npm run eval:campagne -- --groupe revue --agent-cli "ollama qwen" --etiquette qwen   # a CLI declared in Mergerie
+npm run eval:comparer -- qwen gemma --entre-modeles                           # two models, same version
 ```
 
 - **A campaign** plays several evaluations (`--groupe revue`: review, review with the session's intent, findings
   check, re-reading, security pass; `--groupe tout`; or `--evals a,b`), each `--runs` times, each run in its own
   process as by hand. The budget is announced before it starts and capped for the whole campaign (`--max-appels`,
-  300 by default). `--env EVAL_…=…` passes a switch to the runs (`EVAL_SANS_CONTEXTE=1`).
+  300 by default). `--env EVAL_…=…` passes a switch to the runs (`EVAL_SANS_CONTEXTE=1`). `--agent-cli <name>` measures a
+  CLI declared in Mergerie (Settings → Agents) with its binary, arguments and environment — a local model behind
+  `ANTHROPIC_BASE_URL`, for instance — read-only, the environment never on the command line.
 - **Another version** (`--ref <commit|tag>`): a detached worktree at that commit, into which **today's** `evals/` and
   `test/helpers/` are copied — the same bench, cases and scoring; only the production code changes. Its
   `node_modules` are the repository's when `package-lock.json` matches, otherwise `npm ci` runs in the worktree. A
@@ -122,6 +126,9 @@ npm run eval:comparer -- v4.6.1 4.7.0                                         # 
   - **worse** as soon as B has more forbidden verdicts per run than A — a blocker let through is never offset;
   - **better** or **worse** only when the ranges of the runs' scores do not overlap, with at least two runs a side;
     otherwise **indistinguishable** (or "to be confirmed" with a single run on one side).
+
+  `--entre-modeles` compares two labels that measured **two models** (two local LLMs, Claude against Copilot) evaluation
+  by evaluation, whatever the model; a side that mixes several agents or models is "not comparable".
 
   It also lists the cases that moved — that is where to look — and the cost per run: in dollars when every call of
   both sides announced one, otherwise in estimated tokens, and it says which. Exit code 1 on an established

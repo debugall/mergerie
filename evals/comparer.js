@@ -16,7 +16,7 @@ const historique = require('./commun/historique');
 class Usage extends Error {}
 
 function lireArgs(argv) {
-  const o = { a: null, b: null, evals: null, agent: null, modele: null, historique: historique.DOSSIER, json: false };
+  const o = { a: null, b: null, evals: null, agent: null, modele: null, historique: historique.DOSSIER, json: false, entreModeles: false };
   const pos = [];
   for (let i = 0; i < argv.length; i += 1) {
     const x = argv[i];
@@ -26,10 +26,11 @@ function lireArgs(argv) {
     else if (x === '--modele') o.modele = v();
     else if (x === '--historique') o.historique = path.resolve(v());
     else if (x === '--json') o.json = true;
+    else if (x === '--entre-modeles') o.entreModeles = true;
     else if (x.startsWith('--')) throw new Usage(`option inconnue : ${x}`);
     else pos.push(x);
   }
-  if (pos.length !== 2) throw new Usage('usage : npm run eval:comparer -- <A> <B> [--evals a,b] [--agent x] [--modele y] [--json]');
+  if (pos.length !== 2) throw new Usage('usage : npm run eval:comparer -- <A> <B> [--evals a,b] [--agent x] [--modele y] [--entre-modeles] [--json]');
   [o.a, o.b] = pos;
   return o;
 }
@@ -85,6 +86,19 @@ function comparer(lignes, o) {
   const garde = (l) => (!o.evals || o.evals.includes(l.evaluation)) && (!o.agent || l.agent === o.agent) && (!o.modele || l.modele === o.modele);
   const a = lignes.filter((l) => garde(l) && de(o.a)(l));
   const b = lignes.filter((l) => garde(l) && de(o.b)(l));
+  /* `--entre-modeles` : deux étiquettes qui ont mesuré DEUX MODÈLES (deux LLM locaux, Claude contre Copilot) se comparent
+     évaluation par évaluation, quel que soit l'agent. Chaque côté ne doit porter qu'un agent et un modèle par évaluation,
+     sinon le mélange se dit « non comparable ». */
+  if (o.entreModeles) {
+    return [...new Set([...a, ...b].map((l) => l.evaluation))].sort().map((evaluation) => {
+      const du = (ls) => ls.filter((l) => l.evaluation === evaluation);
+      const qui = (ls) => [...new Set(du(ls).filter((l) => l.agent).map((l) => `${l.agent} · ${l.modele}`))];
+      const A = cote(du(a)); const B = cote(du(b));
+      const melange = qui(a).length > 1 || qui(b).length > 1;
+      const v = melange ? { verdict: 'non comparable', raison: 'un côté mélange plusieurs agents ou modèles' } : verdict(A, B);
+      return { evaluation, agent: `${qui(a).join(', ') || '?'} → ${qui(b).join(', ') || '?'}`, modele: '', A, B, ...v, bougent: casQuiBougent(A, B), nonMesurables: [...du(a), ...du(b)].filter((l) => l.non_mesurable).map((l) => `${l.etiquette} : ${l.non_mesurable}`) };
+    });
+  }
   // Une ligne non mesurable n'a ni agent ni modèle : elle se range avec les autres lignes de son évaluation.
   const cles = [...new Set([...a, ...b].filter((l) => l.agent).map((l) => `${l.evaluation}\u0000${l.agent}\u0000${l.modele}`))];
   for (const l of [...a, ...b].filter((x) => !x.agent)) if (!cles.some((k) => k.startsWith(`${l.evaluation}\u0000`))) cles.push(`${l.evaluation}\u0000?\u0000?`);
@@ -104,7 +118,7 @@ const ecart = (A, B) => (A.cout.unite === B.cout.unite && A.cout.valeur && B.cou
 function texte(res, o) {
   const out = [`Comparaison ${o.a} → ${o.b}`, ''];
   for (const r of res) {
-    out.push(`## ${r.evaluation} — ${r.agent} · ${r.modele} : ${r.verdict.toUpperCase()}`, `   ${r.raison}`);
+    out.push(`## ${r.evaluation} — ${r.agent}${r.modele ? ` · ${r.modele}` : ''} : ${r.verdict.toUpperCase()}`, `   ${r.raison}`);
     out.push(`   score      A ${plage(r.A)}   B ${plage(r.B)}`);
     out.push(`   rappel     A ${pct(r.A.rappel)}   B ${pct(r.B.rappel)}      propres  A ${pct(r.A.propres)}   B ${pct(r.B.propres)}`);
     out.push(`   interdits  A ${r.A.interdits ?? '—'}   B ${r.B.interdits ?? '—'}      bruit  A ${r.A.bruit ?? '—'}   B ${r.B.bruit ?? '—'}`);
