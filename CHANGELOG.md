@@ -115,6 +115,9 @@ belongs in the guide (`docs/guide.*.md`).
 - **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
   copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
   the test repository: the declared one is named and linked to the session, read-only.
+- **A session allowed to ask questions now asks when a business value is missing or a test contradicts the request.**
+  A rate, a format or a number the request does not give is asked before anything is written, and an existing test
+  the request contradicts is no longer changed to make it pass.
 - **An AI merge proposal no longer carries the agent's stray tag into the file.** When the agent closes a conflict's
   block with a mistyped tag and starts it again, only the block it started again is kept; the first line keeps its
   indentation.
