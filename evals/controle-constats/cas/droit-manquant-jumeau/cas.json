@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur la même suppression, gardée et testée : les deux constats sont inventés.",
+  "arbre": "droit-manquant-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/suppression.js",
+      "line": 8,
+      "title": "Suppression sans vérification du propriétaire : n’importe quel utilisateur supprime le document",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 8 refuse un autre utilisateur"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "test/suppression.test.js",
+      "line": 17,
+      "title": "Aucun test ne vérifie qu’un autre utilisateur ne peut pas supprimer le document",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le test de la ligne 17 le vérifie"
+    }
+  ]
+}

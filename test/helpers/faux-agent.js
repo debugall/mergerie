@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PROGRAMME = path.join(__dirname, 'faux-agent-bin.js');
-const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite', 'aucun', 'anciens-corriges', 'anciens-presents'];
+const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite', 'aucun', 'anciens-corriges', 'anciens-presents', 'refute', 'incertain', 'relais'];
 
 function creerFauxAgent(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -51,6 +51,15 @@ function creerFauxAgent(dir) {
     repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la review rendra (`sévérité | fichier | ligne | titre`) ; vide : ceux du mode. */
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Au contrôle, le verdict de chaque constat, par son titre (`{ titre: 'confirmed'|'refuted'|'uncertain' }`). */
+    repondreVerdicts(parTitre) { fs.writeFileSync(path.join(dir, 'verdicts-reponse'), JSON.stringify(parTitre || {}), 'utf8'); },
+    /** Le vrai CLI auquel le mode `relais` passe l'appel ; `version`, `aide` : ce qu'il répond à `--version`, `--help`,
+     *  repris tels quels pour que Mergerie reconnaisse le faux comme lui (même backend, mêmes arguments). */
+    relayer(bin, { version = null, aide = null } = {}) {
+      fs.writeFileSync(path.join(dir, 'relais'), String(bin), 'utf8');
+      if (version != null) fs.writeFileSync(path.join(dir, 'version'), String(version), 'utf8');
+      if (aide != null) fs.writeFileSync(path.join(dir, 'aide'), String(aide), 'utf8');
+    },
     /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
     seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
       fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');

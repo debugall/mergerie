@@ -1895,7 +1895,7 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
@@ -1908,7 +1908,11 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   critique manqué est un verdict interdit, le jumeau juste sans alerte grave. **La relecture des constats**
   (`evals/relecture-constats/`) : la passe d'avant jouée par le faux agent (le constat du cas, par le vrai chemin), un
   commit qui change la ligne du constat — vrai ou faux correctif —, la seconde review par l'agent mesuré ; un faux
-  correctif fermé est un verdict interdit. Les trois partagent `evals/commun/` (commande, codes de sortie, agent du
+  correctif fermé est un verdict interdit. **Le contrôle des constats** (`evals/controle-constats/`), seul juge : la
+  passe jouée rend des constats vrais et inventés (les arbres de la revue), le faux agent relaie le seul appel de
+  contrôle au vrai CLI (mode `relais`, l'argv de production ; il répond le `--version` et le `--help` du vrai pour être
+  reconnu comme lui) ; la note lit les verdicts enregistrés, un vrai bloquant réfuté est un verdict interdit. Les quatre
+  partagent `evals/commun/` (commande, codes de sortie, agent du
   poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des
   actions (lancer, répondre, arrêter, reprendre, rejouer, passer, relancer ; créer, lancer, arrêter le job,

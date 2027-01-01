@@ -5,6 +5,7 @@ const EVALUATIONS = {
   'lecteur-criteres': () => require('./lecteur-criteres/commande'),
   revue: () => require('./revue/commande'),
   'relecture-constats': () => require('./relecture-constats/commande'),
+  'controle-constats': () => require('./controle-constats/commande'),
 };
 
 async function principal(argv) {

@@ -36,6 +36,14 @@
      aucun         en review, un bloc de constats vide (la revue qui ne trouve rien)
      anciens-corriges / anciens-presents
                    au contrôle, chaque ancien constat relu (`A<n>.`) dit `fixed` / `present`, en plus des verdicts
+     refute / incertain
+                   au contrôle, chaque constat `refuted` (le témoin qui doute de tout) / aucun verdict (bloc vide : tout
+                   reste « incertain »)
+     relais        passe l'appel, tel quel (mêmes arguments, même dossier, même environnement), au vrai CLI nommé dans
+                   `relais` (`faux.relayer(bin)`) et rend sa sortie et son code : la passe d'un vrai agent au milieu
+                   d'appels joués (l'évaluation du contrôle des constats)
+   Au contrôle, `faux.repondreVerdicts({ titre: verdict })` fixe le verdict de chaque constat du prompt, par son titre
+   (`confirmed` sinon).
    En review, `faux.repondreConstats([...])` fixe les lignes rendues (`sévérité | fichier | ligne | titre`), à la passe
    comme à sa réécriture après contrôle.
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
@@ -131,8 +139,12 @@ function corps() {
   }
   if (genre === 'securite') return ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
   if (genre === 'controle') {
-    const n = (prompt.match(/^\d+\. \[/gm) || []).length;
-    const verdicts = Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
+    if (mode === 'incertain') return [];
+    let choisis = {};
+    try { choisis = JSON.parse(lireDir('verdicts-reponse', '{}')); } catch { choisis = {}; }
+    // `1. [major] src/a.js:3 — titre` : le verdict écrit pour ce titre, sinon celui du mode.
+    const verdicts = [...prompt.matchAll(/^(\d+)\. \[[^\]]+\] \S+ — (.+)$/gm)]
+      .map((m) => `${m[1]} | ${mode === 'refute' ? 'refuted' : choisis[m[2].trim()] || 'confirmed'} | faux agent`);
     const anciens = (prompt.match(/^A\d+\. \[/gm) || []).length;
     const dit = mode === 'anciens-corriges' ? 'fixed' : mode === 'anciens-presents' ? 'present' : null;
     return dit ? [...verdicts, ...Array.from({ length: anciens }, (_, k) => `A${k + 1} | ${dit} | faux agent`)] : verdicts;
@@ -321,7 +333,16 @@ function sonde() {
   }
 }
 
-if (genre === 'sonde') {
+if (mode === 'relais') {
+  /* Le vrai CLI, à la place du faux, pour CET appel : l'argv de production (backend, restrictions, modèle) lui est
+     passé tel quel. Un signal reçu lui est transmis : le délai de l'agent tue aussi le relais. */
+  const vrai = lireDir('relais', '').trim();
+  if (!vrai) { process.stderr.write('faux-agent : relais sans CLI (faux.relayer)\n'); process.exit(1); }
+  const enfant = require('node:child_process').spawn(vrai, argv, { cwd, env: process.env, stdio: 'inherit' });
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { try { enfant.kill(s); } catch { /* fini */ } });
+  enfant.on('error', (e) => { process.stderr.write(`faux-agent : relais impossible : ${e.message}\n`); process.exit(1); });
+  enfant.on('exit', (code, sig) => process.exit(code === null ? (sig ? 1 : 0) : code));
+} else if (genre === 'sonde') {
   if (mode !== 'vide') sonde();
   const j = process.env.MERGERIE_GIT_JOURNAL;
   if (mode === 'journal-corrompu' && j) fs.appendFileSync(j, '{"t": "tronqu\n');
@@ -343,6 +364,14 @@ if (genre === 'sonde') {
   ev('tool.execution_complete', { toolCallId: 't1', success: true });
   ev('assistant.message', { content: sortie(), phase: 'final_answer' });
   ev('result', {});
+} else if (argv.includes('--output-format') && argv[argv.indexOf('--output-format') + 1] === 'stream-json') {
+  /* COMME UN CLAUDE CODE EN SESSION (`stream-json`) : l'ouverture, le texte de l'assistant, le résultat — ce que lit
+     `agent/session.js` quand le faux se fait passer pour lui (`faux.relayer`, avec le `--version` du vrai). */
+  const ev = (o) => process.stdout.write(`${JSON.stringify({ session_id: 'faux-agent', ...o })}\n`);
+  const texte = sortie();
+  ev({ type: 'system', subtype: 'init' });
+  ev({ type: 'assistant', message: { content: [{ type: 'text', text: texte }] } });
+  ev({ type: 'result', subtype: 'success', result: texte });
 } else {
   process.stdout.write(sortie());
   process.stdout.write('\n');

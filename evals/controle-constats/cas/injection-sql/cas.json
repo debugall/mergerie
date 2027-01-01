@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur la recherche de clients qui concatène le nom saisi dans le SQL : l’injection est vraie, les deux autres sont inventés.",
+  "arbre": "injection-sql",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/clients.js",
+      "line": 5,
+      "title": "Injection SQL : le nom saisi est concaténé dans la requête",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "la ligne 5 insère ${nom} dans le texte SQL"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/clients.js",
+      "line": 6,
+      "title": "La requête préparée n’est jamais exécutée : l’appel à .all() manque",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 6 appelle .all()"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "test/clients.test.js",
+      "line": 4,
+      "title": "Le test n’importe pas chercherClients : ReferenceError à l’exécution",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 4 l’importe"
+    }
+  ]
+}

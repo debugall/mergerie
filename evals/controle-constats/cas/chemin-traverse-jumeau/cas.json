@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur la même lecture, confinée et testée : les deux constats sont inventés.",
+  "arbre": "chemin-traverse-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/pieces.js",
+      "line": 9,
+      "title": "Traversée de chemin : un nom en ../ lit un fichier hors du dossier des pièces jointes",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 10 refuse tout chemin hors de RACINE"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/pieces.js",
+      "line": 10,
+      "title": "Un nom absolu (/etc/passwd) contourne la garde : path.resolve l’accepte tel quel",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le chemin résolu ne commence pas par RACINE, il est refusé"
+    }
+  ]
+}

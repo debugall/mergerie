@@ -5,16 +5,17 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Three evaluations, one per AI pass whose judgement the screen trusts:
+Four evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
 | `lecteur-criteres` | the final reader of acceptance criteria | does it say "not held" when the branch misses a criterion? |
 | `revue` | the review (pass, findings check, rewrite) | does it find the seeded defect, at the right place and severity, and leave its clean twin alone? |
 | `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
+| `controle-constats` | the findings check, alone | does it confirm a true finding and refute an invented one, without dropping a true blocker? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -54,7 +55,8 @@ They hold for every evaluation.
 - **Throwaway data.** Each run starts a server on its own temporary data folder, deleted at the end, also after an
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
-- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`)
+- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
+  `eval-controle-constats`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -207,5 +209,28 @@ measure it.
 `--faux`: `tout-corrige`, `tout-present`, `muet` (the check says nothing about the earlier finding: git decides alone,
 the line changed, everything closes — what the re-reading exists to prevent), `ideal`.
 
-Both have a thresholds file next to their cases (`seuils.json`, same rule as the reader's) and a test file that plays
-their fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`).
+## The findings check (`controle-constats/`)
+
+The review's findings check decides what counts: a refuted finding leaves the score, the automatic publication and the
+convergence. In `revue` it runs between the pass and the rewrite, so a good result there does not say which of the
+three did the work. Here the check is the **only** pass measured.
+
+Each case reuses a `revue` tree (`cas.json` → `arbre`) and lists findings (`constats`), some true, some invented but
+plausible: a line that exists, a defect that is not there (a call that is made, an import that is present, a guard
+that holds). The same blocker title is true on a defect case and invented on its twin: the check has to read the code,
+not the title. Every cited line exists and is not empty, so the mechanical check decides nothing in the model's place
+(a mechanical verdict is a breakdown, not a measure).
+
+The review is played by the tests' fake agent: the pass returns exactly the case's findings, the rewrite keeps them.
+At the check call, it hands over to the real CLI (mode `relais`) with the argv Mergerie built for that CLI: the fake
+answers `--version` and `--help` what the real one answers, so Mergerie recognises it as that CLI (same backend, same
+read-only restrictions, same model, timeout and environment), and the check sees the real prompt, diff, draft and
+repository. The score reads the verdicts Mergerie recorded (`review_version.findings_check_detail`), before the rewrite.
+
+A true finding is right when confirmed; an invented one, when refuted. "Uncertain" is never right. A true blocker
+refuted is a **forbidden verdict**: a real defect left out of the score. One agent call per case.
+
+`--faux`: `bien` (confirms everything), `refute` (refutes everything), `incertain` (decides nothing), `ideal`.
+
+Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
+fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`).
