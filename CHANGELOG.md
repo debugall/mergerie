@@ -99,8 +99,12 @@ belongs in the guide (`docs/guide.*.md`).
 
 ### Fixed
 - **Security-pass findings point to the right line.** The pass now reads the same numbered diff as the review, so on a
-  new file it no longer quotes a line of the patch, past the end of the file. A finding on a file that does not exist
-  is dropped, and one whose line is past the end keeps no line; the job log says how many.
+  new file it no longer quotes a line of the patch, past the end of the file; a finding whose line is still past the
+  end keeps no line, and the job log says how many. No finding is ever dropped (a missing file may be one the merge
+  request deletes).
+- **A merge request can no longer skew the line numbers given to the AI.** An added line whose text looks like a diff
+  header no longer opens a fake file, and a file whose name git writes in quotes (accents, quotes) gets its own
+  numbering instead of the previous file's — for the review, the security pass and inline comments.
 - **Checking the criteria keeps a correct answer whose end marker is a little off.** A missing or extra chevron, the
   marker stuck to the last line or in bold, a stray token after it: the verdicts are read. A correction cut short is
   still rejected rather than replaced by the draft before it, and the reader is told where its work files are.

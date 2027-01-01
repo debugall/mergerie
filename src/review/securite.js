@@ -177,20 +177,16 @@ function section(corps) {
 }
 
 /* LE CONTRÔLE MÉCANIQUE DE LA REVIEW, sur les constats de la passe (qui n'est pas contrôlée par l'IA : c'est un second
-   avis). Un fichier absent de la tête relue : le constat parle d'un code qui n'existe pas, il est retiré. Une ligne
-   au-delà de la fin du fichier : la faille peut être vraie, seul le numéro est faux — elle reste, SANS ligne, plutôt que
-   d'envoyer le lecteur nulle part. Le journal dit combien. */
+   avis) — et il n'en RETIRE aucun. Un fichier absent de la tête peut être celui que la MR SUPPRIME (le garde d'accès
+   qu'elle retire), un nom que git écrit entre guillemets, un sous-module : retirer le constat ferait taire une faille,
+   la pire issue d'une passe sécurité. Seule une ligne au-delà de la fin d'un fichier QUI EXISTE est effacée : la faille
+   peut être vraie, le numéro est faux — elle reste, sans ligne, plutôt que d'envoyer le lecteur nulle part. */
 async function mecanique(cwd, findings, onLog) {
-  const lire = async (f) => { try { const o = await cote(cwd, 'HEAD', f); return o == null ? null : o.toString('utf8'); } catch { return undefined; } };
+  const lire = async (f) => { try { const o = await cote(cwd, 'HEAD', f); return o == null ? undefined : o.toString('utf8'); } catch { return undefined; } };
   const verdicts = await controle.controleMecanique(findings, lire);
   if (!verdicts.size) return findings;
-  let retires = 0; let sansLigne = 0;
-  const out = [];
-  for (const f of findings) {
-    if (!verdicts.has(f.fingerprint)) { out.push(f); continue; }
-    if (f.line && await lire(f.file) != null) { out.push({ ...f, line: null }); sansLigne += 1; } else retires += 1;
-  }
-  onLog(t('log.review.security-mech', { retires, sansLigne }));
+  const out = findings.map((f) => (verdicts.has(f.fingerprint) ? { ...f, line: null } : f));
+  onLog(t('log.review.security-mech', { n: verdicts.size, count: verdicts.size }));
   return out;
 }
 

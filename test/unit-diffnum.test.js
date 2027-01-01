@@ -14,7 +14,7 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { annoterDiff, MAX_LIGNES } = require('../src/git/diffnum');
+const { annoterDiff, lignesAncrables, decoderNom, MAX_LIGNES } = require('../src/git/diffnum');
 
 const numeroDe = (vue, motif) => {
   const l = vue.split('\n').find((x) => x.includes(motif));
@@ -116,5 +116,45 @@ describe('Diff numéroté pour la review', () => {
     const vue = annoterDiff(gros.join('\n'));
     assert.ok(vue.split('\n').length <= MAX_LIGNES + 1);
     assert.match(vue, /tronqu/i);
+  });
+});
+
+/* UNE MR ÉCRIT LE CONTENU DE SES LIGNES, pas la structure du diff. Une ligne ajoutée dont le texte commence par `++ b/x`
+   s'écrit `+++ b/x` : prise pour un en-tête, elle ouvrait un faux fichier et renumérotait tout ce que lit l'IA (revue de
+   sécurité du 1er janv. 2027). Un nom que git met entre guillemets rattachait ses lignes au fichier précédent. */
+describe('Diff numéroté : ce que la MR écrit ne change pas la structure', () => {
+  const piege = [
+    'diff --git a/src/a.js b/src/a.js',
+    '--- a/src/a.js',
+    '+++ b/src/a.js',
+    '@@ -1,2 +1,4 @@',
+    ' const un = 1;',
+    '+++ b/src/faux.js',
+    '--- a/src/faux.js',
+    '+const trois = 3;',
+    'diff --git "a/\\303\\251t\\303\\251.js" "b/\\303\\251t\\303\\251.js"',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ "b/\\303\\251t\\303\\251.js"',
+    '@@ -0,0 +1 @@',
+    '+const e = 1;',
+  ].join('\n');
+
+  test('une ligne « +++ b/x » dans un hunk est du contenu, pas un en-tête', () => {
+    const vue = annoterDiff(piege);
+    assert.equal(vue.includes('=== src/faux.js ==='), false, 'aucun faux fichier');
+    assert.equal(numeroDe(vue, 'const trois'), 3, 'la numérotation continue dans le vrai fichier');
+    assert.deepEqual([...lignesAncrables(piege).get('src/a.js').keys()], [1, 2, 3]);
+    assert.equal(lignesAncrables(piege).has('src/faux.js'), false);
+  });
+
+  test('un nom entre guillemets est décodé, et ses lignes ne vont pas au fichier précédent', () => {
+    const vue = annoterDiff(piege);
+    assert.ok(vue.includes('=== été.js ==='));
+    assert.equal(numeroDe(vue, 'const e = 1'), 1);
+    assert.deepEqual([...lignesAncrables(piege).get('été.js').keys()], [1]);
+    assert.equal(decoderNom('"b/a\\"q\\\\.js"'), 'b/a"q\\.js');
+    assert.equal(decoderNom('"b/\\z"'), null, 'un échappement inconnu : illisible');
+    assert.equal(decoderNom('b/x.js'), 'b/x.js');
   });
 });

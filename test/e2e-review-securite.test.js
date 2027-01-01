@@ -219,7 +219,7 @@ describe('Review — passe sécurité', () => {
       });
     }
 
-    test('contrôle mécanique : un fichier absent est retiré, une ligne au-delà de la fin garde la faille sans ligne', async () => {
+    test('contrôle mécanique : rien n’est retiré (un fichier absent peut être supprimé par la MR) ; une ligne au-delà de la fin est effacée', async () => {
       faux.repondreSecurite([
         'blocker | f.txt | 1 | Injection relevée par le faux agent',
         'blocker | src/absent.js | 3 | Faille dans un fichier qui n’existe pas',
@@ -231,10 +231,10 @@ describe('Review — passe sécurité', () => {
       const f = app.db.prepare("SELECT file, line, title FROM finding WHERE mr_id = ? AND version = ? AND title LIKE 'Sécurité : %'").all(mrId, versionCourante());
       const de = (titre) => f.filter((x) => x.title === `Sécurité : ${titre}`).map((x) => [x.file, x.line]);
       assert.deepEqual(de('Injection relevée par le faux agent'), [['f.txt', 1]]);
-      assert.deepEqual(de('Faille dans un fichier qui n’existe pas'), [], 'fichier absent : retiré');
+      assert.deepEqual(de('Faille dans un fichier qui n’existe pas'), [['src/absent.js', 3]], 'fichier absent de la tête : gardé tel quel');
       assert.deepEqual(de('Faille citée à la ligne du patch'), [['f.txt', null]], 'ligne au-delà de la fin : gardée, sans ligne');
       const log = app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id').all(jobId).map((x) => x.text).join('\n');
-      assert.match(log, /contrôle mécanique : 1 constat\(s\) retiré\(s\) \(fichier absent\), 1 gardé\(s\) sans ligne/);
+      assert.match(log, /contrôle mécanique : 1 constat\(s\) gardé\(s\) sans ligne/);
       faux.repondreSecurite(['blocker | f.txt | 1 | Injection relevée par le faux agent']);
     });
 
