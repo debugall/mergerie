@@ -499,18 +499,24 @@ describe('Menu Agents : la liste, les cartes et les skills', { skip: dispo ? fal
     const demandes = []; let liberer; const retenu = new Promise((r) => { liberer = r; });
     await page.route('**/api/agents', (route) => route.fulfill({ json: [domaine(9901), domaine(9902)] }));
     await page.route('**/api/agents/*/age', async (route) => { demandes.push(route.request().url()); await retenu; await route.fulfill({ json: {} }); });
-    await page.locator('nav button[data-tab="review"]').click();
-    await page.locator('nav button[data-tab="agents"]').click();
-    await attendreServeur(async () => demandes.length === 1, 'le premier âge est demandé');
-    await page.locator('nav button[data-tab="review"]').click();
-    await page.waitForSelector('#tab-review.active');
-    const recu = page.waitForResponse((r) => /\/age$/.test(r.url()));
-    liberer();
-    await recu;
-    await page.evaluate(() => fetch('/api/status').then((r) => r.text()));   // un aller-retour : la boucle a eu la main
-    assert.equal(demandes.some((u) => /9902/.test(u)), false);
-    await page.unroute('**/api/agents/*/age');
-    await page.unroute('**/api/agents');
+    try {
+      /* AU MOINS une : la liste se recharge aussi d'elle-même (fin d'un job, synchro), et chaque chargement redemande le
+         premier âge. Ce que le test prouve, c'est que le SECOND agent n'est jamais demandé. */
+      await page.locator('nav button[data-tab="review"]').click();
+      await page.locator('nav button[data-tab="agents"]').click();
+      await attendreServeur(async () => demandes.length >= 1, 'le premier âge est demandé');
+      await page.locator('nav button[data-tab="review"]').click();
+      await page.waitForSelector('#tab-review.active');
+      const recu = page.waitForResponse((r) => /\/age$/.test(r.url()));
+      liberer();
+      await recu;
+      await page.evaluate(() => fetch('/api/status').then((r) => r.text()));   // un aller-retour : la boucle a eu la main
+      assert.equal(demandes.some((u) => /9902/.test(u)), false);
+    } finally {   // un échec ici ne laisse pas ses faux agents au test suivant
+      liberer();
+      await page.unroute('**/api/agents/*/age');
+      await page.unroute('**/api/agents');
+    }
   });
 
   /* ---------- L'état vide (en dernier : il supprime tout) ---------- */
