@@ -143,6 +143,9 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **A review whose rewrite leaves its findings block unclosed keeps its findings.** After the findings check, a rewrite
+  that opened the block without closing it read as "everything refuted", and confirmed findings — a blocking SQL
+  injection among them — left the list. The draft is now kept, marked not verified, as when the block is missing.
 - **Answering the questions on acceptance criteria no longer leaves the form open.** Once the answer is sent, the window
   shows it read-only with the pass in progress, instead of the same questions and button. If the pass fails, the
   form comes back with your answers.

@@ -118,6 +118,17 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
       assert.match(rapport(), /non vérifié|not verified/);
     });
 
+    /* LA RÉÉCRITURE APRÈS CONTRÔLE QUI OUVRE LE BLOC DE CONSTATS SANS LE FERMER (vu avec un modèle local) : la garde ne
+       regardait que l'ouverture, et le bloc tronqué se lisait « tout a été réfuté » — les constats confirmés sortaient
+       du suivi, une injection SQL bloquante comprise. Comme un bloc absent : le brouillon est gardé, non vérifié. */
+    test('une réécriture au bloc de constats tronqué : le brouillon est gardé, non vérifié, ses constats aussi', async () => {
+      await reviewer('review=bien>tronque,*=bien');
+      const v = versionCourante();
+      assert.equal(app.db.prepare('SELECT findings_check FROM review_version WHERE mr_id = ? AND version = ?').get(mrId, v).findings_check, 'unverified');
+      assert.equal(constats(v).length, 2, 'les constats confirmés restent suivis');
+      assert.ok(!constats(v).some((c) => ['resolved', 'disappeared'].includes(c.status)), JSON.stringify(constats(v)));
+    });
+
     test('un contrôleur en code de sortie 1 : même repli, la review n’échoue pas', async () => {
       const m = await reviewer('controle=code-1,*=bien');
       assert.equal(m.last_error, null);

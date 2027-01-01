@@ -117,12 +117,13 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
     const refutes = verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint);
     const rawFinal = await generate(controle.promptRevision({ verdicts, brouillonRel, demande, anciens: anciensMod.promptRevision(anciens, relus) }),
       'ai-dev-tools-internal/review.md', 'review', '', { revision: true, brouillon: rawReview, refutes });
-    /* UN RAPPORT FINAL QUI A PERDU SA FORME ne remplace pas le brouillon : bloc de constats absent
-       (il peut être vide, si tout a été réfuté), ou note stricte perdue alors que le brouillon l'avait. */
+    /* UN RAPPORT FINAL QUI A PERDU SA FORME ne remplace pas le brouillon : bloc de constats absent ou NON FERMÉ (il
+       peut être vide, si tout a été réfuté — mais fermé), ou note stricte perdue alors que le brouillon l'avait. Ouvert
+       sans fermeture, il se lisait « tout réfuté » : les constats confirmés sortaient du suivi. */
     const { markdown, block } = resolution.splitFindings(rawFinal, nonceFindings);
     const finaux = resolution.parseFindings(block);
     const draftMd = resolution.splitFindings(rawReview, nonceFindings).markdown;
-    if (!rawFinal.includes(resolution.START(nonceFindings)) || (extractNoteStricte(draftMd) && !extractNoteStricte(markdown))) {
+    if (!blocDeConstatsComplet(rawFinal, nonceFindings) || (extractNoteStricte(draftMd) && !extractNoteStricte(markdown))) {
       throw new Error(t('review.check.bad-revision'));
     }
     const note = extractNote(markdown);
