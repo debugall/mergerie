@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d">
 <title id="t">Mergerie : une flotte d&#39;usines qui partagent leurs méthodes</title>
-<desc id="d">Trois postes de développeurs, chacun avec son usine, échangent par un dépôt git de l&#39;équipe : un constat qui revient devient une règle appliquée par tous, une session se discute avant de démarrer, et une session en pause sur un poste se reprend sur un autre.</desc>
+<desc id="d">Trois postes de développeurs, chacun avec son usine et son agent (Claude Code, Copilot, un modèle local), échangent par un dépôt git de l&#39;équipe : un constat qui revient devient une règle appliquée par tous, une session se discute avant de démarrer, et une session en pause sur un poste se reprend sur un autre.</desc>
 <style>
     .bg { fill:#0d1117; }
     .box { fill:#161b22; stroke:#30363d; stroke-width:1.2; }
@@ -68,21 +68,21 @@
 <line x1="795" y1="256" x2="568" y2="372" class="wire"/>
 <rect x="30" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="165" y="116" text-anchor="middle" class="h">Ton poste</text>
-<text x="165" y="138" text-anchor="middle" class="sub">ton agent · tes jetons</text>
+<text x="165" y="138" text-anchor="middle" class="sub">Claude Code · ton abonnement</text>
 <rect x="53.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="78.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="110.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="136.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="168.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="193.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>
 <rect x="225.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="251.25" y="173.5" text-anchor="middle" class="chipt">Vérif.</text>
 <rect x="345" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="480" y="116" text-anchor="middle" class="h">Le poste d&#39;un collègue</text>
-<text x="480" y="138" text-anchor="middle" class="sub">son agent · ses jetons</text>
+<text x="480" y="138" text-anchor="middle" class="sub">Copilot · son abonnement</text>
 <rect x="368.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="393.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="425.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="451.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="483.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="508.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>
 <rect x="540.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="566.25" y="173.5" text-anchor="middle" class="chipt">Vérif.</text>
 <rect x="660" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="795" y="116" text-anchor="middle" class="h">Le poste d&#39;un autre collègue</text>
-<text x="795" y="138" text-anchor="middle" class="sub">son agent · ses jetons</text>
+<text x="795" y="138" text-anchor="middle" class="sub">Modèle local · sa machine</text>
 <rect x="683.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="708.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="740.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="766.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="798.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="823.75" y="173.5" text-anchor="middle" class="chipt">Revue</text>

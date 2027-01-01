@@ -28,6 +28,8 @@ keys or tokens to buy.
 
 <p align="center"><img src="docs/team-flow.svg" alt="Three developers' machines, each with its own factory, share their methods through a team git repository: a recurring finding becomes a rule for everyone, a session is discussed before it starts, a session paused on one machine is resumed on another" width="100%" /></p>
 
+<p align="center"><em>Claude Code, Copilot, Codex, Gemini or a local model: everyone keeps their own.</em></p>
+
 ## How the factory works
 
 ```mermaid

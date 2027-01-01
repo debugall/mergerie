@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="t d">
 <title id="t">Mergerie: a fleet of factories sharing their methods</title>
-<desc id="d">Three developers&#39; machines, each running its own factory, exchange through a team git repository: a recurring finding becomes a rule applied by everyone, a session is discussed before it starts, and a session paused on one machine is resumed on another.</desc>
+<desc id="d">Three developers&#39; machines, each running its own factory and agent (Claude Code, Copilot, a local model), exchange through a team git repository: a recurring finding becomes a rule applied by everyone, a session is discussed before it starts, and a session paused on one machine is resumed on another.</desc>
 <style>
     .bg { fill:#0d1117; }
     .box { fill:#161b22; stroke:#30363d; stroke-width:1.2; }
@@ -68,21 +68,21 @@
 <line x1="795" y1="256" x2="568" y2="372" class="wire"/>
 <rect x="30" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="165" y="116" text-anchor="middle" class="h">Your machine</text>
-<text x="165" y="138" text-anchor="middle" class="sub">your agent · your tokens</text>
+<text x="165" y="138" text-anchor="middle" class="sub">Claude Code · your subscription</text>
 <rect x="53.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="78.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="110.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="136.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="168.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="193.75" y="173.5" text-anchor="middle" class="chipt">Review</text>
 <rect x="225.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="251.25" y="173.5" text-anchor="middle" class="chipt">Verify</text>
 <rect x="345" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="480" y="116" text-anchor="middle" class="h">A teammate&#39;s machine</text>
-<text x="480" y="138" text-anchor="middle" class="sub">their agent · their tokens</text>
+<text x="480" y="138" text-anchor="middle" class="sub">Copilot · their subscription</text>
 <rect x="368.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="393.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="425.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="451.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="483.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="508.75" y="173.5" text-anchor="middle" class="chipt">Review</text>
 <rect x="540.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="566.25" y="173.5" text-anchor="middle" class="chipt">Verify</text>
 <rect x="660" y="84" width="270" height="172" rx="14" class="box"/>
 <text x="795" y="116" text-anchor="middle" class="h">Another teammate&#39;s machine</text>
-<text x="795" y="138" text-anchor="middle" class="sub">their agent · their tokens</text>
+<text x="795" y="138" text-anchor="middle" class="sub">Local model · their machine</text>
 <rect x="683.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="708.75" y="173.5" text-anchor="middle" class="chipt">Plan</text>
 <rect x="740.5" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="766.25" y="173.5" text-anchor="middle" class="chipt">Code</text>
 <rect x="798.0" y="156" width="51.5" height="26" rx="7" class="chip"/><text x="823.75" y="173.5" text-anchor="middle" class="chipt">Review</text>

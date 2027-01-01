@@ -31,6 +31,8 @@ d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'arch
 
 <p align="center"><img src="docs/team-flow.fr.svg" alt="Trois postes, chacun avec son usine, partagent leurs méthodes par un dépôt git de l'équipe : un constat qui revient devient une règle pour tous, une session se discute avant de démarrer, une session en pause sur un poste se reprend sur un autre" width="100%" /></p>
 
+<p align="center"><em>Claude Code, Copilot, Codex, Gemini ou un modèle local : chacun garde le sien.</em></p>
+
 ## Comment tourne l'usine
 
 ```mermaid
