@@ -113,6 +113,9 @@ belongs in the guide (`docs/guide.*.md`).
 - **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
   copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
   the test repository: the declared one is named and linked to the session, read-only.
+- **An AI merge proposal no longer carries the agent's stray tag into the file.** When the agent closes a conflict's
+  block with a mistyped tag and starts it again, only the block it started again is kept; the first line keeps its
+  indentation.
 - **A pipeline's Diagnostic no longer claims the base is green when it was not run.** With the Verification set to the
   branch side only, the instruction says the base was not run; otherwise it gives the real number of tries.
 - **Checking the criteria keeps a correct answer whose end marker is a little off.** A missing or extra chevron, the
