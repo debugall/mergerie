@@ -108,6 +108,13 @@ belongs in the guide (`docs/guide.*.md`).
 - **A merge request can no longer skew the line numbers given to the AI.** An added line whose text looks like a diff
   header no longer opens a fake file, and a file whose name git writes in quotes (accents, quotes) gets its own
   numbering instead of the previous file's — for the review, the security pass and inline comments.
+- **A file name can no longer forge a file header in the numbered diff.** A name with a line break or a control
+  character is printed escaped, on one line.
+- **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
+  copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
+  the test repository: the declared one is named and linked to the session, read-only.
+- **A pipeline's Diagnostic no longer claims the base is green when it was not run.** With the Verification set to the
+  branch side only, the instruction says the base was not run; otherwise it gives the real number of tries.
 - **Checking the criteria keeps a correct answer whose end marker is a little off.** A missing or extra chevron, the
   marker stuck to the last line or in bold, a stray token after it: the verdicts are read. A correction cut short is
   still rejected rather than replaced by the draft before it, and the reader is told where its work files are.

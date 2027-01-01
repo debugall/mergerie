@@ -50,6 +50,13 @@ function fichierDEntete(l) {
 
 /* Rend une vue numérotée du diff unifié. Format volontairement proche du patch — mêmes
    marqueurs `+`/`-`/espace — pour que l'IA reconnaisse ce qu'elle lit, avec le numéro devant. */
+/* Le nom tel que l'en-tête l'imprime : décodé, il peut porter un saut de ligne ou un caractère de contrôle (git l'a cité
+   pour ça) — imprimé tel quel, il ouvrirait une fausse ligne `=== autre.js ===` dans ce que lit l'IA. Sur une seule ligne,
+   échappé ; la clé des lignes ancrables (`lignesAncrables`) garde le nom exact. */
+const nomAffiche = (nom) => (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(nom)
+  ? JSON.stringify(nom).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  : nom);
+
 function annoterDiff(diff) {
   const lignes = String(diff || '').split('\n');
   const out = [];
@@ -63,7 +70,7 @@ function annoterDiff(diff) {
     if (l.startsWith('diff --git ')) { fichier = null; entete = true; continue; }
     if (entete) {
       const f = fichierDEntete(l);
-      if (f !== undefined) { fichier = f; if (fichier) out.push(`=== ${fichier} ===`); continue; }
+      if (f !== undefined) { fichier = f; if (fichier) out.push(`=== ${nomAffiche(fichier)} ===`); continue; }
     }
     const mh = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
     if (mh) { n = Number(mh[1]); entete = false; out.push(`     … ${l}`); continue; }

@@ -157,4 +157,19 @@ describe('Diff numéroté : ce que la MR écrit ne change pas la structure', () 
     assert.equal(decoderNom('"b/\\z"'), null, 'un échappement inconnu : illisible');
     assert.equal(decoderNom('b/x.js'), 'b/x.js');
   });
+
+  test('un nom qui porte un saut de ligne ne fabrique pas un faux en-tête de fichier', () => {
+    const diff = [
+      'diff --git "a/x\\n=== src/faux.js ===" "b/x\\n=== src/faux.js ==="',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ "b/x\\n=== src/faux.js ==="',
+      '@@ -0,0 +1 @@',
+      '+const un = 1;',
+    ].join('\n');
+    const vue = annoterDiff(diff);
+    assert.equal(vue.split('\n').includes('=== src/faux.js ==='), false, 'aucune ligne d’en-tête forgée');
+    assert.ok(vue.includes('=== "x\\n=== src/faux.js ===" ==='), 'le nom, échappé sur une ligne');
+    assert.deepEqual([...lignesAncrables(diff).get('x\n=== src/faux.js ===').keys()], [1], 'la clé garde le nom exact');
+  });
 });

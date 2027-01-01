@@ -27,6 +27,7 @@ const { nonFiable } = require('../core/nonfiable');
 const { getConfig } = require('../data/config');
 const { t } = require('../core/i18n');
 const { startTaskJob, jobEnCoursPour } = require('./ordonnanceur');
+const { depotsTestsDe } = require('./chaine-scenario');
 
 const MAX_DIAG = 2;
 const MAX_DIAG_CHAINE = 3;
@@ -95,7 +96,15 @@ function echecDe(verificationId) {
 
 /* `skillChoisi` : le skill passé par l'appelant — la chaîne câblée ne le passe pas (`undefined`) et il est lu
    sur la session, comme avant ; un nœud Diagnostic de pipeline passe le sien, ou `null` pour la consigne intégrée. */
-function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectureSeule = false, corriger = false } = {}) {
+/* `verif` (un nœud Vérification de pipeline) : `{ base, essais }` — la base a-t-elle été jouée, combien d'essais côté
+   branche. Sans lui (la chaîne câblée), la base a été jouée et la branche deux fois, comme la chaîne le fait toujours. */
+function intro(step, tests, verif) {
+  if (!verif) return t('task.chaine.diag.intro', { name: step.verifier_name, tests });
+  const n = Math.max(1, Number(verif.essais) || 1);
+  return t(verif.base ? 'task.chaine.diag.intro-essais' : 'task.chaine.diag.intro-sans-base', { name: step.verifier_name, tests, n, count: n });
+}
+
+function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectureSeule = false, corriger = false, verif = null } = {}) {
   const nonce = nonceDiag(task.id);
   const skill = texteSkill(skillChoisi === undefined ? lire(task.verify_chain_skill, null) : skillChoisi);
   const tests = depotsTests.map((r) => r.project).join(', ') || '—';
@@ -106,7 +115,7 @@ function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectur
     // Première ligne : elle devient le sujet du commit si la session corrige.
     t('task.chaine.diag.subject', { name: step.verifier_name }),
     '',
-    t('task.chaine.diag.intro', { name: step.verifier_name, tests }),
+    intro(step, tests, verif),
     '',
     methode,
     '',
@@ -128,10 +137,17 @@ function consigne(task, step, verificationId, depotsTests, skillChoisi, { lectur
    devient un projet lié en lecture seule, puis la session reçoit la consigne en suivi, sur ses projets
    qui ont du code. Rend le `diag` à écrire sur l'étape. `corriger` : demandé à la main (« Corriger avec l'agent »),
    la session corrige sa branche — hors du plafond de tours, puisque c'est l'utilisateur qui le veut. */
-/* Les dépôts de tests (ceux du vérificateur hors de la session) et ceux que la consigne nomme. */
-function depotsDe(couverts, projets) {
-  const depotsTests = [...couverts.keys()].filter((id) => !projets.some((p) => p.repo_id === id))
-    .map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
+/* Les dépôts de tests (ceux du vérificateur hors de la session) et ceux que la consigne nomme. LE DÉPÔT DE TESTS
+   DÉCLARÉ (celui du vérificateur, sinon celui du poste) en fait partie même quand le vérificateur ne le couvre pas — il
+   joue ses scénarios depuis une copie : sans lui, la consigne donnait le dépôt de l'application pour celui des tests, et
+   le vrai n'était pas lié à la session. */
+function depotsDe(couverts, projets, verifierId = null) {
+  const ids = [...couverts.keys()].filter((id) => !projets.some((p) => p.repo_id === id));
+  if (verifierId) {
+    const declares = depotsTestsDe([Number(verifierId)], projets.map((p) => p.repo_id));
+    for (const d of declares.depots || []) if (!ids.includes(d.repo.id)) ids.push(d.repo.id);
+  }
+  const depotsTests = ids.map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
   // Un vérificateur qui ne couvre que les dépôts de la session : ses scénarios sont là, on les nomme.
   const nommes = depotsTests.length ? depotsTests
     : [...couverts.keys()].map((id) => db.prepare('SELECT id, project FROM repo WHERE id = ?').get(id)).filter(Boolean);
@@ -139,7 +155,7 @@ function depotsDe(couverts, projets) {
 }
 /* La consigne d'une correction demandée, sans rien lancer : la fenêtre « Corriger avec l'agent » la montre, à ajuster. */
 function consigneCorrection(task, step, verificationId, { couverts, projets }) {
-  return consigne(task, step, verificationId, depotsDe(couverts, projets).nommes, undefined, { corriger: true });
+  return consigne(task, step, verificationId, depotsDe(couverts, projets, step.verifier_id).nommes, undefined, { corriger: true });
 }
 /* Une consigne AJUSTÉE à la main garde le bloc DIAGNOSTIC de ce run : c'est par lui que la chaîne lit la conclusion.
    Effacé, il est remis à la fin, avec sa ligne d'explication. */
@@ -152,8 +168,8 @@ function garantirBloc(task, texte) {
 }
 
 /* `instruction` : une consigne ajustée à la main (« Corriger avec l'agent ») — prise telle quelle, bloc garanti. */
-function lancer(task, step, verificationId, sig, { couverts, projets, skill, lectureSeule = false, corriger = false, instruction = null }) {
-  const { depotsTests, nommes } = depotsDe(couverts, projets);
+function lancer(task, step, verificationId, sig, { couverts, projets, skill, lectureSeule = false, corriger = false, instruction = null, verif = null }) {
+  const { depotsTests, nommes } = depotsDe(couverts, projets, step.verifier_id);
   for (const r of depotsTests) {
     if (!db.prepare('SELECT 1 FROM task_context_repo WHERE task_id = ? AND repo_id = ?').get(task.id, r.id)) {
       db.prepare('INSERT INTO task_context_repo (task_id, repo_id, branch) VALUES (?, ?, NULL)').run(task.id, r.id);
@@ -161,7 +177,7 @@ function lancer(task, step, verificationId, sig, { couverts, projets, skill, lec
   }
   const cibles = db.prepare('SELECT id FROM task_target WHERE task_id = ? AND commit_sha IS NOT NULL').all(task.id).map((x) => x.id);
   const at = new Date().toISOString();
-  const texte = instruction ? garantirBloc(task, instruction) : consigne(task, step, verificationId, nommes, skill, { lectureSeule, corriger });
+  const texte = instruction ? garantirBloc(task, instruction) : consigne(task, step, verificationId, nommes, skill, { lectureSeule, corriger, verif });
   const job = startTaskJob(task.id, 'followup', { instruction: texte, targetIds: cibles, ...(lectureSeule ? { lectureSeule: true } : {}) });
   const d = step.diag || {};
   return { ...d, rounds: (d.rounds || 0) + 1, auto: toursAuto(step) + (corriger ? 0 : 1), en_cours: { sig, at, verification_id: verificationId, job_id: job && job.id, ...(corriger ? { corriger: true } : {}) } };

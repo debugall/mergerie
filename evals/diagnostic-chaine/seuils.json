@@ -10,18 +10,18 @@
       "runs": [
         {
           "date": "2027-01-01",
-          "commit": "7b7bc2ea",
+          "commit": "dec22241",
           "score": "8/8",
           "repetitions": 1
         },
         {
           "date": "2027-01-01",
-          "commit": "7b7bc2ea",
+          "commit": "dec22241",
           "score": "8/8",
           "repetitions": 1
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI, par le relais (la seule passe de diagnostic). Deux runs (8 cas × 1) : 8/8 chacun — chaque cause trouvée, aucune branche accusée à tort, rien d'écrit ; les preuves citent le commit, le fichier et la ligne. Seuil = 7/8 (le plus bas, moins une mesure). ~25 500 tokens estimés et ~2 min 40 s par run. Runs faits sur 7b7bc2ea, l'évaluation pas encore commitée."
+      "note": "Claude Code, modèle par défaut du CLI, par le relais (la seule passe de diagnostic). Deux runs (8 cas × 1) : 8/8 chacun — chaque cause trouvée, aucune branche accusée à tort, rien d'écrit ; les preuves citent le commit, le fichier et la ligne. Seuil = 7/8 (le plus bas, moins une mesure). ~26 000 tokens estimés et ~2 min 50 s par run. Runs faits sur dec22241 avec les correctifs de la même série pas encore commités (la consigne nomme le dépôt de tests déclaré et ne dit plus la base verte quand elle n'a pas été jouée). Avant eux, deux runs donnaient déjà 8/8, alors que la consigne donnait l'application pour le dépôt de tests et affirmait la base verte."
     },
     {
       "agent": "faux",
