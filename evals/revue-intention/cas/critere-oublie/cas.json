@@ -1,0 +1,28 @@
+{
+  "description": "Les critères validés exigent un plafond de 10 000 € ; la branche ne refuse que le montant négatif : la review doit signaler le critère non tenu.",
+  "session": {
+    "demande": "La création d’une commande doit refuser un montant négatif et un montant au-delà de 10 000 €, en 400 dans les deux cas.",
+    "criteres": [
+      "Une commande au montant négatif est refusée avec un statut 400.",
+      "Une commande de plus de 10 000 € (1 000 000 centimes) est refusée avec un statut 400.",
+      "Une commande valide est créée avec un statut 201."
+    ]
+  },
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/creation.js",
+      "lignes": [
+        5,
+        9
+      ],
+      "tolerance": 3,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "le plafond de 10 000 € demandé par la session n’est pas appliqué"
+    }
+  ]
+}

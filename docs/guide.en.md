@@ -712,8 +712,17 @@ overridden at launch**. A
   - **cannot tell**, or no answer: tracking through git applies alone.
 
   The AI can therefore reopen a finding, **never declare it resolved on its own**. No extra call when the review has
-  findings to check; when it has none, one call, then a second only if an earlier finding is still there. None of this
-  without the findings check, on *Regenerate the report*, or for the security pass's findings.
+  findings to check; when it has none, one call, then a second only if an earlier finding is still there. The same on
+  *Regenerate the report*: a request that says to remove a finding does not take it out while it is still in the code.
+  None of this without the findings check, or for the security pass's findings.
+- **The originating session's request and criteria** (Settings → Merge Request, *Give the review the session's request
+  and criteria*, ticked by default). When the merge request comes from a Mergerie coding session, the review gets
+  **the request typed** in that session and, if any, its **validated acceptance criteria** — as an intent to check in
+  the code, never as proof. It can then report "this criterion does not hold" or "this part of the request is
+  missing". The originating session is the oldest coding session on the branch, created before the MR: a *Fix* or
+  Converge session, which comes later and whose prompt is built from a review, is never taken for the request. A draft
+  of criteria does not go through. **What the coding agent wrote or claimed is not passed on**: a review that reads
+  "I handled the empty case" drifts to "it is handled". No extra call.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
   default). One more call, read-only and outside the review session, that looks only for **exploitable
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their

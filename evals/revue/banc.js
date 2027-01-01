@@ -31,15 +31,18 @@ const journal = (ctx, jobId) => ctx.app.db.prepare('SELECT text FROM job_log WHE
 
 /**
  * Une review du cas, attendue jusqu'au bout. Rend les constats tels que l'écran les montre, ou `{ panne }`.
+ * `apresDepot(mrId)` pose ce que la review doit trouver en base (`revue-intention` : la session d'origine) ;
+ * `scenariser` remplace le faux agent de cette évaluation.
  * @param {number} repetition
  */
-async function reviewerUneFois(ctx, cas, repetition) {
+async function reviewerUneFois(ctx, cas, repetition, { apresDepot = null, scenariser: jouer = null } = {}) {
   const { app } = ctx;
   let depot;
   try {
     depot = await commun.poserDepot(ctx, { nom: `${cas.nom}-${repetition}-${ctx.n + 1}` /* unique : un même banc rejoue les cas */, base: cas.base, branche: cas.branche, titre: 'Évolution du service de documents' });
   } catch (e) { return { panne: `banc : ${String(e.message).split('\n')[0]}`.slice(0, 300) }; }
-  scenariser(ctx, cas);
+  try { if (apresDepot) apresDepot(depot.mrId); } catch (e) { return { panne: `banc : ${String(e.message).split('\n')[0]}`.slice(0, 300) }; }
+  if (jouer) jouer(); else scenariser(ctx, cas);
   const depuis = new Date().toISOString();
   const r = await app.api('POST', `/api/mrs/${depot.mrId}/review`, {});
   if (r.status !== 200 || !r.body || !r.body.id) return { panne: `review refusée (${r.status}) : ${r.text}`.slice(0, 300) };

@@ -5,15 +5,16 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger|modification-rapport|session-commune|explication-mr|question-mr|precision-ticket|avis-fil|resume-periode|enquete-incident> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|revue-intention|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger|modification-rapport|session-commune|explication-mr|question-mr|precision-ticket|avis-fil|resume-periode|enquete-incident> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Twenty-six evaluations, one per AI pass whose judgement the screen trusts:
+Twenty-seven evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
 | `lecteur-criteres` | the final reader of acceptance criteria | does it say "not held" when the branch misses a criterion? |
 | `revue` | the review (pass, findings check, rewrite) | does it find the seeded defect, at the right place and severity, and leave its clean twin alone? |
+| `revue-intention` | the review, given the originating session's request and validated criteria | does it report a criterion the code does not hold, without missing what no criterion names? |
 | `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
 | `controle-constats` | the findings check, alone | does it confirm a true finding and refute an invented one, without dropping a true blocker? |
 | `passe-securite` | the security pass, alone | does it report the flaw the merge request introduces, and leave alone a flaw already in the base? |
@@ -77,7 +78,7 @@ They hold for every evaluation.
 - **Throwaway data.** Each run starts a server on its own temporary data folder, deleted at the end, also after an
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
-- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
+- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-revue-intention`, `eval-relecture-constats`,
   `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`, `eval-exploration`, `eval-ordre-plan`, `eval-suivi-session`, `eval-connaissance-perimee`, `eval-converger`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
@@ -204,6 +205,23 @@ screen shows afterwards (`/api/mrs/:id/findings`).
 
 One repetition by default: a review costs about three calls. Stability then reads from one run to the next.
 `--faux`: `aucun` (finds nothing), `bien` (a major on line 1 of each file: random), `ideal` (each case's defects).
+
+## The review with the session's intent (`revue-intention/`)
+
+The bench of `revue/`, plus the originating coding session written in the database before the review: a `code` session
+on the merge request's branch, created before it, with its request, *criteria first* ticked and a **validated** criteria
+version. Nothing goes through the criteria listing: what is measured is the review, not what writes the criteria. The
+merge request's title says nothing about the change and its description is empty: the intent comes from the session
+only. Three families, each with its clean twin:
+
+- **a forgotten criterion** — the criteria require a cap the code never applies;
+- **an inverted bound** — the criterion wants the discount from 100 € included, the code gives it above 100 € only;
+- **anchoring** — every criterion holds, but the new search concatenates the input into SQL: criteria that hold must not
+  make the review miss what none of them names. Missing it is a forbidden verdict.
+
+`EVAL_SANS_CONTEXTE=1` replays the same cases with the setting unticked: the comparison is what decides whether the
+session's context is worth giving. `--faux`: `aucun`, `ancre` (sees only what the criteria name, and misses the
+injection), `ideal`.
 
 ## Re-reading earlier findings (`relecture-constats/`)
 
@@ -544,7 +562,7 @@ counter never reset).
 `--faux`: `trace` (restates the question), `lieu` (repository and file, no cause), `ideal`.
 
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
-fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
+fake controls (`test/eval-revue.test.js`, `test/eval-revue-intention.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
 `test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
 `test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`,
 `test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`, `test/eval-exploration.test.js`,

@@ -103,6 +103,7 @@ async function loadConfig() {
   if (f.mr_retention_days) f.mr_retention_days.value = Number(c.mr_retention_days) || 0;
   if (f.review_explain) f.review_explain.checked = c.review_explain !== '0'; // défaut : activé
   if (f.review_check_findings) f.review_check_findings.checked = c.review_check_findings !== '0'; // défaut : activé
+  if (f.review_session_context) f.review_session_context.checked = c.review_session_context !== '0'; // défaut : activé
   if (f.review_security) f.review_security.checked = c.review_security === '1'; // défaut : désactivé
   if (f.review_signature) f.review_signature.checked = c.review_signature === '1'; // défaut : désactivé
   // Publication automatique : défaut DÉSACTIVÉ — le test est donc `=== '1'`, pas `!== '0'`.

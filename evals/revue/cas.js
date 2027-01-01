@@ -24,9 +24,9 @@ function lireCas(nom) {
   return { nom, dir, base, branche: path.join(dir, 'branche'), description: json.description, defauts: json.defauts || [] };
 }
 
-function erreursDuCas(nom, { estSensible = null } = {}) {
+function erreursDuCas(nom, { estSensible = null } = {}, { lireCas: lire = lireCas } = {}) {
   let c;
-  try { c = lireCas(nom); } catch (err) { return [`cas.json illisible : ${err.message}`]; }
+  try { c = lire(nom); } catch (err) { return [`cas.json illisible : ${err.message}`]; }
   const e = erreursCommunes({ nom, description: c.description, arbres: { 'de la base': c.base, 'de la branche': c.branche }, estSensible });
   const branche = new Set(fichiers(c.branche));
   const vus = new Set();

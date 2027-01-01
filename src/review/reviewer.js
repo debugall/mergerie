@@ -26,6 +26,7 @@ const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
 const retouchesIntention = require('./retouches-intention');
+const intentionSession = require('./intention-session');   // la demande et les critères de la session d'origine
 const anciensMod = require('./anciens');   // les constats d'avant que la passe ne signale plus, relus dans le code
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
@@ -309,6 +310,11 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   if (mr.description && String(mr.description).trim()) {
     intentionBlock += `\n\n${t('review.intent.description', { description: nonFiable('description de la MR', mr.description) })}`;
   }
+  // La demande et les critères validés de la session d'origine : une intention à vérifier, pas une preuve.
+  try {
+    const session = intentionSession.bloc(mr, cfg);
+    if (session) { intentionBlock += session; onLog(t('log.review.session-context')); }
+  } catch { /* jamais au prix de la review */ }
 
   let ticketBlock = '';
   if (mr.ticket_jira_text && mr.ticket_jira_text.trim()) {

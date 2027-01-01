@@ -737,7 +737,17 @@ Mergerie la lit, il ne la remplace pas.
 
   L'IA peut donc rouvrir un constat, **jamais le déclarer résolu toute seule**. Aucun appel de plus quand la review a
   des constats à contrôler ; si elle n'en a aucun, un appel, puis un second seulement si un ancien constat est toujours
-  là. Rien de tel sans le contrôle des constats, sur *Régénérer le rapport*, ni pour les constats de la passe sécurité.
+  là. Même chose sur *Régénérer le rapport* : une demande qui dit de retirer un constat ne le fait pas sortir s'il est
+  toujours dans le code. Rien de tel sans le contrôle des constats, ni pour les constats de la passe sécurité.
+- **La demande et les critères de la session d'origine** (Réglages → Merge Request, *Donner à la review la demande et
+  les critères de la session*, coché d'office). Quand la merge request vient d'une session de codage de Mergerie, la
+  review reçoit **la demande tapée** dans cette session et, s'il y en a, ses **critères d'acceptation validés** —
+  comme une intention à vérifier dans le code, jamais comme une preuve. Elle peut alors relever « ce critère n'est pas
+  tenu » ou « cette partie de la demande manque ». La session d'origine est la plus ancienne session de codage sur la
+  branche, créée avant la MR : une session *Corriger* ou Converger, venue après et dont le prompt sort d'une review,
+  n'est jamais prise pour la demande. Un brouillon de critères ne passe pas. **Ce que l'agent de codage a écrit ou
+  affirmé n'est pas transmis** : une review qui lit « j'ai géré le cas vide » glisse vers « c'est géré ». Aucun appel
+  de plus.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
   d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est

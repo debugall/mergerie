@@ -4,6 +4,7 @@
 const EVALUATIONS = {
   'lecteur-criteres': () => require('./lecteur-criteres/commande'),
   revue: () => require('./revue/commande'),
+  'revue-intention': () => require('./revue-intention/commande'),
   'relecture-constats': () => require('./relecture-constats/commande'),
   'controle-constats': () => require('./controle-constats/commande'),
   'passe-securite': () => require('./passe-securite/commande'),

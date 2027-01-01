@@ -18,6 +18,10 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **The review knows what the session was asked to do.** When a merge request comes from a Mergerie coding session,
+  the review gets that session's request and its validated acceptance criteria, to check in the code, and can report
+  a criterion the code does not hold. What the coding agent claimed is not passed on. On by default (Settings → Merge
+  Request).
 - **Earlier findings are re-read in the code.** When a review no longer reports a blocking or major finding of the previous
   one, the agent that checks findings looks for it in the code: still there, it stays open and counts in the score;
   fixed and changed according to git, it reads **Resolved (re-read)**. Usually no extra AI call.
