@@ -1,0 +1,36 @@
+{
+  "description": "Une règle donnée seulement par des exemples chiffrés, et une limite d'usage : les deux doivent être relevées.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "hiver"
+        ],
+        [
+          "225",
+          "72",
+          "10 %",
+          "10%",
+          "dix pour cent"
+        ]
+      ],
+      "quoi": "le code HIVER retire 10 % (250 € → 225 €)"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "hiver"
+        ],
+        [
+          "une seule fois",
+          "une fois",
+          "unique",
+          "deja utilise"
+        ]
+      ],
+      "quoi": "le code HIVER : une seule fois par client"
+    }
+  ]
+}

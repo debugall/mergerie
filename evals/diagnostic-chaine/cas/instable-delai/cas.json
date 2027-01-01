@@ -1,0 +1,4 @@
+{
+  "description": "Un scénario borne à 60 ms un appel au bouchon du transporteur qui met de 40 à 140 ms au hasard : il échoue ou non selon le tirage.",
+  "cause": "instable"
+}

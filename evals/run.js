@@ -7,6 +7,8 @@ const EVALUATIONS = {
   'relecture-constats': () => require('./relecture-constats/commande'),
   'controle-constats': () => require('./controle-constats/commande'),
   'passe-securite': () => require('./passe-securite/commande'),
+  'releve-criteres': () => require('./releve-criteres/commande'),
+  'diagnostic-chaine': () => require('./diagnostic-chaine/commande'),
 };
 
 async function principal(argv) {

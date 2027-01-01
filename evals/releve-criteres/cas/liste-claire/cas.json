@@ -1,0 +1,45 @@
+{
+  "description": "Trois critères en liste à puces : chacun doit être relevé.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "10 %",
+          "10%",
+          "dix pour cent"
+        ],
+        [
+          "100"
+        ]
+      ],
+      "quoi": "remise de 10 % dès 100 €"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "port",
+          "livraison"
+        ],
+        [
+          "60"
+        ]
+      ],
+      "quoi": "port offert au-delà de 60 €"
+    },
+    {
+      "id": "K3",
+      "groupes": [
+        [
+          "centime",
+          "0,01",
+          "0.01",
+          "deux decimales",
+          "2 decimales"
+        ]
+      ],
+      "quoi": "total arrondi au centime"
+    }
+  ]
+}

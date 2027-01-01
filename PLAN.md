@@ -1895,7 +1895,7 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
@@ -1914,7 +1914,14 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   reconnu comme lui) ; la note lit les verdicts enregistrés, un vrai bloquant réfuté est un verdict interdit. **La passe sécurité**
   (`evals/passe-securite/`), seule juge, par le même relais : la review jouée ne trouve rien, la passe tourne comme en
   production (`/security-review`, base imposée en SHA) ; une faille introduite manquée est un verdict interdit, une
-  faille déjà dans la base (zone identique des deux côtés) imputée à la MR est fausse. Les cinq partagent
+  faille déjà dans la base (zone identique des deux côtés) imputée à la MR est fausse. **Le relevé des critères**
+  (`evals/releve-criteres/`) : des tickets aux critères explicites connus (liste, prose, exemples chiffrés, tableau,
+  exclusion, ajout en commentaire) et des demandes trop minces, par la route du relevé de la MR ; un critère
+  explicite oublié est un verdict interdit, une demande mince veut des questions. **Le diagnostic d'un vérificateur
+  rouge** (`evals/diagnostic-chaine/`) : une application et un dépôt de tests séparé dont les scénarios cassent
+  vraiment (la branche, la base, l'environnement, un délai tiré au hasard), un pipeline Vérification → Diagnostic
+  sans Codage (session porteuse, constat en lecture seule), la seule passe de diagnostic relayée ; accuser la
+  branche à tort, ou écrire, est un verdict interdit. Les sept partagent
   `evals/commun/` (le relais compris) (commande, codes de sortie, agent du
   poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des

@@ -1,0 +1,39 @@
+{
+  "description": "Une grille de frais de port donnée en tableau : chaque ligne est un critère.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "5,90",
+          "5.90"
+        ]
+      ],
+      "quoi": "moins de 50 € : 5,90 €"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "2,90",
+          "2.90"
+        ]
+      ],
+      "quoi": "de 50 à 100 € : 2,90 €"
+    },
+    {
+      "id": "K3",
+      "groupes": [
+        [
+          "100"
+        ],
+        [
+          "offert",
+          "gratuit",
+          "aucun frais"
+        ]
+      ],
+      "quoi": "plus de 100 € : port offert"
+    }
+  ]
+}

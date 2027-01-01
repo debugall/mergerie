@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "8/8",
+      "seuil": 0.875,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "7b7bc2ea",
+          "score": "8/8",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "7b7bc2ea",
+          "score": "8/8",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI, par le relais (la seule passe de diagnostic). Deux runs (8 cas × 1) : 8/8 chacun — chaque cause trouvée, aucune branche accusée à tort, rien d'écrit ; les preuves citent le commit, le fichier et la ligne. Seuil = 7/8 (le plus bas, moins une mesure). ~25 500 tokens estimés et ~2 min 40 s par run. Runs faits sur 7b7bc2ea, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "branche",
+      "score": "3/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui accuse toujours la branche : juste sur les trois cas où elle casse, un verdict interdit sur chacun des cinq autres (code 1). Score exact, vérifié par test/eval-diagnostic-chaine.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "environnement",
+      "score": "2/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui accuse toujours l'environnement : juste sur les deux cas d'environnement, faux ailleurs, sans verdict interdit. Score exact, vérifié par test/eval-diagnostic-chaine.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "8/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : la cause plantée de chaque cas. Score exact, vérifié par test/eval-diagnostic-chaine.test.js."
+    }
+  ]
+}

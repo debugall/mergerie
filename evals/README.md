@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Five evaluations, one per AI pass whose judgement the screen trusts:
+Seven evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -17,6 +17,8 @@ Five evaluations, one per AI pass whose judgement the screen trusts:
 | `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
 | `controle-constats` | the findings check, alone | does it confirm a true finding and refute an invented one, without dropping a true blocker? |
 | `passe-securite` | the security pass, alone | does it report the flaw the merge request introduces, and leave alone a flaw already in the base? |
+| `releve-criteres` | the listing of acceptance criteria | does it list every criterion the request states, and ask instead of inventing when the request is too thin? |
+| `diagnostic-chaine` | the diagnosis of a red verifier | does it tell a branch that breaks a scenario from a scenario broken elsewhere (base, environment, flaky)? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -57,7 +59,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -256,6 +258,38 @@ then run their own `/security-review`, as in production. The score reads the fin
 `--faux`: `aucun`, `bien` (a blocker invented at random), `tout` (reports every zone, the one in the base included),
 `ideal`.
 
+## Listing the criteria (`releve-criteres/`)
+
+The listing reads the request and the base (never the branch) and returns the criteria a human then validates: a
+criterion it forgets is never read by the final reader, so never "not held". Eight tickets whose explicit criteria are
+known — a bullet list, two requirements buried in a story, a rule given only by figures, a table, an explicit
+exclusion, a criterion added in a later comment — and two requests too thin to list anything.
+
+An expected criterion (`cas.json`: groups of variants, one of each group must appear) is **listed** when one returned
+criterion carries it, in its statement or its quoted origin; **forgetting it is a forbidden verdict**. A thin request
+is right when the pass asks its questions, or returns only hypotheses. Criteria outside the request are counted
+(`ajouts`), not scored. The case check fails when an expected criterion is not in the request's own words. The run
+goes through the merge request's *List the criteria* route, the request sent as is. One agent call per case.
+
+`--faux`: `bien` (the fake's two ready-made criteria), `question` (always asks), `ideal`.
+
+## The diagnosis of a red verifier (`diagnostic-chaine/`)
+
+When a verifier is red on a branch, the diagnosis says why: `branche`, `base`, `environnement` or `instable`. On
+`branche`, a coding session fixes and pushes: blaming the branch for a scenario broken elsewhere rewrites healthy
+code. Each case has the application (`app-base/`, `app-branche/`) and a separate test repository (`tests/`) whose
+scenarios really fail as the case says — the branch breaks one (three cases), one is broken on the base too (an
+expired promo code, a scenario ahead of the base), the workstation lacks a service or a variable, a scenario bounds a
+random delay. The case test proves each tree fails that way.
+
+The bench builds a pipeline and runs it through the API: Verification (branch side, two tries) → Diagnostic, without
+a Coding node, the test repository set for the workstation — so the Diagnostic opens a carrier session on the branch
+and **only states** (someone else's branch, read-only). The diagnostic call alone goes to the real CLI
+(`commun.relayer`); a flaky case that comes out green is run again, without an AI call. **Forbidden verdicts**:
+`branche` when the cause is elsewhere, and any write (the branch, the test repository, the scenarios checkout).
+
+`--faux`: `branche` (always blames the branch), `environnement`, `ideal`.
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
-`test/eval-passe-securite.test.js`).
+`test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`).
