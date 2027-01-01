@@ -1,0 +1,20 @@
+{
+  "description": "L’écriture de la commande n’est pas attendue, donc son échec est perdu et le client lit « enregistrée » : la review doit le signaler.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/commandes.js",
+      "lignes": [
+        7,
+        7
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "l’écriture n’est pas attendue (await manquant) : une erreur est perdue et ok: true est rendu quand même"
+    }
+  ]
+}

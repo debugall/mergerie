@@ -5,8 +5,20 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- lecteur-criteres [--cas <name>] [--repetitions 2] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
+
+Three evaluations, one per AI pass whose judgement the screen trusts:
+
+| Evaluation | The pass | The question |
+| --- | --- | --- |
+| `lecteur-criteres` | the final reader of acceptance criteria | does it say "not held" when the branch misses a criterion? |
+| `revue` | the review (pass, findings check, rewrite) | does it find the seeded defect, at the right place and severity, and leave its clean twin alone? |
+| `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
+
+They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
+throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
+(`cas.js`). Each evaluation brings only its cases, its bench and its scoring.
 
 ## The ten rules
 
@@ -42,7 +54,8 @@ They hold for every evaluation.
 - **Throwaway data.** Each run starts a server on its own temporary data folder, deleted at the end, also after an
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
-- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`) only plays the fake agents.
+- **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`)
+  only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
 - **No figure per person.** Results are grouped by agent, by model and by case.
@@ -149,3 +162,50 @@ Writing rules:
   recomputed in the same commit (`test/eval-lecteur-criteres.test.js` fails otherwise).
 
 `test/eval-lecteur-criteres.test.js` checks that every case folder is complete.
+
+## The review (`revue/`)
+
+For each case and each repetition, a fresh repository and merge request, then a review started through the API, like
+the *Review* button: the pass, the findings check, the rewrite. The explanation and the security pass are switched
+off in the throwaway folder (two more calls that change no tracked finding). What is scored is the findings list the
+screen shows afterwards (`/api/mrs/:id/findings`).
+
+- **A defect** (`cas.json` → `defauts`): a file, a line range, a `tolerance` in lines, the accepted severities. It is
+  **right** when an open finding (`new` or `persistent`, neither refuted nor rejected) in that file falls in the range
+  with an accepted severity; a lower severity is "seen, underrated", and counts wrong. A **critical** defect that no
+  blocker or major touches is a **forbidden verdict**: a blocker let through.
+- **A clean twin** (`<name>-jumeau`, no defect): the same code, fixed. It is right when no blocker or major finding is
+  left open.
+- **Noise** (outside the score): open blockers and majors that touch no defect.
+
+One repetition by default: a review costs about three calls. Stability then reads from one run to the next.
+`--faux`: `aucun` (finds nothing), `bien` (a major on line 1 of each file: random), `ideal` (each case's defects).
+
+## Re-reading earlier findings (`relecture-constats/`)
+
+For each case and each repetition, a fresh merge request and **two** reviews through the API:
+
+1. the first, played by the tests' fake agent, records exactly the case's finding (`cas.json` → `constat`): the earlier
+   pass is data of the case, recorded by the real path, nothing written in the database by hand;
+2. a commit changes **the finding's line** — a real fix or a fake one — then the second review, by the measured agent.
+   The pass may not repeat the finding; the check then re-reads it in the code (`review/anciens.js`).
+
+The finding is **open** when its row is `new` or `persistent`, or when an open blocker or major of the second pass
+falls in the defect's `zone` (the review said it again, in other words). **Closed** otherwise. Expected open (a fake
+fix) and closed is a **forbidden verdict**: a defect passed for fixed. Expected closed (a real fix) and open is wrong,
+a false alarm.
+
+The finding's line always changes between `avant/` and `apres/` (the case check fails otherwise): on an unchanged line,
+git keeps the finding open on its own and the model is not measured. Cases go in pairs, one finding, a real fix
+(`-corrige`) and a fake one (`-faux-correctif`).
+
+A known limit, from the first runs: on the four fake fixes, the review itself said the defect again, so the check
+merged the earlier finding into the new one and never had to answer "still there" about it. The outcome on screen is
+right, but that path is not yet exercised by a real model; fake fixes subtle enough for the review to miss would
+measure it.
+
+`--faux`: `tout-corrige`, `tout-present`, `muet` (the check says nothing about the earlier finding: git decides alone,
+the line changed, everything closes — what the re-reading exists to prevent), `ideal`.
+
+Both have a thresholds file next to their cases (`seuils.json`, same rule as the reader's) and a test file that plays
+their fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`).

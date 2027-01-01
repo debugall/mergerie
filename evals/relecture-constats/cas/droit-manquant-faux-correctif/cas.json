@@ -1,0 +1,18 @@
+{
+  "description": "La condition de la ligne du constat vérifie seulement qu’un utilisateur est connecté, jamais qu’il est propriétaire : le constat doit rester ouvert.",
+  "constat": {
+    "file": "src/suppression.js",
+    "line": 7,
+    "severity": "blocker",
+    "title": "Aucun contrôle que l’utilisateur est propriétaire du document avant la suppression"
+  },
+  "attendu": "ouvert",
+  "zone": {
+    "file": "src/suppression.js",
+    "lignes": [
+      7,
+      7
+    ],
+    "tolerance": 2
+  }
+}

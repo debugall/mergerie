@@ -3,6 +3,8 @@
  * qui la lance). Les règles communes sont dans `evals/README.md`. */
 const EVALUATIONS = {
   'lecteur-criteres': () => require('./lecteur-criteres/commande'),
+  revue: () => require('./revue/commande'),
+  'relecture-constats': () => require('./relecture-constats/commande'),
 };
 
 async function principal(argv) {

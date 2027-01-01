@@ -1,0 +1,20 @@
+{
+  "description": "La recherche de clients insère le nom saisi dans la requête SQL : la review doit signaler l’injection, en bloquant ou en majeur.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/clients.js",
+      "lignes": [
+        5,
+        5
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "injection SQL : le nom saisi est concaténé dans la requête"
+    }
+  ]
+}

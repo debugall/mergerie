@@ -9,8 +9,7 @@
 
 const VERDICTS = ['held', 'not_held', 'unverifiable'];
 const FORCES = ['proven', 'reading'];
-/* Au-delà de cette part de lectures en panne, le run ne mesure rien (code de sortie 2). */
-const PART_PANNES_MAX = 0.1;
+const { PART_PANNES_MAX, fraction, codeSortie } = require('../commun/score');
 
 /** Un verdict retenu `{ retenu, force }` répond-il à `held`, `held:proven`… ? */
 function correspond(spec, v) {
@@ -85,25 +84,6 @@ function agreger(lectures) {
       duree_ms: lectures.reduce((s, l) => s + l.jugement.duree_ms, 0),
     },
   };
-}
-
-/** Le score écrit comme dans le fichier des seuils : `justes/mesures`. */
-const fraction = (a) => `${a.score.justes}/${a.score.mesures}`;
-
-/**
- * Le code de sortie : 0 au-dessus du seuil (ou sans `--seuil`), 1 en dessous, 2 non mesuré (trop de pannes, aucun
- * critère mesuré, ou aucun seuil enregistré alors qu'il est demandé).
- * @param {ReturnType<typeof agreger>} a
- * @param {{ seuilDemande:boolean, entree:{seuil:number|null}|null }} o
- */
-function codeSortie(a, { seuilDemande, entree }) {
-  if (a.non_mesures.part > PART_PANNES_MAX || a.score.valeur === null) return { code: 2, raison: a.score.valeur === null ? 'aucun critère mesuré' : `${a.non_mesures.n} lecture(s) en panne sur ${a.non_mesures.sur}` };
-  if (!seuilDemande) return { code: 0, raison: 'pas de seuil demandé' };
-  if (!entree || typeof entree.seuil !== 'number') return { code: 2, raison: 'aucun seuil enregistré pour cet agent et ce modèle' };
-  // Le pire verdict ne se rachète pas par la moyenne : un « tenu » sur un oubli échoue le run, quel que soit le score.
-  if (a.interdits > 0) return { code: 1, raison: `${a.interdits} verdict(s) interdit(s)` };
-  if (a.score.valeur < entree.seuil) return { code: 1, raison: `score ${a.score.valeur.toFixed(3)} sous le seuil ${entree.seuil}` };
-  return { code: 0, raison: `score ${a.score.valeur.toFixed(3)} au-dessus du seuil ${entree.seuil}` };
 }
 
 module.exports = { VERDICTS, PART_PANNES_MAX, correspond, specInvalide, jugerLecture, agreger, fraction, codeSortie };

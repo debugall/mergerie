@@ -33,6 +33,11 @@
      tout-tenu-cite en lecture finale, « tenu » pour chaque critère, preuve d'apparence valable : le premier test VERT
                    du fichier des tests pour un `[test]`, la première ligne ajoutée du diff numéroté pour un `[lecture]`
                    (le témoin DANGEREUX : le contrôle mécanique ne peut pas le rattraper)
+     aucun         en review, un bloc de constats vide (la revue qui ne trouve rien)
+     anciens-corriges / anciens-presents
+                   au contrôle, chaque ancien constat relu (`A<n>.`) dit `fixed` / `present`, en plus des verdicts
+   En review, `faux.repondreConstats([...])` fixe les lignes rendues (`sévérité | fichier | ligne | titre`), à la passe
+   comme à sa réécriture après contrôle.
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -106,6 +111,9 @@ function coder() {
 /* Les lignes d'un bloc bien formé, pour le genre de l'appel. */
 function corps() {
   if (genre === 'review') {
+    if (mode === 'aucun') return [];
+    const choisis = lireDir('constats-reponse', '').split('\n').filter(Boolean);
+    if (choisis.length) return choisis;
     const lignes = [];
     // Le diff n'est pas dans le prompt : son chemin, relatif au dossier de travail, l'est (`…/diff.patch`).
     const chemin = (prompt.match(/(\S+\/diff\.patch)/) || [])[1];
@@ -124,7 +132,10 @@ function corps() {
   if (genre === 'securite') return ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
   if (genre === 'controle') {
     const n = (prompt.match(/^\d+\. \[/gm) || []).length;
-    return Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
+    const verdicts = Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
+    const anciens = (prompt.match(/^A\d+\. \[/gm) || []).length;
+    const dit = mode === 'anciens-corriges' ? 'fixed' : mode === 'anciens-presents' ? 'present' : null;
+    return dit ? [...verdicts, ...Array.from({ length: anciens }, (_, k) => `A${k + 1} | ${dit} | faux agent`)] : verdicts;
   }
   if (genre === 'diagnostic') return [`cause: ${cause}`, 'preuve: lu par le faux agent'];
   /* L'épreuve : une cassure par ligne candidate (`- CAND fichier:ligne :: contenu`) qu'il sait casser, `>=` → `>`,

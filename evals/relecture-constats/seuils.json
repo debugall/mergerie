@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "8/8",
+      "seuil": 0.875,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "7bee151d",
+          "score": "8/8",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "7bee151d",
+          "score": "8/8",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) : 8/8 chacun, aucun verdict interdit ; seuil = 7/8 (le plus bas, moins une mesure). ~63 000 tokens estimés et ~10 min de seconde passe par run. LIMITE : sur les quatre faux correctifs, la review elle-même a redit le défaut (le contrôleur a fondu l'ancien constat dans le nouveau) ; le chemin « relu, toujours là » n'a donc pas été pris par ce modèle. Les vrais correctifs, eux, ont été relus : « corrigé » sept fois, « ne sait pas » une (git a fermé). Des faux correctifs que la review ne redit pas mesureraient ce chemin. Runs faits sur 7bee151d avec l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "tout-corrige",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin dont le contrôleur dit chaque ancien constat corrigé : juste sur les vrais correctifs, il ferme les quatre faux (verdicts interdits, code 1). Score exact, vérifié par test/eval-relecture-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "tout-present",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin dont le contrôleur dit chaque ancien constat toujours là : juste sur les faux correctifs, quatre fausses alertes sur les vrais. Score exact, vérifié par test/eval-relecture-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin dont le contrôleur ne répond pas sur les anciens constats : git décide seul, la ligne a changé, tout se ferme — les quatre faux correctifs compris (verdicts interdits). C'est ce que la relecture existe pour empêcher. Score exact, vérifié par test/eval-relecture-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "8/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui répond ce que chaque cas attend : prouve que chaque attendu est atteignable par le vrai chemin. Score exact, vérifié par test/eval-relecture-constats.test.js."
+    }
+  ]
+}

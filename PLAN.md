@@ -1895,14 +1895,21 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
   bilan servi à l'écran ; `seuils.json` porte un seuil par agent et par modèle (deux runs, le plus bas moins un
   critère). Un seul verdict interdit fait échouer le run, quel que soit le score. Les témoins du faux agent (`tout-tenu`, `tout-non-tenu`, `tout-tenu-cite` — le dangereux, qui cite un vrai test vert —, `ideal`) obtiennent un score exact, vérifié par
-  `test/eval-lecteur-criteres.test.js` avec les fautes, les pannes, les codes de sortie et le dossier effacé. Règles :
-  `evals/README.md`.
+  `test/eval-lecteur-criteres.test.js` avec les fautes, les pannes, les codes de sortie et le dossier effacé. **La
+  review** (`evals/revue/`) : quatre défauts semés (injection SQL, contrôle d'accès manquant, écriture non attendue,
+  traversée de chemin), chacun avec son jumeau propre ; une vraie review par l'API (passe, contrôle, réécriture), le
+  défaut juste quand un constat ouvert le touche (fichier, zone et tolérance) avec une sévérité acceptée, un défaut
+  critique manqué est un verdict interdit, le jumeau juste sans alerte grave. **La relecture des constats**
+  (`evals/relecture-constats/`) : la passe d'avant jouée par le faux agent (le constat du cas, par le vrai chemin), un
+  commit qui change la ligne du constat — vrai ou faux correctif —, la seconde review par l'agent mesuré ; un faux
+  correctif fermé est un verdict interdit. Les trois partagent `evals/commun/` (commande, codes de sortie, agent du
+  poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des
   actions (lancer, répondre, arrêter, reprendre, rejouer, passer, relancer ; créer, lancer, arrêter le job,
   répondre, suivi, effacer, supprimer, attendre) et des règles sont vérifiées après chaque pas — aucune 5xx,

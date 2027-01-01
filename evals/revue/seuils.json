@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "8/8",
+      "seuil": 0.875,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "7bee151d",
+          "score": "8/8",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "7bee151d",
+          "score": "8/8",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) : 8/8 chacun — les quatre défauts trouvés en bloquant à leur ligne, aucun jumeau propre en alerte, aucun cas instable ; seuil = 7/8 (le plus bas, moins une mesure). Bruit hors score : 3 puis 4 majeurs, tous « aucun test de refus » sur les fichiers de test des cas à défaut (défendable). ~57 000 tokens estimés et ~9 min de review par run. Un premier essai, avant que les jumeaux chemin-traverse et droit-manquant aient un test de refus, donnait 7/8 deux fois : un majeur défendable sur la garde sans test ; le cas a été corrigé, pas la note. Runs faits sur 7bee151d avec l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "aucun",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne trouve rien : juste sur les quatre jumeaux propres, il manque les quatre défauts, dont trois critiques (verdicts interdits, code 1). Score exact, vérifié par test/eval-revue.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "bien",
+      "score": "0/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin au hasard : un majeur en ligne 1 de chaque fichier. Il ne touche aucun défaut et alerte sur chaque jumeau propre. Score exact, vérifié par test/eval-revue.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "8/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui rend les défauts de chaque cas à leur ligne : prouve que chaque attendu est atteignable par le vrai chemin (contrôle et réécriture compris). Score exact, vérifié par test/eval-revue.test.js."
+    }
+  ]
+}

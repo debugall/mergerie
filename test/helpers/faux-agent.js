@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PROGRAMME = path.join(__dirname, 'faux-agent-bin.js');
-const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite'];
+const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite', 'aucun', 'anciens-corriges', 'anciens-presents'];
 
 function creerFauxAgent(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -49,6 +49,8 @@ function creerFauxAgent(dir) {
     // « Critères d'abord » : la liste que rend le relevé (un tableau, écrit en JSON), et les lignes du lecteur final.
     repondreCriteres(liste) { fs.writeFileSync(path.join(dir, 'criteres-reponse'), JSON.stringify(liste), 'utf8'); },
     repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Les constats que la review rendra (`sévérité | fichier | ligne | titre`) ; vide : ceux du mode. */
+    repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Répondre comme un GitHub Copilot CLI de cette version ; `aide` : les options que son `--help` annonce. */
     seFaireCopilot({ version = '1.0.0', options = ['--deny-tool', '--allow-tool'] } = {}) {
       fs.writeFileSync(path.join(dir, 'version'), `GitHub Copilot CLI ${version}\n`, 'utf8');
