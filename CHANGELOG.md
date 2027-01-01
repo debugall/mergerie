@@ -119,6 +119,9 @@ belongs in the guide (`docs/guide.*.md`).
 - **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
   copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
   the test repository: the declared one is named and linked to the session, read-only.
+- **Pushing after *Update with main* no longer always fails on a branch that existed before the repository was cloned.**
+  The forced push was refused whatever happened; it now goes through, and is still refused when someone else pushed in
+  the meantime.
 - **A session allowed to ask questions now asks when a business value is missing or a test contradicts the request.**
   A rate, a format or a number the request does not give is asked before anything is written, and an existing test
   the request contradicts is no longer changed to make it pass.

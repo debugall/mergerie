@@ -81,8 +81,8 @@ async function rebaserUneFois(ctx, cas, repetition) {
   if (tg.last_error) return { ...mesure, abouti: false, erreur: String(tg.last_error).split('\n')[0].slice(0, 200) };
   if (tg.status !== 'committed') return { panne: `rebase sans issue (statut ${tg.status})` };
   /* L'arbre rebasé, lu dans le dossier de travail du clone, fichier par fichier : ni git (le `.git` est à la portée de
-     l'agent), ni lien suivi. Le bouton « Pousser » n'est pas joué : après ce rebase, git refuse le push forcé
-     (`--force-if-includes`, la branche locale créée depuis la distante) — un défaut de Mergerie, hors de cette mesure. */
+     l'agent), ni lien suivi. Le bouton « Pousser » n'est pas joué : la mesure porte sur le rebase (le push forcé qui
+     suit est prouvé par `e2e-update-base`). */
   const repo = app.db.prepare('SELECT * FROM repo WHERE id = ?').get(pose.repoId);
   const clone = ctx.git.cloneDirFor(app.db.prepare('SELECT * FROM config WHERE id = 1').get(), repo);
   const arbre = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-rebase-arbre-'));

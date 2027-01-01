@@ -1096,6 +1096,11 @@ async function branchDiff(cwd, base) {
   return stdout;
 }
 
+/* La référence a-t-elle un reflog ? (`git reflog exists`, code 0 oui, 1 non.) */
+async function reflogExiste(cwd, ref) {
+  try { await run('git', ['reflog', 'exists', ref], { cwd }); return true; } catch { return false; }
+}
+
 // Pousse la branche vers origin (avec les réglages TLS).
 /* `force` : `--force-with-lease`, JAMAIS `--force`.
  *
@@ -1106,8 +1111,13 @@ async function branchDiff(cwd, base) {
  * `--force-if-includes` (git ≥ 2.30) referme la dernière fenêtre — un fetch fait entre-temps par
  * autre chose que nous rendrait le « lease » périmé sans qu'on ait vu les nouveaux commits. */
 async function pushBranch(cwd, branch, onLog, secrets = [], { force = false } = {}) {
+  /* `--force-if-includes` lit le reflog de la branche de suivi. Une branche déjà présente sur la distante quand le
+     clone a été fait (clone recréé, autre poste, branche d'un collègue) n'en a pas : git refuse alors TOUT push forcé
+     (« remote ref updated since checkout »), et « Pousser » échouait toujours après « Mettre à jour avec … ». Sans
+     reflog, `--force-with-lease` seul : il refuse encore si la distante a bougé depuis notre dernier fetch. */
+  const suivi = force && await reflogExiste(cwd, `refs/remotes/origin/${branch}`);
   const args = force
-    ? ['push', '--force-with-lease', '--force-if-includes', '-u', 'origin', branch]
+    ? ['push', '--force-with-lease', ...(suivi ? ['--force-if-includes'] : []), '-u', 'origin', branch]
     : ['push', '-u', 'origin', branch];
   await run('git', [...gitTlsArgs(), ...args], { cwd, onLog, redactSecrets: secrets });
 }
