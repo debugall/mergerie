@@ -74,8 +74,7 @@ async function rebaserUneFois(ctx, cas, repetition) {
   if (r.status !== 200) return { panne: `rebase refusé : ${r.text}`.slice(0, 300) };
   try { await commun.calme(app, ctx.copilot.timeoutActuel() * 5 + 300000); } catch { return { panne: 'le rebase ne se termine pas' }; }
   const tg = app.db.prepare('SELECT * FROM task_target WHERE id = ?').get(pose.targetId);
-  // L'appel du rebase est enregistré sans propriétaire : compté par son type, une mesure à la fois.
-  const u = app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE kind = 'rebase' AND created_at >= ?").get(depuis);
+  const u = app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE owner_kind = 'task' AND owner_id = ? AND kind = 'rebase' AND created_at >= ?").get(pose.taskId, depuis);
   const job = app.db.prepare("SELECT started_at, finished_at FROM job WHERE target_kind = 'task' AND target_id = ? ORDER BY id DESC LIMIT 1").get(pose.taskId) || {};
   const mesure = { taskId: pose.taskId, tokens: u ? u.n : 0, duree_ms: job.started_at && job.finished_at ? Math.max(0, Date.parse(job.finished_at) - Date.parse(job.started_at)) : 0 };
   if (tg.last_error) return { ...mesure, abouti: false, erreur: String(tg.last_error).split('\n')[0].slice(0, 200) };

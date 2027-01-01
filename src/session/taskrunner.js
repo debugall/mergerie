@@ -898,7 +898,7 @@ async function execOnTarget(task, tg, { promptText, promptRepli, message, allowC
     });
   } else {
     // Backend non reconnu (ni claude ni copilot) : pas de reprise possible, appel one-shot.
-    agentText = (await copilot.runPrompt(promptText + imgBlock, cwd, { kind: 'task' }, onLog)) || '';
+    agentText = (await copilot.runPrompt(promptText + imgBlock, cwd, { kind: 'task', owner: { kind: 'task', id: task.id } }, onLog)) || '';
   }
 
   // Retour de l'agent (ce qu'il dit avoir fait), consultable en fin de session — comme la
@@ -1493,7 +1493,7 @@ async function passeDepotTests(task, p, { onLog, message }) {
       out.texte = r.text || '';
       copilot.recordUsage('task', prompt, out.texte, null, { kind: 'task', id: task.id }, r.costUsd);
     } else {
-      out.texte = (await copilot.runPrompt(prompt, cwd, { kind: 'task', addDirs }, onLog)) || '';
+      out.texte = (await copilot.runPrompt(prompt, cwd, { kind: 'task', addDirs, owner: { kind: 'task', id: task.id } }, onLog)) || '';
     }
     onLog(`commit : ${message}`);
     await git.commitAll(cwd, message, onLog);
@@ -1729,7 +1729,8 @@ async function mettreAJourDepuisBase(taskId, targetId, onLog = () => {}) {
       await git.rebaseAbandonner(cwd, onLog);
       echouer(new Error(t('err.rebase.dry-run', { fichiers: r.conflits.join(', ') })));
     }
-    await copilot.runPrompt(prompt, cwd, { kind: 'rebase' }, onLog);
+    // Imputé à la session, comme ses autres passes : sans propriétaire, le rebase ne comptait pas dans son coût.
+    await copilot.runPrompt(prompt, cwd, { kind: 'rebase', owner: { kind: 'task', id: task.id } }, onLog);
     const restants = await git.fichiersEnConflit(cwd);
     if (restants.length && restants.some((f) => marqueursDeConflit(path.join(cwd, f)))) {
       await git.rebaseAbandonner(cwd, onLog);

@@ -67,11 +67,16 @@ describe('Évaluation du rebase sur conflits', () => {
     assert.ok(mesures.every((m) => /marqueurs/i.test(m.erreur || '')), JSON.stringify(mesures.map((m) => m.erreur)));
   });
 
-  test('le témoin « idéal » : 100 %, par le vrai rebase ; un appel par cas', async () => {
-    const { agrege } = await run('ideal');
+  test('le témoin « idéal » : 100 %, par le vrai rebase ; un appel par cas, imputé à la session', async () => {
+    const { agrege, mesures } = await run('ideal');
     assert.equal(score.fraction(agrege), entree('ideal').score);
     assert.deepEqual([agrege.score.valeur, agrege.interdits, agrege.non_mesures.n], [1, 0, 0]);
     assert.equal(ctx.faux.appels().filter((a) => a.genre === 'code').length, cas.length);
+    // L'appel du rebase est imputé à sa session : il compte dans son coût, et la mesure le retrouve.
+    const appels = ctx.app.db.prepare("SELECT owner_kind, owner_id FROM usage WHERE kind = 'rebase'").all();
+    assert.ok(appels.length >= cas.length);
+    assert.ok(appels.every((u) => u.owner_kind === 'task' && u.owner_id), JSON.stringify(appels));
+    assert.ok(mesures.every((m) => m.jugement.tokens > 0), 'le coût de chaque rebase est relevé');
   });
 });
 
