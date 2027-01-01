@@ -94,12 +94,18 @@ describe('Menu Notes · Période', { skip: dispo ? false : MSG_NAVIGATEUR }, () 
   test('vide au départ, puis construite depuis deux dates : les pushs directs en tête, la MR mergée dessous', async () => {
     await allerPeriode();
     await page.waitForSelector('#periodeCorps .empty-state, #periodeCorps .empty');
+    // Ce que « Construire » va chercher : replié d'office, à un clic.
+    const guide = page.locator('#periodeGuide');
+    assert.equal(await guide.evaluate((g) => g.open), false);
+    await guide.locator('summary').click();
+    assert.match(await guide.innerText(), /Pushs directs[\s\S]*Jira[\s\S]*sans appel IA/);
     await page.fill('#periodeFrom', ISO(Date.now() - 10 * JOUR).slice(0, 10));
     await page.fill('#periodeTo', ISO().slice(0, 10));
     await page.locator('#periodeBuild').click();
     // L'effet : la section des pushs apparaît quand le job est fini — pas un délai.
     await page.waitForSelector('#periodeCorps .notes-periode-push', { timeout: 60000 });
     await waitForJobs(app.api);
+    assert.equal(await guide.evaluate((g) => g.open), true, 'ouvert à la main, il le reste une fois la période construite');
     const pushs = page.locator('#periodeCorps .notes-periode-push .notes-periode-item');
     assert.equal(await pushs.count(), 1, 'le bot est masqué d’office : un seul push visible');
     assert.match(await pushs.first().innerText(), /karim/);

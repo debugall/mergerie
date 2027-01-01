@@ -114,12 +114,13 @@ function renderPeriodeBarre(periodes, d) {
   const hist = (periodes || []).map((p) => `<option value="${p.id}" ${d && p.id === d.id ? 'selected' : ''}>${esc(fmtDate(p.depuis))} → ${esc(fmtDate(p.jusqua))}${p.unseen ? ` · ${esc(tr('notes.periode.history.unseen', { n: p.unseen, count: p.unseen }))}` : ''}</option>`).join('');
   let barre = $('#periodeBarre');
   if (!barre) {
-    box.innerHTML = '<div id="periodeBarre" class="notes-periode-bar"></div><div id="periodeCorps"></div>';
+    box.innerHTML = '<div id="periodeBarre" class="notes-periode-bar"></div><details id="periodeGuide" class="notes-periode-guide"></details><div id="periodeCorps"></div>';
     barre = $('#periodeBarre');
   }
   /* Deux rangées : la FENÊTRE (dates, construire, l'historique à droite), puis les GESTES sur la
      période affichée (recalculer, tout marquer vu, résumer — et « je pars » à part, à droite). */
   const construite = !!(d && d.built_at);
+  renderPeriodeGuide();
   barre.innerHTML = `
     <div class="notes-periode-bar-row">
       <label>${esc(tr('notes.periode.from'))} <input type="date" id="periodeFrom" value="${depuis}" /></label>
@@ -154,6 +155,16 @@ function renderPeriodeBarre(periodes, d) {
     try { await busy(sa, () => api(`/periode/${d.id}/seen`, { method: 'POST', body: { all: true } })); toast(tr('toast.periode-vu')); await chargerPeriode(d.id); }
     catch (err) { toast(explainError(err.message), true); }
   });
+}
+
+/* CE QUE « CONSTRUIRE » VA CHERCHER, à lire avant le clic. Replié d'office ; on ne touche jamais à `open` : ouvert à la
+   main, il le reste quand la barre se redessine. */
+function renderPeriodeGuide() {
+  const g = $('#periodeGuide');
+  if (!g) return;
+  const sources = ['push', 'mr', 'tags', 'team', 'jira'].map((k) => `<li><strong>${esc(tr(`notes.periode.guide.${k}`))}</strong> — ${esc(tr(`notes.periode.guide.${k}.text`))}</li>`).join('');
+  g.innerHTML = `<summary>${esc(tr('notes.periode.guide.title'))}</summary>
+    <p>${esc(tr('notes.periode.guide.intro'))}</p><ul>${sources}</ul><p>${esc(tr('notes.periode.guide.note'))}</p>`;
 }
 
 /* « JE PARS » : l'absence commence maintenant, à la minute — un confort, la présence mesurée sur

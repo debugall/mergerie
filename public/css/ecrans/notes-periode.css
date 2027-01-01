@@ -12,6 +12,10 @@
 .notes-periode-bar select { max-width: 300px; padding-right: 26px; text-overflow: ellipsis; cursor: pointer; }
 .notes-periode-history .ico { width: 14px; height: 14px; }
 .notes-periode-bar-actions { padding-top: 8px; border-top: 1px solid var(--line); }
+.notes-periode-guide { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); font-size: var(--fs-sm); line-height: 1.5; }
+.notes-periode-guide > summary { cursor: pointer; width: fit-content; font-weight: 600; }
+.notes-periode-guide p { margin: 8px 0 0; color: var(--muted); }
+.notes-periode-guide ul { margin: 6px 0 0; padding-left: 18px; }
 .notes-periode-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 6px 0 12px; }
 .notes-periode-head .notes-periode-span { font-size: var(--fs-xl); font-weight: 650; }
 /* Les filtres, sur une ligne : combo de dépôt, segmenté des auteurs, deux pastilles cochables —
