@@ -13,7 +13,7 @@ class Usage extends Error {}
 
 /** Les options communes ; `defauts` : la valeur par défaut des répétitions et du plafond d'appels de l'évaluation. */
 function lireArgs(argv, { repetitions = 2, maxAppels = 40, seuils }) {
-  const o = { cas: [], repetitions, seuil: false, json: null, seuils, agentBin: null, agentArgs: null, donnees: null, faux: null, maxAppels, aide: false };
+  const o = { cas: [], repetitions, seuil: false, json: null, seuils, agentBin: null, agentArgs: null, agentCli: null, donnees: null, faux: null, maxAppels, aide: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const valeur = () => { if (i + 1 >= argv.length) throw new Usage(`${a} attend une valeur`); i += 1; return argv[i]; };
@@ -24,6 +24,7 @@ function lireArgs(argv, { repetitions = 2, maxAppels = 40, seuils }) {
     else if (a === '--seuils') o.seuils = path.resolve(valeur());
     else if (a === '--agent-bin') o.agentBin = valeur();
     else if (a === '--agent-args') o.agentArgs = valeur();
+    else if (a === '--agent-cli') o.agentCli = valeur();
     else if (a === '--donnees') o.donnees = valeur();
     else if (a === '--faux') o.faux = valeur();
     else if (a === '--max-appels') o.maxAppels = Number(valeur());
@@ -54,11 +55,28 @@ function agentDuPoste(donnees) {
     return { bin: c.agent_bin || '', args: c.agent_args || '', timeout_ms: Number(c.agent_timeout_ms) || 0, env: c.agent_env || '', backend: c.agent_backend || 'auto' };
   } catch { return null; } finally { db.close(); }
 }
+/* UN CLI DÉCLARÉ DANS MERGERIE (Réglages → Agents, table `agent_cli`), par son nom : son binaire, ses arguments et son
+   environnement — un modèle local derrière `ANTHROPIC_BASE_URL`, par exemple. Lu en lecture seule ; l'environnement
+   ne passe jamais par la ligne de commande, où `ps` le montrerait. */
+function cliDuPoste(donnees, nom) {
+  const f = path.join(dossierDuPoste(donnees), 'reviewer.db');
+  if (!fs.existsSync(f)) throw new Usage(`--agent-cli : aucune base dans ${dossierDuPoste(donnees)}`);
+  // eslint-disable-next-line global-require
+  const Database = require('better-sqlite3');
+  const db = new Database(f, { readonly: true, fileMustExist: true });
+  try {
+    const c = db.prepare('SELECT * FROM agent_cli WHERE name = ?').get(String(nom));
+    if (!c) throw new Usage(`--agent-cli : aucun CLI nommé « ${nom} » (${db.prepare('SELECT name FROM agent_cli ORDER BY id').all().map((x) => x.name).join(', ') || 'aucun'})`);
+    return { bin: c.bin || '', args: c.args || '', env: c.env || '' };
+  } finally { db.close(); }
+}
+
 /** L'agent à mesurer : celui du poste, ou ce que la ligne de commande remplace. `null` pour le faux agent. */
 function agentAMesurer(o) {
   if (o.faux) return null;
   const poste = agentDuPoste(o.donnees);
-  return { ...(poste || {}), ...(o.agentBin ? { bin: o.agentBin } : {}), ...(o.agentArgs != null ? { args: o.agentArgs } : {}) };
+  const cli = o.agentCli ? cliDuPoste(o.donnees, o.agentCli) : null;
+  return { ...(poste || {}), ...(cli || {}), ...(o.agentBin ? { bin: o.agentBin } : {}), ...(o.agentArgs != null ? { args: o.agentArgs } : {}) };
 }
 
 const commitMergerie = () => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RACINE_MERGERIE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };

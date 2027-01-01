@@ -54,6 +54,11 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     await page.locator(`${carte()} [data-frise-continuer][data-action="criteres"]`).click();
     await page.waitForSelector('#critModal:not([hidden]) .sessions-crit-ligne');
     assert.equal(await page.locator('#critBody .sessions-crit-ligne').count(), 2, 'les deux critères relevés');
+    // Le guide en tête : l'étape, quoi faire (les boutons par leur nom), et que la session attend.
+    const guide = await page.locator('#critBody [data-crit-guide="liste"]').textContent();
+    assert.match(guide, /Valider les critères/);
+    assert.match(guide, /La session attend/);
+    assert.doesNotMatch(guide, /[{}]/);
     assert.equal(await page.locator('#critBody .sessions-crit-ligne[data-cid="C2"] .sessions-crit-hyp').isChecked(), true, 'C2 est une hypothèse');
 
     // Le mode « vérificateur » fait paraître son choix ; corriger un énoncé ; en ajouter un.
@@ -83,11 +88,13 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     await page.locator(`${carte()} [data-crit-open]`).click();
     await page.waitForSelector('#critModal:not([hidden]) #critModifier');
     assert.equal(await page.locator('#critBody .sessions-crit-lu').count(), 3);
+    await page.waitForSelector('#critBody [data-crit-guide="validee"]');
     assert.match(await page.locator('#critBody .sessions-crit-etat').textContent(), /v1/);
 
     // « Vérifier les critères » montre d'abord ce qui va partir ; la consigne se relit dans le prompt.
     await page.locator('#critBody [data-crit-check]').click();
     await page.waitForFunction(() => /C1/.test((document.querySelector('#critPanneau #critPrompt') || {}).textContent || ''));
+    await page.waitForSelector('#critBody [data-crit-guide="envoi-check"]');
     await page.locator('#critConsigne').fill('CONSIGNE-UI');
     await page.waitForFunction(() => /CONSIGNE-UI/.test((document.querySelector('#critPrompt') || {}).textContent || ''));
     assert.equal((await vue()).lecture, null, 'l’aperçu ne lance rien');
@@ -98,6 +105,8 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     assert.match(await page.locator('#critBody .sessions-crit-consigne').textContent(), /CONSIGNE-UI/, 'la consigne se relit à côté du verdict');
     // Dry-run : rien n'a été lu ni exécuté — chaque critère sort « non vérifiable », donc à trancher.
     assert.equal(await page.locator('#critBody .sessions-crit-verdict.is-ouvert').count(), 3);
+    assert.match(await page.locator('#critBody [data-crit-guide="trancher"]').textContent(), /3 critères à trancher/);
+    assert.equal(await page.locator('#critBody .sessions-crit-legende dt').count(), 5, 'les verdicts sont expliqués');
     const c1 = page.locator('#critBody .sessions-crit-verdict[data-cid="C1"]');
     // Un critère à trancher a son formulaire déjà ouvert.
     assert.equal(await c1.locator('.sessions-crit-trancher').evaluate((e) => e.open), true);
@@ -162,6 +171,7 @@ describe('Sessions · critères d’abord, sur la carte', { skip: dispo ? false 
     assert.equal(await page.locator('#aCriteresCheck').count(), 0, 'rien à vérifier sans liste validée');
     await page.locator('#aCriteres').click();
     await page.waitForSelector('#critModal:not([hidden]) #critPanneau [data-crit-releve-go]');
+    await page.waitForSelector('#critBody [data-crit-guide="releve"]');
     await page.waitForFunction(() => /DESCRIPTION-UI/.test((document.querySelector('#critDemande') || {}).value || ''));
     await page.locator('#critDemande').press('End');
     await page.locator('#critDemande').pressSequentially(' AJOUT-UI');

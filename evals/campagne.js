@@ -38,7 +38,7 @@ function lireArgs(argv) {
     else if (a === '--historique') o.historique = path.resolve(v());
     else if (a === '--env') { const [k, ...x] = v().split('='); if (!/^EVAL_[A-Z_]+$/.test(k)) throw new Usage('--env : une variable EVAL_…=valeur'); o.env[k] = x.join('='); }
     else if (a === '--faux') { o.faux = v(); o.passe.push(a, o.faux); }
-    else if (['--agent-bin', '--agent-args', '--donnees', '--cas', '--repetitions'].includes(a)) o.passe.push(a, v());
+    else if (['--agent-bin', '--agent-args', '--agent-cli', '--donnees', '--cas', '--repetitions'].includes(a)) o.passe.push(a, v());
     else if (a === '--garder-worktree') o.garder = true;
     else if (a === '--aide' || a === '-h' || a === '--help') o.aide = true;
     else throw new Usage(`option inconnue : ${a}`);
@@ -55,7 +55,7 @@ const AIDE = `usage : npm run eval:campagne -- (--groupe <${[...Object.keys(GROU
   --max-appels <n>     plafond d'appels à l'agent pour toute la campagne (défaut 300)
   --env EVAL_X=v       une variable pour les runs (ex. EVAL_SANS_CONTEXTE=1)
   --historique <dos.>  un autre dossier d'historique (essais, tests)
-  --agent-bin, --agent-args, --donnees, --faux, --cas, --repetitions : passés à chaque run`;
+  --agent-bin, --agent-args, --agent-cli, --donnees, --faux, --cas, --repetitions : passés à chaque run`;
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
 

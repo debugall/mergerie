@@ -112,6 +112,7 @@ button.tag { font: inherit; font-size: var(--fs-2xs); line-height: 1.5; backgrou
 .verify-probe-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3); margin-bottom: var(--s-2); }
 .verify-probe-score { font-size: var(--fs-lg); font-weight: var(--fw-sem); }
 .verify-probe-info { font-size: var(--fs-xs); margin: 0 0 var(--s-3); }
+.verify-probe-todo { font-size: var(--fs-sm); margin: 0 0 var(--s-3); }
 .verify-probe-estimate { font-weight: var(--fw-sem); }
 .verify-probe-error, .verify-probe-stale { color: var(--amber-text); }
 .verify-probe-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }

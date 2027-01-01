@@ -57,6 +57,12 @@ function actifOu409(p) {
 
 /* Une passe du relevé ou une lecture déjà en file pour ce porteur : un second geste ne la double pas. */
 const occupe = (p) => (p.kind === 'task' ? !!jobs.jobEnCoursPour(p.id) : jobs.jobCriteresPourMr(p.id));
+/* Est-ce un RELEVÉ qui l'occupe ? Le premier d'une session passe par son lancement : tout job y relève tant que rien n'est validé. */
+function releveEnCours(p) {
+  if (p.kind === 'mr') return jobs.jobCriteresPourMr(p.id, 'releve');
+  const j = jobs.jobEnCoursPour(p.id);
+  return !!j && (j.entry.action === 'criteria-releve' || !criteres.validee(p));
+}
 const exigerLibre = (p) => { if (occupe(p)) throw criteres.erreur('session-occupee'); };
 
 /* Un relevé, une lecture : le job de la session, ou celui de la MR. */
@@ -97,6 +103,7 @@ function vue(x) {
     } : null,
     lecture_en_cours: e.validee ? lecture.enCours(e.validee.id) : false,
     occupee: occupe(p),
+    releve_en_cours: releveEnCours(p),
     jira: jiraCriteres.etat(p, { demo: isDemo() }),
     epreuve: pontEpreuve.etat(p),
     ...(p.kind === 'task' ? { task_id: p.id } : { mr_id: p.id }),

@@ -1058,6 +1058,10 @@ gèle la version (qui, quand, empreinte) et la session reprend : le plan (« Pla
 critère, le codage et les tests écrits de la chaîne les reçoivent. Modifier ensuite crée une **nouvelle version** ; la
 précédente reste en vigueur jusqu'à sa validation, et rien n'est relancé.
 
+**La fenêtre dit quoi faire.** En tête, quatre étapes — *relever*, *relire et valider*, *vérifier*, *trancher* — et la
+consigne de l'écran affiché ; les modes de preuve et les verdicts sont expliqués à côté de la liste. Pendant un relevé,
+la liste et les réponses envoyées sont en lecture seule ; s'il échoue, le formulaire revient avec tes réponses.
+
 **Le verdict, par un agent qui n'a pas codé.** La **lecture finale** ne part **jamais d'elle-même** — une boucle de
 convergence pousse plusieurs fois, et un verdict par push serait aussitôt périmé : **Vérifier les critères**, dans le
 menu ⋯ du rapport de la merge request ou dans la fenêtre des critères, la lance quand la branche est prête. Un agent en lecture seule reçoit les critères, le diff et les noms des tests

@@ -116,12 +116,24 @@ function lireSaisie() {
 }
 
 function blocQuestions(s) {
-  return `<div class="sessions-crit-questions"><p>${esc(tr('task.crit.questions.intro'))}</p>
+  return `<div class="sessions-crit-questions">
     ${(s.questions || []).map((q) => `<div class="sessions-crit-question" data-qid="${esc(q.id)}"><p><strong>${esc(q.question)}</strong></p>
       ${q.context ? `<p class="muted">${esc(q.context)}</p>` : ''}
-      ${q.options ? `<select class="sessions-crit-reponse"><option value=""></option>${q.options.map((o) => `<option value="${esc(o.label)}">${esc(o.label)}</option>`).join('')}</select>`
-    : '<textarea class="sessions-crit-reponse" rows="2"></textarea>'}</div>`).join('')}
+      ${q.options ? `<select class="sessions-crit-reponse"><option value=""></option>${q.options.map((o) => `<option value="${esc(o.label)}"${q.answer === o.label ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`
+    : `<textarea class="sessions-crit-reponse" rows="2">${esc(q.answer || '')}</textarea>`}</div>`).join('')}
     <button type="button" class="btn btn-primary" data-crit-answer="${s.id}">${esc(tr('task.crit.btn.answer'))}</button></div>`;
+}
+
+/* LE BROUILLON PENDANT QU'UN JOB TOURNE : en lecture. Le serveur refuserait l'envoi, un relevé va le remplacer, et la
+   relecture toutes les 2 s effacerait ce qu'on y tape. Les réponses envoyées restent lisibles ; si le relevé échoue, le
+   formulaire revient avec elles. */
+function blocOccupe(s, v) {
+  const message = tr(v.releve_en_cours ? 'task.crit.releve-running' : 'err.crit.session-occupee');
+  const questions = s.questions && s.questions.length && !s.criteres.length
+    ? `<div class="sessions-crit-questions">${s.questions.map((q) => `<div class="sessions-crit-question"><p><strong>${esc(q.question)}</strong></p>
+      ${q.answer ? `<p class="sessions-crit-envoyee">${esc(q.answer)}</p>` : ''}</div>`).join('')}</div>` : '';
+  return `<p class="muted sessions-crit-occupe" role="status">${esc(message)}</p>${questions}
+    ${s.criteres.length ? `<ol class="sessions-crit-liste">${s.criteres.map((c) => ligneLecture(c, v)).join('')}</ol>` : ''}`;
 }
 
 function blocEdition(s, v, { depuisValidee = false } = {}) {
@@ -129,6 +141,7 @@ function blocEdition(s, v, { depuisValidee = false } = {}) {
   const erreur = s.pass_error ? `<p class="sessions-crit-alerte">${svgIco('alert')} ${esc(tr('task.crit.pass-error'))}</p>` : '';
   const hyp = liste.some((c) => c.hypothesis) ? `<p class="field-note">${esc(tr('task.crit.hypothesis-note'))}</p>` : '';
   return `${erreur}${depuisValidee ? `<p class="field-note">${esc(tr('task.crit.new-version-note', { version: s.version }))}</p>` : ''}
+    ${legendePreuves()}
     <ol class="sessions-crit-liste" id="critListe">${liste.map((c) => ligneEdition(c, v)).join('')}</ol>${hyp}
     <p><button type="button" class="btn btn-sm" id="critAjouter"${liste.length >= v.max ? ' disabled' : ''}>${svgIco('plus')}${esc(tr('task.crit.btn.add'))}</button>
       <span class="muted">${esc(tr('task.crit.max', { max: v.max }))}</span></p>
@@ -201,7 +214,7 @@ function blocVerdict(v) {
   const jira = j.key && j.configured && etat === 'fresh'
     ? `<button type="button" class="btn btn-sm" data-crit-jira="verdict" title="${esc(tr('task.crit.jira.budget'))}">${esc(tr(j.verdict_commentaire ? 'task.crit.jira.verdict-update' : 'task.crit.jira.verdict', { key: j.key }))}</button>` : '';
   return `<section class="sessions-crit-section"><h4>${esc(tr('task.crit.verdict.title'))}</h4>
-    <p class="muted">${esc(entete)}</p>${l && l.consigne ? `<p class="sessions-crit-consigne"><span class="muted">${esc(tr('task.crit.lecture.consigne'))}</span> ${esc(l.consigne)}</p>` : ''}${resume}${lignes}
+    <p class="muted">${esc(entete)}</p>${l && l.consigne ? `<p class="sessions-crit-consigne"><span class="muted">${esc(tr('task.crit.lecture.consigne'))}</span> ${esc(l.consigne)}</p>` : ''}${resume}${lignes ? legendeVerdicts() : ''}${lignes}
     <div class="sessions-crit-actions"><button type="button" class="btn btn-sm${etat === 'absent' || etat === 'stale' ? ' btn-primary' : ''}" data-crit-check="1" title="${esc(tr('task.crit.btn.check-title'))}"${occupe ? ' disabled' : ''}>${svgIco('clipboard-check')}${esc(tr(occupe ? 'task.crit.lecture.running' : 'task.crit.btn.check'))}</button>${epreuve}${probes}${jira}</div></section>`;
 }
 
@@ -251,6 +264,48 @@ async function chargerApercu() {
 }
 const apercuPlusTard = () => { clearTimeout(critApercuMinuteur); critApercuMinuteur = setTimeout(chargerApercu, 350); };
 
+/* LE GUIDE, EN TÊTE DE LA FENÊTRE : où on en est (quatre étapes) et ce qu'il y a à faire ICI. Une seule consigne à la fois,
+   celle de l'état affiché ; les noms de boutons sont lus dans leurs propres libellés. */
+function guideCriteres(v) {
+  const b = v.brouillon; const s = v.validee; const l = v.lecture;
+  const aRelire = b && (!s || b.version > s.version);
+  const lit = v.lecture_en_cours || (l && ['queued', 'running'].includes(l.statut));
+  if (v.releve_en_cours) return { etape: 1, cle: 'releve-cours' };
+  if (lit) return { etape: 3, cle: 'check-cours' };
+  if (v.occupee) return { etape: aRelire ? 2 : 3, cle: 'occupe' };
+  if (critPanneau && critPanneau.quoi === 'check') return { etape: 3, cle: 'envoi-check' };
+  if (critPanneau) return { etape: 1, cle: s || b ? 'releve-encore' : 'releve' };
+  if (aRelire) {
+    if (b.questions && b.questions.length && !b.criteres.length) return { etape: 1, cle: 'questions' };
+    return { etape: 2, cle: b.criteres.length ? 'liste' : 'liste-vide', suite: v.task_id && !s ? 'liste-session' : null };
+  }
+  if (!s) return null;
+  if (critEdition) return { etape: 2, cle: 'edition' };
+  if (!l) return { etape: 3, cle: 'validee' };
+  if (l.statut !== 'done') return { etape: 3, cle: 'check-echec' };
+  if (l.stale) return { etape: 3, cle: 'perime' };
+  const n = v.bilan ? v.bilan.ouverts : 0;
+  return n ? { etape: 4, cle: 'trancher', n } : { etape: 5, cle: 'fini' };
+}
+function blocGuide(v) {
+  const g = guideCriteres(v);
+  if (!g) return '';
+  const noms = {
+    go: tr('task.crit.panel.releve-go'), cancel: tr('ui.cancel'), answer: tr('task.crit.btn.answer'), validate: tr('task.crit.btn.validate'),
+    other: tr('task.crit.feedback.title'), add: tr('task.crit.btn.add'), saveVersion: tr('task.crit.btn.save-version'), check: tr('task.crit.btn.check'),
+    checkGo: tr('task.crit.panel.check-go'), n: g.n || 0, count: g.n || 0,
+  };
+  const etapes = [1, 2, 3, 4].map((i) => `<li class="${i < g.etape ? 'is-faite' : i === g.etape ? 'is-ici' : ''}"${i === g.etape ? ' aria-current="step"' : ''}><span>${i < g.etape ? svgIco('check') : i}</span>${esc(tr(`task.crit.guide.step.${i}`))}</li>`).join('');
+  return `<div class="sessions-crit-guide" data-crit-guide="${g.cle}"><ol aria-label="${esc(tr('task.crit.guide.steps'))}">${etapes}</ol>
+    <p><strong>${esc(tr('task.crit.guide.todo'))}</strong> ${esc(tr(`task.crit.guide.${g.cle}`, noms))}${g.suite ? ` ${esc(tr(`task.crit.guide.${g.suite}`))}` : ''}</p></div>`;
+}
+/* Les mots de l'écran, expliqués là où on en a besoin : les modes de preuve à la relecture, les verdicts à la décision. */
+const legendeCrit = (titre, lignes) => `<div class="sessions-crit-legende"><p>${esc(tr(titre))}</p><dl>${lignes.map(([mot, cle]) => `<dt>${esc(tr(mot))}</dt><dd>${esc(tr(cle))}</dd>`).join('')}</dl></div>`;
+const legendePreuves = () => legendeCrit('task.crit.guide.preuves', MODES_CRIT.map((m) => [`task.crit.mode.${m}`, `task.crit.guide.preuve.${m}`]));
+const legendeVerdicts = () => legendeCrit('task.crit.guide.verdicts', [
+  ...['held-proven', 'held-reading', 'not_held', 'unverifiable'].map((x) => [`task.crit.verdict.${x}`, `task.crit.guide.verdict.${x}`]),
+  ['task.crit.decision.dropped', 'task.crit.guide.verdict.dropped']]);
+
 function rendreCriteres() {
   const v = critVue;
   const b = v.brouillon;
@@ -263,17 +318,17 @@ function rendreCriteres() {
   if (v.occupee && !s && !b) parts.push(`<p class="muted">${esc(tr('task.crit.releve-running'))}</p>`);
   // Une MR sans liste : le relevé, d'emblée, avec ce qui va partir.
   if (!s && !b && !v.occupee && v.mr_id) {
-    parts.push(`<p class="muted">${esc(tr('task.crit.mr-empty'))}</p>`);
     if (!critPanneau) critPanneau = { quoi: 'releve' };
   }
+  parts.unshift(blocGuide(v));
   const panneau = blocPanneau(v);
   if (panneau) parts.push(panneau);
   if (v.demande_changee) {
-    parts.push(`<p class="sessions-crit-alerte">${svgIco('alert')} ${esc(tr('task.crit.demand-changed'))} <button type="button" class="btn btn-sm" data-crit-releve="1">${esc(tr('task.crit.btn.releve'))}</button></p>`);
+    parts.push(`<p class="sessions-crit-alerte">${svgIco('alert')} ${esc(tr('task.crit.demand-changed'))} <button type="button" class="btn btn-sm" data-crit-releve="1"${v.occupee ? ' disabled' : ''}>${esc(tr('task.crit.btn.releve'))}</button></p>`);
   }
   if (b && (!s || b.version > s.version)) {
     parts.push(`<p class="sessions-crit-etat"><span class="tag needs-input">${esc(tr('task.crit.state.draft', { version: b.version }))}</span>${s ? ` <span class="muted">${esc(tr('task.crit.state.still-valid', { version: s.version }))}</span>` : ''}</p>`);
-    parts.push(b.questions && b.questions.length && !b.criteres.length ? blocQuestions(b) : blocEdition(b, v));
+    parts.push(v.occupee ? blocOccupe(b, v) : b.questions && b.questions.length && !b.criteres.length ? blocQuestions(b) : blocEdition(b, v));
   } else if (s && critEdition) {
     parts.push(blocEdition(s, v, { depuisValidee: true }));
   } else if (s) {
@@ -380,7 +435,9 @@ document.addEventListener('click', (e) => {
     const reponses = $$('#critBody .sessions-crit-question').map((q) => ({ id: q.dataset.qid, answer: q.querySelector('.sessions-crit-reponse').value }));
     critEnvoyer(b, async () => {
       await avecConfigAgent((accord) => api(`${base}/${b.dataset.critAnswer}/answer`, { method: 'POST', body: { reponses, ...accord } }));
-      toast(tr('task.crit.toast.answered')); await rechargerCriteres();
+      toast(tr('task.crit.toast.answered'));
+      if (typeof refreshStatus === 'function') refreshStatus();
+      await rechargerCriteres();
     });
   } else if (b.dataset.critCheck) {
     ouvrirPanneau({ quoi: 'check' });

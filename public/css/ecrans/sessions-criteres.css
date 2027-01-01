@@ -24,6 +24,7 @@
 .sessions-crit-retours textarea, .sessions-crit-raison, .sessions-crit-question textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font: inherit; }
 .sessions-crit-question select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 6px; font: inherit; }
 .sessions-crit-question { margin-bottom: var(--s-3); }
+.sessions-crit-envoyee { margin: var(--s-2) 0 0; padding-left: var(--s-3); border-left: 3px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sessions-crit-section { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .sessions-crit-section h4 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); }
 .sessions-crit-resume { font-weight: var(--fw-sem); }
@@ -43,3 +44,17 @@
 .sessions-crit-prompt { margin-top: var(--s-2); font-size: var(--fs-sm); }
 .sessions-crit-prompt-texte { max-height: 260px; overflow: auto; margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }
 .sessions-crit-consigne { margin: var(--s-2) 0; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line); background: var(--panel2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Le guide (les quatre étapes, ce qu'il y a à faire) et les légendes. */
+.sessions-crit-guide { margin: 0 0 var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); font-size: var(--fs-sm); }
+.sessions-crit-guide ol { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0 0 var(--s-2); padding: 0; list-style: none; color: var(--muted-text); }
+.sessions-crit-guide li { display: inline-flex; gap: 6px; align-items: center; }
+.sessions-crit-guide li > span { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 50%; font-size: var(--fs-xs); }
+.sessions-crit-guide li > span svg { width: 12px; height: 12px; }
+.sessions-crit-guide li.is-ici { color: var(--text); font-weight: var(--fw-sem); }
+.sessions-crit-guide li.is-ici > span { border-color: var(--accent); color: var(--accent); }
+.sessions-crit-guide p { margin: 0; }
+.sessions-crit-legende { margin: var(--s-2) 0; font-size: var(--fs-xs); color: var(--muted-text); }
+.sessions-crit-legende p { margin: 0 0 4px; font-weight: var(--fw-sem); }
+.sessions-crit-legende dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--s-3); margin: 0; }
+.sessions-crit-legende dt { color: var(--text); }
+.sessions-crit-legende dd { margin: 0; }

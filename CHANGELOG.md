@@ -18,6 +18,9 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **The acceptance criteria window says what to do.** At each screen it shows the step you are at — list, review, check,
+  settle — and the next action, and explains the proof modes and the verdicts. The verifier probe's detail also says
+  what to do with an undetected break.
 - **Evaluation campaigns and comparison.** `npm run eval:campagne` plays a group of evaluations several times on the
   working tree or on any earlier version, and keeps one line per run — score, recall, false alarms, forbidden
   verdicts, variability, cost — in `evals/historique/`; `npm run eval:comparer` says whether one version, prompt or
@@ -140,6 +143,9 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **Answering the questions on acceptance criteria no longer leaves the form open.** Once the answer is sent, the window
+  shows it read-only with the pass in progress, instead of the same questions and button. If the pass fails, the
+  form comes back with your answers.
 - **An AI merge proposal can no longer carry protocol text into your file.** When the AI left one conflict's block
   unclosed, its proposal swallowed the next block, secret marker included, and accepting it wrote that into the
   repository. Such a block is now unreadable and the conflict stays unresolved.

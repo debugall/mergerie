@@ -1016,6 +1016,10 @@ be validated. **Validate the criteria** freezes the version (who, when, fingerpr
 (“Plan first”) takes them criterion by criterion, the coding and the chain's written tests receive them. Editing them
 afterwards creates a **new version**; the previous one stays in force until it is validated, and nothing is rerun.
 
+**The window says what to do.** At the top, four steps — *list*, *review and validate*, *check*, *settle* — and the
+action for the current screen; proof modes and verdicts are explained next to the list. While a listing runs, the list
+and the answers you sent are read-only; if it fails, the form comes back with your answers.
+
 **The verdict, from an agent that did not code.** The **final reading** **never starts on its own** — a convergence
 loop pushes several times, and a verdict per push would be stale at once: **Check the criteria**, in the ⋯ menu of the
 merge request's report or in the criteria window, runs it when the branch is ready. A read-only agent receives the criteria, the diff and the names of the

@@ -23,6 +23,7 @@ function aide(e) {
   --seuils <fichier>   un autre fichier des seuils que seuils.json (essais, tests)
   --agent-bin <bin>    un autre CLI que celui du poste
   --agent-args "<a>"   d'autres arguments (par exemple « --model … »)
+  --agent-cli <nom>    un CLI déclaré dans Mergerie (Réglages → Agents) : binaire, arguments, environnement
   --donnees <dossier>  le dossier de données dont lire la configuration de l'agent
   --faux <scénario>    le faux agent des tests (${e.aideFaux}), gratuit
   --max-appels <n>     plafond d'appels à l'agent (défaut ${e.maxAppels})

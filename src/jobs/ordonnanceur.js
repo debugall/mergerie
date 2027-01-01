@@ -288,9 +288,9 @@ function startCriteresMrJob(mrId, action, opts = {}) {
   setImmediate(pump);
   return db.prepare('SELECT * FROM job WHERE id = ?').get(jobId);
 }
-/* Un job de critères (actif ou en file) porte-t-il déjà cette MR ? Un second geste ne le double pas. */
-function jobCriteresPourMr(mrId) {
-  const porte = (e) => e && e.kind === 'criteria' && Number(e.mrId) === Number(mrId);
+/* Un job de critères (actif ou en file) porte-t-il déjà cette MR ? Un second geste ne le double pas. `action` : ce job-là seulement. */
+function jobCriteresPourMr(mrId, action = null) {
+  const porte = (e) => e && e.kind === 'criteria' && Number(e.mrId) === Number(mrId) && (!action || e.action === action);
   for (const a of active.values()) if (porte(a.entry)) return true;
   return queue.some(porte);
 }

@@ -105,6 +105,7 @@ async function ouvrirDetailEpreuve(probeId) {
       ${enCours ? `<span class="tag verify none" data-probe-running>${esc(tr(`probe.status.${p.status}`))}</span>` : ''}
     </div>
     <p class="muted verify-probe-info">${esc(tr('probe.detail.info'))}</p>
+    ${!enCours && v.items.some((x) => x.outcome === 'undetected' && !x.dismissal) ? `<p class="verify-probe-todo">${esc(tr('probe.detail.todo'))}</p>` : ''}
     ${avis}
     <ul class="verify-probe-list">${v.items.map(itemEpreuveHtml).join('') || `<li class="muted">${esc(tr(enCours ? 'probe.detail.waiting' : 'probe.detail.empty'))}</li>`}</ul>`;
   if (enCours) epreuveSuivi = setTimeout(() => { if (!modal.hidden) ouvrirDetailEpreuve(probeId); }, 2000);
