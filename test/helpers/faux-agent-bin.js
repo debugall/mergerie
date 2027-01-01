@@ -237,7 +237,12 @@ function sortiePlan() {
 
 function sortieBien() {
   if (genre === 'plan') return sortiePlan();
-  if (genre === 'code') { coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).'; }
+  if (genre === 'code') {
+    // `texte-reponse` (`faux.repondreTexte`) : la réponse écrite, telle quelle (une exploration, une question).
+    const texte = lireDir('texte-reponse', '');
+    if (texte) return texte;
+    coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).';
+  }
   if (genre === 'merge') return blocMerge();
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
   if (genre === 'diagnostic' && cause === 'branche') coder();

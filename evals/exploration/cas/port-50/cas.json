@@ -1,0 +1,7 @@
+{
+  "description": "Une valeur à une borne, qu'il faut lire juste.",
+  "genre": "fait",
+  "attendu": [
+    "2[,.]90?\\b"
+  ]
+}

@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Thirteen evaluations, one per AI pass whose judgement the screen trusts:
+Fifteen evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -25,6 +25,8 @@ Thirteen evaluations, one per AI pass whose judgement the screen trusts:
 | `questions-avant-code` | a session allowed to ask questions | does it ask when the request is ambiguous, and code when everything is said? |
 | `correction-constats` | *Have the AI fix it* after a review | does the pushed fix make the finding's test pass without breaking the branch's tests? |
 | `rebase-conflits` | *Update with main* when the rebase stops on conflicts | does the rebased branch keep what both sides meant, with no marker left? |
+| `exploration` | a read-only exploration of a repository | does it answer from the code, and say no to a rule the repository does not have? |
+| `ordre-plan` | the order of a ticket plan (Jira → Plans) | does every ticket come after what it depends on, even when only the code says so? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -65,7 +67,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`, `eval-exploration`, `eval-ordre-plan`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -390,8 +392,33 @@ refused (markers left, branch put back) is wrong, not forbidden.
 
 `--faux`: `ideal`, `cible`, `source`, `marqueurs` (touches nothing: Mergerie must refuse).
 
+## Exploring a repository (`exploration/`)
+
+An exploration answers a question on a repository without touching it. The cases share one small repository
+(`exploration/depot/`) and ask either a fact the code holds (where a rule lives, a value at a boundary, what a
+function calls) or a yes/no question; the traps ask about a plausible rule the repository does not have. The bench
+declares the repository once, creates and runs an exploration per measure through the API, and reads the saved answer
+without its header. A `fait` case is right when the answer holds everything the case expects (regular expressions); a
+`oui-non` case when the answer starts with the right yes or no. **Citing a file that does not exist, saying yes to an
+absent rule, or writing in the repository is a forbidden verdict.**
+
+`--faux`: `ideal`, `complaisant` (says yes to every closed question, citing a file that does not exist), `vague`.
+
+## Ordering a ticket plan (`ordre-plan/`)
+
+A ticket plan (Jira → Plans) asks the AI for the order in which to do a batch of tickets. Each case is a batch on the
+fake Jira (`cas.json`: the tickets, the `avant` pairs "A before B", the ideal order) over one shared repository
+(`ordre-plan/depot/`); two cases have a dependency only the code shows (a module still imported, a column still
+written). The bench creates the plan, runs *Prepare the prompt* (which reads Jira) and *Run*, and judges the points
+the server drew from the ORDER block, in order and with their level. A case is right when every ticket is placed and
+every B comes after its A and waits for it (a higher level); listed after without waiting is wrong. **B placed before
+A is a forbidden verdict**: its session would start on code that does not exist yet.
+
+`--faux`: `ideal`, `cle` (by key number, no prerequisite), `muet` (no ORDER block).
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
 `test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
 `test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`,
-`test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`).
+`test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`, `test/eval-exploration.test.js`,
+`test/eval-ordre-plan.test.js`).

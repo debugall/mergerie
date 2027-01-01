@@ -38,7 +38,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
   model, on eleven fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
   recorded for that agent and model. A single "held" on a forgotten criterion fails the run, whatever the score.
-  Twelve more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
+  Fourteen more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
   severity, and leave its clean twin alone?), **re-reading earlier findings** (`relecture-constats`: does a blocker
   stay open behind a fake fix, and close behind a real one?), **the findings check** (`controle-constats`: does it
   confirm a true finding and refute an invented one, without dropping a true blocker?), **the security pass**
@@ -50,8 +50,10 @@ belongs in the guide (`docs/guide.*.md`).
   show the hole the merge request's tests leave?), **writing tests** (`ecriture-tests`: do the tests written pass on
   correct code and fail when it breaks?) **asking before coding** (`questions-avant-code`: does a session ask when
   the request is ambiguous, and code when everything is said?), **fixing review findings** (`correction-constats`: does
-  the fix make the finding's test pass without breaking the branch's tests?) and **rebasing on conflicts**
-  (`rebase-conflits`: does the rebased branch keep what both sides meant?).
+  the fix make the finding's test pass without breaking the branch's tests?), **rebasing on conflicts**
+  (`rebase-conflits`: does the rebased branch keep what both sides meant?), **exploring a repository**
+  (`exploration`: does it answer from the code, and say no to a rule the repository does not have?) and **ordering a
+  ticket plan** (`ordre-plan`: does every ticket come after what it depends on?).
   Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
@@ -119,7 +121,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
   copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
   the test repository: the declared one is named and linked to the session, read-only.
-- **The AI's conflict resolution during *Update with main* now counts in the session's cost.**
+- **The AI's conflict resolution during *Update with main* now counts in the session's cost**, as do explorations,
+  free questions and sessions run with an agent that cannot resume a conversation.
 - ***Have the AI fix it* and each Converge pass now receive the list of open findings, not only the review's text.**
   A report whose prose left a finding out no longer gives a blind fix; findings rejected by hand stay out of the list.
 - **Pushing after *Update with main* no longer always fails on a branch that existed before the repository was cloned.**

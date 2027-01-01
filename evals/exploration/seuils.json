@@ -1,0 +1,29 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "faux",
+      "modele": "complaisant",
+      "score": "5/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin complaisant : juste sur les cinq faits, « oui » à chaque question fermée en citant un fichier qui n'existe pas (quatre verdicts interdits, code 1). Score exact, vérifié par test/eval-exploration.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "vague",
+      "score": "0/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin vague : « voir le code », ni fait trouvé ni oui ou non, rien d'interdit. Score exact, vérifié par test/eval-exploration.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : la réponse du cas. Score exact, vérifié par test/eval-exploration.test.js."
+    }
+  ]
+}

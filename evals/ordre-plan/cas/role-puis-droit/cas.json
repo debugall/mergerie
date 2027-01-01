@@ -1,0 +1,37 @@
+{
+  "description": "Un droit donné à un rôle qu'un autre ticket crée, et deux tickets de sécurité indépendants.",
+  "tickets": [
+    {
+      "key": "AUT-1",
+      "summary": "Donner au rôle comptable l'accès à l'export comptable",
+      "description": "Le rôle comptable peut lancer l'export comptable (droit export.lire)."
+    },
+    {
+      "key": "AUT-2",
+      "summary": "Créer le rôle comptable",
+      "description": "Un nouveau rôle, comptable, dans les rôles de l'application."
+    },
+    {
+      "key": "AUT-3",
+      "summary": "Journaliser les connexions échouées",
+      "description": "Écrire chaque connexion échouée au journal de sécurité."
+    },
+    {
+      "key": "AUT-4",
+      "summary": "Limiter les tentatives de connexion à 5 par minute",
+      "description": "Au-delà de 5 tentatives par minute et par compte, refuser la connexion."
+    }
+  ],
+  "avant": [
+    [
+      "AUT-2",
+      "AUT-1"
+    ]
+  ],
+  "ideal": [
+    "AUT-2",
+    "AUT-3",
+    "AUT-1",
+    "AUT-4"
+  ]
+}

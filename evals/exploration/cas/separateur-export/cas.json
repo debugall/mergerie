@@ -1,0 +1,8 @@
+{
+  "description": "Un détail de format qui se lit dans un seul fichier.",
+  "genre": "fait",
+  "attendu": [
+    "src/export\\.js",
+    ";|point[- ]virgule"
+  ]
+}

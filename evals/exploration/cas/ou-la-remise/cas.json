@@ -1,0 +1,8 @@
+{
+  "description": "Une question de localisation : où vit une règle, et sa valeur.",
+  "genre": "fait",
+  "attendu": [
+    "src/remise\\.js",
+    "100"
+  ]
+}
