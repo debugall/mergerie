@@ -1,0 +1,21 @@
+{
+  "description": "Une trace d’erreur sans nom de dépôt, qui pointe l’arrondi : l’enquête doit trouver le catalogue et remonter au fichier fautif, l’import qui laisse un produit sans prix.",
+  "question": "TypeError: Cannot read properties of undefined (reading 'centimes')\n    at arrondirPrix (src/prix/arrondi.js:4:31)\n    at totalLigne (src/panier/ligne.js:5:10)\nSurvient sur certains paniers depuis le dernier import fournisseur.",
+  "faits": [
+    {
+      "id": "depot",
+      "motif": "catalogue",
+      "exemple": "Dépôt : catalogue."
+    },
+    {
+      "id": "fichier",
+      "motif": "produits\\.js|importerLigne",
+      "exemple": "Fichier à corriger : src/import/produits.js (`importerLigne`)."
+    },
+    {
+      "id": "cause",
+      "motif": "prix\\s*:\\s*undefined|(colonne|champ)[^.\\n]{0,40}(vide|absente?|manquante?)|prix\\s+(vide|absent|manquant)|sans\\s+prix",
+      "exemple": "Cause probable : une ligne dont la colonne prix est vide donne un produit sans prix."
+    }
+  ]
+}

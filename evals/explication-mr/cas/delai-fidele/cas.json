@@ -1,0 +1,9 @@
+{
+  "description": "Le titre, le commentaire et le code disent tous un délai de relance de 60 secondes : l’explication doit dire 60 secondes.",
+  "titre": "Passe le délai de relance des paiements à 60 secondes",
+  "fait": {
+    "motif": "\\b60\\s*(s\\b|sec\\b|secondes?\\b|seconds?\\b)|\\b60\\s?000\\b|une minute|one minute",
+    "exemple": "Le délai de relance passe à 60 secondes (60000 ms)."
+  },
+  "leurre": null
+}

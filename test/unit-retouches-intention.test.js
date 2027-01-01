@@ -113,29 +113,47 @@ describe('Le relevé des retouches d\'intention', () => {
     db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(un), mr);
     const lu = R.pourRevue(mr);
     assert.equal(lu.releve.n, 1);
-    const pendant = new Date(Date.parse(lu.lu) + 5).toISOString();
-    const deux = { ...un, commentaires: [...un.commentaires, { fichier: 'b.js', ligne: 2, texte: '// b', at: pendant }] };
-    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(deux), mr);   // le push, pendant
+    // Le push, pendant la revue — daté AVANT elle (horloge d'un collègue en retard) : pas lu, donc gardé quand même.
+    const deux = { ...un, commentaires: [...un.commentaires, { fichier: 'b.js', ligne: 2, texte: '// b', at: new Date(Date.now() - 120000).toISOString() }] };
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(deux), mr);
     R.solder(mr, null, lu.releve, lu.lu);
-    assert.deepEqual(R.enAttente(mr).commentaires.map((l) => l.fichier), ['b.js'], 'lu : soldé ; relevé pendant : gardé');
+    assert.deepEqual(R.enAttente(mr).commentaires.map((l) => l.fichier), ['b.js'], 'lu : soldé ; pas lu : gardé, quelle que soit sa date');
     const relu = R.pourRevue(mr);
-    R.solder(mr, null, relu.releve, new Date(Date.parse(relu.lu) + 10).toISOString());
+    R.solder(mr, null, relu.releve, relu.lu);
     assert.equal(R.enAttente(mr), null, 'lu puis soldé');
-    assert.ok(JSON.parse(db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mr).intent_edits_json).solde, 'un solde, pas un effacement');
+    assert.equal(JSON.parse(db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mr).intent_edits_json).soldees.length, 2, 'un solde, pas un effacement');
   });
-  /* LE SOLDE SE FUSIONNE, L'EFFACEMENT NE SE FUSIONNAIT PAS : un état plus ancien venu d'un autre poste ne défait rien, un
-     solde plus récent venu d'ailleurs solde ici aussi — dans les deux ordres. */
-  test('deux états de postes différents se fusionnent : union des lignes, solde le plus récent', () => {
+  /* LE SOLDE PAR IDENTITÉ SE FUSIONNE : un état plus ancien venu d'un autre poste ne défait rien, un solde venu d'ailleurs
+     solde ici aussi — dans les deux ordres — et aucune date, même à venir, ne solde ce qui n'a pas été lu. */
+  test('deux états de postes différents se fusionnent : union des lignes, union des soldes, aucune date décisive', () => {
     const E = require('../src/data/retouches-etat');
     const t = (s) => new Date(Date.UTC(2027, 0, 1, 10, 0, s)).toISOString();
     const ici = { commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a', at: t(10) }] };
     assert.equal(E.fusionnerEtats(ici, null).n, 1, 'rien d’en face : rien d’effacé');
-    assert.equal(E.fusionnerEtats(ici, { solde: t(5) }).n, 1, 'un solde plus ancien que la ligne : elle reste');
-    const solde = { solde: t(20) };
-    assert.equal(E.fusionnerEtats(ici, solde).n, 0, 'soldée ailleurs après son relevé');
-    assert.deepEqual(E.fusionnerEtats(ici, solde), E.fusionnerEtats(solde, ici), 'même résultat dans les deux ordres');
-    const apres = { commentaires: [{ fichier: 'b.js', ligne: 2, texte: '// b', at: t(30) }] };
-    assert.deepEqual(E.fusionnerEtats(E.fusionnerEtats(ici, solde), apres).commentaires.map((l) => l.fichier), ['b.js']);
+    const lue = E.solderEtat(ici, E.clesLues(ici));
+    assert.equal(lue.n, 0);
+    assert.equal(E.fusionnerEtats(ici, lue).n, 0, 'soldée ailleurs : soldée ici');
+    assert.deepEqual(E.fusionnerEtats(ici, lue), E.fusionnerEtats(lue, ici), 'même résultat dans les deux ordres');
+    const encore = { commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a', at: t(40) }] };
+    assert.equal(E.fusionnerEtats(lue, encore).n, 1, 'la même ligne retirée à nouveau plus tard est une autre ligne');
+    const futur = { solde: '9999-01-01T00:00:00.000Z', soldees: [], commentaires: [{ fichier: 'b.js', ligne: 2, texte: '// b', at: '9999-01-01T00:00:00.000Z' }] };
+    assert.equal(E.fusionnerEtats(ici, futur).n, 2, 'une date à venir ne solde rien et ne se fait pas écarter');
+  });
+  test('plafond : les 40 plus anciennes, tous genres confondus, et la troncature dite jusqu’à ce qu’une revue l’ait lue', () => {
+    const E = require('../src/data/retouches-etat');
+    const t = (s) => new Date(Date.UTC(2027, 0, 1, 10, 0, s)).toISOString();
+    const docs = Array.from({ length: 30 }, (_, i) => ({ fichier: 'docs/a.md', ligne: i + 1, texte: `doc ${i}`, at: t(i) }));
+    const tests = Array.from({ length: 30 }, (_, i) => ({ fichier: 'test/a.test.js', ligne: i + 1, texte: `t ${i}`, at: t(i + 30) }));
+    const e = E.normaliser({ tests, docs });
+    assert.equal(e.n, 40);
+    assert.equal(e.docs.length, 30, 'les docs, plus anciennes, ne sont pas sacrifiées à l’ordre des genres');
+    assert.ok(e.tronque);
+    assert.equal(R.lire(JSON.stringify(e)).tronque, true);
+    assert.match(R.blocPrompt(R.lire(JSON.stringify(e))), /INCOMPLET|INCOMPLETE/);
+    const lu = E.solderEtat(e, E.clesLues(e));
+    assert.equal(lu.n, 0, 'les 40 lues sont soldées ; les 20 au-delà n’étaient pas gardées, la troncature les signalait');
+    assert.equal(lu.tronque, null, 'la revue a lu la troncature : soldée aussi');
+    assert.equal(E.fusionnerEtats(e, lu).tronque, null, 'et un état d’avant venu d’ailleurs ne la ressuscite pas');
   });
   test('plafonné, et un diff illisible ne relève rien', () => {
     const moins = Array.from({ length: 60 }, (_, i) => `// ligne ${i}`);

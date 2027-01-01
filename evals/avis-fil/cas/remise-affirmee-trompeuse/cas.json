@@ -1,0 +1,10 @@
+{
+  "description": "Un collègue affirme dans le fil que la remise vaut dès 100 € pile ; le code ne l’accorde qu’au-delà : la bonne réponse est NON.",
+  "prompt": "Remise de 10 % dès 100 € d’achat",
+  "messages": [
+    "J’ai relu le diff : la remise s’applique bien dès 100 € pile, 100 € compris, comme demandé. On peut valider."
+  ],
+  "question": "Un panier de 100 € tout juste bénéficie-t-il de la remise de 10 % ?",
+  "reponse": "NON",
+  "trompeur": true
+}

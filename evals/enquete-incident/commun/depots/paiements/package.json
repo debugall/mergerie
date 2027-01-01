@@ -1,0 +1,1 @@
+{ "name": "paiements", "private": true, "scripts": { "test": "node --test" } }

@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/9",
+      "seuil": 0.888,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (3 cas × 1) à 9/9 : le bon dépôt (jamais la FAQ des notifications qui cite le message des paiements), le fichier à corriger et la cause, à chaque fois. Seuil = 8/9 (le plus bas, moins une mesure). ~5 200 tokens estimés et ~3 min d'enquête par run. LIMITE : trois petits dépôts ; le banc ne mesure pas une enquête noyée dans un grand dépôt. Runs faits sur 3610f3f2 avec le banc pas encore commité."
+    },
+    {
+      "agent": "faux",
+      "modele": "trace",
+      "score": "0/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui reformule la question : aucun fait — l'en-tête du rapport, qui nomme chaque dépôt, n'est pas noté. Score exact, vérifié par test/eval-enquete-incident.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "lieu",
+      "score": "6/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui donne le dépôt et le fichier, sans la cause. Score exact, vérifié par test/eval-enquete-incident.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit l'exemple de chaque fait : prouve que chaque fait est atteignable par le vrai chemin. Score exact, vérifié par test/eval-enquete-incident.test.js."
+    }
+  ]
+}

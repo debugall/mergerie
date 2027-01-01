@@ -212,7 +212,7 @@ describe('Le garde-fou de l’intention, hors de Converger', () => {
     const doc = e.toFile(app.db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId), ctx);
     assert.deepEqual(doc.intent_edits.commentaires.map((l) => l.texte), [COMMENTAIRE]);
     const retour = e.fromFile({ ...doc, intent_edits: { commentaires: [{ fichier: 'a.js', ligne: 'x', texte: 'y'.repeat(900) }, { fichier: 3 }], tests: 'non' } }, ctx);
-    assert.deepEqual(JSON.parse(retour.intent_edits_json), { tests: [], commentaires: [{ fichier: 'a.js', ligne: null, texte: 'y'.repeat(200), at: null }], docs: [], n: 1, solde: null });
+    assert.deepEqual(JSON.parse(retour.intent_edits_json), { tests: [], commentaires: [{ fichier: 'a.js', ligne: null, texte: 'y'.repeat(200), at: null }], docs: [], n: 1, soldees: [], tronque: null });
     assert.ok(e.partagees.includes('intent_edits_json'));
     // Un fichier d'un poste d'avant le relevé (sans le champ), ou vide : l'attente locale ne bouge pas.
     const { intent_edits: _retire, ...ancien } = doc;

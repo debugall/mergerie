@@ -15,6 +15,7 @@
  * la branche d'une merge request déjà revue (« Faire corriger par l'IA », « Appliquer la revue », tout suivi) le garde
  * sur la merge request (`noterAvantPush`), et la revue suivante le consomme (`review/reviewer.js`). */
 const db = require('../db');
+const crypto = require('node:crypto');
 const etat = require('../data/retouches-etat');
 const { run } = require('../git/git');
 const { t } = require('../core/i18n');
@@ -76,7 +77,8 @@ function releverDiff(texteDiff, motifs) {
   const out = { tests: [], commentaires: [], docs: [], n: 0 };
   const garder = (genre, fichier, lignes) => {
     for (const l of lignes) {
-      if (!l.texte.trim() || out.n >= MAX_LIGNES) continue;
+      if (!l.texte.trim()) continue;
+      if (out.n >= MAX_LIGNES) { out.tronque = true; continue; }
       out[genre].push({ fichier, ligne: l.n, texte: l.texte.trim().slice(0, 200) });
       out.n += 1;
     }
@@ -112,6 +114,7 @@ function lire(json) {
   const out = vide();
   for (const g of GENRES) out[g] = e[g];
   out.n = e.n;
+  if (e.tronque) out.tronque = true;
   return out;
 }
 /** Deux relevés en un, plafonné (les plus anciens d'abord : ce que la première correction a retiré compte autant). */
@@ -122,7 +125,8 @@ function fusionner(a, b) {
     for (const g of GENRES) {
       for (const l of (x && x[g]) || []) {
         const cle = `${g}\u0000${l.fichier}\u0000${l.ligne}\u0000${l.texte}`;
-        if (vus.has(cle) || out.n >= MAX_LIGNES) continue;
+        if (vus.has(cle)) continue;
+        if (out.n >= MAX_LIGNES) { out.tronque = true; continue; }
         vus.add(cle); out[g].push(l); out.n += 1;
       }
     }
@@ -144,7 +148,7 @@ async function noterAvantPush(cwd, repoId, branche, cfg) {
     const r = await relever(cwd, avant, apres, cfg, repoId);
     if (!r || !r.n) return null;
     const at = new Date().toISOString();
-    const date = { solde: null };
+    const date = { soldees: [], tronque: r.tronque ? crypto.randomBytes(8).toString('hex') : null };
     for (const g of GENRES) date[g] = r[g].map((l) => ({ ...l, at }));
     db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(mr.intent_edits_json, date)), mr.id);
     return r;
@@ -158,17 +162,19 @@ function enAttente(mrId) {
 /** Ce que la revue qui démarre doit recevoir : le relevé de l'appelant ET ce que la MR attend, sans doublon ; `brut` est
     la valeur lue, pour que `solder` n'efface que ce que la revue a vraiment reçu. */
 function pourRevue(mrId, duCaller = null) {
-  const lu = new Date().toISOString();
   const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId)) || {};
   const r = fusionner(lire(row.intent_edits_json), duCaller);
-  return { releve: r.n ? r : null, lu };
+  return { releve: r.n ? r : null, lu: etat.clesLues(row.intent_edits_json) };
 }
-/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit). La merge request pose un solde à
-    l'instant où la revue a LU (`lu`) : ce qu'un push a relevé pendant la revue reste pour la suivante, et le solde
-    voyage avec la MR au lieu d'un effacement qu'un fichier partagé plus ancien aurait défait. */
-function solder(mrId, version, releve, lu = new Date().toISOString()) {
+/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit). La merge request solde les lignes
+    que la revue a LUES (`lu` : leurs clés, `data/retouches-etat.js`) : ce qu'un push a relevé pendant la revue reste
+    pour la suivante, et le solde voyage avec la MR au lieu d'un effacement qu'un fichier partagé aurait défait. */
+function solder(mrId, version, releve, lu = []) {
   const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId));
-  if (row) db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(row.intent_edits_json, { solde: lu })), Number(mrId));
+  if (row && lu.length) {
+    const e = etat.solderEtat(row.intent_edits_json, lu);
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(e ? JSON.stringify(e) : null, Number(mrId));
+  }
   if (version && releve && releve.n) {
     db.prepare('UPDATE review_version SET intent_edits_json = ? WHERE mr_id = ? AND version = ?').run(JSON.stringify(releve), Number(mrId), version);
   }
@@ -178,7 +184,8 @@ function solder(mrId, version, releve, lu = new Date().toISOString()) {
 function blocPrompt(r) {
   if (!r || !r.n) return '';
   const lignes = GENRES.flatMap((g) => r[g].map((l) => `- [${t(`review.retouches.genre.${g}`)}] ${l.fichier}:${l.ligne} — ${l.texte}`));
-  return `${t('review.retouches.consigne')}\n\n${nonFiable(t('review.retouches.label'), lignes.join('\n'))}`;
+  const suite = r.tronque ? `\n\n${t('review.retouches.tronque', { n: r.n })}` : '';
+  return `${t('review.retouches.consigne')}${suite}\n\n${nonFiable(t('review.retouches.label'), lignes.join('\n'))}`;
 }
 
 module.exports = { MAX_LIGNES, lireDiff, releverDiff, relever, blocPrompt, lire, fusionner, noterAvantPush, enAttente, pourRevue, solder };

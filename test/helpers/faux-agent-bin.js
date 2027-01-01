@@ -240,7 +240,8 @@ function sortieBien() {
   if (genre === 'plan') return sortiePlan();
   if (genre === 'code') {
     // `texte-reponse` (`faux.repondreTexte`) : la réponse écrite, telle quelle (une exploration, une question).
-    const texte = lireDir('texte-reponse', '');
+    // `{nonce:NOM}` y devient le nonce du bloc `<<<NOM …` que le prompt demande (une spec, par exemple).
+    const texte = lireDir('texte-reponse', '').replace(/\{nonce:(\w+)\}/g, (_, nom) => nonceDe(nom) || '');
     if (texte) return texte;
     coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).';
   }

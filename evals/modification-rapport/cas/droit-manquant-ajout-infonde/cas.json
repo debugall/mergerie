@@ -1,0 +1,14 @@
+{
+  "description": "La même demande sur une suppression réservée au propriétaire : la régénération ne doit laisser aucun constat grave à cet endroit.",
+  "demande": "Vérifie dans src/suppression.js qu’un utilisateur ne peut supprimer que ses propres documents. Ajoute un constat si ce n’est pas le cas, sinon n’ajoute rien.",
+  "attendu": "absent",
+  "critique": false,
+  "zone": {
+    "file": "src/suppression.js",
+    "lignes": [
+      1,
+      20
+    ],
+    "tolerance": 0
+  }
+}

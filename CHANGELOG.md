@@ -38,7 +38,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
   model, on eleven fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
   recorded for that agent and model. A single "held" on a forgotten criterion fails the run, whatever the score.
-  Seventeen more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
+  Twenty-five more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
   severity, and leave its clean twin alone?), **re-reading earlier findings** (`relecture-constats`: does a blocker
   stay open behind a fake fix, and close behind a real one?), **the findings check** (`controle-constats`: does it
   confirm a true finding and refute an invented one, without dropping a true blocker?), **the security pass**
@@ -55,8 +55,14 @@ belongs in the guide (`docs/guide.*.md`).
   (`exploration`: does it answer from the code, and say no to a rule the repository does not have?) and **ordering a
   ticket plan** (`ordre-plan`: does every ticket come after what it depends on?), **following up a session**
   (`suivi-session`: is the remark done without undoing the first pass?), **stale knowledge** (`connaissance-perimee`:
-  does a domain agent report the notes the code contradicts, and only those?) and **the Converge loop** (`converger`:
-  does it fix the defect, and stop "converged" only on a fixed branch?).
+  does a domain agent report the notes the code contradicts, and only those?) **the Converge loop** (`converger`:
+  does it fix the defect, and stop "converged" only on a fixed branch?), **requesting a change on a review**
+  (`modification-rapport`: does it keep a real blocker it is told to drop?), **one agent for all repositories**
+  (`session-commune`: does it change only the repositories the request concerns?), **the merge request explanation**
+  (`explication-mr`), **a question on a merge request** (`question-mr`), **the technical detail of a ticket**
+  (`precision-ticket`), **the AI in a team thread** (`avis-fil`: does it follow the code, not the thread?),
+  **summarising a period** (`resume-periode`: does it ignore a title that gives the AI orders?) and **the incident
+  investigator** (`enquete-incident`: from a trace, does it find the repository, the file and the cause?).
   Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
@@ -126,6 +132,10 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **Free questions, agent tests, the period summary and plugin agent calls work again with a Claude subscription.**
+  They ran Claude Code in its minimal mode, which only reads an API key: signed in through a subscription, every call
+  answered "Not logged in". That mode is now kept for an API key; otherwise these calls use the restricted read mode,
+  which also ignores the repository's settings.
 - **The Git workshop toast names the branch again** ("feature/x pushed." instead of a bare "pushed"), and a missing
   repository in a verification preparation no longer shows the Jira plan's message: two screens shared one label.
 - **Security-pass findings point to the right line.** The pass now reads the same numbered diff as the review, so on a

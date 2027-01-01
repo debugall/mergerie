@@ -289,8 +289,13 @@ function argvLecture({ bin, extra, addDirs, allowedToolsProfil, kind }) {
   const base = retrecir(cap.restricted || securite ? OUTILS_LECTURE.slice(0, 3) : OUTILS_LECTURE, allowedToolsProfil);
   const outils = securite ? [...base, ...OUTILS_SECURITE] : base;
   const avecGit = outils.some((o) => o.startsWith('Bash('));
-  const disallowedTools = [...INTERDITS_LECTURE, ...(avecGit ? INTERDITS_GIT_SORTIE : []), ...interditsDonnees()].join(',');
-  const bare = cap.bare && BARE_KINDS.has(String(kind || ''));
+  /* `--bare` NE LIT QUE `ANTHROPIC_API_KEY` (ou un `apiKeyHelper`) : ni l'OAuth d'un abonnement, ni le trousseau
+     (`claude --help`, 2.1.353). Sans clé dans l'env de l'agent, il répondait « Not logged in » à chaque question
+     libre, essai d'agent, résumé de période et appel de plugin : ces kinds prennent alors la lecture restreinte, qui
+     coupe aussi les réglages du dépôt (`--setting-sources user`, `--strict-mcp-config`). Et `MultiEdit` n'y est plus
+     un outil connu : le refuser n'y ajoute qu'un avertissement. */
+  const bare = cap.bare && BARE_KINDS.has(String(kind || '')) && !!envAgent('claude').ANTHROPIC_API_KEY;
+  const disallowedTools = [...INTERDITS_LECTURE.filter((x) => !bare || x !== 'MultiEdit'), ...(avecGit ? INTERDITS_GIT_SORTIE : []), ...interditsDonnees()].join(',');
   const args = bare
     ? ['--bare', '--allowedTools', outils.join(','), '--disallowedTools', disallowedTools]
     : cap.restricted

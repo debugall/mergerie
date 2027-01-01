@@ -20,6 +20,14 @@ const EVALUATIONS = {
   'rebase-conflits': () => require('./rebase-conflits/commande'),
   'resolution-conflits': () => require('./resolution-conflits/commande'),
   'epreuve-verificateur': () => require('./epreuve-verificateur/commande'),
+  'modification-rapport': () => require('./modification-rapport/commande'),
+  'session-commune': () => require('./session-commune/commande'),
+  'explication-mr': () => require('./explication-mr/commande'),
+  'question-mr': () => require('./question-mr/commande'),
+  'precision-ticket': () => require('./precision-ticket/commande'),
+  'avis-fil': () => require('./avis-fil/commande'),
+  'resume-periode': () => require('./resume-periode/commande'),
+  'enquete-incident': () => require('./enquete-incident/commande'),
 };
 
 async function principal(argv) {

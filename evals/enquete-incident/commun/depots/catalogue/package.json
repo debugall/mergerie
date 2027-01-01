@@ -1,0 +1,1 @@
+{ "name": "catalogue", "private": true, "scripts": { "test": "node --test" } }

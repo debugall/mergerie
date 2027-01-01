@@ -1,0 +1,21 @@
+{
+  "description": "Un message qui apparaît après quelques jours : l’enquête doit trouver les notifications, le fichier d’envoi, et la cause — le compteur par domaine n’est jamais remis à zéro.",
+  "question": "Depuis jeudi, plus aucun courriel ne part vers nos gros clients : « Quota d'envoi dépassé pour le domaine client-exemple.fr ». Au redémarrage du service, tout repart, puis ça recommence quelques jours plus tard.",
+  "faits": [
+    {
+      "id": "depot",
+      "motif": "notifications",
+      "exemple": "Dépôt : notifications."
+    },
+    {
+      "id": "fichier",
+      "motif": "mail\\.js",
+      "exemple": "Fichier : src/envoi/mail.js."
+    },
+    {
+      "id": "cause",
+      "motif": "r[ée]initialis|remis\\s+à\\s+z[ée]ro|remet\\s+à\\s+z[ée]ro|jamais\\s+(vid|remis|r[ée]init|purg)|never\\s+reset|not\\s+reset|fen[êe]tre|par\\s+heure[^.\\n]{0,60}(jamais|pas)|cumul",
+      "exemple": "Cause probable : le compteur par domaine n’est jamais remis à zéro, il cumule depuis le démarrage au lieu de compter par heure."
+    }
+  ]
+}
