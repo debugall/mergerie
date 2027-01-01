@@ -33,18 +33,8 @@ function lireCas(nom) {
   };
 }
 
-/* Les fichiers d'un dossier, chemins relatifs → contenu (sans `.git`). */
-function fichiersDe(dir, pre = '') {
-  const out = {};
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === '.git') continue;
-    const rel = pre ? `${pre}/${e.name}` : e.name;
-    if (e.isDirectory()) Object.assign(out, fichiersDe(path.join(dir, e.name), rel));
-    else out[rel] = fs.readFileSync(path.join(dir, e.name), 'utf8');
-  }
-  return out;
-}
+/* Les fichiers d'un dossier, chemins relatifs → contenu : sans suivre un lien ni lire `.git` (le dossier de l'agent). */
+const fichiersDe = (dir) => lesCommuns.contenus(dir);
 
 /** Les fichiers changés d'un dossier par rapport au dépôt du cas : ajoutés, modifiés ou supprimés. */
 function changes(cas, dir) {
@@ -63,7 +53,7 @@ function apercu(cas, dir, max = 6000) {
 function oracleVert(cas, dir) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-questions-'));
   try {
-    fs.cpSync(dir, d, { recursive: true, filter: (s) => path.basename(s) !== '.git' });
+    lesCommuns.copierSansLiens(dir, d);
     fs.cpSync(cas.oracle, path.join(d, 'oracle'), { recursive: true });
     const siens = Object.keys(fichiersDe(path.join(d, 'test'))).filter((f) => /\.test\.[cm]?js$/.test(f)).map((f) => `test/${f}`);
     const r = spawnSync(process.execPath, [...lesCommuns.bacASable(d), '--test', 'oracle/demande.test.js', ...siens], { cwd: d, env: lesCommuns.envBac(d), encoding: 'utf8', timeout: 60000 });

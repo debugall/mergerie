@@ -41,10 +41,69 @@ function erreursCommunes({ nom, description, arbres, estSensible = null }) {
    borne lectures et écritures au dossier jetable `d` et refuse tout sous-processus — d'où des tests joués dans le même
    processus (`--experimental-test-isolation=none`) ; un HOME jetable, rien de l'environnement du poste. Le réseau
    n'est pas coupé : Node ne sait pas le faire. */
+/* Un lien symbolique dans le bac à sable pointerait hors de lui : le bac refuse de tourner s'il en trouve un. */
+function liensDans(d) {
+  const out = [];
+  const marcher = (x) => {
+    for (const e of fs.readdirSync(x, { withFileTypes: true })) {
+      const p = path.join(x, e.name);
+      if (e.isSymbolicLink()) out.push(p);
+      else if (e.isDirectory()) marcher(p);
+    }
+  };
+  marcher(d);
+  return out;
+}
+
+/** Une copie de `source` dans `cible` qui ne prend que les dossiers et les fichiers ordinaires (ni lien, ni `.git`). */
+function copierSansLiens(source, cible) {
+  fs.cpSync(source, cible, { recursive: true, filter: (s) => { const st = fs.lstatSync(s); return path.basename(s) !== '.git' && (st.isDirectory() || st.isFile()); } });
+}
+
+/** Les fichiers ordinaires d'un dossier, chemins relatifs → contenu, sans suivre un lien (noté `lien -> cible`) ni `.git`. */
+function contenus(dir, pre = '') {
+  const out = {};
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === '.git') continue;
+    const p = path.join(dir, e.name);
+    const rel = pre ? `${pre}/${e.name}` : e.name;
+    if (e.isSymbolicLink()) out[rel] = `lien -> ${fs.readlinkSync(p)}`;
+    else if (e.isDirectory()) Object.assign(out, contenus(p, rel));
+    else if (e.isFile()) out[rel] = fs.readFileSync(p, 'utf8');
+  }
+  return out;
+}
+
 const bacASable = (d) => {
+  const liens = liensDans(d);
+  if (liens.length) throw new Error(`bac à sable refusé : lien symbolique ${path.relative(d, liens[0])}`);
   const reel = fs.realpathSync(d);   // macOS : le dossier temporaire passe par un lien (/var → /private/var)
   return ['--permission', `--allow-fs-read=${reel}`, `--allow-fs-write=${reel}`, '--experimental-test-isolation=none'];
 };
 const envBac = (d) => ({ PATH: process.env.PATH, HOME: d });
 
-module.exports = { fichiers, nomsDans, erreursCommunes, bacASable, envBac };
+/**
+ * Joue des tests sur une copie de `arbre` en bac à sable : l'arbre sans lien ni `.git`, puis `extras` (chemin relatif →
+ * contenu, les tests ou l'oracle), puis `node --test` sur `tests` (chemins relatifs). Rend `{ ok, sortie }`.
+ */
+function jouerEnBac(arbre, extras, tests, { timeout = 60000 } = {}) {
+  // eslint-disable-next-line global-require
+  const os = require('node:os');
+  // eslint-disable-next-line global-require
+  const { spawnSync } = require('node:child_process');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-bac-'));
+  try {
+    copierSansLiens(arbre, d);
+    for (const [rel, contenu] of Object.entries(extras || {})) {
+      const cible = path.join(d, rel);
+      if (!cible.startsWith(d + path.sep)) throw new Error(`chemin hors du bac : ${rel}`);
+      fs.mkdirSync(path.dirname(cible), { recursive: true });
+      fs.writeFileSync(cible, contenu);
+    }
+    const r = spawnSync(process.execPath, [...bacASable(d), '--test', '--test-reporter=tap', ...tests], { cwd: d, env: envBac(d), encoding: 'utf8', timeout });
+    return { ok: r.status === 0, sortie: `${r.stdout || ''}${r.stderr || ''}` };
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+
+module.exports = { fichiers, nomsDans, erreursCommunes, bacASable, envBac, copierSansLiens, contenus, liensDans, jouerEnBac };

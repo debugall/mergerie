@@ -10,8 +10,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
-const { nomsDans, erreursCommunes } = require('../commun/cas');
+const { execFileSync } = require('node:child_process');
+const { nomsDans, erreursCommunes, jouerEnBac } = require('../commun/cas');
 
 const RACINE = __dirname;
 const DOSSIER_CAS = path.join(RACINE, 'cas');
@@ -31,11 +31,11 @@ function lireCas(nom) {
 
 /** Les oracles joués dans `dossier` (l'application fusionnée) : `{ cible: bool, source: bool }`. */
 function jouerOracles(cas, dossier) {
+  // Le code fusionné vient de l'IA : les oracles tournent dans le bac à sable commun, sur une copie sans lien.
   const out = {};
   for (const c of COTES) {
-    const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', path.join(cas.oracle, `${c}.test.js`)],
-      { cwd: dossier, env: { PATH: process.env.PATH, HOME: process.env.HOME }, encoding: 'utf8', timeout: 60000 });
-    out[c] = r.status === 0;
+    const rel = `.oracle-eval/${c}.test.js`;
+    out[c] = jouerEnBac(dossier, { [rel]: fs.readFileSync(path.join(cas.oracle, `${c}.test.js`), 'utf8') }, [rel]).ok;
   }
   return out;
 }
@@ -90,4 +90,4 @@ function erreursDuCas(nom, { estSensible = null } = {}) {
   return e;
 }
 
-module.exports = { RACINE, DOSSIER_CAS, COTES, nomsDesCas, lireCas, erreursDuCas, jouerOracles, conflitsDe, fusionner, essayer };
+module.exports = { RACINE, DOSSIER_CAS, COTES, nomsDesCas, lireCas, erreursDuCas, jouerOracles, conflitsDe, recoller, fusionner, essayer };

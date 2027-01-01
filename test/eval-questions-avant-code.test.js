@@ -100,6 +100,26 @@ describe('Évaluation des questions avant de coder · la note', () => {
   });
 });
 
+/* Le dossier relu appartient à l'agent : un lien symbolique qu'il y pose ne fait lire ni jouer rien hors de lui. */
+describe('Évaluation des questions avant de coder · les liens de l’agent', () => {
+  test('un lien vers un fichier du poste : noté sans être suivi, jamais copié dans le bac à sable, qui refuse d’en contenir', () => {
+    const commun = require(path.join(EVALS, 'commun', 'cas'));
+    const c = lesCas.lireCas('remise-nouveau-taux');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-liens-'));
+    try {
+      fs.cpSync(c.depot, d, { recursive: true });
+      fs.cpSync(c.ideal, d, { recursive: true });
+      const cible = path.join(ROOT, 'package.json');
+      fs.symlinkSync(cible, path.join(d, 'src', 'secret.js'));
+      const vu = lesCas.apercu(c, d);
+      assert.match(vu, new RegExp(`=== src/secret\\.js ===\nlien -> ${cible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+      assert.ok(!vu.includes('"name"'), 'la cible du lien n’est pas lue');
+      assert.equal(lesCas.oracleVert(c, d), true, 'le lien n’entre pas dans le bac à sable');
+      assert.throws(() => commun.bacASable(d), /lien symbolique src\/secret\.js/);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+});
+
 describe('Évaluation des questions avant de coder · la commande', () => {
   test('avec un « vrai » CLI : un appel, le résultat en JSON ; le dossier jetable a disparu', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-questions-'));
