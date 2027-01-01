@@ -33,7 +33,12 @@ const TEST = "'use strict';\nconst assert = require('node:assert/strict');\ncons
 describe('Le garde-fou de l’intention, hors de Converger', () => {
   let app; let repo; let faux; let mrId; let taskId; let targetId;
   const git = (...a) => execFileSync('git', a, { cwd: repo.work, encoding: 'utf8' }).trim();
-  const ligneMr = () => app.db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mrId);
+  /* Les lignes en attente seulement : une revue passée laisse un solde daté (`data/retouches-etat.js`), pas un NULL. */
+  const ligneMr = () => {
+    const brut = app.db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mrId).intent_edits_json;
+    const e = brut && JSON.parse(brut);
+    return { intent_edits_json: e && e.n ? brut : null };
+  };
   const derniereRevue = () => faux.appels().filter((x) => x.genre === 'review').map((x) => `${x.prompt}${x.fin}`).pop() || '';
   /* La branche a bougé sur la forge : la découverte relit sa tête. */
   const decouvrir = async () => {
@@ -207,8 +212,12 @@ describe('Le garde-fou de l’intention, hors de Converger', () => {
     const doc = e.toFile(app.db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId), ctx);
     assert.deepEqual(doc.intent_edits.commentaires.map((l) => l.texte), [COMMENTAIRE]);
     const retour = e.fromFile({ ...doc, intent_edits: { commentaires: [{ fichier: 'a.js', ligne: 'x', texte: 'y'.repeat(900) }, { fichier: 3 }], tests: 'non' } }, ctx);
-    assert.deepEqual(JSON.parse(retour.intent_edits_json), { tests: [], commentaires: [{ fichier: 'a.js', ligne: null, texte: 'y'.repeat(200) }], docs: [], n: 1 });
-    assert.equal(e.fromFile({ ...doc, intent_edits: null }, ctx).intent_edits_json, null);
+    assert.deepEqual(JSON.parse(retour.intent_edits_json), { tests: [], commentaires: [{ fichier: 'a.js', ligne: null, texte: 'y'.repeat(200), at: null }], docs: [], n: 1, solde: null });
     assert.ok(e.partagees.includes('intent_edits_json'));
+    // Un fichier d'un poste d'avant le relevé (sans le champ), ou vide : l'attente locale ne bouge pas.
+    const { intent_edits: _retire, ...ancien } = doc;
+    assert.ok(!('intent_edits_json' in e.fromFile(ancien, ctx)), 'pas de champ : pas de colonne');
+    const vide = e.fusionner(e.fromFile({ ...doc, intent_edits: null }, ctx), app.db);
+    assert.deepEqual(JSON.parse(vide.intent_edits_json).commentaires.map((l) => l.texte), [COMMENTAIRE], 'un fichier vide ne défait rien');
   });
 });

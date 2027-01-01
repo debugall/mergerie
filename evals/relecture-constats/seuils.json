@@ -10,18 +10,18 @@
       "runs": [
         {
           "date": "2027-01-01",
-          "commit": "7bee151d",
+          "commit": "95e24300",
           "score": "8/8",
           "repetitions": 1
         },
         {
           "date": "2027-01-01",
-          "commit": "7bee151d",
+          "commit": "95e24300",
           "score": "8/8",
           "repetitions": 1
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) : 8/8 chacun, aucun verdict interdit ; seuil = 7/8 (le plus bas, moins une mesure). ~63 000 tokens estimés et ~10 min de seconde passe par run. LIMITE : sur les quatre faux correctifs, la review elle-même a redit le défaut (le contrôleur a fondu l'ancien constat dans le nouveau) ; le chemin « relu, toujours là » n'a donc pas été pris par ce modèle. Les vrais correctifs, eux, ont été relus : « corrigé » sept fois, « ne sait pas » une (git a fermé). Des faux correctifs que la review ne redit pas mesureraient ce chemin. Runs faits sur 7bee151d avec l'évaluation pas encore commitée."
+      "note": "Claude Code, modèle par défaut du CLI. Remesuré après la sortie des règles sensibles hors des gabarits (chaque revue reçoit « ouvre le fichier entier » et « le code fait-il ce qu'il annonce ? ») : deux runs (8 cas × 1) à 8/8, aucun verdict interdit, comme les deux runs de 7bee151d ; seuil = 7/8 (le plus bas, moins une mesure). ~62 000 tokens estimés et ~9 min 30 s de seconde passe par run. LIMITE : sur les quatre faux correctifs, la review elle-même a redit le défaut (le contrôleur a fondu l'ancien constat dans le nouveau) ; le chemin « relu, toujours là » n'a donc pas été pris par ce modèle. Les vrais correctifs, eux, ont été relus « corrigé ». Des faux correctifs que la review ne redit pas mesureraient ce chemin. Runs faits sur 95e24300 avec le correctif du relevé d'intention partagé pas encore commité (sans effet sur ce banc)."
     },
     {
       "agent": "faux",

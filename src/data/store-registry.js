@@ -41,24 +41,9 @@
 /* Les tables de travail des migrations : elles sont créées, remplies, renommées et n'existent
    plus après le démarrage. Les classer n'aurait aucun sens. */
 // Un SHA de commit venu d'un autre poste : de l'hexadécimal ou rien (il finit en argument de git).
-/* LE RELEVÉ D'INTENTION D'UNE MR, tel qu'il voyage : texte venu d'un autre poste, donc relu champ par champ — trois
-   listes de lignes `{ fichier, ligne, texte }`, bornées comme à la source (`review/retouches-intention.js`, 40 lignes,
-   200 caractères). Tout le reste est jeté ; rien ou illisible : `null`. Accepte l'objet ou son JSON. */
-function retouchesPartagees(v) {
-  let o = v;
-  if (typeof o === 'string') { try { o = JSON.parse(o); } catch { return null; } }
-  if (!o || typeof o !== 'object') return null;
-  const out = { tests: [], commentaires: [], docs: [], n: 0 };
-  for (const g of ['tests', 'commentaires', 'docs']) {
-    for (const l of Array.isArray(o[g]) ? o[g] : []) {
-      if (out.n >= 40 || !l || typeof l.fichier !== 'string' || typeof l.texte !== 'string') continue;
-      const ligne = Number(l.ligne);
-      out[g].push({ fichier: l.fichier.slice(0, 500), ligne: Number.isInteger(ligne) && ligne > 0 ? ligne : null, texte: l.texte.slice(0, 200) });
-      out.n += 1;
-    }
-  }
-  return out.n ? out : null;
-}
+/* LE RELEVÉ D'INTENTION D'UNE MR, tel qu'il voyage : lignes datées et solde, relus champ par champ et fusionnés avec
+   l'état local plutôt qu'écrasés (`data/retouches-etat.js`). */
+const retouchesEtat = require('./retouches-etat');
 
 const shaOuNull = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v) ? v : null);
 const TRANSITOIRES = ['todo_v2', 'service_url_v2', 'verification_new'];
@@ -316,7 +301,7 @@ const REGISTRE = [
         squash: r.squash == null ? null : (r.squash ? 1 : 0),
         remove_source_branch: r.remove_source_branch == null ? null : (r.remove_source_branch ? 1 : 0),
         closed_seen: r.closed_seen ? 1 : 0,
-        intent_edits: retouchesPartagees(r.intent_edits_json),
+        intent_edits: retouchesEtat.normaliser(r.intent_edits_json),
         /* `updated_at` NE PART PAS, ET C'EST TOUT SAUF UN DÉTAIL. La découverte réécrit CHAQUE
            merge request ouverte à chaque passage — mêmes valeurs, horodatage neuf. Exporté, il
            faisait changer le fichier de toutes les MR à chaque découverte : un commit « mr
@@ -390,7 +375,9 @@ const REGISTRE = [
       squash: doc.squash == null ? null : (doc.squash ? 1 : 0),
       remove_source_branch: doc.remove_source_branch == null ? null : (doc.remove_source_branch ? 1 : 0),
       closed_seen: doc.closed_seen ? 1 : 0,
-      intent_edits_json: (() => { const r = retouchesPartagees(doc.intent_edits); return r ? JSON.stringify(r) : null; })(),
+      /* Seulement si le fichier porte le champ : un poste d'avant le relevé n'efface rien ; la fusion avec l'état local
+         se fait dans `fusionner`. */
+      ...('intent_edits' in doc ? { intent_edits_json: (() => { const r = retouchesEtat.normaliser(doc.intent_edits); return r ? JSON.stringify(r) : null; })() } : {}),
       /* Pas d'`updated_at` non plus au retour : le fichier n'en porte plus, et la valeur locale
          — la dernière fois que CE poste a vu la MR bouger — n'a pas à être écrasée. */
     }),
@@ -402,8 +389,16 @@ const REGISTRE = [
        n'a jamais décidé — ne l'écrase pas ; la ligne locale, réécrite, repart avec sa date, et
        l'autre poste s'aligne à son tour. Une décision plus récente venue d'ailleurs (« à relire »,
        « traitée ») passe, comme avant. */
-    fusionner: (row, db2) => {
-      if (row.repo_id == null) return row;
+    fusionner: (entrant, db2) => {
+      if (entrant.repo_id == null) return entrant;
+      /* LE RELEVÉ D'INTENTION NE S'ÉCRASE PAS : union avec l'état local, solde le plus récent — quel que soit le statut
+         qui gagne plus bas. Un fichier sans lignes ni solde ne défait pas ce que ce poste attend. */
+      const row = { ...entrant };
+      if ('intent_edits_json' in row) {
+        const local = db2.prepare('SELECT intent_edits_json FROM mr WHERE repo_id = ? AND iid = ?').get(row.repo_id, row.iid);
+        const e = retouchesEtat.fusionnerEtats(local && local.intent_edits_json, row.intent_edits_json);
+        row.intent_edits_json = e ? JSON.stringify(e) : null;
+      }
       const locale = db2.prepare('SELECT status, status_at, reviewed_sha FROM mr WHERE repo_id = ? AND iid = ?').get(row.repo_id, row.iid);
       // Traitée ici : elle le reste. Le reste du fichier passe (titre, review, SHA reviewé), pas l'état.
       if (locale && locale.status === 'done') { const { status, status_at, ...reste } = row; return reste; }

@@ -877,7 +877,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
      session a retiré de commentaires, de tests ou de documentation en poussant sur cette branche attend ici. La revue
      porte alors sur TOUTE la branche — le delta ne montrerait qu'un texte devenu cohérent avec le code — et reçoit les
      lignes retirées à confronter au code. Une régénération à la demande ne le consomme pas. */
-  const attente = demande ? { releve: null, brut: undefined } : retouchesIntention.pourRevue(mr.id, opts.retouches);
+  const attente = demande ? { releve: null, lu: null } : retouchesIntention.pourRevue(mr.id, opts.retouches);
   const retouche = attente.releve;
   if (retouche && !opts.retouches) onLog(t('log.review.retouches', { n: retouche.n, count: retouche.n }));
   const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande || retouche ? false : opts.incremental, entites: true });
@@ -1021,7 +1021,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe,
     });
     onLog(t('log.review.saved', { version }));
-    if (!demande) { try { retouchesIntention.solder(mr.id, version, retouche, attente.brut); } catch { /* jamais au prix de la review */ } }
+    if (!demande) { try { retouchesIntention.solder(mr.id, version, retouche, attente.lu); } catch { /* jamais au prix de la review */ } }
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
       await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite, relus });

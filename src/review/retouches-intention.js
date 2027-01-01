@@ -15,6 +15,7 @@
  * la branche d'une merge request déjà revue (« Faire corriger par l'IA », « Appliquer la revue », tout suivi) le garde
  * sur la merge request (`noterAvantPush`), et la revue suivante le consomme (`review/reviewer.js`). */
 const db = require('../db');
+const etat = require('../data/retouches-etat');
 const { run } = require('../git/git');
 const { t } = require('../core/i18n');
 const { nonFiable } = require('../core/nonfiable');
@@ -104,13 +105,14 @@ async function relever(cwd, avant, apres, cfg, repoId) {
 
 const GENRES = ['tests', 'commentaires', 'docs'];
 const vide = () => ({ tests: [], commentaires: [], docs: [], n: 0 });
+/** Les lignes en attente d'un état (`data/retouches-etat.js` : lignes datées, solde), ou null s'il n'y en a pas. */
 function lire(json) {
-  let r; try { r = JSON.parse(json || 'null'); } catch { r = null; }
-  if (!r || typeof r !== 'object') return null;
+  const e = etat.normaliser(json);
+  if (!e || !e.n) return null;
   const out = vide();
-  for (const g of GENRES) out[g] = Array.isArray(r[g]) ? r[g] : [];
-  out.n = GENRES.reduce((s, g) => s + out[g].length, 0);
-  return out.n ? out : null;
+  for (const g of GENRES) out[g] = e[g];
+  out.n = e.n;
+  return out;
 }
 /** Deux relevés en un, plafonné (les plus anciens d'abord : ce que la première correction a retiré compte autant). */
 function fusionner(a, b) {
@@ -141,7 +143,10 @@ async function noterAvantPush(cwd, repoId, branche, cfg) {
     const apres = await sha(`refs/heads/${branche}`).catch(() => '');
     const r = await relever(cwd, avant, apres, cfg, repoId);
     if (!r || !r.n) return null;
-    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(fusionner(lire(mr.intent_edits_json), r)), mr.id);
+    const at = new Date().toISOString();
+    const date = { solde: null };
+    for (const g of GENRES) date[g] = r[g].map((l) => ({ ...l, at }));
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(mr.intent_edits_json, date)), mr.id);
     return r;
   } catch { return null; }
 }
@@ -153,15 +158,17 @@ function enAttente(mrId) {
 /** Ce que la revue qui démarre doit recevoir : le relevé de l'appelant ET ce que la MR attend, sans doublon ; `brut` est
     la valeur lue, pour que `solder` n'efface que ce que la revue a vraiment reçu. */
 function pourRevue(mrId, duCaller = null) {
+  const lu = new Date().toISOString();
   const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId)) || {};
   const r = fusionner(lire(row.intent_edits_json), duCaller);
-  return { releve: r.n ? r : null, brut: row.intent_edits_json ?? null };
+  return { releve: r.n ? r : null, lu };
 }
-/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit). La merge request n'attend plus ce
-    qu'elle a lu — mais ce qu'un push a ajouté PENDANT la revue reste pour la suivante (`brut` : la valeur lue au départ). */
-function solder(mrId, version, releve, brut = undefined) {
-  if (brut === undefined) db.prepare('UPDATE mr SET intent_edits_json = NULL WHERE id = ?').run(Number(mrId));
-  else db.prepare('UPDATE mr SET intent_edits_json = NULL WHERE id = ? AND intent_edits_json IS ?').run(Number(mrId), brut);
+/** Une revue a eu lieu : ce qu'elle a reçu reste sur SA version (le rapport le dit). La merge request pose un solde à
+    l'instant où la revue a LU (`lu`) : ce qu'un push a relevé pendant la revue reste pour la suivante, et le solde
+    voyage avec la MR au lieu d'un effacement qu'un fichier partagé plus ancien aurait défait. */
+function solder(mrId, version, releve, lu = new Date().toISOString()) {
+  const row = db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(Number(mrId));
+  if (row) db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(row.intent_edits_json, { solde: lu })), Number(mrId));
   if (version && releve && releve.n) {
     db.prepare('UPDATE review_version SET intent_edits_json = ? WHERE mr_id = ? AND version = ?').run(JSON.stringify(releve), Number(mrId), version);
   }

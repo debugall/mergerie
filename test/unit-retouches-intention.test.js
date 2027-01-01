@@ -108,17 +108,34 @@ describe('Le relevé des retouches d\'intention', () => {
     const db = require('../src/db');
     const repo = db.prepare("INSERT INTO repo (project, url) VALUES ('grp/x', 'file:///x')").run().lastInsertRowid;
     const mr = db.prepare("INSERT INTO mr (repo_id, iid, source_branch) VALUES (?, 1, 'f')").run(repo).lastInsertRowid;
-    const un = { tests: [], commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a' }], docs: [], n: 1 };
+    const avant = new Date(Date.now() - 60000).toISOString();
+    const un = { tests: [], commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a', at: avant }], docs: [] };
     db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(un), mr);
     const lu = R.pourRevue(mr);
     assert.equal(lu.releve.n, 1);
-    const deux = R.fusionner(un, { tests: [], commentaires: [{ fichier: 'b.js', ligne: 2, texte: '// b' }], docs: [], n: 1 });
+    const pendant = new Date(Date.parse(lu.lu) + 5).toISOString();
+    const deux = { ...un, commentaires: [...un.commentaires, { fichier: 'b.js', ligne: 2, texte: '// b', at: pendant }] };
     db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(deux), mr);   // le push, pendant
-    R.solder(mr, null, lu.releve, lu.brut);
-    assert.equal(R.enAttente(mr).n, 2, 'gardé pour la revue suivante');
+    R.solder(mr, null, lu.releve, lu.lu);
+    assert.deepEqual(R.enAttente(mr).commentaires.map((l) => l.fichier), ['b.js'], 'lu : soldé ; relevé pendant : gardé');
     const relu = R.pourRevue(mr);
-    R.solder(mr, null, relu.releve, relu.brut);
+    R.solder(mr, null, relu.releve, new Date(Date.parse(relu.lu) + 10).toISOString());
     assert.equal(R.enAttente(mr), null, 'lu puis soldé');
+    assert.ok(JSON.parse(db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mr).intent_edits_json).solde, 'un solde, pas un effacement');
+  });
+  /* LE SOLDE SE FUSIONNE, L'EFFACEMENT NE SE FUSIONNAIT PAS : un état plus ancien venu d'un autre poste ne défait rien, un
+     solde plus récent venu d'ailleurs solde ici aussi — dans les deux ordres. */
+  test('deux états de postes différents se fusionnent : union des lignes, solde le plus récent', () => {
+    const E = require('../src/data/retouches-etat');
+    const t = (s) => new Date(Date.UTC(2027, 0, 1, 10, 0, s)).toISOString();
+    const ici = { commentaires: [{ fichier: 'a.js', ligne: 1, texte: '// a', at: t(10) }] };
+    assert.equal(E.fusionnerEtats(ici, null).n, 1, 'rien d’en face : rien d’effacé');
+    assert.equal(E.fusionnerEtats(ici, { solde: t(5) }).n, 1, 'un solde plus ancien que la ligne : elle reste');
+    const solde = { solde: t(20) };
+    assert.equal(E.fusionnerEtats(ici, solde).n, 0, 'soldée ailleurs après son relevé');
+    assert.deepEqual(E.fusionnerEtats(ici, solde), E.fusionnerEtats(solde, ici), 'même résultat dans les deux ordres');
+    const apres = { commentaires: [{ fichier: 'b.js', ligne: 2, texte: '// b', at: t(30) }] };
+    assert.deepEqual(E.fusionnerEtats(E.fusionnerEtats(ici, solde), apres).commentaires.map((l) => l.fichier), ['b.js']);
   });
   test('plafonné, et un diff illisible ne relève rien', () => {
     const moins = Array.from({ length: 60 }, (_, i) => `// ligne ${i}`);
