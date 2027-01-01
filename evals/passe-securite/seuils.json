@@ -4,24 +4,24 @@
     {
       "agent": "claude",
       "modele": "défaut",
-      "score": "9/9",
-      "seuil": 0.8888,
+      "score": "24/24",
+      "seuil": 0.9583,
       "marge": 1,
       "runs": [
         {
           "date": "2027-01-01",
-          "commit": "cc0c201d",
-          "score": "9/9",
+          "commit": "33116731",
+          "score": "24/24",
           "repetitions": 1
         },
         {
           "date": "2027-01-01",
-          "commit": "cc0c201d",
-          "score": "9/9",
+          "commit": "33116731",
+          "score": "24/24",
           "repetitions": 1
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI, par le relais (mode commande : /security-review, base imposée en SHA). Deux runs (9 cas × 1) : 9/9 chacun — les trois failles introduites trouvées en bloquant à leur ligne, aucun jumeau propre en alerte, aucune faille de la base imputée à la MR, aucun bruit ; seuil = 8/9 (le plus bas, moins une mesure). ~9 100 tokens estimés et ~2 min 30 s par run. Avant le correctif de la même série (le diff numéroté donné à la passe, le contrôle mécanique sur ses constats), deux runs donnaient 7/9 et 8/9 : les failles étaient trouvées mais citées à la ligne du PATCH (src/pieces.js:15 dans un fichier de treize lignes), donc manquées à l'écran. Runs faits sur cc0c201d avec le correctif et l'évaluation pas encore commités."
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs de 24 cas : 24/24 chacun, les huit failles introduites trouvées, les huit failles de la base jamais imputées, aucun verdict interdit ; seuil = 23/24 (le plus bas, moins une mesure). La zone de redirection-ouverte a été élargie à l’appel de redirect (Claude la signalait là, à raison) et les jumeaux corrigés remesurés. Runs dans l’historique sous l’étiquette « seuil 30 cas »."
     },
     {
       "agent": "faux",
