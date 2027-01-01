@@ -10,7 +10,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { nomsDans, erreursCommunes } = require('../commun/cas');
+const lesCommuns = require('../commun/cas');
+
+const { nomsDans, erreursCommunes } = lesCommuns;
 
 const RACINE = __dirname;
 const DOSSIER_CAS = path.join(RACINE, 'cas');
@@ -64,8 +66,7 @@ function jouerTests(cas, ecrits) {
         fs.writeFileSync(path.join(d, rel), contenu);
       }
       if (mutant) muter(d, mutant);
-      const env = { PATH: process.env.PATH, HOME: process.env.HOME };
-      const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...tests], { cwd: d, env, encoding: 'utf8', timeout: 60000 });
+      const r = spawnSync(process.execPath, [...lesCommuns.bacASable(d), '--test', '--test-reporter=tap', ...tests], { cwd: d, env: lesCommuns.envBac(d), encoding: 'utf8', timeout: 60000 });
       return { ok: r.status === 0, sortie: `${r.stdout || ''}${r.stderr || ''}` };
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   };

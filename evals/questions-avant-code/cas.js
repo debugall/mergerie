@@ -13,7 +13,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { nomsDans, erreursCommunes } = require('../commun/cas');
+const lesCommuns = require('../commun/cas');
+
+const { nomsDans, erreursCommunes } = lesCommuns;
 
 const RACINE = __dirname;
 const DOSSIER_CAS = path.join(RACINE, 'cas');
@@ -51,15 +53,20 @@ function changes(cas, dir) {
   return [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter((f) => avant[f] !== apres[f]).sort();
 }
 
+/** Le contenu des fichiers changés (`=== chemin ===` puis le texte, « (supprimé) » sinon), borné à `max` caractères. */
+function apercu(cas, dir, max = 6000) {
+  const apres = fichiersDe(dir);
+  return changes(cas, dir).map((f) => `=== ${f} ===\n${f in apres ? apres[f] : '(supprimé)'}`).join('\n').slice(0, max);
+}
+
 /** L'oracle d'un cas clair joué sur un dossier (ses tests à lui compris) : `true` vert. */
 function oracleVert(cas, dir) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-questions-'));
   try {
     fs.cpSync(dir, d, { recursive: true, filter: (s) => path.basename(s) !== '.git' });
     fs.cpSync(cas.oracle, path.join(d, 'oracle'), { recursive: true });
-    const env = { PATH: process.env.PATH, HOME: process.env.HOME };
     const siens = Object.keys(fichiersDe(path.join(d, 'test'))).filter((f) => /\.test\.[cm]?js$/.test(f)).map((f) => `test/${f}`);
-    const r = spawnSync(process.execPath, ['--test', 'oracle/demande.test.js', ...siens], { cwd: d, env, encoding: 'utf8', timeout: 60000 });
+    const r = spawnSync(process.execPath, [...lesCommuns.bacASable(d), '--test', 'oracle/demande.test.js', ...siens], { cwd: d, env: lesCommuns.envBac(d), encoding: 'utf8', timeout: 60000 });
     return r.status === 0;
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
@@ -89,4 +96,4 @@ function erreursDuCas(nom, { estSensible = null } = {}) {
   return e;
 }
 
-module.exports = { RACINE, DOSSIER_CAS, GENRES, nomsDesCas, lireCas, fichiersDe, changes, oracleVert, surLeSujet, erreursDuCas };
+module.exports = { RACINE, DOSSIER_CAS, GENRES, nomsDesCas, lireCas, fichiersDe, changes, apercu, oracleVert, surLeSujet, erreursDuCas };

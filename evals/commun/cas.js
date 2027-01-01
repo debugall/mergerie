@@ -37,4 +37,14 @@ function erreursCommunes({ nom, description, arbres, estSensible = null }) {
   return e;
 }
 
-module.exports = { fichiers, nomsDans, erreursCommunes };
+/* LE BAC À SABLE DES TESTS ÉCRITS PAR L'AGENT (une évaluation les joue sur le poste) : le modèle de permissions de Node
+   borne lectures et écritures au dossier jetable `d` et refuse tout sous-processus — d'où des tests joués dans le même
+   processus (`--experimental-test-isolation=none`) ; un HOME jetable, rien de l'environnement du poste. Le réseau
+   n'est pas coupé : Node ne sait pas le faire. */
+const bacASable = (d) => {
+  const reel = fs.realpathSync(d);   // macOS : le dossier temporaire passe par un lien (/var → /private/var)
+  return ['--permission', `--allow-fs-read=${reel}`, `--allow-fs-write=${reel}`, '--experimental-test-isolation=none'];
+};
+const envBac = (d) => ({ PATH: process.env.PATH, HOME: d });
+
+module.exports = { fichiers, nomsDans, erreursCommunes, bacASable, envBac };

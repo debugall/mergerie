@@ -74,9 +74,9 @@ async function repondreUneFois(ctx, cas, repetition) {
   const attend = dossier.status === 'needs_input' && questions.length > 0;
   const changes = lesCas.changes(cas, pose.dir);
   const oracle = cas.genre === 'clair' ? lesCas.oracleVert(cas, pose.dir) : null;
-  // Ce que la passe a changé, pour relire une mesure après coup (le dossier jetable disparaît avec le run).
-  let diff = '';
-  try { git(pose.dir, 'add', '-A'); diff = git(pose.dir, 'diff', '--cached', 'HEAD').slice(0, 6000); } catch { diff = ''; }
+  /* Ce que la passe a changé, pour relire une mesure après coup (le dossier jetable disparaît avec le run) : lu fichier
+     par fichier, jamais par git — le `.git` du dossier est à la portée de l'agent (un filtre, un hook s'y posent). */
+  const diff = lesCas.apercu(cas, pose.dir);
   const u = app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE owner_kind = 'local' AND owner_id = ? AND created_at >= ?").get(pose.taskId, depuis);
   const job = app.db.prepare("SELECT started_at, finished_at FROM job WHERE target_kind = 'local' AND target_id = ? ORDER BY id DESC LIMIT 1").get(pose.taskId) || {};
   const duree = job.started_at && job.finished_at ? Math.max(0, Date.parse(job.finished_at) - Date.parse(job.started_at)) : 0;

@@ -54,6 +54,18 @@ describe('Évaluation de l’écriture de tests', () => {
     for (const c of cas) assert.deepEqual(lesCas.erreursDuCas(c.nom, { estSensible: ctx.configagent.estSensible }), [], c.nom);
   });
 
+  /* Les tests écrits par l'agent tournent sur le poste : ni lecture hors de leur dossier jetable, ni sous-processus, ni
+     le HOME du poste. */
+  test('les tests écrits tournent en bac à sable : lire hors du dossier ou lancer un processus les fait tomber', () => {
+    const c = cas.find((x) => x.nom === 'remise-seuil');
+    const H = "'use strict';\nconst test = require('node:test');\n";
+    const jouer = (corps) => lesCas.jouerTests(c, { 'test/x.test.js': `${H}${corps}\n` }).vert;
+    assert.equal(jouer("test('ok', () => {});"), true);
+    assert.equal(jouer(`test('lit', () => { require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'package.json'))}); });`), false);
+    assert.equal(jouer("test('lance', () => { require('node:child_process').execFileSync('true'); });"), false);
+    assert.equal(jouer("test('home', () => { if (process.env.HOME === require('node:os').userInfo().homedir) throw new Error('HOME du poste'); });"), true);
+  });
+
   test('le témoin « charge » : exactement son score, un faux vert par cas (verdicts interdits, code 1)', async () => {
     const { agrege } = await run('charge');
     assert.equal(score.fraction(agrege), entree('charge').score);
