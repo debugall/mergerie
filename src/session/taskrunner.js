@@ -1259,7 +1259,7 @@ async function runExploration(task, { question, previous, onLog, apresReponses =
       ecrireSousRacine(root, outRel, { contenu: questions.dryrunQuestions(nonceExplore) });
       stdout = t('ask.dryrun.precisions');
     } else {
-      stdout = await copilot.runPrompt(prompt, root, { kind: 'explore', addDirs }, onLog);
+      stdout = await copilot.runPrompt(prompt, root, { kind: 'explore', addDirs, owner: { kind: 'task', id: task.id } }, onLog);
     }
     /* LE RELEVÉ D'APRÈS, ICI — AVANT le `finally` (plan_secure.md, lot A, point 5) :
        `resetWorktree` efface les traces de FICHIER quoi qu'il arrive, mais un dépôt qui

@@ -249,7 +249,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
       setDir(d.id, { session_key: r.handle, session_backend: r.backend, session_cwd: d.path, contexte: r.contexte || null });
       texte = r.text || '';
     } else {
-      texte = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog);
+      texte = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task', owner: { kind: 'local', id: taskId } }, onLog);
     }
     saveAgentOutput(taskId, d.id, texte, { kind: 'plan', prompt: promptText });
     setDir(d.id, { status: 'planned', last_error: null, questions_json: null });
@@ -374,7 +374,7 @@ async function runLocal(taskId, onLog = () => {}, opts = {}) {
         if (attendQuestions(task, taskId, d, r.text, onLog)) { await mesurer(); continue; }
       } else {
         // Backend non reprenable → appel one-shot (pas de commande de reprise possible).
-        const out = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task' }, onLog); // renvoie le texte
+        const out = await copilot.runPrompt(repli(d, promptText, m), d.path, { kind: 'task', owner: { kind: 'local', id: taskId } }, onLog); // renvoie le texte
         passeN = saveAgentOutput(taskId, d.id, out, { kind: kindIci, prompt: promptText });
         if (attendQuestions(task, taskId, d, out, onLog)) { await mesurer(); continue; }
       }
