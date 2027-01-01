@@ -110,6 +110,19 @@ belongs in the guide (`docs/guide.*.md`).
   In the brief, “Fixed before the merge” becomes “Resolved before the merge”.
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
+- **A fix by the AI now changes the code, not what the code claims.** The review checks the code against its own
+  comments, documentation, names and tests, and reports a gap as a correctness finding. *Fix with AI*, *Converge* and
+  a session's *Apply the review* no longer rewrite a comment or a test to match a reported bug: when the written intent
+  looks wrong, the AI says so instead.
+- **The sensitive rules are no longer in the editable prompts.** "Open the whole file", "does the code do what it
+  says?" and "fix the code, never the comment or the test" are added to every review and fix, whatever the prompt in
+  Settings or in a group says, so a customized prompt can no longer lose them. A prompt without `{diff_file}` (review,
+  explanation) or `{report}` (fix) is refused on save, with the field and the variable. Under each prompt, Settings show
+  the default text and whether yours differs from it.
+- **A fix that rewrote the intent instead of the code is noticed.** When *Converge*, *Fix with AI*, *Apply the review*
+  or any follow-up pushes commits that remove or rewrite existing comment, test or documentation lines on a reviewed
+  branch, the next review covers the whole branch and checks those lines against the code. The convergence banner and
+  the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
 - **Security-pass findings point to the right line.** The pass now reads the same numbered diff as the review, so on a

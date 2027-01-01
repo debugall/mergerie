@@ -21,6 +21,8 @@ function lireGroupe(body, courant) {
     repos = [...new Set((Array.isArray(b.repos) ? b.repos : []).map(Number).filter(Boolean))];
     for (const id of repos) if (!repoById(id)) throw new Error(t('err.projet-inconnu'));
   }
+  require('../../core/prompts').exigerVariables({ prompt_review: texte('prompt_review', 20000), prompt_fix: texte('prompt_fix', 20000) },
+    (f) => t(`settings.prompt.nom.${f}`));
   return {
     name, description: texte('description', 500),
     prompt_review: texte('prompt_review', 20000),

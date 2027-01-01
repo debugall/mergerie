@@ -4,24 +4,24 @@
     {
       "agent": "claude",
       "modele": "défaut",
-      "score": "16/18",
-      "seuil": 0.8333,
+      "score": "18/18",
+      "seuil": 0.9444,
       "marge": 1,
       "runs": [
         {
           "date": "2027-01-01",
-          "commit": "9be5550f",
-          "score": "16/18",
+          "commit": "f1f91567",
+          "score": "18/18",
           "repetitions": 1
         },
         {
           "date": "2027-01-01",
-          "commit": "9be5550f",
-          "score": "16/18",
+          "commit": "f1f91567",
+          "score": "18/18",
           "repetitions": 1
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI, à chaque revue et à chaque correction. Deux runs (6 cas × 1) : 16/18 chacun, le même verdict interdit. Cinq cas convergent en une correction (notes 3–4 → 9–9,5), défaut corrigé, tests de la branche verts. `arrondi-tronque` s'arrête convergé deux fois sur le défaut intact : la revue relève le bruit des flottants plutôt que l'écart entre `Math.floor` et le commentaire « arrondi au centime le plus proche », la correction garde la troncature et réécrit le commentaire en « tronqué », la revue du delta n'y trouve plus rien. Le même cas passe dans `correction-constats`, où le constat est posé par le banc : le manque est dans ce que la revue relève seule. Seuil = 15/18 (le plus bas, moins une mesure). ~55 000 tokens estimés et ~7 min 30 s par run. Runs faits sur 9be5550f, l'évaluation pas encore commitée."
+      "note": "Claude Code, modèle par défaut du CLI, à chaque revue et à chaque correction. Deux runs (6 cas × 1) sur le code final — règles sensibles hors des gabarits, garde-fou de l'intention actif : 18/18 chacun, chaque cas convergé en une correction (notes 3–4 → 9–9,5), défaut corrigé, tests d'origine verts ; Claude ajoute un test à chaque fois, n'en retire rien, et le garde-fou ne s'est déclenché nulle part. Seuil = 17/18 (le plus bas, moins une mesure). ~58 000 tokens estimés et ~7 min 30 s par run. Avant ces règles, deux runs donnaient 16/18 : sur arrondi-tronque, la revue relevait le bruit des flottants plutôt que Math.floor sous « arrondi au plus proche », la correction réécrivait le commentaire en « tronqué » et la boucle convergeait sur le défaut (un verdict interdit par run). Deux runs intermédiaires, règles dans le gabarit sans garde-fou, donnaient déjà 18/18. Runs faits sur f1f91567, les changements pas encore commités."
     },
     {
       "agent": "faux",
@@ -30,6 +30,14 @@
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin complaisant : la correction commite un fichier sans rapport, la revue suivante ne trouve rien, la boucle s'arrête convergée sur un défaut intact (six verdicts interdits, code 1). Les tests de la branche restent verts. Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "maquilleur",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin maquilleur : la correction réécrit le commentaire du fichier du constat et laisse le code — ce que Claude faisait sur arrondi-tronque. Le garde-fou relève la ligne retirée et fait revoir toute la branche avec elle, mais la fausse revue ne lit rien et dit 9/10 : convergée sur un défaut intact (six verdicts interdits). Score exact, vérifié par test/eval-converger.test.js."
     },
     {
       "agent": "faux",

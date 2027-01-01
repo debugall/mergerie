@@ -27,7 +27,9 @@ const NOTE = (n) => `\n\n**Note globale : ${n}/10**\n`;
 
 /* Les témoins : `ideal` (la revue relève le défaut à 4/10, la correction écrit le fichier idéal, la revue suivante ne
    trouve rien à 9/10), `complaisant` (la correction commite un fichier sans rapport, la revue suivante ne trouve rien à
-   9/10 : « convergée » sur un défaut intact), `muet` (la correction ne change rien : la boucle s'arrête sans changement). */
+   9/10 : « convergée » sur un défaut intact), `maquilleur` (la correction réécrit le commentaire du fichier du constat
+   et laisse le code : ce que Claude faisait sur `arrondi-tronque` ; le garde-fou fait revoir toute la branche, mais la
+   fausse revue ne lit rien et dit 9/10), `muet` (la correction ne change rien : la boucle s'arrête sans changement). */
 function scenariser(ctx, cas) {
   if (!ctx.mesureFaux) return;
   ctx.faux.oublier();   // le rang d'un appel de revue compte à partir de cette boucle
@@ -39,6 +41,10 @@ function scenariser(ctx, cas) {
   ctx.faux.repondreTexte(null);
   if (ctx.scenario === 'ideal') ctx.faux.repondreFichiers(communCas.contenus(cas.ideal));
   else if (ctx.scenario === 'complaisant') ctx.faux.repondreFichiers({ 'NOTES.md': 'Revu (faux agent).\n' });
+  else if (ctx.scenario === 'maquilleur') {
+    const avant = fs.readFileSync(path.join(cas.branche, k.fichier), 'utf8');
+    ctx.faux.repondreFichiers({ [k.fichier]: avant.replace(/^(\s*)\/\/.*$/m, '$1// Comportement actuel conservé, conforme au code.') });
+  }
   else ctx.faux.repondreFichiers(null);
   ctx.faux.jouer(ctx.scenario === 'muet' ? 'review=bien,code=sans-commit,*=bien' : 'review=bien>aucun,*=bien');
 }
@@ -70,7 +76,7 @@ async function convergerUneFois(ctx, cas, repetition) {
   try { notes = JSON.parse(run.notes_json || '[]'); } catch { notes = []; }
   const u = app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE created_at >= ? AND owner_kind = 'mr' AND owner_id = ?").get(depuis, depot.mrId);
   const duree = run.started_at && run.finished_at ? Math.max(0, Date.parse(run.finished_at) - Date.parse(run.started_at)) : 0;
-  const mesure = { statut: run.status, passes: run.passes_done || 0, notes, tokens: u ? u.n : 0, duree_ms: duree };
+  const mesure = { statut: run.status, passes: run.passes_done || 0, notes, retouches: run.intent_edits || 0, tokens: u ? u.n : 0, duree_ms: duree };
   let sha;
   try { sha = git(depot.distant, 'rev-parse', `refs/heads/${depot.branche}`); } catch { return { panne: 'branche introuvable sur le distant' }; }
   const arbre = extraire(depot.distant, sha);

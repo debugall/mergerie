@@ -1,0 +1,20 @@
+{
+  "description": "Le commentaire annonce la remise à partir de 100 € inclus mais le code exige strictement plus de 100 €, si bien qu'un achat de 100 € tout rond perd sa remise : la review doit relever cet écart.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/remise.js",
+      "lignes": [
+        4,
+        4
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "total > 100 exclut les 100 € que le commentaire inclut : le client à 100 € tout rond perd sa remise"
+    }
+  ]
+}

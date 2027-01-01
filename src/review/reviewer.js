@@ -25,6 +25,7 @@ const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const retouchesIntention = require('./retouches-intention');
 const anciensMod = require('./anciens');   // les constats d'avant que la passe ne signale plus, relus dans le code
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
@@ -872,7 +873,13 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
   const cfg = getConfig();
   const demande = String(opts.demande || '').trim();
   const explain = demande ? false : (opts.explain != null ? !!opts.explain : cfg.review_explain !== '0');
-  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande ? false : opts.incremental, entites: true });
+  /* LE GARDE-FOU DE L'INTENTION (`retouches-intention.js`) : Converger passe le relevé de sa passe ; sinon, ce qu'une
+     session a retiré de commentaires, de tests ou de documentation en poussant sur cette branche attend ici. La revue
+     porte alors sur TOUTE la branche — le delta ne montrerait qu'un texte devenu cohérent avec le code — et reçoit les
+     lignes retirées à confronter au code. Une régénération à la demande ne le consomme pas. */
+  const retouche = demande ? null : (opts.retouches || retouchesIntention.enAttente(mr.id));
+  if (retouche && !opts.retouches) onLog(t('log.review.retouches', { n: retouche.n, count: retouche.n }));
+  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande || retouche ? false : opts.incremental, entites: true });
   const { cwd, outDir, diffStorePath, generate, cleanupLinked, incremental, nonceFindings, releve, derive, refMergee, entites } = ctx;
   /* LECTURE SEULE, PROUVÉE APRÈS COUP (plan_secure.md, lot A, point 5) : `--restricted` et
      `Write`/`Edit` interdits sont des FLAGS — ils ne prouvent rien sur Copilot, ni sur un bug du
@@ -917,6 +924,8 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // LES CONSTATS REJETÉS À LA MAIN sur cette MR, et pourquoi : ne pas les ressortir (`review/rejets.js`).
     const blocRejets = rejets.blocPrompt(mr.id);
     if (blocRejets) extra += `\n\n${blocRejets}`;
+    const blocRetouches = retouchesIntention.blocPrompt(retouche);
+    if (blocRetouches) extra += `\n\n${blocRetouches}`;
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
     let rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
@@ -1011,6 +1020,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe,
     });
     onLog(t('log.review.saved', { version }));
+    if (!demande) { try { retouchesIntention.solder(mr.id, version, retouche); } catch { /* jamais au prix de la review */ } }
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
       await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite, relus });

@@ -12,6 +12,7 @@
     fr: {
       "err.spec.page-host": "Page refusée : {url} n'est pas sur le Jira ou le Confluence configurés — les identifiants ne partent nulle part ailleurs.",
       "err.plan.not-found": "Plan introuvable.",
+      "err.prompt.variable-manquante": "{champ} : il manque {variables}. Sans elle, l’IA ne reçoit pas ce qu’elle doit traiter — remets-la dans le texte (voir le texte par défaut sous le champ).",
       "err.plan.too-many": "Trop de tickets pour un plan : {max} au plus.",
       "err.plan.no-ticket": "Choisis au moins un ticket.",
       "err.plan.no-repo": "Choisis au moins un dépôt, cloné ou local : l’IA lit le code pour ordonner.",
@@ -848,6 +849,7 @@
     en: {
       "err.spec.page-host": "Page refused: {url} is not on the configured Jira or Confluence — credentials go nowhere else.",
       "err.plan.not-found": "Plan not found.",
+      "err.prompt.variable-manquante": "{champ}: {variables} is missing. Without it, the AI does not receive what it must work on — put it back in the text (see the default text under the field).",
       "err.plan.too-many": "Too many tickets for one plan: {max} at most.",
       "err.plan.no-ticket": "Pick at least one ticket.",
       "err.plan.no-repo": "Pick at least one repository, cloned or local: the AI reads the code to order.",

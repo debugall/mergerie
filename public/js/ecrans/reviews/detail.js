@@ -21,6 +21,15 @@ function reportDureeTexte(ms) {
 const reportDureeHtml = (ms) => (ms == null ? ''
   : ` · <span class="muted" id="reportDuree" title="${esc(tr('report.duration.title'))}">${esc(tr('report.duration', { d: reportDureeTexte(ms) }))}</span>`);
 
+/* LE GARDE-FOU DE L'INTENTION : la correction d'avant cette passe avait retiré des lignes de commentaire, de test ou
+   de documentation. La revue a porté sur toute la branche et les a reçues ; le rapport le dit, lignes au survol. */
+function reportRetouchesHtml(r) {
+  if (!r || !r.n) return '';
+  const lignes = ['tests', 'commentaires', 'docs'].flatMap((g) => (r[g] || []).map((l) => `${l.fichier}:${l.ligne} — ${l.texte}`));
+  return ` · <span class="tag report-retouches" id="reportRetouches" title="${esc(tr('report.retouches.title', { lignes: lignes.slice(0, 10).join('\n') }))}">`
+    + `${svgIco('info')} ${esc(tr('report.retouches', { n: r.n, count: r.n }))}</span>`;
+}
+
 function reportSig(d) {
   const m = d.mr; const r = d.review; const t2 = d.ticket || {};
   return [m.status, m.closed_seen, m.squash, m.remove_source_branch, r && r.updated_at, m.jira_merge_notified_at,
@@ -127,6 +136,7 @@ async function openReport(id, opts = {}) {
           ${m.reviewed_sha ? ` · <span class="muted" title="${esc(tr('report.reviewed-sha.title'))}"><code>${esc(String(m.reviewed_sha).slice(0, 8))}</code></span>` : ''}
           ${/* COMBIEN DE TEMPS ELLE A PRIS — suit la version choisie dans le sélecteur. */''}
           <span id="reportDureeBox">${reportDureeHtml(d.review_duration_ms)}</span>
+          <span id="reportRetouchesBox">${reportRetouchesHtml(d.review_intent_edits)}</span>
           ${d.stale ? `<button type="button" class="tag stale" id="aStaleRe" data-stale-mr="${m.id}" title="${esc(tr('report.tag.stale-go'))}">${tr('report.tag.stale')}</button>` : ''}
           ${origineHtml({ ...m, origin_task: d.origin_task })}
           ${/* CE QUE CETTE REVIEW A COÛTÉ. Les statistiques n'en donnaient qu'une moyenne :
@@ -384,6 +394,8 @@ async function openReport(id, opts = {}) {
         if (view !== 'ask' && view !== 'comments') renderView(view);   // sur un autre onglet, la version se lira au retour
         const boxDuree = $('#reportDureeBox');
         if (boxDuree) boxDuree.innerHTML = reportDureeHtml(data.duration_ms);
+        const boxRetouches = $('#reportRetouchesBox');
+        if (boxRetouches) boxRetouches.innerHTML = reportRetouchesHtml(data.intent_edits);
         const older = v !== latest;
         note.hidden = !older;
         if (older) note.textContent = tr('report.version.note', { v, latest });

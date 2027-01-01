@@ -233,6 +233,8 @@ app.put('/api/config', wrap(async (req, res) => {
   const avant = getConfig();
   // P8 : sous `secrets.expiration_obligatoire`, un nouveau jeton de forge sans date est refusé à la saisie.
   await jetons.exigerExpiration(patch, avant);
+  // Un gabarit de prompt sans `{diff_file}` ou `{report}` ne marche pas : refusé avec le champ et la variable.
+  prompts.exigerVariables(patch, (f) => i18n.t(`settings.prompt.nom.${f}`));
   const c = updateConfig(patch);
   // P8 : un jeton changé est relu sur sa forge (droits, expiration), sans faire attendre la réponse.
   if (['access_token', 'github_token', 'gitlab_url', 'github_url'].some((k) => k in patch)) jetons.rafraichir({ force: true }).catch(() => {});

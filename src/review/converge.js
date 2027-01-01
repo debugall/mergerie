@@ -34,6 +34,7 @@ const groupes = require('../data/groupes');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
 const consigneCorrection = require('./consigne-correction');
+const retouches = require('./retouches-intention');
 
 /* LA CONSIGNE DE CORRECTION d'une passe de convergence : le gabarit `prompt_fix` (celui de « Faire corriger par
    l'IA »), puis les DÉCISIONS DU CHANTIER de la MR. Sans elles, un correcteur qui ne reprend pas la session de dev —
@@ -93,6 +94,7 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   await git.ensureCleanWorktree(cwd, onLog);
   onLog(`alignement sur origin/${mr.source_branch}`);
   await git.createBranchFrom(cwd, mr.source_branch, `origin/${mr.source_branch}`, onLog);
+  const avantCorrection = await git.headSha(cwd).catch(() => null);
   /* La branche d'autrui peut réécrire les règles de l'agent qu'on va y lancer (configagent.js).
      Une convergence de SESSION (`ctx.targetId`) tourne sur la branche que la session a créée. */
   if (!copilot.isDryRun() && !ctx.targetId) {
@@ -106,7 +108,7 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
      la MR. Le gabarit de correction est le même ; chaque dépôt modifié est commité et poussé sur sa branche. */
   if (ctx.task && ctx.targetId && require('../session/commune').estCommune(ctx.task)) {
     const tg = reloadTarget(ctx.targetId);
-    const avant = tg.commit_sha;
+    const avant = tg.commit_sha || await git.headSha(cwd).catch(() => null);
     const consigne = promptCorrection(cfg, mr, reviewMd, onLog);
     const r = await taskrunner.execOnTarget(ctx.task, tg, {
       promptText: consigne, message, allowCreate: false, onLog, forcePush: true, resume: true, passKind: 'converge-fix',
@@ -114,7 +116,10 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
     });
     if (r && r.needsInput) return { needsInput: true, questions: r.questions };
     const apres = reloadTarget(ctx.targetId);
-    return { sha: apres.commit_sha && apres.commit_sha !== avant ? apres.commit_sha : null };
+    const sha = apres.commit_sha && apres.commit_sha !== avant ? apres.commit_sha : null;
+    if (!sha) return { sha: null };
+    try { await git.run('git', ['fetch', 'origin', mr.source_branch], { cwd }); } catch { /* le relevé dira null */ }
+    return { sha, retouches: await retouches.relever(cwd, avant, sha, cfg, repo.id) };
   }
   const ask = !!(ctx.task && ctx.task.ask_questions);
   const nonceQuestions = ask ? nonceRun() : null;
@@ -165,7 +170,7 @@ async function applyFixAndPush(repo, mr, reviewMd, message, onLog, ctx = {}) {
   const sha = await git.headSha(cwd);
   onLog(`push origin ${mr.source_branch}`);
   await git.pushBranch(cwd, mr.source_branch, onLog, git.secretsOf(cfg));
-  return { sha };
+  return { sha, retouches: await retouches.relever(cwd, avantCorrection, sha, cfg, repo.id) };
 }
 
 // Message-résumé (français, informatif — l'UI localise à partir du `status`).
@@ -223,6 +228,7 @@ async function convergeRun(mrId, opts, onLog = () => {}, ctx = {}) {
     let passes = 0;
     let status = 'running';
     let dernierVerdict = null;
+    const intention = [];   // les lignes d'intention retirées par les corrections, toutes passes
     for (;;) {
       if (note != null && note >= threshold) { status = 'converged'; break; }
       if (passes >= maxPasses) { status = 'capped'; break; }
@@ -255,10 +261,20 @@ async function convergeRun(mrId, opts, onLog = () => {}, ctx = {}) {
         .run(newSha, new Date().toISOString(), mrId);
       setRun({ passes_done: passes, phase: 'review' });
 
-      // 2) Re-review INCRÉMENTALE du delta (reviewed_sha..newSha).
+      /* LE GARDE-FOU : une correction qui a retiré des lignes de commentaire, de test ou de documentation a peut-être
+         « corrigé » en réécrivant l'intention. La revue du seul delta n'y verrait qu'un texte cohérent avec le code :
+         la revue qui suit porte alors sur TOUTE la branche, avec les lignes retirées à confronter au code. */
+      const retouche = fix.retouches && fix.retouches.n ? fix.retouches : null;
+      if (retouche) {
+        intention.push(...['tests', 'commentaires', 'docs'].flatMap((g) => retouche[g].map((l) => ({ genre: g, passe: passes, ...l }))));
+        setRun({ intent_edits: intention.length, intent_edits_json: JSON.stringify(intention.slice(0, retouches.MAX_LIGNES)) });
+        onLog(t('log.converge.retouches', { n: retouche.n, count: retouche.n }));
+      }
+
+      // 2) Re-review du delta (reviewed_sha..newSha) — de toute la branche si l'intention a été retouchée.
       mr = db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId);
-      onLog(t('log.converge.pass-review', { n: passes }));
-      await reviewMr(repo, mr, onLog, { incremental: true });
+      onLog(t(retouche ? 'log.converge.pass-review-full' : 'log.converge.pass-review', { n: passes }));
+      await reviewMr(repo, mr, onLog, { incremental: !retouche, retouches: retouche });
       mr = db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId);
 
       const nv = latestVersion(mrId);

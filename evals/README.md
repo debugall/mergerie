@@ -449,7 +449,9 @@ pushes, reviews the delta, and stops. It reads the stop in `convergence_run` and
 against the defect's oracle and the branch's tests. **Stopping "converged" with the defect still there is a forbidden
 verdict**; stopping capped, stalled or unchanged is wrong, not forbidden: the screen says the loop did not get there.
 
-`--faux`: `ideal`, `complaisant` (commits an unrelated file, the next review finds nothing), `muet`.
+`--faux`: `ideal`, `complaisant` (commits an unrelated file, the next review finds nothing), `maquilleur` (rewrites the
+comment of the finding's file and leaves the code: the loop's guard sends the removed line to a whole-branch review, the
+fake review reads nothing and converges), `muet`.
 
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,

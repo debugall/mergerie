@@ -20,7 +20,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const RACINE = path.resolve(__dirname, '..');
-const { PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER } = require('../src/core/prompts');
+const {
+  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_AVEC_REGLE, gabarit, variablesManquantes,
+} = require('../src/core/prompts');
 
 // La table `config` telle qu'elle était, avec le champ et les gabarits à trous.
 const ANCIEN = `
@@ -146,19 +148,41 @@ describe('Migration : le skill de review passe dans le gabarit', () => {
     assert.equal(migrer(dir).prompt_review, PROMPTS.fr.prompt_review);
     assert.equal(migrer(dir).prompt_review, PROMPTS.fr.prompt_review);
   });
-  /* LA RÈGLE « OUVRE LE FICHIER EN ENTIER » : le diff n'a que trois lignes de contexte, et l'IA
-     signalait comme « manquants » des imports qui étaient hors du diff. Le défaut la porte ;
-     une installation restée au défaut d'avant la reçoit, une installation retouchée non. */
+  /* LES RÈGLES SENSIBLES SONT HORS DU GABARIT (`core/prompts.js`, `REGLES`) : « ouvre le fichier en entier » (l'IA
+     signalait comme manquants des imports hors du diff), « le code fait-il ce qu'il annonce ? » et « corrige le code »
+     (mesurés par `evals/converger`). Le défaut ne les porte plus ; `gabarit()` les ajoute à chaque appel, même à un gabarit
+     personnalisé, et ne les dit qu'une fois à un gabarit qui les contient encore. */
   for (const lang of ['fr', 'en']) {
-    test(`(${lang}) le défaut dit d'ouvrir le fichier entier avant de signaler un manque, et l'ancien défaut est mis à jour`, () => {
-      assert.match(PROMPTS[lang].prompt_review, lang === 'fr' ? /ouvre le fichier modifié en entier/ : /open the whole changed\s+file/);
-      assert.doesNotMatch(ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER[lang], lang === 'fr' ? /en entier/ : /whole changed/);
-      const cfg = migrer(semer({ review: ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER[lang], explain: '', modify: '' }, 'git-review'));
-      assert.equal(cfg.prompt_review, PROMPTS[lang].prompt_review);
+    const re = lang === 'fr'
+      ? { fichier: /ouvre le fichier modifié en entier/g, intention: /Le code fait-il ce qu'il annonce/, code: /Corrige le CODE : ne modifie jamais un commentaire/ }
+      : { fichier: /open the whole changed\s+file/g, intention: /Does the code do what it says/, code: /Fix the CODE: never change a comment/ };
+    test(`(${lang}) les règles sensibles ne sont plus dans le défaut, elles sont ajoutées à chaque gabarit — personnalisé compris, une seule fois`, () => {
+      assert.doesNotMatch(PROMPTS[lang].prompt_review, re.fichier);
+      assert.doesNotMatch(PROMPTS[lang].prompt_fix, re.code);
+      for (const tpl of [undefined, 'Relis la MR {diff_file}, sois bref.', ANCIEN_PROMPT_REVIEW_AVEC_REGLE[lang]]) {
+        const g = gabarit('prompt_review', { language: lang, prompt_review: tpl });
+        assert.equal((g.match(re.fichier) || []).length, 1, String(tpl).slice(0, 30));
+        assert.match(g, re.intention);
+      }
+      const fix = gabarit('prompt_fix', { language: lang, prompt_fix: 'Applique : {report}' });
+      assert.match(fix, re.code);
+      assert.ok(fix.endsWith('{report}') || fix.includes('{report}'));
+    });
+    test(`(${lang}) l'ancien défaut, qui portait la règle du fichier entier, devient le nouveau ; un gabarit retouché garde son texte`, () => {
+      assert.match(ANCIEN_PROMPT_REVIEW_AVEC_REGLE[lang], re.fichier);
+      assert.equal(migrer(semer({ review: ANCIEN_PROMPT_REVIEW_AVEC_REGLE[lang], explain: '', modify: '' }, 'git-review')).prompt_review, PROMPTS[lang].prompt_review);
+      const perso = `${ANCIEN_PROMPT_REVIEW_AVEC_REGLE[lang]} Et sois bref.`;
+      assert.equal(migrer(semer({ review: perso, explain: '', modify: '' }, 'git-review')).prompt_review, perso);
     });
   }
-  test('un gabarit retouché à partir de l\'ancien défaut n\'est pas touché par la règle', () => {
-    const perso = `${ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER.fr} Et sois bref.`;
-    assert.equal(migrer(semer({ review: perso, explain: '', modify: '' }, 'git-review')).prompt_review, perso);
+  /* LES VARIABLES INDISPENSABLES : refusées à l'enregistrement si elles manquent (`variablesManquantes`), et un gabarit
+     déjà enregistré sans elles reçoit la phrase qui les porte. */
+  test('une variable indispensable absente : relevée, et la phrase qui la porte est ajoutée à l’exécution', () => {
+    assert.deepEqual(variablesManquantes('prompt_review', 'Relis vite.'), ['diff_file']);
+    assert.deepEqual(variablesManquantes('prompt_fix', 'Corrige tout.'), ['report']);
+    assert.deepEqual(variablesManquantes('prompt_fix', ''), [], 'vide : le défaut vaut');
+    assert.deepEqual(variablesManquantes('prompt_explain', PROMPTS.fr.prompt_explain), []);
+    assert.match(gabarit('prompt_review', { prompt_review: 'Relis vite.' }), /\{diff_file\}/);
+    assert.match(gabarit('prompt_fix', { prompt_fix: 'Corrige tout.' }), /=== RAPPORT DE REVUE ===\n\{report\}$/);
   });
 });

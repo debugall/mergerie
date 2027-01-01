@@ -398,6 +398,42 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await page.locator('#sub-mr details.prompt-templates > summary').click();
   });
 
+  /* LE TEXTE PAR DÉFAUT SOUS CHAQUE GABARIT : ce qu'on perd en le remplaçant se lit sans vider le champ, et l'écart dit
+     si le texte saisi en diffère. */
+  /* LES VARIABLES INDISPENSABLES : un gabarit sans `{diff_file}` ou `{report}` ne marche pas, il est refusé à
+     l'enregistrement — réglages et groupes — avec le champ et la variable ; rien n'est écrit. */
+  test('un gabarit sans sa variable obligatoire est refusé, dans les réglages comme dans un groupe', async () => {
+    const avant = (await app.api('GET', '/api/config')).body.prompt_fix;
+    const r = await app.api('PUT', '/api/config', { prompt_fix: 'Corrige tout.' });
+    assert.equal(r.status, 400, r.text);
+    assert.match(r.body.error, /Prompt correction.*\{report\}/);
+    assert.equal((await app.api('GET', '/api/config')).body.prompt_fix, avant, 'rien d’écrit');
+    const g = await app.api('POST', '/api/repo-groups', { name: 'Sans diff', prompt_review: 'Relis vite.' });
+    assert.equal(g.status, 400, g.text);
+    assert.match(g.body.error, /Prompt review.*\{diff_file\}/);
+    assert.equal((await app.api('PUT', '/api/config', { prompt_fix: '' })).status, 200, 'vide : le défaut vaut');
+    assert.equal((await app.api('PUT', '/api/config', { prompt_fix: avant })).status, 200);
+  });
+
+  test('sous chaque gabarit, le texte par défaut se déplie, et l’écart suit la saisie', async () => {
+    await ouvrirReglages('mr');
+    const defauts = (await app.api('GET', '/api/config')).body.prompt_defaults;
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+    for (const champ of ['prompt_review', 'prompt_explain', 'prompt_fix']) {
+      const d = page.locator(`#sub-mr [data-prompt-defaut-texte="${champ}"][data-prompt-form="configForm"]`);
+      await d.locator('summary').click();
+      assert.equal(await d.locator('pre').textContent(), defauts[champ], champ);
+    }
+    const d = page.locator('#sub-mr [data-prompt-defaut-texte="prompt_fix"]');
+    const fix = page.locator('#sub-mr textarea[name="prompt_fix"]');
+    await page.waitForFunction(() => /identique|same/.test(document.querySelector('#sub-mr [data-prompt-defaut-texte="prompt_fix"] .reglages-prompt-ecart').textContent), null, { timeout: ATTENTE });
+    await fix.fill(`${defauts.prompt_fix} Sois bref.`);
+    assert.match(await d.locator('.reglages-prompt-ecart').textContent(), /en diffère|differs/);
+    await page.locator('#sub-mr [data-prompt-defaut="prompt_fix"]').click();
+    assert.match(await d.locator('.reglages-prompt-ecart').textContent(), /identique|same/);
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+  });
+
   test('le plafond des reviews auto est indenté sous sa case, et éteint avec elle', async () => {
     await ouvrirReglages('mr');
     const lire = () => page.locator('#reviewAutoMaxRow').evaluate((e) => ({

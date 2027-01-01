@@ -149,6 +149,8 @@ input[type="checkbox"], input[type="radio"] { vertical-align: middle; }
 .converge-verdict-pass { color: var(--green-text); }
 .converge-verdict-fail { color: var(--red-text); }
 .converge-verdict-stale { color: var(--muted); }
+/* Le garde-fou de l'intention : des lignes de commentaire, de test ou de doc retirées par une correction. */
+.converge-retouches { color: var(--amber-text); }
 .plan-approve .plan-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* La session d'analyse d'un ticket porte sa clé : un bouton, pas une étiquette — il ouvre le ticket. */

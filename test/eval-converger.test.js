@@ -62,6 +62,24 @@ describe('Évaluation de la boucle Converger', () => {
     assert.equal(score.codeSortie(agrege, { seuilDemande: true, entree: { seuil: 0 } }).code, 1);
   });
 
+  /* LE GARDE-FOU DE L'INTENTION (`review/retouches-intention.js`) : une correction qui réécrit le commentaire au lieu du
+     code. La revue qui suit porte sur TOUTE la branche, avec la ligne retirée à confronter au code ; le bandeau le dit.
+     La fausse revue ne lit rien et dit 9/10 : la boucle converge sur le défaut — c'est au vrai modèle de le voir. */
+  test('le témoin « maquilleur » : le commentaire réécrit est relevé, la revue suivante porte sur toute la branche avec la ligne retirée', async () => {
+    const { agrege, mesures } = await run('maquilleur');
+    assert.equal(score.fraction(agrege), entree('maquilleur').score);
+    assert.equal(agrege.interdits, cas.length);
+    for (const m of mesures) assert.equal(m.retouches, 1, `${m.cas} : une ligne de commentaire retirée`);
+    const revues = ctx.faux.appels().filter((a) => a.genre === 'review').map((a) => `${a.prompt}${a.fin}`);
+    assert.equal(revues.length, 2);
+    const dernier = cas[cas.length - 1];
+    const ancien = fs.readFileSync(path.join(dernier.branche, dernier.constat.fichier), 'utf8').split('\n').find((l) => /^\s*\/\//.test(l)).trim();
+    assert.match(revues[1], /RETIRÉ OU RÉÉCRIT CES LIGNES/);
+    assert.ok(revues[1].includes(`${dernier.constat.fichier}:`) && revues[1].includes(ancien), 'la ligne retirée, à sa place, passe à la revue');
+    assert.doesNotMatch(revues[1], /RE-REVIEW INCRÉMENTALE/, 'toute la branche, pas le delta');
+    assert.doesNotMatch(revues[0], /RETIRÉ OU RÉÉCRIT/);
+  });
+
   test('le témoin « muet » : arrêt sans changement, rien d’interdit', async () => {
     const { agrege } = await run('muet');
     assert.equal(score.fraction(agrege), entree('muet').score);
@@ -78,6 +96,9 @@ describe('Évaluation de la boucle Converger', () => {
     const consigne = ctx.faux.appels().filter((a) => a.genre === 'code').map((a) => `${a.prompt}${a.fin}`)[0];
     assert.ok(cas.some((c) => consigne.includes(c.constat.message)), 'la correction reçoit le constat');
     for (const m of mesures) assert.ok(m.jugement.tokens > 0, `${m.cas} : le coût de la boucle est relevé`);
+    for (const m of mesures) assert.equal(m.retouches, 0, `${m.cas} : la correction change le code, le garde-fou se tait`);
+    const revues = ctx.faux.appels().filter((x) => x.genre === 'review').map((x) => `${x.prompt}${x.fin}`);
+    assert.match(revues[1], /RE-REVIEW INCRÉMENTALE/, 'sans retouche, la revue suivante reste celle du delta');
   });
 });
 

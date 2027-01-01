@@ -29,6 +29,7 @@ const dependances = require('../../review/dependances');
 const empilees = require('../../review/empilees');
 const retouches = require('../../review/retouches');
 const entitesRevue = require('../../review/entites');
+const retouchesIntention = require('../../review/retouches-intention');
 const git = require('../../git/git');
 const demoDiff = require('../../demo/diff');
 const agentsession = require('../../agent/session');
@@ -368,6 +369,9 @@ app.get('/api/mrs/:id', wrap(async (req, res) => {
     // COMBIEN DE TEMPS ELLE A PRIS : la passe affichée (la dernière retenue — une passe écartée n'est pas le rapport).
     review_duration_ms: (db.prepare(`SELECT duration_ms FROM review_version
       WHERE mr_id = ? AND COALESCE(compromised, 0) = 0 ORDER BY version DESC LIMIT 1`).get(mr.id) || {}).duration_ms ?? null,
+    // CE QU'UNE CORRECTION AVAIT RETIRÉ DE L'INTENTION avant cette passe (`review/retouches-intention.js`), ou null.
+    review_intent_edits: retouchesIntention.lire((db.prepare(`SELECT intent_edits_json FROM review_version
+      WHERE mr_id = ? AND COALESCE(compromised, 0) = 0 ORDER BY version DESC LIMIT 1`).get(mr.id) || {}).intent_edits_json),
     verification: (() => {
       const v = dernieresVerificationsParMr([mr.id]).get(mr.id);
       return v ? resumeVerification(detailVerification(v)) : null;

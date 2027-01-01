@@ -86,6 +86,30 @@ document.addEventListener('click', (e) => {
   champ.dispatchEvent(new Event('input', { bubbles: true }));
   champ.focus();
 });
+/* LE TEXTE PAR DÉFAUT, SOUS CHAQUE GABARIT : ce qu'on perd en le remplaçant, lisible sans vider le champ (le texte
+   indicatif ne se voit que champ vide). À côté, l'écart : « ton texte en diffère », « identique au défaut », ou pour un
+   groupe vide « vide : les réglages globaux valent ». */
+function majDefautsPrompts() {
+  for (const d of $$('[data-prompt-defaut-texte]')) {
+    const champ = d.dataset.promptDefautTexte;
+    const form = document.getElementById(d.dataset.promptForm);
+    const texte = defautsPrompts[champ] || '';
+    d.hidden = !texte;
+    const pre = d.querySelector('pre');
+    if (pre && pre.textContent !== texte) pre.textContent = texte;
+    const valeur = form && form[champ] ? form[champ].value.trim() : '';
+    const ecart = d.querySelector('.reglages-prompt-ecart');
+    if (ecart) {
+      ecart.textContent = !valeur ? (d.dataset.promptForm === 'groupForm' ? tr('settings.prompt.default-groupe-vide') : '')
+        : tr(valeur === texte.trim() ? 'settings.prompt.default-same' : 'settings.prompt.default-diff');
+    }
+  }
+}
+document.addEventListener('input', (e) => {
+  const f = e.target && (e.target.form || null);
+  if (f && (f.id === 'configForm' || f.id === 'groupForm') && /^prompt_/.test(e.target.name || '')) majDefautsPrompts();
+});
+
 /* `change` autant qu'`input` : une case à cocher et un <select> ne produisent que le premier. */
 for (const ev of ['input', 'change']) {
   document.addEventListener(ev, (e) => {

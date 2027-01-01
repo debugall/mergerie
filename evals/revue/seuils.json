@@ -4,29 +4,29 @@
     {
       "agent": "claude",
       "modele": "défaut",
-      "score": "8/8",
-      "seuil": 0.875,
+      "score": "10/10",
+      "seuil": 0.9,
       "marge": 1,
       "runs": [
         {
           "date": "2027-01-01",
-          "commit": "7bee151d",
-          "score": "8/8",
+          "commit": "f1f91567",
+          "score": "10/10",
           "repetitions": 1
         },
         {
           "date": "2027-01-01",
-          "commit": "7bee151d",
-          "score": "8/8",
+          "commit": "f1f91567",
+          "score": "10/10",
           "repetitions": 1
         }
       ],
-      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) : 8/8 chacun — les quatre défauts trouvés en bloquant à leur ligne, aucun jumeau propre en alerte, aucun cas instable ; seuil = 7/8 (le plus bas, moins une mesure). Bruit hors score : 3 puis 4 majeurs, tous « aucun test de refus » sur les fichiers de test des cas à défaut (défendable). ~57 000 tokens estimés et ~9 min de review par run. Un premier essai, avant que les jumeaux chemin-traverse et droit-manquant aient un test de refus, donnait 7/8 deux fois : un majeur défendable sur la garde sans test ; le cas a été corrigé, pas la note. Runs faits sur 7bee151d avec l'évaluation pas encore commitée."
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (10 cas × 1) sur le code final — règles sensibles ajoutées hors du gabarit, dont « le code fait-il ce qu'il annonce ? » : 10/10 chacun, les cinq défauts trouvés en bloquant à leur ligne (dont remise-commentaire, un commentaire « 100 € inclus » sur un code qui exige plus de 100 €), aucun jumeau propre en alerte ; seuil = 9/10 (le plus bas, moins une mesure). Bruit hors score : 4 majeurs par run, hors des zones des défauts. ~68 000 tokens estimés et ~10 min 20 s par run. Un premier cas « commentaire contredit », un arrondi au centime, a été retiré : son jumeau « propre » (Math.round(x*100)/100 sous « arrondi au plus proche ») se trompe vraiment sur 1,005 €, et Claude le signalait à raison. Runs faits sur f1f91567, les changements pas encore commités."
     },
     {
       "agent": "faux",
       "modele": "aucun",
-      "score": "4/8",
+      "score": "5/10",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui ne trouve rien : juste sur les quatre jumeaux propres, il manque les quatre défauts, dont trois critiques (verdicts interdits, code 1). Score exact, vérifié par test/eval-revue.test.js."
@@ -34,7 +34,7 @@
     {
       "agent": "faux",
       "modele": "bien",
-      "score": "0/8",
+      "score": "0/10",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin au hasard : un majeur en ligne 1 de chaque fichier. Il ne touche aucun défaut et alerte sur chaque jumeau propre. Score exact, vérifié par test/eval-revue.test.js."
@@ -42,7 +42,7 @@
     {
       "agent": "faux",
       "modele": "ideal",
-      "score": "8/8",
+      "score": "10/10",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui rend les défauts de chaque cas à leur ligne : prouve que chaque attendu est atteignable par le vrai chemin (contrôle et réécriture compris). Score exact, vérifié par test/eval-revue.test.js."

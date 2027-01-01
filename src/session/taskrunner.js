@@ -40,6 +40,7 @@ const commune = require('./commune');
 const demande = require('./demande');
 const espace = require('./espace');
 const criteres = require('./criteres');
+const retouchesIntention = require('../review/retouches-intention');
 const { t, deNom } = require('../core/i18n');
 
 const WORK_REL = 'ai-dev-tools-internal';
@@ -739,6 +740,7 @@ async function finirCible(task, tg, { cfg, cwd, base, message, passKind, passeN,
        les deux. */
     const doitForcer = !!(db.prepare('SELECT force_push FROM task_target WHERE id = ?').get(tg.id) || {}).force_push;
     onLog(`push : ${doitForcer ? `git push --force-with-lease origin ${tg.branch}` : pushCommand}`);
+    await noterRetouches(cwd, tg, cfg, onLog);
     await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: doitForcer });
     setTarget(tg.id, { status: 'pushed', force_push: 0 });
     onLog(t('log.task.pushed'));
@@ -1775,6 +1777,14 @@ function marqueursDeConflit(fichier) {
   } catch { return false; }
 }
 
+/* LE GARDE-FOU DE L'INTENTION, hors de Converger : une session qui pousse sur la branche d'une MR déjà revue (« Faire
+   corriger par l'IA », « Appliquer la revue », tout suivi) a peut-être réécrit un commentaire ou un test au lieu du code.
+   Ce que ses commits retirent est gardé sur la MR pour la revue suivante (`review/retouches-intention.js`). */
+async function noterRetouches(cwd, tg, cfg, onLog) {
+  const r = await retouchesIntention.noterAvantPush(cwd, tg.repo_id, tg.branch, cfg);
+  if (r) onLog(t('log.task.retouches', { n: r.n, count: r.n }));
+}
+
 /* `force` : décidé par la case de la confirmation. `undefined` (« Pousser tout », auto-push,
    appel interne) → on retombe sur le drapeau posé par le rattrapage, qui sait qu'un push normal
    serait refusé. Un `false` EXPLICITE, lui, est respecté : refuser de forcer est une décision
@@ -1792,6 +1802,7 @@ async function pushTarget(taskId, targetId, onLog = () => {}, { force } = {}) {
      un refus — le bail qui protège le commit d'un collègue, typiquement — n'apparaissait qu'au
      niveau de la session : on cliquait « Pousser » sur une ligne et le message s'affichait
      ailleurs. `pushTargets` rattrape déjà le sien ; il n'écrase pas celui-ci. */
+  await noterRetouches(cwd, tg, cfg, onLog);
   try {
     await git.pushBranch(cwd, tg.branch, onLog, git.secretsOf(cfg), { force: forcer });
   } catch (e) {

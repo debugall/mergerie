@@ -66,6 +66,7 @@ function ouvrirFormGroupe(g) {
   f.ai_extra_instructions.value = g ? (g.ai_extra_instructions || '') : '';
   f.prompt_review.value = g ? (g.prompt_review || '') : '';
   f.prompt_fix.value = g ? (g.prompt_fix || '') : '';
+  majDefautsPrompts();
   f.test_patterns.value = g ? (g.test_patterns || '') : '';
   f.neutral_patterns.value = g ? (g.neutral_patterns || '') : '';
   f.manifest_patterns.value = g ? (g.manifest_patterns || '') : '';

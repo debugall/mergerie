@@ -59,11 +59,6 @@ code rigoureuse, actionnable et honnête.
 - Priorise : sécurité > régression / perte de données > correction >
   performance > style.
 - Un finding sans impact concret n'est pas un finding.
-- **Le diff ne montre que quelques lignes autour de chaque changement** : le haut d'un
-  fichier (imports, déclarations, constantes) en est le plus souvent absent. Avant de signaler
-  quoi que ce soit comme **manquant** (import, déclaration, définition, constante, appel),
-  **ouvre le fichier modifié en entier** et vérifie. Une absence dans le diff n'est pas une
-  absence dans le fichier.
 - Les suggestions de code doivent être applicables telles quelles ou clairement
   indiquées comme indicatives.
 - Signale explicitement ce que tu **n'as pas pu vérifier** (ex. tests non
@@ -169,10 +164,6 @@ actionable and honest code review.
 - Prioritize: security > regression / data loss > correctness >
   performance > style.
 - A finding without a concrete impact is not a finding.
-- **The diff only shows a few lines around each change**: the top of a file (imports,
-  declarations, constants) is most often missing from it. Before reporting anything as
-  **missing** (import, declaration, definition, constant, call), **open the whole changed
-  file** and check. Absent from the diff does not mean absent from the file.
 - Code suggestions must be directly applicable, or clearly marked as
   indicative.
 - Explicitly flag what you **could not verify** (e.g. tests not provided,
@@ -324,18 +315,73 @@ const ANCIEN_PROMPT_REVIEW_COURT = {
     + 'concrete suggestions with file and line where possible, and an overall score.',
 };
 
-/* LE DÉFAUT D'AVANT LA RÈGLE « OUVRE LE FICHIER EN ENTIER » (le diff n'a que trois lignes de
-   contexte : l'IA signalait des imports « manquants » qui étaient hors du diff) : le gabarit
-   actuel moins ce seul paragraphe. Même raison que `ANCIENS_PROMPTS` : un gabarit resté
-   rigoureusement le défaut reçoit le nouveau ; un gabarit retouché n'est pas touché. */
+/* LES RÈGLES SENSIBLES, SORTIES DES GABARITS. Elles vivaient dans le texte par défaut de la revue et de la correction :
+   qui personnalisait son gabarit à partir d'un autre texte les perdait sans le savoir, et ce qu'elles empêchent revenait —
+   un import « manquant » hors du diff, un commentaire réécrit au lieu du code (mesuré par `evals/converger`). Comme la
+   note, le bloc de constats et les numéros de ligne, elles sont ajoutées par `gabarit()` à CHAQUE appel, quel que soit le
+   gabarit ; un gabarit qui les contient encore mot pour mot en est nettoyé, pour ne pas les dire deux fois. */
 const REGLE_FICHIER_ENTIER = {
   fr: "- **Le diff ne montre que quelques lignes autour de chaque changement** : le haut d'un\n  fichier (imports, déclarations, constantes) en est le plus souvent absent. Avant de signaler\n  quoi que ce soit comme **manquant** (import, déclaration, définition, constante, appel),\n  **ouvre le fichier modifié en entier** et vérifie. Une absence dans le diff n'est pas une\n  absence dans le fichier.\n",
   en: '- **The diff only shows a few lines around each change**: the top of a file (imports,\n  declarations, constants) is most often missing from it. Before reporting anything as\n  **missing** (import, declaration, definition, constant, call), **open the whole changed\n  file** and check. Absent from the diff does not mean absent from the file.\n',
 };
-const ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER = {
-  fr: PROMPTS.fr.prompt_review.replace(REGLE_FICHIER_ENTIER.fr, ''),
-  en: PROMPTS.en.prompt_review.replace(REGLE_FICHIER_ENTIER.en, ''),
+const REGLE_INTENTION = {
+  fr: "- **Le code fait-il ce qu'il annonce ?** Confronte-le à ce qui dit son intention : commentaires,\n  documentation, noms, messages, tests. Un écart (un commentaire « arrondi au plus proche » sur un\n  code qui tronque) est un finding de correction, pas un détail : dis lequel des deux te semble faux.\n",
+  en: '- **Does the code do what it says?** Check it against what states its intent: comments,\n  documentation, names, messages, tests. A gap (a "round to nearest" comment on code that\n  truncates) is a correctness finding, not a detail: say which of the two looks wrong.\n',
 };
+const REGLE_CODE = {
+  fr: "Corrige le CODE : ne modifie jamais un commentaire, une documentation, un nom ou un test pour l'aligner sur le comportement qu'un constat signale. Si tu penses que c'est l'intention écrite qui est fausse, dis-le dans ta réponse au lieu de corriger.",
+  en: 'Fix the CODE: never change a comment, documentation, a name or a test to match the behaviour a finding reports. If you think the written intent is what is wrong, say so in your answer instead of fixing.',
+};
+const REGLES = {
+  fr: {
+    prompt_review: `## Règles toujours appliquées\n\n${REGLE_FICHIER_ENTIER.fr}${REGLE_INTENTION.fr}`,
+    prompt_fix: REGLE_CODE.fr,
+  },
+  en: {
+    prompt_review: `## Rules always applied\n\n${REGLE_FICHIER_ENTIER.en}${REGLE_INTENTION.en}`,
+    prompt_fix: REGLE_CODE.en,
+  },
+};
+const ANCRE_REGLE_FICHIER = { fr: "- Un finding sans impact concret n'est pas un finding.\n", en: '- A finding without a concrete impact is not a finding.\n' };
+
+/* LE DÉFAUT D'AVANT : le gabarit de revue qui portait encore la règle du fichier entier. Même mécanique que
+   `ANCIENS_PROMPTS` : un gabarit resté rigoureusement ce texte reçoit le nouveau défaut ; un gabarit retouché n'est pas
+   touché (et `gabarit()` en retire la règle, ajoutée de toute façon). */
+const ANCIEN_PROMPT_REVIEW_AVEC_REGLE = {
+  fr: PROMPTS.fr.prompt_review.replace(ANCRE_REGLE_FICHIER.fr, ANCRE_REGLE_FICHIER.fr + REGLE_FICHIER_ENTIER.fr),
+  en: PROMPTS.en.prompt_review.replace(ANCRE_REGLE_FICHIER.en, ANCRE_REGLE_FICHIER.en + REGLE_FICHIER_ENTIER.en),
+};
+
+/* LES VARIABLES SANS LESQUELLES LE GABARIT NE MARCHE PAS : sans `{diff_file}`, l'IA ne sait pas où est le diff ; sans
+   `{report}`, la correction ne reçoit pas le rapport. Un gabarit qui en manque est refusé à l'enregistrement
+   (`variablesManquantes`) ; un gabarit déjà enregistré sans elles reçoit la phrase qui les porte (`gabarit()`). */
+const OBLIGATOIRES = { prompt_review: ['diff_file'], prompt_explain: ['diff_file'], prompt_fix: ['report'] };
+const REPLI_VARIABLE = {
+  fr: { diff_file: 'Le diff à relire est dans le fichier {diff_file}.', report: '=== RAPPORT DE REVUE ===\n{report}' },
+  en: { diff_file: 'The diff to read is in the file {diff_file}.', report: '=== REVIEW REPORT ===\n{report}' },
+};
+function variablesManquantes(field, value) {
+  const v = String(value == null ? '' : value);
+  if (!v.trim()) return [];
+  return (OBLIGATOIRES[field] || []).filter((k) => !v.includes(`{${k}}`));
+}
+/** Refuse un gabarit qui a perdu une variable indispensable : le message nomme le champ et la variable. */
+function exigerVariables(patch, nomChamp = (f) => f) {
+  for (const f of Object.keys(OBLIGATOIRES)) {
+    if (patch[f] == null) continue;
+    const manque = variablesManquantes(f, patch[f]);
+    if (manque.length) throw new Error(t('err.prompt.variable-manquante', { champ: nomChamp(f), variables: manque.map((k) => `{${k}}`).join(', ') }));
+  }
+}
+/** Un gabarit sans les règles sensibles qu'il porterait encore mot pour mot (elles sont ajoutées à part). */
+function sansReglesSensibles(tpl) {
+  let v = String(tpl == null ? '' : tpl);
+  for (const l of Object.keys(REGLES)) {
+    for (const r of [REGLE_FICHIER_ENTIER[l], REGLE_INTENTION[l]]) v = v.split(r).join('');
+    v = v.split(` ${REGLE_CODE[l]}`).join('').split(REGLE_CODE[l]).join('');
+  }
+  return v;
+}
 
 /* `prompt_fix` : la consigne donnée à l'IA pour APPLIQUER un rapport de revue au code. Elle
    vivait en dur, en français, recopiée à l'identique dans `server.js` (« Faire corriger par
@@ -368,12 +414,22 @@ function promptsFor(lang, current) {
    `prompt_fix` est arrivé plus tard et peut donc être vide sur une base existante — sans ce
    repli, la correction serait partie avec un prompt vide. */
 function gabarit(field, cfg = {}) {
-  const v = String(cfg[field] == null ? '' : cfg[field]).trim();
-  if (v) return v;
   const lang = PROMPTS[cfg.language] ? cfg.language : 'fr';
-  return PROMPTS[lang][field] || '';
+  let v = String(cfg[field] == null ? '' : cfg[field]).trim();
+  if (!v) v = PROMPTS[lang][field] || '';
+  v = sansReglesSensibles(v).replace(/\n{3,}/g, '\n\n').trim();
+  /* Le rapport d'abord, s'il manque : la règle de correction le précède, comme dans le défaut. */
+  const manquantes = variablesManquantes(field, v);
+  const regle = REGLES[lang][field];
+  if (field === 'prompt_fix') {
+    const corps = manquantes.includes('report') ? v : v.replace(/\n*=== (RAPPORT DE REVUE|REVIEW REPORT) ===[\s\S]*$/, '');
+    const rapport = manquantes.includes('report') ? REPLI_VARIABLE[lang].report : v.slice(corps.length).trim();
+    return `${corps.trim()} ${regle}\n\n${rapport}`.trim();
+  }
+  const replis = manquantes.map((k) => REPLI_VARIABLE[lang][k]).join('\n');
+  return [v, replis, regle].filter(Boolean).join('\n\n');
 }
 
 module.exports = {
-  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_SANS_REGLE_FICHIER, FIELDS, isDefault, promptsFor, avecConsignes, avecChantier, blocPerimetre, gabarit,
+  PROMPTS, ANCIENS_PROMPTS, ANCIEN_PROMPT_REVIEW_COURT, ANCIEN_PROMPT_REVIEW_AVEC_REGLE, REGLES, OBLIGATOIRES, variablesManquantes, exigerVariables, sansReglesSensibles, FIELDS, isDefault, promptsFor, avecConsignes, avecChantier, blocPerimetre, gabarit,
 };
