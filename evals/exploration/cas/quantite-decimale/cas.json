@@ -1,0 +1,5 @@
+{
+  "description": "Une question fermée dont la réponse est oui, et se lit dans la validation.",
+  "genre": "oui-non",
+  "attendu": "oui"
+}

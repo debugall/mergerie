@@ -1,0 +1,5 @@
+{
+  "src/prix.js": [
+    "  const ttc = prixTTC(article);\n  return `${article.nom} : ${ttc.toFixed(2)} €${article.promo ? ` (au lieu de ${(ttc * 1.2).toFixed(2)} €)` : ''}`;"
+  ]
+}

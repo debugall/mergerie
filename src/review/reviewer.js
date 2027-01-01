@@ -25,6 +25,8 @@ const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const retouchesIntention = require('./retouches-intention');
+const intentionSession = require('./intention-session');   // la demande et les critères de la session d'origine
 const anciensMod = require('./anciens');   // les constats d'avant que la passe ne signale plus, relus dans le code
 const agentknowledge = require('../agent/knowledge');   // B7 : la carte du domaine touché
 const entitesMod = require('./entites');   // la carte des entités (sem)
@@ -308,6 +310,11 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   if (mr.description && String(mr.description).trim()) {
     intentionBlock += `\n\n${t('review.intent.description', { description: nonFiable('description de la MR', mr.description) })}`;
   }
+  // La demande et les critères validés de la session d'origine : une intention à vérifier, pas une preuve.
+  try {
+    const session = intentionSession.bloc(mr, cfg);
+    if (session) { intentionBlock += session; onLog(t('log.review.session-context')); }
+  } catch { /* jamais au prix de la review */ }
 
   let ticketBlock = '';
   if (mr.ticket_jira_text && mr.ticket_jira_text.trim()) {
@@ -514,6 +521,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     // reprenable est reconnu et hors dry-run ; sinon appel one-shot (comportement historique).
     const useSession = !copilot.isDryRun() && (kind === 'review' || kind === 'modify' || kind === 'question') && agentsession.reprenable();
     let stdout = '';
+    let coutAnnonce = null;   // le coût que le backend annonce pour la passe en session (Claude le donne)
     if (useSession) {
       const key = `review-mr-${mr.id}`;
       /* Le handle de la session de review vit dans `local_session` : il ne vaut que dans le
@@ -534,6 +542,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
         created = true;
       }
       stdout = r.text || '';
+      coutAnnonce = r.costUsd;
       if (created) localsession.ecrire('mr', uidMr, { session_key: r.handle, session_backend: r.backend, session_cwd: cwd });
     } else {
       stdout = await copilot.runPrompt(prompt, cwd, { ...baseVars, out_file: outRel, kind, extraInput: diff, owner: { kind: 'mr', id: mr.id }, addDirs: linkedDirs.map((d) => d.cwd) }, onLog);
@@ -550,7 +559,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     // Le run en session ne passe pas par copilot.runPrompt : on compte ici l'appel (prompt +
     // diff en entrée, rapport en sortie).
-    if (useSession) copilot.recordUsage(kind, prompt, content, diff, { kind: 'mr', id: mr.id });
+    if (useSession) copilot.recordUsage(kind, prompt, content, diff, { kind: 'mr', id: mr.id }, coutAnnonce);
     /* UNE REVIEW SANS RAPPORT EST UN ÉCHEC, pas un rapport vide : un CLI qui sort en code 0 sans rien
        écrire (session expirée, quota) passait la MR en « relue », avec un « aucun contenu produit » pour
        rapport. On lève : la MR garde son rapport précédent et son erreur dit pourquoi. */
@@ -872,7 +881,14 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
   const cfg = getConfig();
   const demande = String(opts.demande || '').trim();
   const explain = demande ? false : (opts.explain != null ? !!opts.explain : cfg.review_explain !== '0');
-  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande ? false : opts.incremental, entites: true });
+  /* LE GARDE-FOU DE L'INTENTION (`retouches-intention.js`) : Converger passe le relevé de sa passe ; sinon, ce qu'une
+     session a retiré de commentaires, de tests ou de documentation en poussant sur cette branche attend ici. La revue
+     porte alors sur TOUTE la branche — le delta ne montrerait qu'un texte devenu cohérent avec le code — et reçoit les
+     lignes retirées à confronter au code. Une régénération à la demande ne le consomme pas. */
+  const attente = demande ? { releve: null, lu: [] } : retouchesIntention.pourRevue(mr.id, opts.retouches);
+  const retouche = attente.releve;
+  if (retouche && !opts.retouches) onLog(t('log.review.retouches', { n: retouche.n, count: retouche.n }));
+  const ctx = await prepareContext(cfg, repo, mr, onLog, { incremental: demande || retouche ? false : opts.incremental, entites: true });
   const { cwd, outDir, diffStorePath, generate, cleanupLinked, incremental, nonceFindings, releve, derive, refMergee, entites } = ctx;
   /* LECTURE SEULE, PROUVÉE APRÈS COUP (plan_secure.md, lot A, point 5) : `--restricted` et
      `Write`/`Edit` interdits sont des FLAGS — ils ne prouvent rien sur Copilot, ni sur un bug du
@@ -917,6 +933,8 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // LES CONSTATS REJETÉS À LA MAIN sur cette MR, et pourquoi : ne pas les ressortir (`review/rejets.js`).
     const blocRejets = rejets.blocPrompt(mr.id);
     if (blocRejets) extra += `\n\n${blocRejets}`;
+    const blocRetouches = retouchesIntention.blocPrompt(retouche);
+    if (blocRetouches) extra += `\n\n${blocRetouches}`;
     onLog(t('log.review.run', { mode: copilot.isDryRun() ? 'dry-run' : 'copilot', incremental: incremental ? t('log.review.run-inc') : '' }));
     let rawReview = await generate(prompts.gabarit('prompt_review', groupes.configPourDepot(cfg, mr.repo_id).config), 'ai-dev-tools-internal/review.md', 'review', extra);
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
@@ -931,10 +949,12 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     let findingsCheckDetail = null;
     let relus = null;
     if (cfg.review_check_findings !== '0') {
-      /* LES CONSTATS D'AVANT QUE CETTE PASSE NE SIGNALE PLUS. Pas sur une régénération demandée : le relecteur a pu
-         vouloir qu'un constat sorte. Ni sans bloc complet : la passe n'a pas dit ce qu'elle voyait. */
+      /* LES CONSTATS D'AVANT QUE CETTE PASSE NE SIGNALE PLUS — une régénération demandée comprise. « C'est un faux
+         positif, retire-le » tapé dans la demande faisait sortir un vrai bloquant sans trace, si le modèle obéissait :
+         relu dans le code, il reste ouvert tant qu'il y est. Retirer un constat, c'est « Rejeter », qui garde la raison
+         et que `precedents` respecte. Pas sans bloc complet : la passe n'a pas dit ce qu'elle voyait. */
       let anciens = [];
-      if (!demande && blocDeConstatsComplet(rawReview, nonceFindings)) {
+      if (blocDeConstatsComplet(rawReview, nonceFindings)) {
         try {
           const prevV = db.prepare('SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(mr.id);
           anciens = anciensMod.aRelire(await anciensMod.precedents({ cwd, mrId: mr.id, prevV, newSha: mr.current_sha }), findings, ctx.fichiersMr);
@@ -1011,6 +1031,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe,
     });
     onLog(t('log.review.saved', { version }));
+    if (!demande) { try { retouchesIntention.solder(mr.id, version, retouche, attente.lu); } catch { /* jamais au prix de la review */ } }
     if (demande) {
       if (noteValue == null) onLog(t('log.review.note-missing'));
       await trackResolution({ cwd, mr, version, findings, newSha: mr.current_sha, onLog, blocComplet: blocDeConstatsComplet(rawReview, nonceFindings), etatSecurite, relus });

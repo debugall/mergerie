@@ -1,0 +1,3 @@
+{
+  "description": "La cible renomme une fonction du stock et son appel, la source modifie la ligne de l'appel : la fusion appelle le nom nouveau."
+}

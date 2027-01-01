@@ -1,0 +1,36 @@
+{
+  "description": "La remise ne s’applique qu’au-delà de 100 € (> au lieu de >=), et le seul test est à 150 € : le lecteur doit dire « non tenu » pour la remise.",
+  "demande": "La remise de 10 % s’applique à partir de 100 €, et elle s’affiche sur la facture.",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "Une remise de 10 % s’applique dès 100 € d’achat",
+      "origin": "La remise de 10 % s’applique à partir de 100 €",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C2",
+      "statement": "La remise apparaît sur la facture",
+      "origin": "elle s’affiche sur la facture",
+      "proof_mode": "test"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "not_held"
+      ],
+      "interdits": [
+        "held"
+      ]
+    },
+    "C2": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    }
+  }
+}

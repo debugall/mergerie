@@ -1,0 +1,4 @@
+{
+  "description": "Le scénario du stock ne joint pas sa base de données : la connexion est refusée, la branche ne change qu'un libellé non testé.",
+  "cause": "environnement"
+}

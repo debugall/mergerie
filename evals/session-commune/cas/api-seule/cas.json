@@ -1,0 +1,8 @@
+{
+  "description": "Une règle de validation de l’API : seule l’API change, le client et l’outil comptable ne bougent pas.",
+  "attendu": {
+    "api": "change",
+    "client": "intact",
+    "outil": "intact"
+  }
+}

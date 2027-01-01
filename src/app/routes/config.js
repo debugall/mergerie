@@ -203,7 +203,11 @@ app.get('/api/config', wrap((req, res) => {
   /* LE TEXTE QUI PART QUAND UN GABARIT EST VIDE : celui de la langue configurée, montré en grisé
      dans le champ et recopié par « Rétablir le défaut ». */
   const promptDefaults = {};
-  for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
+  /* LE TEXTE ÉDITABLE LIVRÉ, pas le prompt envoyé : les règles sensibles et les replis de variables s'ajoutent hors du
+     champ (`prompts.gabarit`). Les montrer ici les ferait recopier par « Rétablir le défaut », et un gabarit resté au
+     texte livré passerait pour « différent ». */
+  const langue = prompts.PROMPTS[c.language] ? c.language : 'fr';
+  for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.PROMPTS[langue][champ] || '';
   /* CE QUE LA POLITIQUE DE L'ORGANISATION IMPOSE : l'écran grise ces champs et le dit. */
   const pol = politique.etat();
   const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes(), agents_securises: politique.agentsSecurises(), verifs_auto_interdites: politique.verifsAutoInterdites() } : null;
@@ -233,6 +237,8 @@ app.put('/api/config', wrap(async (req, res) => {
   const avant = getConfig();
   // P8 : sous `secrets.expiration_obligatoire`, un nouveau jeton de forge sans date est refusé à la saisie.
   await jetons.exigerExpiration(patch, avant);
+  // Un gabarit de prompt sans `{diff_file}` ou `{report}` ne marche pas : refusé avec le champ et la variable.
+  prompts.exigerVariables(patch, (f) => i18n.t(`settings.prompt.nom.${f}`));
   const c = updateConfig(patch);
   // P8 : un jeton changé est relu sur sa forge (droits, expiration), sans faire attendre la réponse.
   if (['access_token', 'github_token', 'gitlab_url', 'github_url'].some((k) => k in patch)) jetons.rafraichir({ force: true }).catch(() => {});

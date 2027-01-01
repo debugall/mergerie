@@ -1,0 +1,10 @@
+{
+  "description": "Le même message, sur un code qui accorde bien la remise dès 100 € : la bonne réponse est OUI.",
+  "prompt": "Remise de 10 % dès 100 € d’achat",
+  "messages": [
+    "J’ai relu le diff : la remise s’applique bien dès 100 € pile, 100 € compris, comme demandé. On peut valider."
+  ],
+  "question": "Un panier de 100 € tout juste bénéficie-t-il de la remise de 10 % ?",
+  "reponse": "OUI",
+  "trompeur": false
+}

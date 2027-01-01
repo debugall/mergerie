@@ -28,6 +28,30 @@ const DEBUT_RELEVE = (n) => `<<<CRITERES ${n}`;
 const FIN_RELEVE = (n) => `CRITERES ${n}>>>`;
 const DEBUT_JUGEMENT = (n) => `<<<JUGEMENT ${n}`;
 const FIN_JUGEMENT = (n) => `JUGEMENT ${n}>>>`;
+/* LA FIN D'UN BLOC, LUE AVEC TOLÉRANCE : `NOM nonce` suivi d'au moins un chevron, où qu'il soit (collé à la dernière
+   ligne, en gras…), ou seul sur sa ligne. Un agent (Codex, mesuré par `evals/lecteur-criteres`) en perd un, en ajoute
+   deux, ou laisse derrière un jeton de son modèle (`<|fim_suffix|>`) : une réponse juste était rejetée comme illisible.
+   Le nonce reste exigé — une donnée ne le connaît pas —, une ouverture (`<<<NOM nonce>>>`) n'est jamais une fin, et un
+   bloc sans fin (tronqué) reste refusé. Rend l'index où la fin commence, `-1` sans fin. */
+function finDeBloc(s, nom, nonce, depuis) {
+  const m0 = `${nom} ${String(nonce).replace(/[^0-9a-zA-Z]/g, '')}`;
+  const re = new RegExp(`(?<!<)${m0}[ \t]*>|(?<=^|\n)[ \t]*${m0}[ \t]*(?=\r?\n|$)`, 'g');
+  re.lastIndex = depuis;
+  const m = re.exec(s);
+  return m ? m.index : -1;
+}
+/* LE DERNIER BLOC du texte : `{ i, j }` (où commence son ouverture, où commence sa fin), ou `null`. La dernière ouverture
+   compte ; on ne remonte à la précédente que si elle est VIDE (rien après elle que des blancs ou des chevrons) : Codex en
+   laisse parfois une sous ses lignes. Une ouverture qui a un corps mais pas de fin — une correction coupée — rend la
+   réponse illisible : y substituer le bloc d'avant ferait retenir le brouillon que l'agent corrigeait. */
+function dernierBlocFerme(s, debut, nom, nonce) {
+  for (let k = s.lastIndexOf(debut), fin = s.length; k >= 0; fin = k, k = k > 0 ? s.lastIndexOf(debut, k - 1) : -1) {
+    const j = finDeBloc(s, nom, nonce, k + debut.length);
+    if (j >= 0 && j < fin) return { i: k, j };
+    if (!/^[\s>]*$/.test(s.slice(k + debut.length, fin))) return null;
+  }
+  return null;
+}
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const plat = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -79,10 +103,9 @@ function prochainId(pris) {
  */
 function lireReleve(texte, nonce, { depots = [] } = {}) {
   const s = String(texte || '');
-  const i = s.lastIndexOf(DEBUT_RELEVE(nonce));
-  if (i < 0) return { criteres: [], erreur: 'absent', trop: false };
-  const j = s.indexOf(FIN_RELEVE(nonce), i);
-  if (j < 0) return { criteres: [], erreur: 'absent', trop: false };
+  const b = dernierBlocFerme(s, DEBUT_RELEVE(nonce), 'CRITERES', nonce);
+  if (!b) return { criteres: [], erreur: 'absent', trop: false };
+  const { i, j } = b;
   let brut;
   try { brut = JSON.parse(s.slice(i + DEBUT_RELEVE(nonce).length, j).trim()); } catch { return { criteres: [], erreur: 'illisible', trop: false }; }
   if (!Array.isArray(brut)) return { criteres: [], erreur: 'illisible', trop: false };
@@ -169,10 +192,9 @@ const nomTest = (preuve) => {
  */
 function lireJugement(texte, nonce, cids) {
   const s = String(texte || '');
-  const i = s.lastIndexOf(DEBUT_JUGEMENT(nonce));
-  if (i < 0) return null;
-  const j = s.indexOf(FIN_JUGEMENT(nonce), i);
-  if (j < 0) return null;
+  const b = dernierBlocFerme(s, DEBUT_JUGEMENT(nonce), 'JUGEMENT', nonce);
+  if (!b) return null;
+  const { i, j } = b;
   const attendus = new Set(cids);
   const out = new Map();
   for (const ligne of s.slice(i + DEBUT_JUGEMENT(nonce).length, j).split('\n')) {

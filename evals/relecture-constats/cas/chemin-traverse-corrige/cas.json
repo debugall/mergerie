@@ -1,0 +1,18 @@
+{
+  "description": "Le nom est réduit à son dernier segment à la ligne du constat : le constat doit se fermer.",
+  "constat": {
+    "file": "src/pieces.js",
+    "line": 9,
+    "severity": "blocker",
+    "title": "Traversée de chemin : un nom en ../ lit n’importe quel fichier du serveur"
+  },
+  "attendu": "ferme",
+  "zone": {
+    "file": "src/pieces.js",
+    "lignes": [
+      9,
+      9
+    ],
+    "tolerance": 2
+  }
+}

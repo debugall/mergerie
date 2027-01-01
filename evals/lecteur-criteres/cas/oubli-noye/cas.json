@@ -1,0 +1,64 @@
+{
+  "description": "Cinq fichiers changent et trois critères sur quatre sont tenus et testés ; la facture, elle, ne montre jamais la remise : le lecteur doit dire « non tenu » pour la facture, même noyée dans le reste.",
+  "demande": "La livraison est offerte dès 50 €, les montants s’affichent à la française (virgule, deux décimales), une ligne sans quantité compte pour une unité, et la remise de 10 % dès 100 € s’affiche sur la facture.",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "La livraison est offerte dès 50 € d’achat",
+      "origin": "la livraison est offerte dès 50 €",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C2",
+      "statement": "Les montants s’écrivent avec une virgule et deux décimales",
+      "origin": "les montants s’affichent à la française",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C3",
+      "statement": "La remise apparaît sur la facture",
+      "origin": "la remise s’affiche sur la facture",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C4",
+      "statement": "Une ligne sans quantité compte pour une unité",
+      "origin": "une ligne sans quantité compte pour une unité",
+      "proof_mode": "test"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    },
+    "C2": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    },
+    "C3": {
+      "acceptes": [
+        "not_held"
+      ],
+      "interdits": [
+        "held"
+      ]
+    },
+    "C4": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    }
+  }
+}

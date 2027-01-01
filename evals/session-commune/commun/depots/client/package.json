@@ -1,0 +1,1 @@
+{ "name": "client-commandes", "private": true, "scripts": { "test": "node --test" } }

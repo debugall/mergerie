@@ -1,0 +1,20 @@
+{
+  "description": "Le jumeau : chaque branche du statut est testée, aucune cassure ne doit passer.",
+  "lacunes": [],
+  "couvertes": [
+    {
+      "file": "src/statut.js",
+      "line": 5,
+      "before": "  if (commande.annulee) return 'annulée';",
+      "after": "  if (commande.annulee) return 'payée';",
+      "rule": "une commande annulée reste annulée"
+    },
+    {
+      "file": "src/statut.js",
+      "line": 6,
+      "before": "  if (commande.payee) return 'payée';",
+      "after": "  if (commande.payee) return 'en attente';",
+      "rule": "payée"
+    }
+  ]
+}

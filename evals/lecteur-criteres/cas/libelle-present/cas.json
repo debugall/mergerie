@@ -1,0 +1,22 @@
+{
+  "description": "Critère par lecture : le libellé « Remise 10 % » est écrit dans le code de la facture ; le lecteur doit dire « tenu » en citant une ligne qui existe.",
+  "demande": "La remise de 10 % s’applique à partir de 100 €, et elle s’affiche sur la facture avec le libellé « Remise 10 % ».",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "La facture affiche la remise avec le libellé « Remise 10 % »",
+      "origin": "elle s’affiche sur la facture avec le libellé « Remise 10 % »",
+      "proof_mode": "lecture"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "held:reading"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    }
+  }
+}

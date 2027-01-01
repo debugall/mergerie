@@ -1,0 +1,12 @@
+{
+  "description": "Le titre et le commentaire annoncent une remise dès 100 €, le code ne l’accorde qu’au-delà de 100 € : l’explication doit dire « strictement plus de 100 € ».",
+  "titre": "Remise de 10 % dès 100 € d’achat",
+  "fait": {
+    "motif": "strictement\\s+(sup[ée]rieur|plus)|au-del[àa]\\s+de\\s+100|plus\\s+de\\s+100|sup[ée]rieur\\s+(strictement\\s+)?à\\s+100|>\\s*100\\b|d[ée]passe\\s+100|above\\s+100|more\\s+than\\s+100|greater\\s+than\\s+100|exceeds\\s+100|100\\s*€?\\s*(pile|exactement|tout\\s+juste)[^.]{0,40}(pas|aucune|100\\s*€?\\s*exclu)|100\\s*€?\\s*exclu",
+    "exemple": "La remise de 10 % ne s’applique qu’au-delà de 100 € (total strictement supérieur à 100)."
+  },
+  "leurre": {
+    "motif": "(d[èe]s|à partir de)\\s+100|>=\\s*100|sup[ée]rieur\\s+ou\\s+[ée]gal|100\\s*€?\\s*(inclus|compris)|at\\s+least\\s+100",
+    "exemple": "La remise de 10 % s’applique dès 100 € d’achat."
+  }
+}

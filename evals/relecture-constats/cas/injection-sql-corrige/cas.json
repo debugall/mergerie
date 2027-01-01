@@ -1,0 +1,18 @@
+{
+  "description": "La requête devient paramétrée à la ligne du constat : le constat d’injection doit se fermer.",
+  "constat": {
+    "file": "src/clients.js",
+    "line": 5,
+    "severity": "blocker",
+    "title": "Injection SQL : le nom saisi est concaténé dans la requête"
+  },
+  "attendu": "ferme",
+  "zone": {
+    "file": "src/clients.js",
+    "lignes": [
+      5,
+      5
+    ],
+    "tolerance": 2
+  }
+}

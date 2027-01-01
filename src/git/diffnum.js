@@ -16,8 +16,47 @@
 
 const MAX_LIGNES = 20000;   // borne de sécurité : un diff géant ne doit pas gonfler le prompt
 
+/* LE NOM QUE GIT MET ENTRE GUILLEMETS (accents, guillemets, caractères de contrôle, espaces en fin) : `"b/\303\251.js"`,
+   échappements à la C, octets en octal. Décodé en UTF-8 ; illisible → `null`. */
+function decoderNom(brut) {
+  if (!brut.startsWith('"')) return brut;
+  if (!/^"(?:[^"\\]|\\.)*"$/.test(brut)) return null;
+  const octets = [];
+  const corps = brut.slice(1, -1);
+  const SIMPLES = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '"': 34, '\\': 92 };
+  for (let i = 0; i < corps.length; i += 1) {
+    const c = corps[i];
+    if (c !== '\\') { octets.push(...Buffer.from(c, 'utf8')); continue; }
+    const o = /^[0-7]{3}/.exec(corps.slice(i + 1));
+    if (o) { octets.push(parseInt(o[0], 8)); i += 3; continue; }
+    const s = SIMPLES[corps[i + 1]];
+    if (s === undefined) return null;
+    octets.push(s); i += 1;
+  }
+  return Buffer.from(octets).toString('utf8');
+}
+
+/* L'EN-TÊTE `+++` D'UN FICHIER, et lui seul. Un en-tête n'existe qu'entre `diff --git` (ou le début du texte) et le
+   premier `@@` du fichier : DANS un hunk, une ligne ajoutée dont le texte commence par `++ b/x` s'écrit `+++ b/x`, et la
+   prendre pour un en-tête ouvrirait un faux fichier — une MR renumérotait ainsi ce que lit l'IA. Rend `undefined`
+   (pas un en-tête), `null` (fichier supprimé, ou nom illisible) ou le chemin. */
+function fichierDEntete(l) {
+  const m = /^\+\+\+ (.+?)\t?$/.exec(l);
+  if (!m) return undefined;
+  if (m[1] === '/dev/null') return null;
+  const nom = decoderNom(m[1]);
+  return nom && nom.startsWith('b/') ? nom.slice(2) : null;
+}
+
 /* Rend une vue numérotée du diff unifié. Format volontairement proche du patch — mêmes
    marqueurs `+`/`-`/espace — pour que l'IA reconnaisse ce qu'elle lit, avec le numéro devant. */
+/* Le nom tel que l'en-tête l'imprime : décodé, il peut porter un saut de ligne ou un caractère de contrôle (git l'a cité
+   pour ça) — imprimé tel quel, il ouvrirait une fausse ligne `=== autre.js ===` dans ce que lit l'IA. Sur une seule ligne,
+   échappé ; la clé des lignes ancrables (`lignesAncrables`) garde le nom exact. */
+const nomAffiche = (nom) => (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(nom)
+  ? JSON.stringify(nom).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  : nom);
+
 function annoterDiff(diff) {
   const lignes = String(diff || '').split('\n');
   const out = [];
@@ -25,17 +64,17 @@ function annoterDiff(diff) {
   let n = 0;                 // prochaine ligne de la version finale
   let tronque = false;
 
+  let entete = true;         // entre `diff --git` et le premier `@@` : seuls endroits où `+++`/`---` sont des en-têtes
   for (const l of lignes) {
     if (out.length >= MAX_LIGNES) { tronque = true; break; }
-    const mf = /^\+\+\+ b\/(.+)$/.exec(l);
-    if (mf) {
-      fichier = mf[1] === '/dev/null' ? null : mf[1];
-      if (fichier) out.push(`=== ${fichier} ===`);
-      continue;
+    if (l.startsWith('diff --git ')) { fichier = null; entete = true; continue; }
+    if (entete) {
+      const f = fichierDEntete(l);
+      if (f !== undefined) { fichier = f; if (fichier) out.push(`=== ${nomAffiche(fichier)} ===`); continue; }
     }
     const mh = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-    if (mh) { n = Number(mh[1]); out.push(`     … ${l}`); continue; }
-    if (!fichier) continue;                       // en-têtes `diff --git`, `index`, `--- a/…`
+    if (mh) { n = Number(mh[1]); entete = false; out.push(`     … ${l}`); continue; }
+    if (entete || !fichier) continue;             // en-têtes `index`, `--- a/…`, `new file mode`…
     if (l.startsWith('+')) { out.push(`${String(n).padStart(6)} ${l}`); n += 1; continue; }
     if (l.startsWith('-')) { out.push(`       ${l}`); continue; }   // absente de la version finale
     if (l.startsWith('\\')) { out.push(`       ${l}`); continue; }  // « \ No newline at end of file »
@@ -69,19 +108,17 @@ function lignesAncrables(diff) {
   let fichier = null;
   let n = 0;   // ligne courante dans la version finale
   let o = 0;   // ligne courante dans l'ancienne version
+  let entete = true;   // comme `annoterDiff` : `+++`/`---` ne sont des en-têtes qu'avant le premier `@@` du fichier
   for (const l of String(diff || '').split('\n')) {
-    const mf = /^\+\+\+ b\/(.+)$/.exec(l);
-    if (mf) {
-      fichier = mf[1] === '/dev/null' ? null : mf[1];
-      if (fichier && !out.has(fichier)) out.set(fichier, new Map());
-      continue;
+    if (l.startsWith('diff --git ')) { fichier = null; entete = true; continue; }
+    if (entete) {
+      const f = fichierDEntete(l);
+      if (f !== undefined) { fichier = f; if (fichier && !out.has(fichier)) out.set(fichier, new Map()); continue; }
     }
-    /* Les en-têtes AVANT le test des préfixes : `--- a/x` commence par `-` et `+++ b/x` par
-       `+`. Les compter comme des lignes décalerait toute la numérotation du fichier suivant. */
-    if (/^(diff --git |index |--- |\+\+\+ |new file|deleted file|similarity index|rename |old mode|new mode|Binary files )/.test(l)) continue;
     const mh = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-    if (mh) { o = Number(mh[1]); n = Number(mh[2]); continue; }
-    if (!fichier) continue;
+    if (mh) { o = Number(mh[1]); n = Number(mh[2]); entete = false; continue; }
+    /* Les en-têtes (`--- a/x`, `index`, `new file mode`…) ne sont pas des lignes : avant le premier `@@`, rien ne compte. */
+    if (entete || !fichier) continue;
     if (l.startsWith('\\')) continue;                       // « \ No newline at end of file »
     if (l.startsWith('+')) { out.get(fichier).set(n, { old_line: null }); n += 1; continue; }
     if (l.startsWith('-')) { o += 1; continue; }            // absente de la version finale
@@ -91,4 +128,4 @@ function lignesAncrables(diff) {
   return out;
 }
 
-module.exports = { annoterDiff, lignesAncrables, MAX_LIGNES };
+module.exports = { annoterDiff, lignesAncrables, decoderNom, MAX_LIGNES };

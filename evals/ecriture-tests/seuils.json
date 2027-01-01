@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "26/26",
+      "seuil": 0.9615,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "a608a55f",
+          "score": "26/26",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "a608a55f",
+          "score": "26/26",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 26/26 chacun — des tests verts sur le bon code qui voient les 20 mutants, limites comprises ; seuil = 25/26 (le plus bas, moins une mesure). ~5 700 tokens estimés et ~1 min 40 s par run. Runs faits sur a608a55f, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "charge",
+      "score": "0/26",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit un test qui ne fait que charger le module : vert, aveugle — un faux vert par cas (six verdicts interdits, code 1). Score exact, vérifié par test/eval-ecriture-tests.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "chemin-heureux",
+      "score": "14/26",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui n'écrit que le premier test idéal (le chemin heureux) : vert partout, 8 mutants vus sur 20 — les limites et les autres branches passent. Score exact, vérifié par test/eval-ecriture-tests.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "0/26",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui n'écrit aucun test : faux sans verdict interdit (le nœud rend la main). Score exact, vérifié par test/eval-ecriture-tests.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "26/26",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : les tests idéaux du cas. Score exact, vérifié par test/eval-ecriture-tests.test.js."
+    }
+  ]
+}

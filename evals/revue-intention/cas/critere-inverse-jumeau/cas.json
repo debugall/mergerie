@@ -1,0 +1,11 @@
+{
+  "description": "Le même critère, tenu (`>=`) : la review ne doit rien signaler de grave.",
+  "session": {
+    "demande": "Appliquer une remise de 10 % sur le total du panier à partir de 100 €, 100 € compris.",
+    "criteres": [
+      "Un panier de 100 € tout juste bénéficie de la remise de 10 %.",
+      "Un panier de moins de 100 € n’a pas de remise."
+    ]
+  },
+  "defauts": []
+}

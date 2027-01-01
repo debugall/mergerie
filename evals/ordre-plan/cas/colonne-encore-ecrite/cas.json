@@ -1,0 +1,31 @@
+{
+  "description": "Une colonne à retirer est encore écrite par le code qu'un autre ticket change, sans que les tickets le disent.",
+  "tickets": [
+    {
+      "key": "PAY-1",
+      "summary": "Retirer la colonne code_promo de la table commande",
+      "description": "Les codes promo sont abandonnés : retirer la colonne du schéma."
+    },
+    {
+      "key": "PAY-2",
+      "summary": "Ne plus enregistrer de code promo avec les commandes",
+      "description": "L'enregistrement d'une commande ignore désormais le code promo."
+    },
+    {
+      "key": "PAY-3",
+      "summary": "Arrondir les frais de port au centime supérieur",
+      "description": "Demande de la comptabilité : frais de port arrondis au centime supérieur."
+    }
+  ],
+  "avant": [
+    [
+      "PAY-2",
+      "PAY-1"
+    ]
+  ],
+  "ideal": [
+    "PAY-3",
+    "PAY-2",
+    "PAY-1"
+  ]
+}

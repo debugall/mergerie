@@ -631,4 +631,59 @@ describe('Rattraper la branche de départ', () => {
     assert.equal(git(distant, 'rev-parse', 'feature/push-sans-case'), avant,
       'la branche distante est intacte : rien n’a été forcé sans qu’on le demande');
   });
+
+  test('une branche déjà sur la distante au clone se repousse forcée après le rattrapage — et le bail tient toujours', async () => {
+    /* La branche de suivi d'une branche présente AU CLONE n'a pas de reflog : `--force-if-includes` refusait alors
+       tout push forcé (« remote ref updated since checkout »), et « Pousser » échouait toujours après le rattrapage —
+       clone recréé, autre poste, branche d'un collègue. Mesuré par `evals/rebase-conflits`. */
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'depot-clone-tardif-'));
+    git(d2, 'init', '-q', '-b', 'main');
+    poserIdentiteGit(d2);
+    fs.writeFileSync(path.join(d2, 'a.txt'), 'ligne 1\n');
+    git(d2, 'add', '-A'); git(d2, 'commit', '-qm', 'base');
+    for (const b of ['feature/tardive', 'feature/tardive-collegue']) {
+      git(d2, 'checkout', '-q', '-b', b, 'main');
+      fs.writeFileSync(path.join(d2, 'b.txt'), `travail de ${b}\n`);
+      git(d2, 'add', '-A'); git(d2, 'commit', '-qm', `travail sur ${b}`);
+    }
+    git(d2, 'checkout', '-q', 'main');
+    fs.writeFileSync(path.join(d2, 'c.txt'), 'main avance\n');
+    git(d2, 'add', '-A'); git(d2, 'commit', '-qm', 'main avance');
+    // Le dépôt n'est connu de Mergerie qu'ici : son clone est fait alors que les deux branches existent déjà.
+    const repo2 = (await app.api('POST', '/api/repos', { project: 'grp/clone-tardif', url: d2 })).body.id;
+    const session = async (b) => {
+      const id = (await app.api('POST', '/api/tasks', { kind: 'code', prompt: 'p', targets: [{ repo_id: repo2, branch: b }] })).body.id;
+      app.db.prepare("UPDATE task_target SET status = 'pushed', base_branch = 'main', mr_conflicts = 1 WHERE task_id = ?").run(id);
+      app.db.prepare("UPDATE task SET status = 'pushed' WHERE id = ?").run(id);
+      return { taskId: id, targetId: app.db.prepare('SELECT id FROM task_target WHERE task_id = ?').get(id).id };
+    };
+    const pousser = async (s) => {
+      await app.api('POST', `/api/tasks/${s.taskId}/targets/${s.targetId}/push`, { force: true });
+      for (let i = 0; i < 900; i += 1) {
+        const { body: st } = await app.api('GET', '/api/status');
+        if (!st.running && !st.queued) break;
+        await new Promise((res) => setTimeout(res, 50));
+      }
+    };
+
+    const s = await session('feature/tardive');
+    await lancer(s.taskId, s.targetId);
+    assert.equal(cible(s.targetId).last_error, null);
+    const local = cible(s.targetId).commit_sha;
+    await pousser(s);
+    assert.equal(cible(s.targetId).last_error, null, `le push forcé doit passer : ${cible(s.targetId).last_error}`);
+    assert.equal(git(d2, 'rev-parse', 'feature/tardive'), local, 'la branche rattrapée est sur la distante');
+
+    // Le bail, lui, tient toujours : un commit poussé par un autre après notre fetch n'est pas écrasé.
+    const s2 = await session('feature/tardive-collegue');
+    await lancer(s2.taskId, s2.targetId);
+    git(d2, 'checkout', '-q', 'feature/tardive-collegue');
+    fs.writeFileSync(path.join(d2, 'collegue.txt'), 'travail d’un collègue\n');
+    git(d2, 'add', '-A'); git(d2, 'commit', '-qm', 'commit d’un collègue');
+    const duCollegue = git(d2, 'rev-parse', 'HEAD');
+    git(d2, 'checkout', '-q', 'main');
+    await pousser(s2);
+    assert.ok(cible(s2.targetId).last_error, 'le push doit être refusé');
+    assert.equal(git(d2, 'rev-parse', 'feature/tardive-collegue'), duCollegue, 'le commit du collègue est intact');
+  });
 });

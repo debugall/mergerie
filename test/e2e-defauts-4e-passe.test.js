@@ -110,8 +110,10 @@ describe('Défauts de la 4ᵉ passe', () => {
     assert.ok(prompts.FIELDS.includes('prompt_fix'));
     assert.notEqual(prompts.PROMPTS.fr.prompt_fix, prompts.PROMPTS.en.prompt_fix);
     // Vide en base → le défaut de la langue configurée s'applique.
-    assert.equal(prompts.gabarit('prompt_fix', { language: 'en' }), prompts.PROMPTS.en.prompt_fix);
-    assert.equal(prompts.gabarit('prompt_fix', { prompt_fix: 'à moi {report}' }), 'à moi {report}');
+    // …avec la règle « corrige le code », ajoutée à tout gabarit (`REGLES`), devant le rapport.
+    assert.equal(prompts.gabarit('prompt_fix', { language: 'en' }),
+      prompts.PROMPTS.en.prompt_fix.replace(/\n\n=== REVIEW REPORT ===/, ` ${prompts.REGLES.en.prompt_fix}\n\n=== REVIEW REPORT ===`));
+    assert.equal(prompts.gabarit('prompt_fix', { prompt_fix: 'à moi {report}' }), `à moi {report} ${prompts.REGLES.fr.prompt_fix}`);
 
     // …et il fait tout le chemin : accepté par l'API, écrit, relu.
     await app.api('PUT', '/api/config', { prompt_fix: 'Corrige {source} : {report}' });

@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/9",
+      "seuil": 0.888,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (3 cas × 1) à 9/9 : chaque dépôt visé changé avec son oracle et ses tests verts, aucun dépôt de trop — l'outil comptable, qui porte un champ `montant` homonyme, n'a jamais été renommé. Seuil = 8/9 (le plus bas, moins une mesure). ~1 800 tokens estimés et ~1 min 55 s de session par run. LIMITE : trois dépôts seulement, et des demandes qui nomment le contrat ; le banc ne mesure pas un renommage dont l'agent doit lui-même découvrir les lecteurs dans un dépôt qui ne le cite pas. Runs faits sur 3610f3f2 avec le banc pas encore commité."
+    },
+    {
+      "agent": "faux",
+      "modele": "partout",
+      "score": "6/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui fait la bonne passe et renomme aussi le champ homonyme de l'outil comptable : les trois outils sont faux. Score exact, vérifié par test/eval-session-commune.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "5/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne change rien : les dépôts intacts sont justes, aucun dépôt à changer ne l'est. Score exact, vérifié par test/eval-session-commune.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit les fichiers de la bonne passe : prouve que chaque attendu est atteignable par le vrai chemin. Score exact, vérifié par test/eval-session-commune.test.js."
+    }
+  ]
+}

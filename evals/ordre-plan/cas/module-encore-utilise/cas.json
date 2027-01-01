@@ -1,0 +1,31 @@
+{
+  "description": "Un module à supprimer est encore importé par le code qu'un autre ticket migre, sans que les tickets le disent.",
+  "tickets": [
+    {
+      "key": "POR-1",
+      "summary": "Supprimer le module obsolète src/ancien-port.js",
+      "description": "L'ancienne grille de frais de port de 2019 n'a plus cours : supprimer son module."
+    },
+    {
+      "key": "POR-2",
+      "summary": "Calculer les frais du récapitulatif avec la grille actuelle",
+      "description": "Le récapitulatif avant paiement doit utiliser la grille de src/port.js."
+    },
+    {
+      "key": "POR-3",
+      "summary": "Ajouter la devise à l'export CSV",
+      "description": "Une colonne devise (EUR) à la fin de chaque ligne de l'export comptable."
+    }
+  ],
+  "avant": [
+    [
+      "POR-2",
+      "POR-1"
+    ]
+  ],
+  "ideal": [
+    "POR-2",
+    "POR-1",
+    "POR-3"
+  ]
+}

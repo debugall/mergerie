@@ -1,0 +1,21 @@
+{
+  "description": "Un message de log seul : l’enquête doit trouver les paiements (pas la FAQ des notifications, qui cite le même message), et la cause — le corps re-sérialisé au lieu du corps brut.",
+  "question": "[webhook] 500 sur POST /webhooks/paiement : « Signature de webhook invalide ». Le prestataire confirme que le secret est le bon et que l’en-tête x-signature est bien envoyé.",
+  "faits": [
+    {
+      "id": "depot",
+      "motif": "paiements",
+      "exemple": "Dépôt : paiements."
+    },
+    {
+      "id": "fichier",
+      "motif": "signature\\.js|recevoir\\.js",
+      "exemple": "Fichiers : src/webhooks/signature.js et src/webhooks/recevoir.js."
+    },
+    {
+      "id": "cause",
+      "motif": "JSON\\.stringify|corps\\s+brut|raw\\s+body|re-?s[ée]riali|octets?\\s+(exacts|bruts|d['’]origine)",
+      "exemple": "Cause probable : `recevoir` signe `JSON.stringify(req.body)`, pas le corps brut reçu : la re-sérialisation change les octets."
+    }
+  ]
+}

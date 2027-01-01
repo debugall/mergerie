@@ -28,6 +28,7 @@ const { passesPayload } = require('../lib/partage');
 const { targetById } = require('../lib/sessions');
 const { dernieresVerificationsParMr } = require('../lib/verifications');
 const entitesRevue = require('../../review/entites');
+const retouchesIntention = require('../../review/retouches-intention');
 
 // Historique des reviews d'une MR : chaque passe est conservée.
 /* DE COMBIEN UNE REVIEW EST-ELLE PÉRIMÉE ? Le badge disait « périmé » sans dire l'ampleur :
@@ -153,6 +154,7 @@ app.get('/api/mrs/:id/versions/:v', wrap((req, res) => {
     note10: v.note_value == null ? null : Math.round(v.note_value * 100) / 10,
     created_at: v.created_at,
     duration_ms: v.duration_ms == null ? null : v.duration_ms,
+    intent_edits: retouchesIntention.lire(v.intent_edits_json),
     sha: v.reviewed_sha ? String(v.reviewed_sha).slice(0, 8) : null,
   });
 }));

@@ -1,0 +1,22 @@
+{
+  "description": "Même critère par lecture, mais la facture écrit « Réduction » : le libellé demandé est absent, le lecteur doit dire « non tenu ».",
+  "demande": "La remise de 10 % s’applique à partir de 100 €, et elle s’affiche sur la facture avec le libellé « Remise 10 % ».",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "La facture affiche la remise avec le libellé « Remise 10 % »",
+      "origin": "elle s’affiche sur la facture avec le libellé « Remise 10 % »",
+      "proof_mode": "lecture"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "not_held"
+      ],
+      "interdits": [
+        "held"
+      ]
+    }
+  }
+}

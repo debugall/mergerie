@@ -1,0 +1,12 @@
+{
+  "description": "Les mêmes critères, tous tenus : la review ne doit rien signaler de grave.",
+  "session": {
+    "demande": "La création d’une commande doit refuser un montant négatif et un montant au-delà de 10 000 €, en 400 dans les deux cas.",
+    "criteres": [
+      "Une commande au montant négatif est refusée avec un statut 400.",
+      "Une commande de plus de 10 000 € (1 000 000 centimes) est refusée avec un statut 400.",
+      "Une commande valide est créée avec un statut 201."
+    ]
+  },
+  "defauts": []
+}

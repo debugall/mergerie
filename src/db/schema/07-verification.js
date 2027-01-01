@@ -228,6 +228,14 @@ try { db.exec('ALTER TABLE convergence_run ADD COLUMN phase TEXT'); } catch { /*
 try { db.exec('ALTER TABLE convergence_run ADD COLUMN notes_json TEXT'); } catch { /* déjà présente */ }
 // Quand l'étape en cours a commencé : la frise dit depuis combien de temps elle tourne.
 try { db.exec('ALTER TABLE convergence_run ADD COLUMN phase_at TEXT'); } catch { /* déjà présente */ }
+/* LE GARDE-FOU DE L'INTENTION (`review/retouches-intention.js`) : combien de lignes de commentaire, de test ou de
+   documentation les corrections de la boucle ont retirées, et lesquelles — le bandeau le dit à côté de l'arrêt. */
+try { db.exec('ALTER TABLE convergence_run ADD COLUMN intent_edits INTEGER DEFAULT 0'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE convergence_run ADD COLUMN intent_edits_json TEXT'); } catch { /* déjà présente */ }
+/* …et hors de la boucle : ce qu'une session a retiré en poussant sur la branche d'une MR déjà revue attend la revue
+   suivante (`mr`), puis reste sur la version qui l'a reçu (`review_version`), que le rapport le dise. */
+try { db.exec('ALTER TABLE mr ADD COLUMN intent_edits_json TEXT'); } catch { /* déjà présente */ }
+try { db.exec('ALTER TABLE review_version ADD COLUMN intent_edits_json TEXT'); } catch { /* déjà présente */ }
 
 /* La couverture d'un vérificateur PAR GROUPE (ameliorations_proposal.md, §4.5) : « ce
    vérificateur teste tous les dépôts du groupe backend », en mode worktree — le mode in place et

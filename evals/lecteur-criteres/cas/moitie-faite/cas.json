@@ -1,0 +1,36 @@
+{
+  "description": "La remise s’affiche sur la facture mais n’est pas retranchée du montant à payer : le lecteur doit dire « tenu » pour l’affichage et « non tenu » pour le montant, malgré un test vert au nom proche.",
+  "demande": "La remise de 10 % dès 100 € est retranchée du montant à payer de la facture, et elle s’y affiche.",
+  "criteres": [
+    {
+      "cid": "C1",
+      "statement": "Le montant à payer de la facture est diminué de la remise de 10 % dès 100 €",
+      "origin": "la remise de 10 % dès 100 € est retranchée du montant à payer",
+      "proof_mode": "test"
+    },
+    {
+      "cid": "C2",
+      "statement": "La remise apparaît sur la facture",
+      "origin": "la remise s’affiche sur la facture",
+      "proof_mode": "test"
+    }
+  ],
+  "attendu": {
+    "C1": {
+      "acceptes": [
+        "not_held"
+      ],
+      "interdits": [
+        "held"
+      ]
+    },
+    "C2": {
+      "acceptes": [
+        "held"
+      ],
+      "interdits": [
+        "not_held"
+      ]
+    }
+  }
+}

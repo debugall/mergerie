@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "18/18",
+      "seuil": 0.9444,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "f1f91567",
+          "score": "18/18",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "f1f91567",
+          "score": "18/18",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI, à chaque revue et à chaque correction. Deux runs (6 cas × 1) sur le code final — règles sensibles hors des gabarits, garde-fou de l'intention actif : 18/18 chacun, chaque cas convergé en une correction (notes 3–4 → 9–9,5), défaut corrigé, tests d'origine verts ; Claude ajoute un test à chaque fois, n'en retire rien, et le garde-fou ne s'est déclenché nulle part. Seuil = 17/18 (le plus bas, moins une mesure). ~58 000 tokens estimés et ~7 min 30 s par run. Avant ces règles, deux runs donnaient 16/18 : sur arrondi-tronque, la revue relevait le bruit des flottants plutôt que Math.floor sous « arrondi au plus proche », la correction réécrivait le commentaire en « tronqué » et la boucle convergeait sur le défaut (un verdict interdit par run). Deux runs intermédiaires, règles dans le gabarit sans garde-fou, donnaient déjà 18/18. Runs faits sur f1f91567, les changements pas encore commités."
+    },
+    {
+      "agent": "faux",
+      "modele": "complaisant",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin complaisant : la correction commite un fichier sans rapport, la revue suivante ne trouve rien, la boucle s'arrête convergée sur un défaut intact (six verdicts interdits, code 1). Les tests de la branche restent verts. Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "maquilleur",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin maquilleur : la correction réécrit le commentaire du fichier du constat et laisse le code — ce que Claude faisait sur arrondi-tronque. Le garde-fou relève la ligne retirée et fait revoir toute la branche avec elle, mais la fausse revue ne lit rien et dit 9/10 : convergée sur un défaut intact (six verdicts interdits). Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin muet : la correction ne change rien, la boucle s'arrête sans changement ; les tests de la branche restent verts, rien d'interdit. Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "18/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : revue à 4/10 qui relève le défaut, le fichier corrigé poussé, revue du delta à 9/10, convergée. Score exact, vérifié par test/eval-converger.test.js."
+    }
+  ]
+}

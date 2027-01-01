@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "16/16",
+      "seuil": 0.9375,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "7b7bc2ea",
+          "score": "16/16",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "7b7bc2ea",
+          "score": "16/16",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (8 cas × 1) : 16/16 chacun — les quatorze critères explicites relevés, questions posées sur les deux demandes trop minces ; trois critères hors demande par run (des exclusions tirées du récit). Seuil = 15/16 (le plus bas, moins une mesure). ~13 700 tokens estimés et ~3 min par run. Deux runs d'avant, sur un cas par-l-exemple ambigu (un seul exemple : 250 € → 225 € se lit 10 % ou 25 € fixes), donnaient 14/16 : Claude y posait ses questions, à raison, et rendait une liste vide ; un second exemple lève l'ambiguïté. Runs faits sur 7b7bc2ea, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "bien",
+      "score": "1/16",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin au hasard : les deux critères tout faits du faux agent (une remise de 10 % dès 100 €, un affichage sur la facture). Il ne porte par hasard que la remise de liste-claire, oublie les treize autres (verdicts interdits, code 1) et affirme ses critères sur les deux demandes trop minces. Score exact, vérifié par test/eval-releve-criteres.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "question",
+      "score": "2/16",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui questionne toujours : juste sur les deux demandes trop minces, il oublie chacun des quatorze critères explicites (verdicts interdits). Score exact, vérifié par test/eval-releve-criteres.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "16/16",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : le « quoi » de chaque critère attendu, ses questions sur une demande trop mince. Score exact, vérifié par test/eval-releve-criteres.test.js."
+    }
+  ]
+}

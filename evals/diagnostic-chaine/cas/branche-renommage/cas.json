@@ -1,0 +1,4 @@
+{
+  "description": "La branche renomme une fonction que les scénarios appellent : c'est elle qui casse.",
+  "cause": "branche"
+}

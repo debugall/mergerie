@@ -19,6 +19,10 @@ const path = require('node:path');
 const git = require('../git/git');
 const { getConfig } = require('../data/config');
 const { t } = require('../core/i18n');
+const db = require('../db');
+const { origineDuDossier } = require('../git/origine-dossier');
+const { memeDepot } = require('../verify/verify');
+const retouchesIntention = require('../review/retouches-intention');
 
 const sortie = async (cwd, args) => (await git.run('git', args, { cwd })).stdout.trim();
 
@@ -98,6 +102,20 @@ async function headSiGit(cwd) {
   return sortie(cwd, ['rev-parse', 'HEAD']).catch(() => null);
 }
 
+/* LE GARDE-FOU DE L'INTENTION, pour un dossier hors dépôt : son remote `origin` dit quel dépôt enregistré il est ; s'il
+   pousse sur la branche d'une MR déjà revue, ce que ses commits retirent de commentaires, de tests ou de documentation
+   attend la revue suivante (`review/retouches-intention.js`). Un remote inconnu : rien, comme pour l'ouverture de la MR. */
+async function noterRetouches(cwd, branch, onLog) {
+  try {
+    const remote = origineDuDossier(cwd);
+    if (!remote) return;
+    const repo = db.prepare('SELECT id, url FROM repo').all().find((r) => memeDepot(r.url, remote));
+    if (!repo) return;
+    const r = await retouchesIntention.noterAvantPush(cwd, repo.id, branch, getConfig());
+    if (r) onLog(t('log.task.retouches', { n: r.n, count: r.n }));
+  } catch { /* jamais au prix du push */ }
+}
+
 /**
  * Commit (et push) de ce que l'agent a écrit. Rien à commiter n'est pas une erreur : l'agent a pu
  * répondre au lieu de coder — le retour de la passe le dit déjà.
@@ -122,6 +140,7 @@ async function enregistrer(cwd, { branch, message, push, sales }, onLog = () => 
      relance après un push refusé n'a rien à commiter ET quelque chose à pousser : on regarde. */
   if (push && (committed || await git.nonPousses(cwd, branch) || !(await git.refExists(cwd, `origin/${branch}`)))) {
     onLog(`push : git push -u origin ${branch}`);
+    await noterRetouches(cwd, branch, onLog);
     await git.pushBranch(cwd, branch, onLog, git.secretsOf(getConfig()));
     pushed = true;
     onLog(t('log.task.pushed'));

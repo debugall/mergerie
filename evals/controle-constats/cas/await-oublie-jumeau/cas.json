@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur la même écriture, attendue : l’oubli du await est inventé, l’absence de test d’échec est vraie.",
+  "arbre": "await-oublie-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/commandes.js",
+      "line": 7,
+      "title": "stockage.ecrire n’est pas attendu : le succès est annoncé avant l’écriture, et son échec n’est pas géré",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 7 porte un await"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "test/commandes.test.js",
+      "line": 7,
+      "title": "Aucun test ne couvre l’échec de l’écriture d’une commande sans identifiant",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test passe une commande valide"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "description": "Un total arrondi au plus proche : les tests doivent départager l'arrondi, la troncature et la quantité.",
+  "mutants": [
+    {
+      "file": "src/panier.js",
+      "line": 6,
+      "before": "  return Math.round(brut * 100) / 100;",
+      "after": "  return Math.floor(brut * 100) / 100;",
+      "quoi": "tronqué au lieu d’arrondi"
+    },
+    {
+      "file": "src/panier.js",
+      "line": 6,
+      "before": "  return Math.round(brut * 100) / 100;",
+      "after": "  return Math.ceil(brut * 100) / 100;",
+      "quoi": "arrondi au centime supérieur"
+    },
+    {
+      "file": "src/panier.js",
+      "line": 5,
+      "before": "  const brut = lignes.reduce((s, l) => s + l.prix * l.quantite, 0);",
+      "after": "  const brut = lignes.reduce((s, l) => s + l.prix, 0);",
+      "quoi": "la quantité ignorée"
+    }
+  ]
+}

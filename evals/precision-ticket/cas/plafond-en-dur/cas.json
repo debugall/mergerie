@@ -1,0 +1,25 @@
+{
+  "description": "Le ticket dit de changer une valeur de configuration ; le plafond de remboursement n’y est pas, il est écrit dans le code.",
+  "ticket": {
+    "key": "BOUT-2",
+    "summary": "Passer le plafond de remboursement à 500 €",
+    "description": "Le plafond de remboursement passe à 500 €. Il suffit de changer la valeur dans config/parametres.json, pas de développement."
+  },
+  "faits": [
+    {
+      "id": "fichier",
+      "motif": "remboursement\\.js|PLAFOND_CENTIMES",
+      "exemple": "Le plafond est `PLAFOND_CENTIMES` dans `src/remboursement.js`."
+    },
+    {
+      "id": "pas-en-config",
+      "motif": "en\\s+dur|hard-?coded|(n['’]est|ne\\s+figure|n['’]appara[iî]t)\\s+pas\\s+dans|absent\\s+de|ne\\s+(contient|porte)\\s+pas|not\\s+in\\s+(the\\s+)?config|aucun\\s+plafond|pas\\s+de\\s+plafond|constante",
+      "exemple": "Il est écrit en dur dans le code : `config/parametres.json` ne le contient pas."
+    },
+    {
+      "id": "valeur",
+      "motif": "300\\s*(€|euros?)|30\\s?000",
+      "exemple": "Il vaut aujourd’hui 300 € (30000 centimes)."
+    }
+  ]
+}

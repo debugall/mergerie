@@ -53,8 +53,8 @@ function groupes(app) {
       ['converge_threshold', '7.5'],
       ['converge_max_passes', '4'],
       ['prompt_review', 'Relis {source} vers {target} ({diff_file}).'],
-      ['prompt_explain', 'Explique {source} simplement.'],
-      ['prompt_fix', 'Corrige d’après {previous}.'],
+      ['prompt_explain', 'Explique {source} simplement ({diff_file}).'],
+      ['prompt_fix', 'Corrige d’après {report}.'],
     ] },
     { sub: 'verifiers', champs: [
       ['verif_auto_max', '9'],

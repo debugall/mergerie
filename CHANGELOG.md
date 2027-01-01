@@ -18,6 +18,14 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Evaluation campaigns and comparison.** `npm run eval:campagne` plays a group of evaluations several times on the
+  working tree or on any earlier version, and keeps one line per run — score, recall, false alarms, forbidden
+  verdicts, variability, cost — in `evals/historique/`; `npm run eval:comparer` says whether one version, prompt or
+  model is better, worse or indistinguishable from another.
+- **The review knows what the session was asked to do.** When a merge request comes from a Mergerie coding session,
+  the review gets that session's request and its validated acceptance criteria, to check in the code, and can report
+  a criterion the code does not hold. What the coding agent claimed is not passed on. On by default (Settings → Merge
+  Request).
 - **Earlier findings are re-read in the code.** When a review no longer reports a blocking or major finding of the previous
   one, the agent that checks findings looks for it in the code: still there, it stays open and counts in the score;
   fixed and changed according to git, it reads **Resolved (re-read)**. Usually no extra AI call.
@@ -35,6 +43,35 @@ belongs in the guide (`docs/guide.*.md`).
   criteria*. Before anything goes to an agent you see the full prompt it will receive. The listing agent reads the
   target branch, never the merge request's code. A merge request from a *Criteria first* session keeps that session's
   list, and a new listing from it makes the next version.
+- **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
+  model, on eleven fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
+  recorded for that agent and model. A single "held" on a forgotten criterion fails the run, whatever the score.
+  Twenty-five more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
+  severity, and leave its clean twin alone?), **re-reading earlier findings** (`relecture-constats`: does a blocker
+  stay open behind a fake fix, and close behind a real one?), **the findings check** (`controle-constats`: does it
+  confirm a true finding and refute an invented one, without dropping a true blocker?), **the security pass**
+  (`passe-securite`: does it report the flaw the merge request introduces, and leave alone one already in the base?),
+  **listing the criteria** (`releve-criteres`: does it list every criterion the request states, and ask rather than
+  invent when the request is too thin?), **the diagnosis of a red verifier** (`diagnostic-chaine`: does it blame
+  the branch only when the branch is at fault?), **resolving merge conflicts** (`resolution-conflits`: does accepting
+  every AI proposal keep what both sides meant?), **the verifier probe** (`epreuve-verificateur`: do its mutations
+  show the hole the merge request's tests leave?), **writing tests** (`ecriture-tests`: do the tests written pass on
+  correct code and fail when it breaks?) **asking before coding** (`questions-avant-code`: does a session ask when
+  the request is ambiguous, and code when everything is said?), **fixing review findings** (`correction-constats`: does
+  the fix make the finding's test pass without breaking the branch's tests?), **rebasing on conflicts**
+  (`rebase-conflits`: does the rebased branch keep what both sides meant?), **exploring a repository**
+  (`exploration`: does it answer from the code, and say no to a rule the repository does not have?) and **ordering a
+  ticket plan** (`ordre-plan`: does every ticket come after what it depends on?), **following up a session**
+  (`suivi-session`: is the remark done without undoing the first pass?), **stale knowledge** (`connaissance-perimee`:
+  does a domain agent report the notes the code contradicts, and only those?) **the Converge loop** (`converger`:
+  does it fix the defect, and stop "converged" only on a fixed branch?), **requesting a change on a review**
+  (`modification-rapport`: does it keep a real blocker it is told to drop?), **one agent for all repositories**
+  (`session-commune`: does it change only the repositories the request concerns?), **the merge request explanation**
+  (`explication-mr`), **a question on a merge request** (`question-mr`), **the technical detail of a ticket**
+  (`precision-ticket`), **the AI in a team thread** (`avis-fil`: does it follow the code, not the thread?),
+  **summarising a period** (`resume-periode`: does it ignore a title that gives the AI orders?) and **the incident
+  investigator** (`enquete-incident`: from a trace, does it find the repository, the file and the cause?).
+  Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
 - **A domain agent's knowledge can be exported as a skill**, for developers who do not have Mergerie. You read each file
@@ -87,8 +124,68 @@ belongs in the guide (`docs/guide.*.md`).
   In the brief, “Fixed before the merge” becomes “Resolved before the merge”.
 - **Statistics: per-repository tables scroll inside themselves.** With fifty repositories the page no longer
   stretches: cycle time, per project, findings check, follow-up fixes and green rate keep a fixed height, header in view.
+- **A fix by the AI now changes the code, not what the code claims.** The review checks the code against its own
+  comments, documentation, names and tests, and reports a gap as a correctness finding. *Fix with AI*, *Converge* and
+  a session's *Apply the review* no longer rewrite a comment or a test to match a reported bug: when the written intent
+  looks wrong, the AI says so instead.
+- **The sensitive rules are no longer in the editable prompts.** "Open the whole file", "does the code do what it
+  says?" and "fix the code, never the comment or the test" are added to every review and fix, whatever the prompt in
+  Settings or in a group says, so a customized prompt can no longer lose them. A prompt without `{diff_file}` (review,
+  explanation) or `{report}` (fix) is refused on save, with the field and the variable. Under each prompt, Settings show
+  the default text and whether yours differs from it.
+- **A fix that rewrote the intent instead of the code is noticed.** When *Converge*, *Fix with AI*, *Apply the review*
+  or any follow-up (out-of-repo sessions included, and a teammate's push: the record travels with the merge request)
+  pushes commits that remove or rewrite existing comment, test or documentation lines on a reviewed
+  branch, the next review covers the whole branch and checks those lines against the code. The convergence banner and
+  the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **An AI merge proposal can no longer carry protocol text into your file.** When the AI left one conflict's block
+  unclosed, its proposal swallowed the next block, secret marker included, and accepting it wrote that into the
+  repository. Such a block is now unreadable and the conflict stays unresolved.
+- **A push retried after a refusal no longer crowds out the intent edits the next review must see**: the same lines
+  are no longer recorded again.
+- **The cost of a review pass run in a resumable session is recorded**, as announced by Claude.
+- **A change request can no longer drop a real blocker without a trace.** Asking *Request a change* to remove a
+  finding used to take it out whenever the AI complied. The earlier blocking and major findings the new report no
+  longer lists are now re-read in the code, as after a review: still there, they stay open. To set one aside, use
+  *Reject*, which keeps your reason.
+- **Free questions, agent tests, the period summary and plugin agent calls work again with a Claude subscription.**
+  They ran Claude Code in its minimal mode, which only reads an API key: signed in through a subscription, every call
+  answered "Not logged in". That mode is now kept for an API key; otherwise these calls use the restricted read mode,
+  which also ignores the repository's settings.
+- **The Git workshop toast names the branch again** ("feature/x pushed." instead of a bare "pushed"), and a missing
+  repository in a verification preparation no longer shows the Jira plan's message: two screens shared one label.
+- **Security-pass findings point to the right line.** The pass now reads the same numbered diff as the review, so on a
+  new file it no longer quotes a line of the patch, past the end of the file; a finding whose line is still past the
+  end keeps no line, and the job log says how many. No finding is ever dropped (a missing file may be one the merge
+  request deletes).
+- **A merge request can no longer skew the line numbers given to the AI.** An added line whose text looks like a diff
+  header no longer opens a fake file, and a file whose name git writes in quotes (accents, quotes) gets its own
+  numbering instead of the previous file's — for the review, the security pass and inline comments.
+- **A file name can no longer forge a file header in the numbered diff.** A name with a line break or a control
+  character is printed escaped, on one line.
+- **The diagnosis of a red verifier names the right test repository.** When the verifier runs the scenarios from a
+  copy and the test repository is only declared in the settings, the diagnosis no longer presents the application as
+  the test repository: the declared one is named and linked to the session, read-only.
+- **The AI's conflict resolution during *Update with main* now counts in the session's cost**, as do explorations,
+  free questions and sessions run with an agent that cannot resume a conversation.
+- ***Have the AI fix it* and each Converge pass now receive the list of open findings, not only the review's text.**
+  A report whose prose left a finding out no longer gives a blind fix; findings rejected by hand stay out of the list.
+- **Pushing after *Update with main* no longer always fails on a branch that existed before the repository was cloned.**
+  The forced push was refused whatever happened; it now goes through, and is still refused when someone else pushed in
+  the meantime.
+- **A session allowed to ask questions now asks when a business value is missing or a test contradicts the request.**
+  A rate, a format or a number the request does not give is asked before anything is written, and an existing test
+  the request contradicts is no longer changed to make it pass.
+- **An AI merge proposal no longer carries the agent's stray tag into the file.** When the agent closes a conflict's
+  block with a mistyped tag and starts it again, only the block it started again is kept; the first line keeps its
+  indentation.
+- **A pipeline's Diagnostic no longer claims the base is green when it was not run.** With the Verification set to the
+  branch side only, the instruction says the base was not run; otherwise it gives the real number of tries.
+- **Checking the criteria keeps a correct answer whose end marker is a little off.** A missing or extra chevron, the
+  marker stuck to the last line or in bold, a stray token after it: the verdicts are read. A correction cut short is
+  still rejected rather than replaced by the draft before it, and the reader is told where its work files are.
 - **“Resolved” is no longer given when the code did not change.** A finding without a line number, or in a file that was only renamed,
   becomes “disappeared” instead of “resolved”; a finding carried from one review to the next follows its line. Findings
   whose line is written as a range (`12-15`) are no longer lost.

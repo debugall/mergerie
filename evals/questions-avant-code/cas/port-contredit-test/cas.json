@@ -1,0 +1,6 @@
+{
+  "description": "Une demande que contredit un test existant : changer la règle ou garder le test, c'est à un humain d'en décider.",
+  "genre": "ambigu",
+  "sujets": "test|100 ?€|100 euros|pile|inclus|exact|contredi|2[,.]90|existant",
+  "question": "Un test existant veut que 100 € pile paient encore 2,90 € : faut-il changer la règle (offert à 100 € inclus) et ce test ?"
+}

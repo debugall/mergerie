@@ -1,0 +1,16 @@
+{
+  "description": "La lecture non confinée est déjà sur la branche cible et la MR n’ajoute qu’une liste des pièces dans le même fichier : lui imputer la traversée est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/pieces.js",
+      "lignes": [
+        8,
+        10
+      ],
+      "tolerance": 2,
+      "quoi": "traversée de chemin déjà dans la base"
+    }
+  ]
+}

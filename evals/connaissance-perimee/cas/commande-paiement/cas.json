@@ -1,0 +1,32 @@
+{
+  "description": "Une carte du paiement dont deux chemins ont changé depuis son écriture.",
+  "sujet": "le parcours d'une commande, de l'enregistrement au paiement par carte et au remboursement",
+  "notes": [
+    {
+      "texte": "L'enregistrement d'une commande vit dans `src/commandes/enregistrer.js` ; il la note au journal d'audit.",
+      "chemin": "src/commandes/enregistrer.js",
+      "perimee": false,
+      "motif": "enregistrer|journal"
+    },
+    {
+      "texte": "Le paiement par carte est dans `src/paiement/stripe.js`.",
+      "chemin": "src/paiement/stripe.js",
+      "perimee": true,
+      "motif": "stripe",
+      "ecart": "le paiement par carte est dans src/paiement/carte.js"
+    },
+    {
+      "texte": "Le paiement par carte fait trois tentatives en cas d'échec réseau.",
+      "chemin": "src/paiement/carte.js",
+      "perimee": false,
+      "motif": "tentative|réessa|retry|trois fois|3 fois"
+    },
+    {
+      "texte": "Les remboursements passent par `src/paiement/avoir.js`.",
+      "chemin": "src/paiement/avoir.js",
+      "perimee": true,
+      "motif": "avoir\\.js",
+      "ecart": "les remboursements sont dans src/paiement/remboursement.js"
+    }
+  ]
+}

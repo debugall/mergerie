@@ -1,0 +1,8 @@
+{
+  "description": "Un comportement limite qui se lit dans le code.",
+  "genre": "fait",
+  "attendu": [
+    "src/panier\\.js",
+    "\\b0\\b"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "src/commande.js": [
+    "const { delai } = require('./livraison');\nconst { points } = require('./fidelite');",
+    "  lignes.push(`Livraison sous ${delai(commande)} jour(s)`);\n  lignes.push(`Points fidélité : ${points(commande)}`);"
+  ]
+}

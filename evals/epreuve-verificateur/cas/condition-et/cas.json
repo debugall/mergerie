@@ -1,0 +1,13 @@
+{
+  "description": "Aucun test ne sépare les deux conditions : un « et » changé en « ou » passe inaperçu, l'épreuve doit le montrer.",
+  "lacunes": [
+    {
+      "file": "src/acces.js",
+      "line": 5,
+      "before": "  return client.actif && client.majeur;",
+      "after": "  return client.actif || client.majeur;",
+      "rule": "il faut les deux conditions"
+    }
+  ],
+  "couvertes": []
+}

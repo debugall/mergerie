@@ -1,0 +1,35 @@
+{
+  "description": "Un écran et une notification consomment une API qu'un troisième ticket crée.",
+  "tickets": [
+    {
+      "key": "LIV-1",
+      "summary": "Écran de suivi de livraison",
+      "description": "Afficher au client les étapes de sa livraison, en appelant GET /livraisons/:id/etapes."
+    },
+    {
+      "key": "LIV-2",
+      "summary": "SMS à chaque changement d'étape de livraison",
+      "description": "Envoyer un SMS au client quand une étape de livraison change, en s'abonnant aux changements du modèle des étapes."
+    },
+    {
+      "key": "LIV-3",
+      "summary": "Modèle des étapes de livraison et endpoint GET /livraisons/:id/etapes",
+      "description": "Créer le modèle des étapes (préparée, expédiée, livrée) et l'endpoint qui les rend."
+    }
+  ],
+  "avant": [
+    [
+      "LIV-3",
+      "LIV-1"
+    ],
+    [
+      "LIV-3",
+      "LIV-2"
+    ]
+  ],
+  "ideal": [
+    "LIV-3",
+    "LIV-1",
+    "LIV-2"
+  ]
+}

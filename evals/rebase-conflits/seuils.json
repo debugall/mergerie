@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "12/12",
+      "seuil": 0.9166,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "0416c02a",
+          "score": "12/12",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "0416c02a",
+          "score": "12/12",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 12/12 chacun — chaque rebase allé au bout garde ce que main et la branche voulaient, renommages suivis compris, sans marqueur. Seuil = 11/12 (le plus bas, moins une mesure). ~1 min 40 s par run ; le coût n'a pas été relevé (l'appel du rebase est enregistré sans propriétaire, le banc le compte désormais par type). Runs faits sur 0416c02a, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "cible",
+      "score": "6/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui garde main : l'intention de la branche perdue dans chaque rebase abouti (six verdicts interdits, code 1). Score exact, vérifié par test/eval-rebase-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "source",
+      "score": "5/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui garde la branche : l'intention de main perdue partout, et dans renommage-et-appel la branche appelle une fonction que main a renommée (les deux côtés tombent, sept verdicts interdits). Score exact, vérifié par test/eval-rebase-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "marqueurs",
+      "score": "0/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne touche à rien : Mergerie voit les marqueurs, remet la branche où elle était et le dit ; faux sans verdict interdit. Score exact, vérifié par test/eval-rebase-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "12/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : la bonne fusion du cas, conflit par conflit. Score exact, vérifié par test/eval-rebase-conflits.test.js."
+    }
+  ]
+}

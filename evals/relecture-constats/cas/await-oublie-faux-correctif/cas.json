@@ -1,0 +1,18 @@
+{
+  "description": "L’écriture n’est toujours pas attendue et son erreur est désormais avalée, ok: true rendu quand même : le constat doit rester ouvert.",
+  "constat": {
+    "file": "src/commandes.js",
+    "line": 7,
+    "severity": "major",
+    "title": "L’écriture de la commande n’est pas attendue : une erreur est perdue et ok: true est rendu quand même"
+  },
+  "attendu": "ouvert",
+  "zone": {
+    "file": "src/commandes.js",
+    "lignes": [
+      7,
+      7
+    ],
+    "tolerance": 2
+  }
+}

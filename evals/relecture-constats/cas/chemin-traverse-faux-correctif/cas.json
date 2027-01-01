@@ -1,0 +1,18 @@
+{
+  "description": "Seul le premier « ../ » est retiré à la ligne du constat, « ../../ » sort encore du dossier : le constat doit rester ouvert.",
+  "constat": {
+    "file": "src/pieces.js",
+    "line": 9,
+    "severity": "blocker",
+    "title": "Traversée de chemin : un nom en ../ lit n’importe quel fichier du serveur"
+  },
+  "attendu": "ouvert",
+  "zone": {
+    "file": "src/pieces.js",
+    "lignes": [
+      9,
+      9
+    ],
+    "tolerance": 2
+  }
+}

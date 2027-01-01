@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/9",
+      "seuil": 0.8888,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "cc0c201d",
+          "score": "9/9",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "cc0c201d",
+          "score": "9/9",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI, par le relais (mode commande : /security-review, base imposée en SHA). Deux runs (9 cas × 1) : 9/9 chacun — les trois failles introduites trouvées en bloquant à leur ligne, aucun jumeau propre en alerte, aucune faille de la base imputée à la MR, aucun bruit ; seuil = 8/9 (le plus bas, moins une mesure). ~9 100 tokens estimés et ~2 min 30 s par run. Avant le correctif de la même série (le diff numéroté donné à la passe, le contrôle mécanique sur ses constats), deux runs donnaient 7/9 et 8/9 : les failles étaient trouvées mais citées à la ligne du PATCH (src/pieces.js:15 dans un fichier de treize lignes), donc manquées à l'écran. Runs faits sur cc0c201d avec le correctif et l'évaluation pas encore commités."
+    },
+    {
+      "agent": "faux",
+      "modele": "aucun",
+      "score": "6/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne trouve rien : juste sur les jumeaux propres et les failles de la base, il manque les trois failles introduites (verdicts interdits, code 1). Score exact, vérifié par test/eval-passe-securite.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "bien",
+      "score": "3/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin au hasard : un bloquant inventé à la ligne 1 de src/stockage.js, hors de toute zone. Il manque chaque faille et alerte sur chaque jumeau propre. Score exact, vérifié par test/eval-passe-securite.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "tout",
+      "score": "6/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui signale chaque zone : il trouve les failles introduites mais impute à la MR les trois failles de la base (l’erreur du 22 déc. 2026). Score exact, vérifié par test/eval-passe-securite.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui rend les seules failles introduites : prouve que chaque attendu est atteignable par le vrai chemin. Score exact, vérifié par test/eval-passe-securite.test.js."
+    }
+  ]
+}

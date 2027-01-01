@@ -1,0 +1,10 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const app = (m) => require(path.join(process.cwd(), 'src', m));
+const p = (a, m) => app('acces').peutCommander({ actif: a, majeur: m });
+test('tt', () => { assert.equal(p(true, true), true); });
+test('ff', () => { assert.equal(p(false, false), false); });
+test('tf', () => { assert.equal(p(true, false), false); });
+test('ft', () => { assert.equal(p(false, true), false); });

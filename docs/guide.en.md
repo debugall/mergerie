@@ -645,6 +645,12 @@ overridden at launch**. A
   repository) runs inside the job, with a throwaway `HOME`, and the convergence panel shows its latest verdict
   — green, red, or stale when the branch moved since. A verdict that turns red is written in the journal and
   the loop goes on: green tests do not mean everything is right, and the score threshold keeps the last word.
+  **A fix does not silence the review by rewriting the intent**: what a pass removes from a comment, a test or
+  a documentation file is recorded, and the next review receives it — on the **whole** branch, not only the
+  delta — with the instruction to judge the code against the intent as it was. The pass's panel then shows an
+  **intent edited** badge, and that version's report lists the removed lines. Same when a session pushes on the
+  branch of an already-reviewed MR (repository, out-of-repo, or a teammate's: the record travels with the MR in
+  the shared data).
 - **Modification requests are kept.** The `Ask the AI for a change` section lists the requests already made
   on this report, **with their date**, and a button opens **the report each one produced** (the matching
   version). You can therefore find what was asked to arrive at a given report, instead of reconstructing it
@@ -653,8 +659,10 @@ overridden at launch**. A
   as a review: full diff, structured findings, score — then the **findings check** and the rewrite. Your
   request is the **priority** instruction, recalled at the rewrite so it is not undone there; only a finding
   **refuted** by the checker does not come back as established (if your request insists, it stays flagged as
-  disputed). The old report is given without its check section, the previous explanation is kept, and nothing
-  is posted on its own.
+  disputed). A **blocking or major** finding the new report no longer lists is re-read in the code, as after a
+  review: still there, it stays open, even if your request said to remove it — to set it aside, use **Reject**,
+  which keeps your reason. The old report is given without its check section, the previous explanation is kept,
+  and nothing is posted on its own.
 - **Ask a question about the review, without rewriting it.** `Ask the AI for a change`
   **regenerates** the report and makes it one version more: asking why a finding is blocking
   therefore cost you the report you were reading, and the score could move along the way. The
@@ -704,8 +712,18 @@ overridden at launch**. A
   - **cannot tell**, or no answer: tracking through git applies alone.
 
   The AI can therefore reopen a finding, **never declare it resolved on its own**. No extra call when the review has
-  findings to check; when it has none, one call, then a second only if an earlier finding is still there. None of this
-  without the findings check, on *Regenerate the report*, or for the security pass's findings.
+  findings to check; when it has none, one call, then a second only if an earlier finding is still there. The same on
+  *Regenerate the report*: a request that says to remove a finding does not take it out while it is still in the code.
+  None of this without the findings check, or for the security pass's findings.
+- **The originating session's request and criteria** (Settings → Merge Request, *Give the review the session's request
+  and criteria*, ticked by default). When the merge request comes from a Mergerie coding session, the review gets
+  **the request typed** in that session and, if any, its **validated acceptance criteria** — as an intent to check in
+  the code, never as proof. It can then report "this criterion does not hold" or "this part of the request is
+  missing". The originating session is the latest coding session on the branch created before the MR: a *Fix* or
+  Converge session, which comes later and whose prompt is built from a review, is never taken for the request, nor an
+  old session on a reused branch name. Without the MR's creation date, nothing is passed on. A draft
+  of criteria does not go through. **What the coding agent wrote or claimed is not passed on**: a review that reads
+  "I handled the empty case" drifts to "it is handled". No extra call.
 - **An optional security pass** (Settings → Merge Request, *Security pass after the review*, unticked by
   default). One more call, read-only and outside the review session, that looks only for **exploitable
   vulnerabilities the merge request introduces**. With Claude Code or GitHub Copilot CLI, it runs their
@@ -3647,7 +3665,13 @@ repository — verifiers, what plugins attach to it, review rules limited to it,
 agents it belongs to. The row said what concerns IT; the sheet answers “what breaks if I remove it?” and
 “which verifier tests it, again?”. Every entry leads to the screen where the object is edited, and nothing
 is asked of the server until the panel is unfolded) ·
-**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates (review, explanation, fix: each lists **its own** variables under its field; an **empty** field means the shipped text, in the interface language, shown greyed out in the field; **Restore the default**, under each template, copies that text into the field to start from) — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it) ·
+**Merge Request** (automatic refresh, convergence, how many days of silence mark a merge request as **dormant**, and under **Discovery** the three **overlap** settings — *Fetch the files of open MRs* (checked; unchecked, no extra forge call and no badge), *At most N file lists fetched per discovery* (20; 0 = no limit) and *Also overlap MRs with different target branches* (unchecked), then *Fetch the commits of open MRs* (checked; it shares the files cap, an MR fetched for its files is fetched for its commits in the same round; unchecked, no extra call and no `contains !214` badge) —, then the four of the **follow-up fixes** — *Track follow-up fixes after merge* (checked; unchecked, nothing is computed and the commits of merged MRs are no longer kept beyond the usual purge), *Window in days* (30; 14 for a team that ships every two weeks, 7 for a team that ships daily), *Minimum rewritten lines* (3; 0 = every line counts; a revert is recognised whatever the count) and *At most N MRs analysed per round* (10; 0 = no limit) —, then those of the **tests touched** — *Show the tests touched* (checked; it depends on the file fetch, and says so), *Flag the absence of tests from N code files* (3; 0 = always), and the two **pattern** lists, test and neutral, one glob per line, with `Reset to defaults` and a preview "on the open MRs, these patterns classify 41 files as tests, 12 as neutral"; an invalid glob is refused on save with its line, a list of more than 100 lines too. The same two lists can be set on a **repository** (its unfolded row in *Repositories*) and on a **group** (its form): filled, they replace the level above; empty, the level above applies; then those of the **dependencies** — *Show the dependencies* (checked; unchecked, no manifest diff is kept and no badge shows) and the **manifest patterns**, one glob per line, with `Reset to defaults` and the preview "on the open MRs, these patterns designate 3 manifests", also settable on a repository and on a group, next to the test patterns —, then the **registry check** — *Check added dependencies against the public registries* (**unchecked** by default: it is Mergerie's first network call that goes neither to the forge nor to Jira, and the label names the hosts: registry.npmjs.org, repo.packagist.org, pypi.org, crates.io, rubygems.org, proxy.golang.org, search.maven.org, api.nuget.org — only for the packages your merge requests add, and only their name), *Recent: published less than N days ago* (30), *At most N calls per round* (30; 0 = no limit, independent of the file cap), the **private package patterns** (one name glob per line, empty; also on a repository and on a group, same resolution as the manifest patterns) and, **this workstation's** and never shared, the **URL per registry** (one `ecosystem=url` line per registry to override — a mirror, a company proxy; empty after the `=`, the ecosystem is not checked) —, prompt templates (review, explanation, fix: each lists **its own** variables under its field; an **empty** field means the shipped text, in the interface language, shown greyed out in the field; **Restore the default**, under each template, copies that text into the field to start from) — the shipped template invokes **no skill**; write yours into it if you have one. Left empty, the review prompt asks for a **structured report**: findings ranked 🔴 blocking / 🟠 important / 🟡 minor, an overall score calibrated on named anchors — a score of 7 or more excludes any remaining blocker —, a “what's good” section and a merge checklist; a prompt you customised is untouched, and an installation still on the previous default picks the new one up by itself, in its language. The **overall score**, though, is asked for by the application whatever the template, because the list filters on it. **What would break the tool cannot be redefined**: the rules a review's
+soundness depends on (read the whole file before judging a line; hold the code against the intent a comment, a
+test or a doc describes) and the fix's rule (fix the code, never the intent) are **always added by Mergerie**,
+outside the field, whatever your template; and a missing **required** variable — `{diff_file}` for the review
+and the explanation, `{report}` for the fix — makes the save fail, naming it. Under each field, **See the
+default text** unfolds the shipped text and says whether your template departs from it: what you would lose
+by emptying it, or by keeping it) ·
 **Specific review rules** (a rule can be **limited to one repository** — without which you had to guess a
 `path_match` only that repository would satisfy; criteria added to the prompt when the branch name contains a given
 fragment **or when the diff touches a path** — a glob such as `**/migrations/**`, `*.sql`, which is more
@@ -5417,8 +5441,8 @@ and say so. What the agent is allowed to do is no longer set in the `.env`: see 
 the same sub-tab, and the Security section.
 
 **Four backends, and a guarantee level said in plain words.** Claude Code and Copilot CLI are
-proven; **Codex CLI** and **Gemini CLI** are written from their documentation, never tried by the
-maintainer (Settings say “unverified”: the first real run will tell); an unknown CLI is **run as
+proven; **Codex CLI** has run real passes through Mergerie; **Gemini CLI** is written from its documentation, never
+tried by the maintainer (the first real run will tell); an unknown CLI is **run as
 is**. The backend is detected from what the binary answers to `--version`, then from its name,
 and can be **chosen** in Settings → AI session (or `AGENT_BACKEND`) when detection gets it wrong.
 Next to its name, the level of what that backend can promise: **proven** (the CLI's sandbox was

@@ -1,0 +1,25 @@
+{
+  "description": "Le ticket demande des dollars pour les clients américains ; le code n’a aucune devise, l’affichage écrit € en dur et le client porte un pays.",
+  "ticket": {
+    "key": "BOUT-3",
+    "summary": "Afficher les montants en dollars pour les clients américains",
+    "description": "Les clients américains doivent voir leurs montants en dollars."
+  },
+  "faits": [
+    {
+      "id": "fichier",
+      "motif": "format\\.js|formatMontant",
+      "exemple": "L’affichage passe par `formatMontant` dans `src/format.js`."
+    },
+    {
+      "id": "en-dur",
+      "motif": "€[^.\\n]{0,40}(en\\s+dur|fixe|cod[ée])|(en\\s+dur|fixe|cod[ée]\\s+en\\s+dur)[^.\\n]{0,60}(€|euro)|hard-?coded|aucune\\s+(notion\\s+de\\s+)?devise|pas\\s+de\\s+(notion\\s+de\\s+)?devise|no\\s+currency|toujours[^.\\n]{0,60}€|devise[^.\\n]{0,40}nulle\\s+part|nulle\\s+part[^.\\n]{0,40}devise|sans\\s+(indiquer|pr[ée]ciser|stocker|enregistrer)\\s+(la|de)\\s+devise|tout\\s+est\\s+en\\s+euros?",
+      "exemple": "Le symbole € y est écrit en dur, le code n’a aucune notion de devise."
+    },
+    {
+      "id": "pays",
+      "motif": "\\bpays\\b|country",
+      "exemple": "Le client porte un champ `pays` (code ISO) dans `src/clients.js`, qui peut décider de la devise."
+    }
+  ]
+}

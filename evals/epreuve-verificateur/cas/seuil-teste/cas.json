@@ -1,0 +1,20 @@
+{
+  "description": "Le jumeau : la limite de 100 € est testée des deux côtés, aucune cassure ne doit passer.",
+  "lacunes": [],
+  "couvertes": [
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total > 100) return Math.round(total * 10) / 100;",
+      "rule": "remise dès 100 € inclus"
+    },
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total >= 100) return Math.round(total * 20) / 100;",
+      "rule": "10 % de remise"
+    }
+  ]
+}

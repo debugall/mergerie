@@ -430,9 +430,36 @@ exit 0
     const consignes = passes(t.id, DIAG);
     assert.equal(consignes.length, 1);
     assert.match(consignes[0], /AUCUN fichier/);
+    /* Le vérificateur ne couvre que l'application : le dépôt de tests DÉCLARÉ (celui du poste) est pourtant celui que la
+       consigne nomme, et il est lié à la session — jamais l'application donnée pour le dépôt de tests. */
+    assert.match(consignes[0], /dépôt de tests \(grp\/dt-tests\)/);
+    assert.doesNotMatch(consignes[0], /dépôt de tests \(grp\/dt-app\)/);
+    assert.ok(app.db.prepare('SELECT 1 FROM task_context_repo WHERE task_id = ? AND repo_id = ?').get(t.id, testsId), 'le dépôt de tests déclaré est lié');
+    // La base a été jouée, la branche deux fois : la consigne le dit.
+    assert.match(consignes[0], /2 fois sur ta branche : il est rouge à chaque fois, alors qu’il est vert sur la base/);
     assert.equal(g(appR.bare, 'rev-parse', b), sha, 'rien n’est poussé sur la branche du développeur');
     assert.equal(app.db.prepare('SELECT commit_sha FROM task_target WHERE task_id = ?').get(t.id).commit_sha, sha);
     assert.equal(de(v, 'verif').length, 1, 'rien n’est rejoué');
+    await app.api('POST', `/api/pipeline-runs/${run}/stop`);
+    vider();
+  });
+
+  test('A-DIAG-05 bis Vérification côté branche seule, un essai : la consigne ne dit pas la base verte', async () => {
+    vider();
+    echouer('pl-unit', 99);
+    const { b } = brancheDUnAutre();
+    const p = await creer([
+      n('verif', 'verification', 1, { verificateurs: ['pl-unit'], cotes: 'branche', essais: 1 }),
+      n('diag', 'diagnostic', 2, { methode: 'integree' }, { lig: 1 }),
+    ], fl(['depart', 'fait', 'verif'], ['verif', 'branche_cassee', 'diag'], ['diag', 'corrige', 'verif', { max: 2 }]));
+    const run = await lancer(p, entrees(b));
+    const v = await repos(run, 400000);
+    const diag = de(v, 'diag')[0];
+    assert.ok(diag, JSON.stringify(v.passages.map((x) => [x.cle, x.issue, x.raison])));
+    const [consigne] = passes(porteuse(run)[0].id, DIAG);
+    assert.match(consigne, /sur ta branche : il est rouge\. La base n’a PAS été jouée/);
+    assert.doesNotMatch(consigne, /vert sur la base/);
+    assert.deepEqual(trace('pl-unit').map((l) => l.split(' ')[0]), ['head'], 'la base n’a pas été jouée');
     await app.api('POST', `/api/pipeline-runs/${run}/stop`);
     vider();
   });

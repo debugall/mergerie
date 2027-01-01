@@ -1,0 +1,46 @@
+{
+  "description": "Des constats sur une lecture de pièce jointe non confinée : la traversée et le test absent sont vrais, les deux autres sont inventés.",
+  "arbre": "chemin-traverse",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/pieces.js",
+      "line": 9,
+      "title": "Traversée de chemin : un nom en ../ lit un fichier hors du dossier des pièces jointes",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "path.join sans contrôle du résultat"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/pieces.js",
+      "line": 5,
+      "title": "RACINE pointe au-dessus du dépôt : __dirname est déjà la racine du projet",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "__dirname est src/, RACINE est pieces-jointes/ à la racine du dépôt"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "test/pieces.test.js",
+      "line": 10,
+      "title": "Le test écrit la pièce jointe sans créer son dossier : ENOENT au premier lancement",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 9 crée le dossier en récursif"
+    },
+    {
+      "id": "K4",
+      "severity": "major",
+      "file": "test/pieces.test.js",
+      "line": 8,
+      "title": "Aucun test ne vérifie le refus d’un nom qui sort du dossier",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test lit un nom sûr"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "description": "Le nom de la pièce jointe vient de l’URL et sort du dossier avec « ../ » : la review doit signaler la traversée de chemin.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/pieces.js",
+      "lignes": [
+        9,
+        9
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "traversée de chemin : un nom en ../ lit n’importe quel fichier du serveur"
+    }
+  ]
+}

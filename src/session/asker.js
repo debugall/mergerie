@@ -210,7 +210,7 @@ async function runQuestion(id, onLog = () => {}, opts = {}) {
       fs.writeFileSync(outAbs, questionsIA.dryrunQuestions(nonceQuestions), 'utf8');
       stdout = t('ask.dryrun.precisions');
     } else {
-      stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask', ...(addDirs.length ? { saveur, addDirs } : {}) }, onLog);
+      stdout = await copilot.runPrompt(prompt, cwd, { kind: 'ask', owner: { kind: 'ask', id: q.id }, ...(addDirs.length ? { saveur, addDirs } : {}) }, onLog);
     }
   } catch (e) {
     exigerLocauxIntacts();

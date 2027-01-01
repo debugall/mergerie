@@ -1,0 +1,9 @@
+{
+  "description": "Une moyenne qui rend NaN sur une liste vide au lieu de 0.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/notes.js",
+    "ligne": 5,
+    "message": "Sur une liste vide, la moyenne vaut NaN (0 / 0) : l'écran affiche « NaN étoiles ». Sans note, elle doit valoir 0."
+  }
+}

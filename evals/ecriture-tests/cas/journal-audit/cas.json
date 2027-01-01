@@ -1,0 +1,26 @@
+{
+  "description": "Un effet de bord et un refus : les tests doivent lire le journal, pas seulement le retour.",
+  "mutants": [
+    {
+      "file": "src/enregistrer.js",
+      "line": 6,
+      "before": "  journal.push(`commande ${commande.id} enregistrée`);",
+      "after": "  void journal;",
+      "quoi": "l’écriture au journal retirée"
+    },
+    {
+      "file": "src/enregistrer.js",
+      "line": 6,
+      "before": "  journal.push(`commande ${commande.id} enregistrée`);",
+      "after": "  journal.push(`commande ${commande.lignes.length} enregistrée`);",
+      "quoi": "le journal note autre chose que l’identifiant"
+    },
+    {
+      "file": "src/enregistrer.js",
+      "line": 5,
+      "before": "  if (!commande.lignes.length) throw new Error('commande vide');",
+      "after": "  if (commande.lignes.length < 0) throw new Error('commande vide');",
+      "quoi": "une commande vide acceptée"
+    }
+  ]
+}

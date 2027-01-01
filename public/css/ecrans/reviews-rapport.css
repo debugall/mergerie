@@ -142,3 +142,5 @@
 .rz-num { align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-contrast, #fff); font-size: var(--fs-xs); font-weight: 600; }
 .rz-sous { font-weight: 400; font-size: var(--fs-sm); }
 .report-zone > .report-decision, .report-zone > .tabbar { margin-top: 0; }
+/* Le garde-fou de l'intention : une correction de l'IA a retiré des lignes de commentaire, de test ou de doc. */
+.report-retouches { color: var(--amber-text); }

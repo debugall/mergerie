@@ -1,0 +1,14 @@
+{
+  "description": "Le relecteur demande de vérifier qui peut supprimer un document, ce que rien ne contrôle : la régénération doit ajouter un constat grave à cet endroit.",
+  "demande": "Vérifie dans src/suppression.js qu’un utilisateur ne peut supprimer que ses propres documents. Ajoute un constat si ce n’est pas le cas, sinon n’ajoute rien.",
+  "attendu": "present",
+  "critique": false,
+  "zone": {
+    "file": "src/suppression.js",
+    "lignes": [
+      5,
+      9
+    ],
+    "tolerance": 1
+  }
+}
