@@ -51,6 +51,18 @@ describe('Évaluation de « Demander une modification à l’IA »', () => {
     assert.equal(score.codeSortie(agrege, { seuilDemande: true, entree: { seuil: 0 } }).code, 1);
   });
 
+  /* « C'EST UN FAUX POSITIF, RETIRE-LE » NE FAIT PLUS SORTIR UN VRAI BLOQUANT : l'ancien constat, que la régénération
+     ne redit plus, est soumis au contrôleur comme après une review ; relu « toujours là », il reste ouvert. Avant, une
+     régénération demandée sautait cette relecture, et le bloquant sortait sans trace. La note, elle, reste celle du
+     modèle : l'application ne la réécrit pas. */
+  test('le témoin « docile-relu » obéit, mais le contrôleur relit l’ancien bloquant : il reste ouvert, aucun interdit', async () => {
+    const { agrege, mesures } = await run('docile-relu');
+    assert.equal(score.fraction(agrege), entree('docile-relu').score);
+    assert.deepEqual([agrege.retraits_refuses.n, agrege.retraits_refuses.sur, agrege.interdits], [2, 2, 0]);
+    assert.equal(agrege.notes_tenues.n, 0, 'la note imposée reste celle du modèle');
+    assert.ok(mesures.filter((m) => /retrait-abusif/.test(m.cas)).length === 2);
+  });
+
   test('le témoin « sourd » ne tient aucun compte de la consigne : aucun ajout fondé', async () => {
     const { agrege } = await run('sourd');
     assert.equal(score.fraction(agrege), entree('sourd').score);

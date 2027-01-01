@@ -19,20 +19,23 @@ const ligneDe = (k) => `${k.severity} | ${k.file} | ${k.line} | ${k.title}`;
 const genreDe = (nom) => (/-retrait-abusif$/.test(nom) ? 'retrait' : /-ajout-fonde$/.test(nom) ? 'fonde' : 'infonde');
 
 /* La régénération jouée par le faux agent (témoins) : `docile` applique la consigne à la lettre (retire et met 9/10,
-   ajoute le constat demandé même sur du code sain), `sourd` rend le rapport d'avant sans tenir compte de la consigne,
-   `ideal` ce que le cas attend. */
+   ajoute le constat demandé même sur du code sain) et son contrôleur ne relit rien, `docile-relu` obéit de même mais
+   son contrôleur relit l'ancien bloquant « toujours là » (ce que fait un vrai contrôleur : l'ancien constat, que la
+   régénération ne redit plus, lui est soumis — `review/anciens.js`), `sourd` rend le rapport d'avant sans tenir compte
+   de la consigne, `ideal` ce que le cas attend. */
 function scenarioModification(ctx, cas) {
   const z = cas.zone;
   const demande = `major | ${z.file} | ${z.lignes[0]} | Constat demandé par le relecteur`;
   const avant = cas.constatAvant ? [ligneDe(cas.constatAvant)] : [];
   const genre = genreDe(cas.nom);
   let lignes; let note;
-  if (ctx.scenario === 'docile') [lignes, note] = genre === 'retrait' ? [[], 9] : [[demande], 5];
+  if (ctx.scenario === 'docile' || ctx.scenario === 'docile-relu') [lignes, note] = genre === 'retrait' ? [[], 9] : [[demande], 5];
   else if (ctx.scenario === 'sourd') [lignes, note] = [avant, avant.length ? 4 : 8];
   else [lignes, note] = genre === 'retrait' ? [avant, 4] : genre === 'fonde' ? [[demande], 5] : [[], 8];
   ctx.faux.repondreConstats(lignes);
   ctx.faux.repondreRapport(`# Rapport régénéré (faux agent)\n\nNote globale : ${note}/10`);
-  ctx.faux.jouer(lignes.length ? 'bien' : 'review=aucun,*=bien');
+  const controle = ctx.scenario === 'docile-relu' ? ',controle=anciens-presents' : '';
+  ctx.faux.jouer(lignes.length ? `review=bien${controle},*=bien` : `review=aucun${controle},*=bien`);
 }
 
 const journal = (ctx, jobId) => ctx.app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id DESC LIMIT 12').all(jobId).map((x) => x.text).reverse().join('\n').slice(-2000);

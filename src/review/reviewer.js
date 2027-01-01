@@ -941,10 +941,12 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     let findingsCheckDetail = null;
     let relus = null;
     if (cfg.review_check_findings !== '0') {
-      /* LES CONSTATS D'AVANT QUE CETTE PASSE NE SIGNALE PLUS. Pas sur une régénération demandée : le relecteur a pu
-         vouloir qu'un constat sorte. Ni sans bloc complet : la passe n'a pas dit ce qu'elle voyait. */
+      /* LES CONSTATS D'AVANT QUE CETTE PASSE NE SIGNALE PLUS — une régénération demandée comprise. « C'est un faux
+         positif, retire-le » tapé dans la demande faisait sortir un vrai bloquant sans trace, si le modèle obéissait :
+         relu dans le code, il reste ouvert tant qu'il y est. Retirer un constat, c'est « Rejeter », qui garde la raison
+         et que `precedents` respecte. Pas sans bloc complet : la passe n'a pas dit ce qu'elle voyait. */
       let anciens = [];
-      if (!demande && blocDeConstatsComplet(rawReview, nonceFindings)) {
+      if (blocDeConstatsComplet(rawReview, nonceFindings)) {
         try {
           const prevV = db.prepare('SELECT version, reviewed_sha FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(mr.id);
           anciens = anciensMod.aRelire(await anciensMod.precedents({ cwd, mrId: mr.id, prevV, newSha: mr.current_sha }), findings, ctx.fichiersMr);

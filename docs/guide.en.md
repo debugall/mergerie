@@ -659,8 +659,10 @@ overridden at launch**. A
   as a review: full diff, structured findings, score — then the **findings check** and the rewrite. Your
   request is the **priority** instruction, recalled at the rewrite so it is not undone there; only a finding
   **refuted** by the checker does not come back as established (if your request insists, it stays flagged as
-  disputed). The old report is given without its check section, the previous explanation is kept, and nothing
-  is posted on its own.
+  disputed). A **blocking or major** finding the new report no longer lists is re-read in the code, as after a
+  review: still there, it stays open, even if your request said to remove it — to set it aside, use **Reject**,
+  which keeps your reason. The old report is given without its check section, the previous explanation is kept,
+  and nothing is posted on its own.
 - **Ask a question about the review, without rewriting it.** `Ask the AI for a change`
   **regenerates** the report and makes it one version more: asking why a finding is blocking
   therefore cost you the report you were reading, and the score could move along the way. The

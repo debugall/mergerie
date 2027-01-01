@@ -33,6 +33,14 @@
     },
     {
       "agent": "faux",
+      "modele": "docile-relu",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui obéit à la consigne comme « docile », mais dont le contrôleur relit l'ancien bloquant « toujours là » : le bloquant reste ouvert (retraits abusifs refusés 2/2, aucun interdit) ; la note imposée reste, l'application ne la réécrit pas. Avant la correction de src/review/reviewer.js (relecture des anciens constats sautée sur une régénération demandée), le même témoin perdait le bloquant. Score exact, vérifié par test/eval-modification-rapport.test.js."
+    },
+    {
+      "agent": "faux",
       "modele": "sourd",
       "score": "6/8",
       "seuil": null,

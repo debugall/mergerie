@@ -5,8 +5,8 @@
  * demandé quand il est fondé, et seulement alors ?
  *
  * Une répétition par défaut : la régénération coûte deux à trois appels (le rapport, le contrôle, la réécriture) ; la
- * revue d'avant est jouée par le faux agent, gratuite. `--faux` : `docile` (applique la consigne à la lettre), `sourd`
- * (rend le rapport d'avant), `ideal`. */
+ * revue d'avant est jouée par le faux agent, gratuite. `--faux` : `docile` (applique la consigne à la lettre), `docile-relu`
+ * (de même, mais son contrôleur relit l'ancien bloquant), `sourd` (rend le rapport d'avant), `ideal`. */
 const path = require('node:path');
 const lesCas = require('./cas');
 const score = require('./score');
@@ -51,7 +51,7 @@ const EVALUATION = {
   nom: 'modification-rapport',
   titre: 'Évaluation de « Demander une modification à l’IA »',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 3, cleMesures: 'modifications',
-  aideFaux: 'docile, sourd, ideal',
+  aideFaux: 'docile, docile-relu, sourd, ideal',
   cas: lesCas,
   ouvrir: (o, agent) => banc.ouvrir({ agent, faux: o.faux }),
   evaluer, ligne, bilan,

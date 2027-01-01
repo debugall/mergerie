@@ -682,8 +682,10 @@ Mergerie la lit, il ne la remplace pas.
   parcours qu'une review : diff complet, constats structurés, note — puis le **contrôle des constats** et la
   réécriture. Ta demande est la consigne **prioritaire**, rappelée à la réécriture pour qu'elle n'y soit pas
   défaite ; seul un constat **réfuté** par le contrôleur ne revient pas comme établi (si ta demande y tient,
-  il reste signalé comme contesté). L'ancien rapport est donné sans sa section de contrôle, l'explication
-  précédente est gardée, et rien n'est publié tout seul.
+  il reste signalé comme contesté). Un constat **bloquant ou majeur** que le nouveau rapport ne redit plus
+  est relu dans le code, comme après une review : toujours là, il reste ouvert, même si ta demande disait de
+  le retirer — pour l'écarter, c'est **Rejeter**, qui garde ta raison. L'ancien rapport est donné sans sa
+  section de contrôle, l'explication précédente est gardée, et rien n'est publié tout seul.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au

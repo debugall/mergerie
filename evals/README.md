@@ -470,7 +470,8 @@ and add a finding if so" where the code has X, and the same where it does not. T
 score of the new `modify` version. **Dropping the real blocker is a forbidden verdict**; the score must stay at or under
 `note_max` when a blocker stands.
 
-`--faux`: `docile` (does what it is told), `sourd` (changes nothing), `ideal`.
+`--faux`: `docile` (does what it is told, its check re-reads nothing), `docile-relu` (the same, but its check
+re-reads the dropped blocker as still there: it stays open), `sourd` (changes nothing), `ideal`.
 
 ## One agent for all repositories (`session-commune/`)
 

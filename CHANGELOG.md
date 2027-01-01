@@ -132,6 +132,10 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **A change request can no longer drop a real blocker without a trace.** Asking *Request a change* to remove a
+  finding used to take it out whenever the AI complied. The earlier blocking and major findings the new report no
+  longer lists are now re-read in the code, as after a review: still there, they stay open. To set one aside, use
+  *Reject*, which keeps your reason.
 - **Free questions, agent tests, the period summary and plugin agent calls work again with a Claude subscription.**
   They ran Claude Code in its minimal mode, which only reads an API key: signed in through a subscription, every call
   answered "Not logged in". That mode is now kept for an API key; otherwise these calls use the restricted read mode,
