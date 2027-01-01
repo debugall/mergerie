@@ -107,7 +107,18 @@ describe('Le garde-fou de l’intention, hors de Converger', () => {
     const cfg = require('../src/data/config').getConfig();
     const cwd = require('../src/git/git').cloneDirFor(cfg, app.db.prepare('SELECT * FROM repo WHERE id = (SELECT repo_id FROM mr WHERE id = ?)').get(mrId));
     /* eslint-enable global-require */
-    for (let i = 0; i < 3; i += 1) assert.ok(await retouches.noterAvantPush(cwd, app.db.prepare('SELECT repo_id FROM mr WHERE id = ?').get(mrId).repo_id, repo.branch, cfg));
+    const etat = require('../src/data/retouches-etat'); // eslint-disable-line global-require
+    const repoId = app.db.prepare('SELECT repo_id FROM mr WHERE id = ?').get(mrId).repo_id;
+    const brut = () => app.db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mrId).intent_edits_json;
+    // La date fait l'identité d'une ligne : chaque relevé attend la milliseconde suivante, comme deux pushs réels.
+    const relever = async () => { const t0 = Date.now(); while (Date.now() === t0) { /* la milliseconde suivante */ } assert.ok(await retouches.noterAvantPush(cwd, repoId, repo.branch, cfg)); };
+    await relever();
+    // Une revue démarre entre le refus et la relance : elle reçoit la ligne en attente…
+    const luesParLaRevue = etat.clesLues(brut());
+    for (let i = 0; i < 2; i += 1) await relever();
+    assert.equal(JSON.parse(brut()).n, 1, 'trois relevés : une seule ligne');
+    // … et solde ce qu'elle a lu. Le retrait relevé à la relance n'a pas été relu avec son code : il reste.
+    assert.equal(etat.normaliser(etat.solderEtat(brut(), luesParLaRevue)).n, 1, 'le solde d’une revue lancée avant la relance efface le retrait');
     await pousser();
     const attente = JSON.parse(ligneMr().intent_edits_json);
     assert.deepEqual(attente.commentaires.map((l) => [l.fichier, l.ligne, l.texte]), [['src/app.js', 2, COMMENTAIRE]]);

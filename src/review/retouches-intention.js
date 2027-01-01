@@ -149,18 +149,24 @@ async function noterAvantPush(cwd, repoId, branche, cfg) {
     if (!r || !r.n) return null;
     const at = new Date().toISOString();
     const date = { soldees: [], tronque: r.tronque ? crypto.randomBytes(8).toString('hex') : null };
-    /* Une ligne DÉJÀ EN ATTENTE (même fichier, numéro et texte) n'est pas relevée une seconde fois : un push refusé puis
-       relancé relit le même `origin/<branche>..<branche>`, et la date neuve en faisait une autre ligne — quelques
-       relances remplissaient le plafond et écartaient les lignes vraiment nouvelles. Une ligne déjà SOLDÉE par une
-       revue, elle, n'est plus en attente : retirée à nouveau, elle se relève. */
+    /* UNE LIGNE DÉJÀ EN ATTENTE (même fichier, numéro et texte) est REMPLACÉE par son nouveau relevé, pas ajoutée : un
+       push refusé puis relancé relit le même `origin/<branche>..<branche>`, et la date neuve en faisait une autre ligne —
+       quelques relances remplissaient le plafond et écartaient les lignes vraiment nouvelles. Pas ignorée non plus : une
+       revue lancée entre le refus et la relance a reçu l'ancienne ligne en lisant une branche où elle n'était pas encore
+       retirée ; en la soldant, elle aurait effacé un retrait qu'aucune revue n'a lu avec son code. Redatée, la ligne a une
+       autre identité, que cette revue ne solde pas. L'état est relu APRÈS les appels à git, et réécrit dans la même
+       étape synchrone : un solde posé entre-temps n'est pas écrasé. */
     const sansDate = (l) => `${l.fichier}\u0000${l.ligne}\u0000${l.texte}`;
-    const attente = etat.normaliser(mr.intent_edits_json);
-    for (const g of GENRES) {
-      const deja = new Set(((attente && attente[g]) || []).map(sansDate));
-      date[g] = r[g].filter((l) => !deja.has(sansDate(l))).map((l) => ({ ...l, at }));
+    for (const g of GENRES) date[g] = r[g].map((l) => ({ ...l, at }));
+    const courant = (db.prepare('SELECT intent_edits_json FROM mr WHERE id = ?').get(mr.id) || {}).intent_edits_json;
+    const attente = etat.normaliser(courant);
+    if (attente) {
+      for (const g of GENRES) {
+        const neuves = new Set(date[g].map(sansDate));
+        attente[g] = attente[g].filter((l) => !neuves.has(sansDate(l)));
+      }
     }
-    if (!GENRES.some((g) => date[g].length) && !date.tronque) return r;
-    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(mr.intent_edits_json, date)), mr.id);
+    db.prepare('UPDATE mr SET intent_edits_json = ? WHERE id = ?').run(JSON.stringify(etat.fusionnerEtats(attente, date)), mr.id);
     return r;
   } catch { return null; }
 }
