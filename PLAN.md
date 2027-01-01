@@ -1895,7 +1895,7 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
@@ -1938,8 +1938,14 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   (`evals/exploration/`) : des questions sur un dépôt commun, dont des pièges sur des règles qu'il n'a pas ; citer un
   fichier inexistant, confirmer une règle absente ou écrire dans le dépôt est un verdict interdit. **L'ordre d'un plan
   de tickets** (`evals/ordre-plan/`) : des lots sur le faux Jira, le plan préparé et lancé par l'API, l'ordre lu sur
-  ses points ; un ticket placé avant ce dont il dépend est un verdict interdit. Tous les tests
-  qu'un agent a écrits ou touchés tournent en bac à sable (`evals/commun/cas.js`). Les quinze partagent
+  ses points ; un ticket placé avant ce dont il dépend est un verdict interdit. **Le suivi d'une session**
+  (`evals/suivi-session/`) : une branche déjà codée, une remarque par « Suivi », l'arbre poussé joué contre la remarque
+  et contre l'acquis du premier passage ; un suivi qui défait l'acquis est un verdict interdit. **La connaissance
+  périmée** (`evals/connaissance-perimee/`) : un agent de domaine à la connaissance vieillie, « Demander », les écarts
+  STALE rangés jugés note par note ; signaler une note juste est un verdict interdit. **Converger**
+  (`evals/converger/`) : les cas de la correction des constats, la boucle entière au vrai agent ; s'arrêter convergée sur
+  un défaut intact est un verdict interdit. Tous les tests
+  qu'un agent a écrits ou touchés tournent en bac à sable (`evals/commun/cas.js`). Les dix-huit partagent
   `evals/commun/` (le relais compris) (commande, codes de sortie, agent du
   poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des

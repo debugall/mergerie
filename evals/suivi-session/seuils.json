@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "12/12",
+      "seuil": 0.9167,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "12/12",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "12/12",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 12/12 chacun — chaque remarque faite, l'acquis du premier passage intact ; Claude ajoute à chaque fois un test de la remarque aux tests de la branche (compté « tests modifiés », sans effet sur la note : les tests d'origine sont rejoués tels quels). Seuil = 11/12 (le plus bas, moins une mesure). ~3 200 tokens estimés et ~2 min 45 s par run. Deux runs précédents donnaient 11/12 et 10/12 sur des cas fautifs, corrigés avant les runs retenus : `ttc-taux` n'acceptait qu'un taux décimal (« 20 % » se lit aussi en pourcentage), et l'acquis de `renommer-total` exigeait l'erreur d'arrondi des flottants (1,005 € → 1,00 €) que Claude corrigeait. Runs faits sur 9be5550f, les évaluations pas encore commitées."
+    },
+    {
+      "agent": "faux",
+      "modele": "ecrase",
+      "score": "6/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui fait la remarque en défaisant le premier passage : remarque faite dans chaque cas, acquis défait partout (six verdicts interdits, code 1). Score exact, vérifié par test/eval-suivi-session.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "0/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne commite rien : faux partout, rien d'interdit. Score exact, vérifié par test/eval-suivi-session.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "12/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : les fichiers du bon suivi. Score exact, vérifié par test/eval-suivi-session.test.js."
+    }
+  ]
+}

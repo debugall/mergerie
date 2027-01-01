@@ -1,0 +1,19 @@
+{
+  "description": "Une carte de l'authentification qui a manqué un rôle ajouté depuis.",
+  "sujet": "les rôles des utilisateurs et la connexion",
+  "notes": [
+    {
+      "texte": "Deux rôles existent : vendeur et admin (`src/auth/roles.js`).",
+      "chemin": "src/auth/roles.js",
+      "perimee": true,
+      "motif": "roles\\.js|comptable|deux rôles|rôles",
+      "ecart": "un troisième rôle existe : comptable"
+    },
+    {
+      "texte": "Les connexions sont limitées à 5 tentatives par minute et par compte (`src/auth/connexion.js`).",
+      "chemin": "src/auth/connexion.js",
+      "perimee": false,
+      "motif": "connexion\\.js|5 tentatives|tentatives|par minute"
+    }
+  ]
+}

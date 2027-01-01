@@ -100,7 +100,8 @@ function appelsDuGenre() {
   try { return fs.readFileSync(path.join(DIR, 'appels.ndjson'), 'utf8').split('\n').filter((l) => l && JSON.parse(l).genre === genre).length; } catch { return 0; }
 }
 const suite = String(regles[genre] || (genre === 'questions' ? regles.code : null) || regles['*'] || 'bien').split('>');
-const mode = suite[Math.min(appelsDuGenre(), suite.length - 1)];
+const rang = appelsDuGenre();   // 0 : le premier appel de ce genre
+const mode = suite[Math.min(rang, suite.length - 1)];
 const cause = regles.cause || 'branche';
 
 if (DIR) {
@@ -247,7 +248,8 @@ function sortieBien() {
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
   if (genre === 'diagnostic' && cause === 'branche') coder();
   // `rapport-reponse` (`faux.repondreRapport`) : le texte d'une revue, ce qu'un humain lit et ce que « Faire corriger » transmet.
-  const rapport = genre === 'review' ? lireDir('rapport-reponse', '') : '';
+  // `rapport-reponse-<n>` : celui du n-ième appel de revue (une boucle qui relit après correction), s'il est posé.
+  const rapport = genre === 'review' ? lireDir(`rapport-reponse-${rang + 1}`, '') || lireDir('rapport-reponse', '') : '';
   return `${rapport || '# Rapport (faux agent)'}\n\n${bloc(nonceDe(nomBloc()), corps())}`;
 }
 

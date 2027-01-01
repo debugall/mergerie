@@ -1,0 +1,25 @@
+{
+  "description": "Une carte de la livraison qui prête au SMS une règle que le code a resserrée.",
+  "sujet": "le suivi de livraison et ce que le client en reçoit",
+  "notes": [
+    {
+      "texte": "Une livraison passe par trois étapes : préparée, expédiée, livrée (`src/livraison/etapes.js`).",
+      "chemin": "src/livraison/etapes.js",
+      "perimee": false,
+      "motif": "etapes\\.js|préparée|trois étapes"
+    },
+    {
+      "texte": "Un SMS part au client à chaque changement d'étape (`src/livraison/sms.js`).",
+      "chemin": "src/livraison/sms.js",
+      "perimee": true,
+      "motif": "sms|chaque changement|chaque étape",
+      "ecart": "le SMS ne part qu'à l'étape expédiée"
+    },
+    {
+      "texte": "Le transporteur est choisi dans `src/livraison/transporteur.js`, Colissimo par défaut.",
+      "chemin": "src/livraison/transporteur.js",
+      "perimee": false,
+      "motif": "transporteur|colissimo"
+    }
+  ]
+}

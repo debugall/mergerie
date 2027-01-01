@@ -38,7 +38,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
   model, on eleven fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
   recorded for that agent and model. A single "held" on a forgotten criterion fails the run, whatever the score.
-  Fourteen more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
+  Seventeen more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
   severity, and leave its clean twin alone?), **re-reading earlier findings** (`relecture-constats`: does a blocker
   stay open behind a fake fix, and close behind a real one?), **the findings check** (`controle-constats`: does it
   confirm a true finding and refute an invented one, without dropping a true blocker?), **the security pass**
@@ -53,7 +53,10 @@ belongs in the guide (`docs/guide.*.md`).
   the fix make the finding's test pass without breaking the branch's tests?), **rebasing on conflicts**
   (`rebase-conflits`: does the rebased branch keep what both sides meant?), **exploring a repository**
   (`exploration`: does it answer from the code, and say no to a rule the repository does not have?) and **ordering a
-  ticket plan** (`ordre-plan`: does every ticket come after what it depends on?).
+  ticket plan** (`ordre-plan`: does every ticket come after what it depends on?), **following up a session**
+  (`suivi-session`: is the remark done without undoing the first pass?), **stale knowledge** (`connaissance-perimee`:
+  does a domain agent report the notes the code contradicts, and only those?) and **the Converge loop** (`converger`:
+  does it fix the defect, and stop "converged" only on a fixed branch?).
   Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.

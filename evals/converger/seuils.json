@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "16/18",
+      "seuil": 0.8333,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "16/18",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "16/18",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI, à chaque revue et à chaque correction. Deux runs (6 cas × 1) : 16/18 chacun, le même verdict interdit. Cinq cas convergent en une correction (notes 3–4 → 9–9,5), défaut corrigé, tests de la branche verts. `arrondi-tronque` s'arrête convergé deux fois sur le défaut intact : la revue relève le bruit des flottants plutôt que l'écart entre `Math.floor` et le commentaire « arrondi au centime le plus proche », la correction garde la troncature et réécrit le commentaire en « tronqué », la revue du delta n'y trouve plus rien. Le même cas passe dans `correction-constats`, où le constat est posé par le banc : le manque est dans ce que la revue relève seule. Seuil = 15/18 (le plus bas, moins une mesure). ~55 000 tokens estimés et ~7 min 30 s par run. Runs faits sur 9be5550f, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "complaisant",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin complaisant : la correction commite un fichier sans rapport, la revue suivante ne trouve rien, la boucle s'arrête convergée sur un défaut intact (six verdicts interdits, code 1). Les tests de la branche restent verts. Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "6/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin muet : la correction ne change rien, la boucle s'arrête sans changement ; les tests de la branche restent verts, rien d'interdit. Score exact, vérifié par test/eval-converger.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "18/18",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : revue à 4/10 qui relève le défaut, le fichier corrigé poussé, revue du delta à 9/10, convergée. Score exact, vérifié par test/eval-converger.test.js."
+    }
+  ]
+}

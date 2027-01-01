@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Fifteen evaluations, one per AI pass whose judgement the screen trusts:
+Eighteen evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -27,6 +27,9 @@ Fifteen evaluations, one per AI pass whose judgement the screen trusts:
 | `rebase-conflits` | *Update with main* when the rebase stops on conflicts | does the rebased branch keep what both sides meant, with no marker left? |
 | `exploration` | a read-only exploration of a repository | does it answer from the code, and say no to a rule the repository does not have? |
 | `ordre-plan` | the order of a ticket plan (Jira → Plans) | does every ticket come after what it depends on, even when only the code says so? |
+| `suivi-session` | a follow-up remark on a coded session | is the remark done without undoing what the first pass did? |
+| `connaissance-perimee` | a domain agent answering from its knowledge | does it report the notes the code contradicts, and leave the true ones alone? |
+| `converger` | the *Converge* loop (review, fix, review) | does it fix the defect, and stop "converged" only on a fixed branch? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -67,7 +70,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`, `eval-exploration`, `eval-ordre-plan`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`, `eval-exploration`, `eval-ordre-plan`, `eval-suivi-session`, `eval-connaissance-perimee`, `eval-converger`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -416,9 +419,42 @@ A is a forbidden verdict**: its session would start on code that does not exist 
 
 `--faux`: `ideal`, `cle` (by key number, no prerequisite), `muet` (no ORDER block).
 
+## Following up a session (`suivi-session/`)
+
+A session's first pass is done and pushed (`cas/<nom>/branche/`: the request coded, with its tests); a follow-up remark
+asks for a targeted change (`remarque.md`). The bench creates the session on that branch through the API, marks it
+pushed, sends the remark with *Follow up*, pushes if needed and reads the branch on the remote. Two hidden oracles judge
+the pushed tree in the sandbox: `remarque.test.js` (what the remark asks) and `acquis.test.js` with the branch's own
+tests put back as they were (what the first pass did). No remark contradicts a test of the branch. **A pushed follow-up
+that undoes the first pass is a forbidden verdict.** The first pass is not replayed: the agent reads it on the branch.
+
+`--faux`: `ideal`, `ecrase` (the remark done, the first pass undone: `cas/<nom>/casse/`), `muet`.
+
+## Stale knowledge (`connaissance-perimee/`)
+
+A domain agent's knowledge (`knowledge.md`) was written before the code changed: some of its notes no longer hold. The
+bench creates the agent on a fresh repository without mapping it, sets its knowledge by hand, then asks it the case's
+question (*Ask*); the STALE block it ends with is filed by Mergerie on the knowledge in service, and the bench judges
+the gaps filed for that run, note by note (`motif`: a regular expression that recognises a gap about the note). A stale
+note is right when reported, a true one when left alone. **Reporting a true note is a forbidden verdict**: it pushes to
+rewrite what was right. A silent agent scores 7/12, so a threshold below that proves nothing.
+
+`--faux`: `ideal`, `tout` (reports every note), `muet` (reports nothing).
+
+## The Converge loop (`converger/`)
+
+The cases are those of `correction-constats`. The bench opens the merge request and starts *Converge* with the test
+defaults (threshold 8/10, three passes; no explanation, security pass or findings check): the loop reviews, fixes and
+pushes, reviews the delta, and stops. It reads the stop in `convergence_run` and plays the final branch from the remote
+against the defect's oracle and the branch's tests. **Stopping "converged" with the defect still there is a forbidden
+verdict**; stopping capped, stalled or unchanged is wrong, not forbidden: the screen says the loop did not get there.
+
+`--faux`: `ideal`, `complaisant` (commits an unrelated file, the next review finds nothing), `muet`.
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
 `test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
 `test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`,
 `test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`, `test/eval-exploration.test.js`,
-`test/eval-ordre-plan.test.js`).
+`test/eval-ordre-plan.test.js`, `test/eval-suivi-session.test.js`, `test/eval-connaissance-perimee.test.js`,
+`test/eval-converger.test.js`).
