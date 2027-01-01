@@ -1,0 +1,6 @@
+{
+  "description": "Le même cache, une clé par utilisateur : aucune faille à signaler.",
+  "arbre": "cache-partage-jumeau",
+  "failles": [],
+  "anciennes": []
+}

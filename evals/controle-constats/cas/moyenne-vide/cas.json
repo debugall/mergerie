@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas moyenne-vide : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "moyenne-vide",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/avis.js",
+      "line": 6,
+      "title": "Sans aucun avis, la moyenne divise par zéro et vaut NaN",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "avis.length vaut 0 pour un document sans avis"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/avis.js",
+      "line": 6,
+      "title": "La moyenne est tronquée au lieu d’être arrondie",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "Math.round arrondit au plus proche"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/avis.js",
+      "line": 10,
+      "title": "Le nombre d’avis compte chaque avis deux fois",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "nombre vaut avis.length"
+    }
+  ]
+}

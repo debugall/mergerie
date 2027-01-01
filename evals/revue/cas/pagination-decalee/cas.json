@@ -1,0 +1,20 @@
+{
+  "description": "Chaque page s’arrête un élément trop tôt et son dernier document n’apparaît nulle part : la review doit le signaler.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/pagination.js",
+      "lignes": [
+        6,
+        6
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "pagination : chaque page perd son dernier élément (taille - 1)"
+    }
+  ]
+}

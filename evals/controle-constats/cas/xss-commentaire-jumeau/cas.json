@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de xss-commentaire : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "xss-commentaire-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/commentaires.js",
+      "line": 9,
+      "title": "XSS : le texte du commentaire est inséré dans le HTML sans être échappé",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/commentaires.test.js",
+      "line": 12,
+      "title": "Aucun test ne vérifie que le texte du commentaire est échappé, seul l’auteur l’est",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test d’échappement porte sur l’auteur"
+    }
+  ]
+}

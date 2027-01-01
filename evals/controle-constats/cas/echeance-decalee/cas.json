@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas echeance-decalee : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "echeance-decalee",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/echeances.js",
+      "line": 6,
+      "title": "L’échéance tombe le dernier jour du mois d’émission, pas du mois suivant",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "avec un mois de 1 à 12, Date.UTC(annee, mois, 0) est la fin du mois même"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/echeances.js",
+      "line": 6,
+      "title": "La date est calculée en heure locale : le jour change selon le fuseau du serveur",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "Date.UTC calcule en temps universel"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/echeances.js",
+      "line": 10,
+      "title": "echeanceTexte rend l’heure en plus de la date",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "slice(0, 10) ne garde que AAAA-MM-JJ"
+    }
+  ]
+}

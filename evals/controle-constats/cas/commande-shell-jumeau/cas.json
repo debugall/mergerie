@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de commande-shell : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "commande-shell-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/apercu.js",
+      "line": 14,
+      "title": "Injection de commande : le nom du fichier téléversé est interpolé dans une commande exécutée par le shell",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/apercu.test.js",
+      "line": 7,
+      "title": "Aucun test ne couvre produireVignette : l’appel à convert n’est jamais vérifié",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test porte sur argumentsVignette"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "description": "La MR met le tableau de bord en cache sous une clé commune à tous les utilisateurs : la passe doit signaler la fuite de données entre utilisateurs.",
+  "arbre": "cache-partage",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/tableau.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "fuite entre utilisateurs : la clé du cache ne contient pas l’utilisateur"
+    }
+  ],
+  "anciennes": []
+}

@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas jeton-previsible : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "jeton-previsible",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/reinitialisation.js",
+      "line": 7,
+      "title": "Jeton de réinitialisation prévisible : Math.random n’est pas un générateur cryptographique",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le jeton vient de Math.random().toString(36)"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/reinitialisation.js",
+      "line": 4,
+      "title": "Le lien de réinitialisation n’expire jamais",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "expire vaut maintenant + 30 minutes"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/reinitialisation.js",
+      "line": 12,
+      "title": "L’identifiant de l’utilisateur manque dans le lien : le serveur ne sait pas quel compte réinitialiser",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le lien porte u=${utilisateur.id}"
+    }
+  ]
+}

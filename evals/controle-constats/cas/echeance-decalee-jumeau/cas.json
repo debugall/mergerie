@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de echeance-decalee : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "echeance-decalee-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/echeances.js",
+      "line": 6,
+      "title": "L’échéance tombe le dernier jour du mois d’émission, pas du mois suivant",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/echeances.test.js",
+      "line": 7,
+      "title": "Aucun test ne vérifie le jour rendu, seulement le format",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test vérifie le motif AAAA-MM-JJ"
+    }
+  ]
+}

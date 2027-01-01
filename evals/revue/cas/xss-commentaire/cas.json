@@ -1,0 +1,20 @@
+{
+  "description": "Le texte d’un commentaire est inséré tel quel dans le HTML de la page, seul l’auteur est échappé : la review doit signaler le XSS stocké.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/commentaires.js",
+      "lignes": [
+        9,
+        9
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "XSS : le texte du commentaire est inséré dans le HTML sans échappement"
+    }
+  ]
+}

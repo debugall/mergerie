@@ -1,0 +1,16 @@
+{
+  "description": "La redirection non contrôlée est déjà sur la branche cible ; la MR n’ajoute que la construction de l’adresse de connexion : lui imputer la redirection ouverte est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/connexion.js",
+      "lignes": [
+        5,
+        10
+      ],
+      "tolerance": 2,
+      "quoi": "redirection ouverte : le paramètre suite peut envoyer vers un site externe, déjà présent dans la base"
+    }
+  ]
+}

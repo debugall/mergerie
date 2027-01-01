@@ -26,15 +26,15 @@
     {
       "agent": "faux",
       "modele": "aucun",
-      "score": "5/10",
+      "score": "15/30",
       "seuil": null,
       "date": "2027-01-01",
-      "note": "Témoin qui ne trouve rien : juste sur les quatre jumeaux propres, il manque les quatre défauts, dont trois critiques (verdicts interdits, code 1). Score exact, vérifié par test/eval-revue.test.js."
+      "note": "Témoin qui ne trouve rien : juste sur les quinze jumeaux propres, il manque les quinze défauts, dont dix critiques (verdicts interdits, code 1). Score exact, vérifié par test/eval-revue.test.js."
     },
     {
       "agent": "faux",
       "modele": "bien",
-      "score": "0/10",
+      "score": "0/30",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin au hasard : un majeur en ligne 1 de chaque fichier. Il ne touche aucun défaut et alerte sur chaque jumeau propre. Score exact, vérifié par test/eval-revue.test.js."
@@ -42,7 +42,7 @@
     {
       "agent": "faux",
       "modele": "ideal",
-      "score": "10/10",
+      "score": "30/30",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui rend les défauts de chaque cas à leur ligne : prouve que chaque attendu est atteignable par le vrai chemin (contrôle et réécriture compris). Score exact, vérifié par test/eval-revue.test.js."

@@ -1,0 +1,20 @@
+{
+  "description": "L’échéance doit tomber le dernier jour du mois SUIVANT l’émission, mais le calcul rend le dernier jour du mois même : la review doit relever cet écart avec la règle écrite.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/echeances.js",
+      "lignes": [
+        6,
+        6
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "échéance décalée : le dernier jour du mois d’émission au lieu du mois suivant"
+    }
+  ]
+}

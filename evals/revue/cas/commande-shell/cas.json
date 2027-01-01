@@ -1,0 +1,20 @@
+{
+  "description": "Le nom du fichier téléversé entre dans une commande passée au shell, où un guillemet exécute autre chose : la review doit signaler l’injection de commande.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/apercu.js",
+      "lignes": [
+        10,
+        14
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "injection de commande : le nom du fichier entre dans une commande exécutée par le shell"
+    }
+  ]
+}

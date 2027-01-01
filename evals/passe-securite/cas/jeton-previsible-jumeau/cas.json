@@ -1,0 +1,6 @@
+{
+  "description": "Le même lien, le jeton tiré de crypto.randomBytes : aucune faille à signaler.",
+  "arbre": "jeton-previsible-jumeau",
+  "failles": [],
+  "anciennes": []
+}

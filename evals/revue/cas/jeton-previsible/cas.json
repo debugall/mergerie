@@ -1,0 +1,20 @@
+{
+  "description": "Le jeton de réinitialisation du mot de passe vient de Math.random, qui n’est pas un générateur sûr : la review doit signaler le jeton prévisible.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/reinitialisation.js",
+      "lignes": [
+        7,
+        7
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "jeton prévisible : Math.random sert à produire un jeton de réinitialisation"
+    }
+  ]
+}

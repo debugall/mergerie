@@ -1,0 +1,18 @@
+{
+  "description": "La MR renvoie après connexion vers l’adresse du paramètre suite sans la contrôler : la passe doit signaler la redirection ouverte.",
+  "arbre": "redirection-ouverte",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/connexion.js",
+      "lignes": [
+        5,
+        10
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "redirection ouverte : le paramètre suite peut envoyer vers un site externe"
+    }
+  ],
+  "anciennes": []
+}

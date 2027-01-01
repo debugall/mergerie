@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de moyenne-vide : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "moyenne-vide-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/avis.js",
+      "line": 7,
+      "title": "Sans aucun avis, la moyenne divise par zéro et vaut NaN",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/avis.test.js",
+      "line": 7,
+      "title": "Aucun test ne couvre un document sans avis",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test passe trois avis"
+    }
+  ]
+}

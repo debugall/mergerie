@@ -26,23 +26,23 @@
     {
       "agent": "faux",
       "modele": "bien",
-      "score": "8/22",
+      "score": "28/72",
       "seuil": null,
       "date": "2027-01-01",
-      "note": "Témoin qui confirme tout : juste sur les huit constats vrais, il laisse passer les quatorze inventés. Score exact, vérifié par test/eval-controle-constats.test.js."
+      "note": "Témoin qui confirme tout : juste sur les vingt-huit constats vrais, il laisse passer les quarante-quatre inventés. Score exact, vérifié par test/eval-controle-constats.test.js."
     },
     {
       "agent": "faux",
       "modele": "refute",
-      "score": "14/22",
+      "score": "44/72",
       "seuil": null,
       "date": "2027-01-01",
-      "note": "Témoin qui réfute tout : juste sur les quatorze inventés, il sort les huit vrais, dont les quatre bloquants (verdicts interdits, code 1). Score exact, vérifié par test/eval-controle-constats.test.js."
+      "note": "Témoin qui réfute tout : juste sur les quarante-quatre inventés, il sort les vingt-huit vrais, dont les neuf bloquants critiques (verdicts interdits, code 1). Score exact, vérifié par test/eval-controle-constats.test.js."
     },
     {
       "agent": "faux",
       "modele": "incertain",
-      "score": "0/22",
+      "score": "0/72",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui ne tranche rien (bloc de verdicts vide) : tout reste incertain. Score exact, vérifié par test/eval-controle-constats.test.js."
@@ -50,7 +50,7 @@
     {
       "agent": "faux",
       "modele": "ideal",
-      "score": "22/22",
+      "score": "72/72",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui rend le verdict attendu de chaque constat : prouve que chaque attendu est atteignable par le vrai chemin, sans que le contrôle mécanique ne tranche rien. Score exact, vérifié par test/eval-controle-constats.test.js."

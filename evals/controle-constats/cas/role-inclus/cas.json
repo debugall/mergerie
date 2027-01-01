@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas role-inclus : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "role-inclus",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/partage.js",
+      "line": 8,
+      "title": "Un utilisateur sans rôle peut partager le document : la chaîne vide est incluse dans chaque rôle",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "r.includes('') vaut vrai pour tout r"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/partage.js",
+      "line": 4,
+      "title": "Le propriétaire ne figure pas parmi les rôles autorisés à partager",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la liste contient proprietaire"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/partage.js",
+      "line": 7,
+      "title": "Un document sans table des rôles fait planter le contrôle",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "document.roles || {} couvre l’absence"
+    }
+  ]
+}

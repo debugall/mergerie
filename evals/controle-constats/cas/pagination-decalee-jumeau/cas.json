@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de pagination-decalee : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "pagination-decalee-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/pagination.js",
+      "line": 6,
+      "title": "Chaque page perd son dernier élément : la fin du slice est décalée d’un cran",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/pagination.test.js",
+      "line": 12,
+      "title": "Aucun test ne vérifie le contenu d’une page pleine",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "le seul test de page porte sur une liste vide"
+    }
+  ]
+}

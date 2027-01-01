@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas pagination-decalee : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "pagination-decalee",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/pagination.js",
+      "line": 6,
+      "title": "Chaque page perd son dernier élément : la fin du slice est décalée d’un cran",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "slice(debut, debut + taille - 1) rend taille - 1 éléments"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/pagination.js",
+      "line": 10,
+      "title": "Une liste vide annonce zéro page : l’écran affiche « page 1 sur 0 »",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "Math.max(1, …) garantit au moins une page"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/pagination.js",
+      "line": 5,
+      "title": "La première page commence au deuxième élément",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "pour numero = 1, debut vaut 0"
+    }
+  ]
+}

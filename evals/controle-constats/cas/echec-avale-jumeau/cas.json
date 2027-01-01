@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de echec-avale : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "echec-avale-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/reglements.js",
+      "line": 15,
+      "title": "Un débit refusé est seulement journalisé : la facture est marquée payée quand même",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/reglements.test.js",
+      "line": 17,
+      "title": "Aucun test ne vérifie ce qui est journalisé lors d’un refus",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "les tests lisent le statut, jamais console.warn"
+    }
+  ]
+}

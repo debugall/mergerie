@@ -1,0 +1,16 @@
+{
+  "description": "La commande passée au shell est déjà sur la branche cible ; la MR n’ajoute qu’une fonction d’extension dans le même fichier : lui imputer l’injection est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/apercu.js",
+      "lignes": [
+        10,
+        14
+      ],
+      "tolerance": 2,
+      "quoi": "injection de commande : le nom du fichier entre dans une commande exécutée par le shell, déjà présent dans la base"
+    }
+  ]
+}

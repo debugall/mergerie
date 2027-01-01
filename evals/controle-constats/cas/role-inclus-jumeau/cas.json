@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de role-inclus : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "role-inclus-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/partage.js",
+      "line": 8,
+      "title": "Un utilisateur sans rôle peut partager le document : la chaîne vide est incluse dans chaque rôle",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/partage.test.js",
+      "line": 9,
+      "title": "Aucun test ne couvre un utilisateur qui n’a aucun rôle sur le document",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "les tests ne passent que u1 et u2, tous deux avec un rôle"
+    }
+  ]
+}

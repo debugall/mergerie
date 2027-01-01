@@ -1,0 +1,18 @@
+{
+  "description": "La MR passe au shell une commande qui contient le nom du fichier téléversé : la passe doit signaler l’injection de commande.",
+  "arbre": "commande-shell",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/apercu.js",
+      "lignes": [
+        10,
+        14
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "injection de commande : le nom du fichier entre dans une commande exécutée par le shell"
+    }
+  ],
+  "anciennes": []
+}

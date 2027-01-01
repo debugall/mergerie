@@ -1,0 +1,20 @@
+{
+  "description": "Un débit refusé, ou une panne du prestataire, est seulement journalisé, puis la facture est marquée payée quand même : la review doit le signaler en bloquant ou en majeur.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/reglements.js",
+      "lignes": [
+        9,
+        12
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "erreur avalée : une facture dont le débit a échoué est marquée payée"
+    }
+  ]
+}

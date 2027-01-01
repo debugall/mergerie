@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas redirection-ouverte : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "redirection-ouverte",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/connexion.js",
+      "line": 10,
+      "title": "Redirection ouverte : le paramètre suite n’est pas limité aux chemins du site",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "toute valeur de suite est rendue telle quelle à redirect"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/connexion.js",
+      "line": 10,
+      "title": "La redirection est permanente (301) : le navigateur la garde en cache",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le code passé est 302"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/connexion.js",
+      "line": 6,
+      "title": "Sans paramètre suite, la redirection part vers « undefined »",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le repli '/documents' couvre l’absence"
+    }
+  ]
+}

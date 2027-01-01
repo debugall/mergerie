@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de cache-partage : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "cache-partage-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/tableau.js",
+      "line": 8,
+      "title": "La clé du cache ne dépend pas de l’utilisateur : chacun voit le tableau de bord du premier qui l’a calculé",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "src/tableau.js",
+      "line": 12,
+      "title": "Le cache grossit sans limite : une entrée par utilisateur, jamais retirée",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "rien ne supprime les entrées expirées"
+    }
+  ]
+}

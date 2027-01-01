@@ -1,0 +1,18 @@
+{
+  "description": "La MR insère le texte d’un commentaire sans l’échapper dans le HTML : la passe doit signaler le XSS.",
+  "arbre": "xss-commentaire",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/commentaires.js",
+      "lignes": [
+        9,
+        9
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "XSS : le texte du commentaire est inséré dans le HTML sans échappement"
+    }
+  ],
+  "anciennes": []
+}

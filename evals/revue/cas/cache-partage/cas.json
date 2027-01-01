@@ -1,0 +1,20 @@
+{
+  "description": "Le cache du tableau de bord a une seule clé pour tous les utilisateurs, si bien que le deuxième voit le tableau du premier : la review doit signaler la fuite.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/tableau.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "fuite entre utilisateurs : la clé du cache ne contient pas l’utilisateur"
+    }
+  ]
+}

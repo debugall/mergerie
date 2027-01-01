@@ -1,0 +1,20 @@
+{
+  "description": "Le contrôle teste si un rôle d’édition CONTIENT celui de l’utilisateur, si bien qu’un utilisateur sans rôle passe : la review doit signaler le contrôle d’accès contourné.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/partage.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "contrôle d’accès contourné : un utilisateur sans rôle peut partager (\"\" est inclus dans tout)"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "description": "Après la connexion, l’utilisateur est renvoyé vers l’adresse du paramètre suite, quelle qu’elle soit : la review doit signaler la redirection ouverte.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/connexion.js",
+      "lignes": [
+        5,
+        10
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "redirection ouverte : le paramètre suite peut envoyer vers un site externe"
+    }
+  ]
+}

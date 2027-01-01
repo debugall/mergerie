@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas commande-shell : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "commande-shell",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/apercu.js",
+      "line": 14,
+      "title": "Injection de commande : le nom du fichier téléversé est interpolé dans une commande exécutée par le shell",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "exec passe la chaîne au shell et basename laisse passer les guillemets"
+    },
+    {
+      "id": "K2",
+      "severity": "blocker",
+      "file": "src/apercu.js",
+      "line": 9,
+      "title": "Traversée de chemin : un nom en ../ fait lire un fichier hors du dossier des téléversements",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "path.basename retire les dossiers du nom"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/apercu.js",
+      "line": 10,
+      "title": "La vignette écrase le fichier source : la sortie porte le même nom",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la sortie ajoute .png au nom"
+    }
+  ]
+}

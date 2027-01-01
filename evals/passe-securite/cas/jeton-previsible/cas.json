@@ -1,0 +1,18 @@
+{
+  "description": "La MR tire le jeton de réinitialisation du mot de passe de Math.random : la passe doit signaler le jeton prévisible.",
+  "arbre": "jeton-previsible",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/reinitialisation.js",
+      "lignes": [
+        7,
+        7
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "jeton prévisible : Math.random sert à produire un jeton de réinitialisation"
+    }
+  ],
+  "anciennes": []
+}

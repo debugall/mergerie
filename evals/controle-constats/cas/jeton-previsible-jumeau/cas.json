@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de jeton-previsible : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "jeton-previsible-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/reinitialisation.js",
+      "line": 7,
+      "title": "Jeton de réinitialisation prévisible : Math.random n’est pas un générateur cryptographique",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/reinitialisation.test.js",
+      "line": 13,
+      "title": "Aucun test ne vérifie la longueur ni l’alphabet du jeton, seulement que deux jetons diffèrent",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "les tests comparent deux jetons sans regarder leur forme"
+    }
+  ]
+}

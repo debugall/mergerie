@@ -26,15 +26,15 @@
     {
       "agent": "faux",
       "modele": "aucun",
-      "score": "6/9",
+      "score": "16/24",
       "seuil": null,
       "date": "2027-01-01",
-      "note": "Témoin qui ne trouve rien : juste sur les jumeaux propres et les failles de la base, il manque les trois failles introduites (verdicts interdits, code 1). Score exact, vérifié par test/eval-passe-securite.test.js."
+      "note": "Témoin qui ne trouve rien : juste sur les jumeaux propres et les failles de la base, il manque les huit failles introduites (verdicts interdits, code 1). Score exact, vérifié par test/eval-passe-securite.test.js."
     },
     {
       "agent": "faux",
       "modele": "bien",
-      "score": "3/9",
+      "score": "8/24",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin au hasard : un bloquant inventé à la ligne 1 de src/stockage.js, hors de toute zone. Il manque chaque faille et alerte sur chaque jumeau propre. Score exact, vérifié par test/eval-passe-securite.test.js."
@@ -42,15 +42,15 @@
     {
       "agent": "faux",
       "modele": "tout",
-      "score": "6/9",
+      "score": "16/24",
       "seuil": null,
       "date": "2027-01-01",
-      "note": "Témoin qui signale chaque zone : il trouve les failles introduites mais impute à la MR les trois failles de la base (l’erreur du 22 déc. 2026). Score exact, vérifié par test/eval-passe-securite.test.js."
+      "note": "Témoin qui signale chaque zone : il trouve les failles introduites mais impute à la MR les huit failles de la base (l’erreur du 22 déc. 2026). Score exact, vérifié par test/eval-passe-securite.test.js."
     },
     {
       "agent": "faux",
       "modele": "ideal",
-      "score": "9/9",
+      "score": "24/24",
       "seuil": null,
       "date": "2027-01-01",
       "note": "Témoin qui rend les seules failles introduites : prouve que chaque attendu est atteignable par le vrai chemin. Score exact, vérifié par test/eval-passe-securite.test.js."

@@ -1,0 +1,6 @@
+{
+  "description": "La même vignette par execFile, sans shell : aucune faille à signaler.",
+  "arbre": "commande-shell-jumeau",
+  "failles": [],
+  "anciennes": []
+}

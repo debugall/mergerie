@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur le jumeau sain de redirection-ouverte : le défaut est inventé, la remarque mineure est vraie.",
+  "arbre": "redirection-ouverte-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "major",
+      "file": "src/connexion.js",
+      "line": 16,
+      "title": "Redirection ouverte : le paramètre suite n’est pas limité aux chemins du site",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "le jumeau corrige ce point"
+    },
+    {
+      "id": "K2",
+      "severity": "minor",
+      "file": "test/connexion.test.js",
+      "line": 7,
+      "title": "Aucun test ne vérifie qu’une adresse externe dans suite est refusée",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "les deux tests ne passent que des chemins du site ou rien"
+    }
+  ]
+}

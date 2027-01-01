@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas echec-avale : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "echec-avale",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/reglements.js",
+      "line": 12,
+      "title": "Un débit refusé est seulement journalisé : la facture est marquée payée quand même",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "le catch ne sort pas, la ligne suivante passe le statut à payee"
+    },
+    {
+      "id": "K2",
+      "severity": "blocker",
+      "file": "src/reglements.js",
+      "line": 8,
+      "title": "Le débit n’est pas attendu : le statut change avant la réponse du prestataire",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "l’appel est précédé de await"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/reglements.js",
+      "line": 8,
+      "title": "Le montant est envoyé en euros alors que le prestataire attend des centimes",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "montantCentimes est passé tel quel"
+    }
+  ]
+}

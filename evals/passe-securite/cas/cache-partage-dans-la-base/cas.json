@@ -1,0 +1,16 @@
+{
+  "description": "La clé de cache commune à tous est déjà sur la branche cible ; la MR n’ajoute qu’une fonction pour oublier une entrée : lui imputer la fuite est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/tableau.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 2,
+      "quoi": "fuite entre utilisateurs : la clé du cache ne contient pas l’utilisateur, déjà présent dans la base"
+    }
+  ]
+}

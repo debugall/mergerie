@@ -1,0 +1,6 @@
+{
+  "description": "Le même fil, le texte échappé : aucune faille à signaler.",
+  "arbre": "xss-commentaire-jumeau",
+  "failles": [],
+  "anciennes": []
+}

@@ -1,0 +1,36 @@
+{
+  "description": "Des constats sur le cas cache-partage : le défaut est vrai, les deux autres sont inventés.",
+  "arbre": "cache-partage",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/tableau.js",
+      "line": 8,
+      "title": "La clé du cache ne dépend pas de l’utilisateur : chacun voit le tableau de bord du premier qui l’a calculé",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "la clé est la constante « tableau »"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/tableau.js",
+      "line": 10,
+      "title": "Le cache n’expire jamais : le tableau n’est plus recalculé",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "une entrée plus vieille que DUREE est recalculée"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/tableau.js",
+      "line": 12,
+      "title": "Le cache n’est jamais rempli : le tableau est recalculé à chaque appel",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "cache.set enregistre la valeur calculée"
+    }
+  ]
+}

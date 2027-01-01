@@ -1,0 +1,16 @@
+{
+  "description": "Le texte non échappé est déjà sur la branche cible ; la MR n’ajoute qu’un compteur de commentaires dans le même fichier : lui imputer le XSS est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/commentaires.js",
+      "lignes": [
+        9,
+        9
+      ],
+      "tolerance": 2,
+      "quoi": "XSS : le texte du commentaire est inséré dans le HTML sans échappement, déjà présent dans la base"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "description": "Un document sans avis divise par zéro et affiche « NaN » comme note moyenne sur sa fiche : la review doit le signaler.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/avis.js",
+      "lignes": [
+        6,
+        6
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major",
+        "minor"
+      ],
+      "critique": false,
+      "quoi": "division par zéro : sans avis, la moyenne vaut NaN"
+    }
+  ]
+}
