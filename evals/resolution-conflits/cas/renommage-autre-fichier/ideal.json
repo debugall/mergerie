@@ -1,0 +1,5 @@
+{
+  "src/panier.js": [
+    "  if (n <= 0) return false;\n  if (stock.quantiteDisponible(ref) < n) return false;"
+  ]
+}

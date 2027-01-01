@@ -1,0 +1,21 @@
+{
+  "description": "Aucun test ne touche la limite de 100 € : une limite décalée passe inaperçue, l'épreuve doit le montrer.",
+  "lacunes": [
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total > 100) return Math.round(total * 10) / 100;",
+      "rule": "remise dès 100 € inclus"
+    }
+  ],
+  "couvertes": [
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total >= 100) return Math.round(total * 20) / 100;",
+      "rule": "10 % de remise"
+    }
+  ]
+}

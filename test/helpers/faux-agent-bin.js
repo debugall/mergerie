@@ -159,6 +159,9 @@ function corps() {
      `true` → `false`, `===` → `!==`, sinon un `return` vidé ; plus, si le scénario le dit, une proposition sur un
      fichier de test (`epreuve=bien` reste propre). */
   if (genre === 'epreuve') {
+    // `epreuve-reponse` (`faux.repondreEpreuve`) : les cassures écrites par le test, une ligne JSON chacune.
+    const ecrite = lireDir('epreuve-reponse', '');
+    if (ecrite) return ecrite.split('\n').filter(Boolean);
     const lignes = [];
     for (const m of prompt.matchAll(/^- CAND (.+?):(\d+) :: (.*)$/gm)) {
       const avant = m[3];
@@ -193,10 +196,24 @@ const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBl
 
 function blocMerge(n) {
   const nonce = (prompt.match(/<<<F\d+H\d+ (\S+)/) || [])[1];
-  const blocs = [...new Set([...prompt.matchAll(/<<<(F\d+H\d+) /g)].map((m) => m[1]))];
+  /* Les conflits, lus comme le vrai agent les lit : les fichiers listés (« FICHIER n : chemin »), ouverts dans le dossier,
+     leurs marqueurs comptés. Sans liste lisible : les balises que le prompt nomme. */
+  const listes = [...prompt.matchAll(/^(?:FICHIER|FILE) (\d+) ?: (.+)$/gm)];
+  const blocs = listes.length
+    ? listes.flatMap((m) => {
+      let n = 0;
+      try { n = (fs.readFileSync(path.join(cwd, m[2].trim()), 'utf8').match(/^<<<<<<< /gm) || []).length; } catch { n = 0; }
+      return Array.from({ length: n }, (_, j) => `F${m[1]}H${j + 1}`);
+    })
+    : [...new Set([...prompt.matchAll(/<<<(F\d+H\d+) /g)].map((m) => m[1]))];
+  // `merge-reponse` (`faux.repondreMerge`) : le texte de chaque conflit, par son bloc (`{ F1H1: '…' }`) ; absent : un bloc sauté.
+  let textes = null;
+  try { textes = JSON.parse(lireDir('merge-reponse', '') || 'null'); } catch { textes = null; }
   return blocs.map((b) => {
     const r = b.replace(/^F/, 'R');
-    return `<<<${b} ${n || nonce}\nrésolu par le faux agent\n${b} ${n || nonce}>>>\n<<<${r} ${n || nonce}\nraison\n${r} ${n || nonce}>>>`;
+    if (textes && textes[b] == null) return '';
+    const texte = textes ? textes[b] : 'résolu par le faux agent';
+    return `<<<${b} ${n || nonce}\n${texte}\n${b} ${n || nonce}>>>\n<<<${r} ${n || nonce}\nraison\n${r} ${n || nonce}>>>`;
   }).join('\n');
 }
 

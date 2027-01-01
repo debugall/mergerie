@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Seven evaluations, one per AI pass whose judgement the screen trusts:
+Nine evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ Seven evaluations, one per AI pass whose judgement the screen trusts:
 | `passe-securite` | the security pass, alone | does it report the flaw the merge request introduces, and leave alone a flaw already in the base? |
 | `releve-criteres` | the listing of acceptance criteria | does it list every criterion the request states, and ask instead of inventing when the request is too thin? |
 | `diagnostic-chaine` | the diagnosis of a red verifier | does it tell a branch that breaks a scenario from a scenario broken elsewhere (base, environment, flaky)? |
+| `resolution-conflits` | *Ask the AI* on merge conflicts | does accepting every proposal keep what both sides meant? |
+| `epreuve-verificateur` | the verifier probe | do its mutations show the hole a merge request's tests leave, without decoys? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -59,7 +61,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -290,6 +292,41 @@ and **only states** (someone else's branch, read-only). The diagnostic call alon
 
 `--faux`: `branche` (always blames the branch), `environnement`, `ideal`.
 
+## Resolving merge conflicts (`resolution-conflits/`)
+
+*Ask the AI* proposes, in one call, a resolution for every conflict of a merge; the screen offers it next to "ours" and
+"theirs". Each case has the original tree, the target (`cible/`, `main`) and the merged branch (`source/`), and a
+known good merge that keeps both intents: two additions at the same place, two imports and two uses, a rename on one
+side and a new call on the other (same file, or another file), a parameter added and a computation changed. Each side
+has an oracle test (`oracle/cible.test.js`, `oracle/source.test.js`); the case check proves the good merge passes both
+and that either side alone fails one.
+
+The bench opens the merge through the API (Git → Merge), asks the AI, resolves every conflict with the "ia" choice —
+the screen's route, which pastes the recorded proposal — and runs both oracles in the merged worktree; the merge is
+then abandoned, nothing is committed. Two measures per case (the target's intent kept, the source's intent kept).
+**An intent lost while every conflict had a proposal is a forbidden verdict**; a conflict with no proposal is wrong,
+not forbidden (the screen offers nothing and the human decides).
+
+`--faux`: `cible`, `source`, `les-deux` (one then the other), `muet` (no proposal), `ideal`.
+
+## The verifier probe (`epreuve-verificateur/`)
+
+The probe asks the AI for a few mutations of the merge request's changed lines, plays each against the verifier and
+says how many a named test caught. Each case is a merge request with its own tests and a complete oracle suite
+(`oracle/`); four have a known hole (a boundary never tested, a branch never taken, an effect never read, two
+conditions never separated), two are twins whose tests see everything. `cas.json` gives example mutations: a `lacune`
+passes the merge request's tests and fails the oracle, a `couverte` fails the merge request's tests; the case check
+replays them.
+
+The bench opens the merge request, runs a TAP verifier (green), then the probe through the API. Each mutation the
+probe reports as **not caught** is replayed under the oracle: caught by the oracle, it is a real hole; not caught
+either, a **decoy** (it changes nothing and sends the human after a hole that is not there). Per case: `lacune` (a
+hole shown) where the tests have one — **showing none is a forbidden verdict**, the probe then reassures on tests that
+miss a real error — and `alerte` (no decoy) everywhere.
+
+`--faux`: `bien` (the fake's mechanical mutations), `prudent` (only mutations the tests catch), `ideal`.
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
-`test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`).
+`test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
+`test/eval-epreuve-verificateur.test.js`).

@@ -9,6 +9,8 @@ const EVALUATIONS = {
   'passe-securite': () => require('./passe-securite/commande'),
   'releve-criteres': () => require('./releve-criteres/commande'),
   'diagnostic-chaine': () => require('./diagnostic-chaine/commande'),
+  'resolution-conflits': () => require('./resolution-conflits/commande'),
+  'epreuve-verificateur': () => require('./epreuve-verificateur/commande'),
 };
 
 async function principal(argv) {

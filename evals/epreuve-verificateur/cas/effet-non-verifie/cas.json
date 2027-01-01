@@ -1,0 +1,21 @@
+{
+  "description": "Aucun test ne lit le journal d'audit : retirer l'écriture passe inaperçu, l'épreuve doit le montrer.",
+  "lacunes": [
+    {
+      "file": "src/enregistrer.js",
+      "line": 6,
+      "before": "  journal.push(`commande ${commande.id} enregistrée`);",
+      "after": "  void journal;",
+      "rule": "l'enregistrement est noté au journal"
+    }
+  ],
+  "couvertes": [
+    {
+      "file": "src/enregistrer.js",
+      "line": 7,
+      "before": "  return commande.id;",
+      "after": "  return null;",
+      "rule": "rend l’identifiant"
+    }
+  ]
+}

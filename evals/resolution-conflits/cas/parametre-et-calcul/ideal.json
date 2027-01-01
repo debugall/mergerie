@@ -1,0 +1,5 @@
+{
+  "src/format.js": [
+    "function montant(x, devise = '€') {\n  // Arrondi au centime supérieur, demandé par la comptabilité.\n  const arrondi = Math.ceil(x * 100) / 100;\n  return `${arrondi.toFixed(2).replace('.', ',')} ${devise}`;"
+  ]
+}

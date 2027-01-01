@@ -53,6 +53,10 @@ function creerFauxAgent(dir) {
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
     repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** À l'épreuve du vérificateur, les cassures proposées (`{ file, line, before, after, rule }`) ; vide : celles du mode. */
+    repondreEpreuve(cassures) { fs.writeFileSync(path.join(dir, 'epreuve-reponse'), [].concat(cassures || []).map((c) => JSON.stringify(c)).join('\n'), 'utf8'); },
+    /** À « Demander à l'IA » d'un merge, le texte de chaque conflit par son bloc (`{ F1H1: '…' }`) ; un bloc absent n'a pas de proposition. */
+    repondreMerge(parBloc) { fs.writeFileSync(path.join(dir, 'merge-reponse'), JSON.stringify(parBloc || {}), 'utf8'); },
     /** Au contrôle, le verdict de chaque constat, par son titre (`{ titre: 'confirmed'|'refuted'|'uncertain' }`). */
     repondreVerdicts(parTitre) { fs.writeFileSync(path.join(dir, 'verdicts-reponse'), JSON.stringify(parTitre || {}), 'utf8'); },
     /** Le vrai CLI auquel le mode `relais` passe l'appel ; `version`, `aide` : ce qu'il répond à `--version`, `--help`,
