@@ -29,6 +29,16 @@ function aide(e) {
 codes de sortie : 0 au-dessus du seuil ou sans --seuil · 1 sous le seuil ou un verdict interdit · 2 non mesuré`;
 }
 
+/* CE QUE LE RUN A VRAIMENT DÉPENSÉ : la base est jetable, donc toute la table `usage` est à lui — faux agent compris.
+   `cout_usd` : la somme des coûts ANNONCÉS par le backend (Claude les donne par passe, Copilot non) ; `annonces` dit
+   sur combien d'appels, pour qu'un coût partiel ne se lise jamais comme complet. */
+function usage(ctx) {
+  try {
+    const r = ctx.app.db.prepare('SELECT COUNT(*) appels, COALESCE(SUM(tokens_est), 0) tokens, SUM(cost_usd) cout, COUNT(cost_usd) annonces FROM usage').get();
+    return { appels: r.appels, tokens_estimes: r.tokens, cout_usd: r.cout == null ? null : Math.round(r.cout * 10000) / 10000, annonces: r.annonces };
+  } catch { return null; }
+}
+
 async function executer(e, argv, { sortie = process.stdout, erreur = process.stderr } = {}) {
   const dire = (s = '') => sortie.write(`${s}\n`);
   let o;
@@ -81,6 +91,7 @@ async function executer(e, argv, { sortie = process.stdout, erreur = process.std
         evaluation: e.nom, agent: qui.agent, modele: qui.modele, bin: qui.bin, args: qui.args,
         date: new Date().toISOString(), commit: poste.commitMergerie(), repetitions: o.repetitions, cas: noms,
         [e.cleMesures || 'mesures']: mesures, agrege, seuil: entree ? entree.seuil : null, code: issue.code,
+        axes: e.axes || null, usage: usage(ctx),
       };
       fs.writeFileSync(path.resolve(o.json), `${JSON.stringify(resultat, null, 2)}\n`);
       dire(`Résultat écrit : ${path.resolve(o.json)}`);

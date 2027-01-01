@@ -18,6 +18,10 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Evaluation campaigns and comparison.** `npm run eval:campagne` plays a group of evaluations several times on the
+  working tree or on any earlier version, and keeps one line per run — score, recall, false alarms, forbidden
+  verdicts, variability, cost — in `evals/historique/`; `npm run eval:comparer` says whether one version, prompt or
+  model is better, worse or indistinguishable from another.
 - **The review knows what the session was asked to do.** When a merge request comes from a Mergerie coding session,
   the review gets that session's request and its validated acceptance criteria, to check in the code, and can report
   a criterion the code does not hold. What the coding agent claimed is not passed on. On by default (Settings → Merge

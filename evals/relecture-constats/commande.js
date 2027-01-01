@@ -48,6 +48,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 
 const EVALUATION = {
   nom: 'relecture-constats',
+  axes: { rappel: 'faux_correctifs_tenus_ouverts', propres: 'vrais_correctifs_fermes' },
   titre: 'Évaluation de la relecture des constats',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 3, cleMesures: 'relectures',
   aideFaux: 'tout-corrige, tout-present, muet, ideal',

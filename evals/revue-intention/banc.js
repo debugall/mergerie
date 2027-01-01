@@ -10,7 +10,8 @@ const revue = require('../revue/banc');
 const commun = require('../commun/banc');
 
 const sansContexte = () => process.env.EVAL_SANS_CONTEXTE === '1';
-const REGLAGES = () => ({ ...revue.REGLAGES, review_session_context: sansContexte() ? '0' : '1' });
+// Posé seulement pour le couper : coché d'office, et une version d'avant le réglage le refuserait.
+const REGLAGES = () => ({ ...revue.REGLAGES, ...(sansContexte() ? { review_session_context: '0' } : {}) });
 
 async function ouvrir({ agent = null, faux = null } = {}) {
   return commun.ouvrir({ agent, faux, config: REGLAGES() });

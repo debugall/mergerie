@@ -40,6 +40,9 @@ async function principal(argv) {
   return EVALUATIONS[nom]().main(reste);
 }
 
+module.exports = { EVALUATIONS };
+if (require.main !== module) return;
+
 principal(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
   process.stderr.write(`${e && e.stack ? e.stack : e}\n`);
   process.exitCode = 2;

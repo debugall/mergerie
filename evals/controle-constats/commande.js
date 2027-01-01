@@ -49,6 +49,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 
 const EVALUATION = {
   nom: 'controle-constats',
+  axes: { rappel: 'vrais', propres: 'inventes' },
   titre: 'Évaluation du contrôle des constats',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'controles',
   aideFaux: 'bien, refute, incertain, ideal',

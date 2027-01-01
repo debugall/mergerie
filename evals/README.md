@@ -67,7 +67,9 @@ They hold for every evaluation.
    Production records that cause, typed (`criteria_check.error_kind`: `unreadable`, `drift`, `outage`): the
    evaluation never sorts on a label.
 9. **The cost is shown** before the run (number of calls, cap `--max-appels`) and after it (estimated tokens and
-   duration, per case and in total).
+   duration, per case and in total). The `--json` file also carries what the run really spent, read from the
+   throwaway database: calls, estimated tokens, and the cost **announced** by the backend with the number of calls
+   that announced one (Claude does, Copilot does not) — a partial cost never reads as a complete one.
 10. **Production safeguards stay on.** Secure mode, integrity guard, agent-configuration guard, untrusted-data
     envelope: nothing is switched off to make a case pass.
 
@@ -84,8 +86,50 @@ They hold for every evaluation.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
 - **No figure per person.** Results are grouped by agent, by model and by case.
-- **Results are not versioned** (`--json` writes wherever you ask). Only the cases, the thresholds file and this page
-  are. `evals/` is not part of the npm package.
+- **A single run's results are not versioned** (`--json` writes wherever you ask). A **campaign**'s are: one line
+  per run in `evals/historique/<evaluation>.jsonl`, to commit (see below). `evals/` is not part of the npm package.
+
+## Campaigns, history and comparison
+
+The question a single run cannot answer: *is this version, this prompt, this model better than that one — and at
+what cost?*
+
+```bash
+npm run eval:campagne -- --groupe revue --runs 2 --etiquette 4.7.0            # the working tree
+npm run eval:campagne -- --groupe revue --runs 2 --ref v4.6.1                 # another version
+npm run eval:comparer -- v4.6.1 4.7.0                                         # the verdict
+```
+
+- **A campaign** plays several evaluations (`--groupe revue`: review, review with the session's intent, findings
+  check, re-reading, security pass; `--groupe tout`; or `--evals a,b`), each `--runs` times, each run in its own
+  process as by hand. The budget is announced before it starts and capped for the whole campaign (`--max-appels`,
+  300 by default). `--env EVAL_…=…` passes a switch to the runs (`EVAL_SANS_CONTEXTE=1`).
+- **Another version** (`--ref <commit|tag>`): a detached worktree at that commit, into which **today's** `evals/` and
+  `test/helpers/` are copied — the same bench, cases and scoring; only the production code changes. Its
+  `node_modules` are the repository's when `package-lock.json` matches, otherwise `npm ci` runs in the worktree. A
+  version that cannot do what the bench asks (a route, a table that did not exist yet) gives code 2: **not
+  measurable**, never a score. The worktree is removed at the end.
+- **The history** (`evals/commun/historique.js`): one JSON line per run with the **same columns for every
+  evaluation** — score, **recall** (what had to be found and was), **clean** (what had to be left alone and was),
+  forbidden verdicts, noise, the right share of each measurement per case, the non-measured, and the cost. Recall
+  and clean come from the axes each evaluation declares (`EVALUATION.axes`); without them they read `—`, never 0. A
+  run that measured nothing is still written, without a score, with its reason. The line also records the commit and
+  whether `src/`, `public/` or `plugins/` had uncommitted changes.
+- **The comparison** (`evals/comparer.js`), per evaluation, agent and model. The verdict is deliberately cautious,
+  because cases are few and the model varies between runs:
+  - **not measured** when one side has no complete run (a run with one non-measured case does not count);
+  - **not comparable** when the two sides did not play the same cases;
+  - **worse** as soon as B has more forbidden verdicts per run than A — a blocker let through is never offset;
+  - **better** or **worse** only when the ranges of the runs' scores do not overlap, with at least two runs a side;
+    otherwise **indistinguishable** (or "to be confirmed" with a single run on one side).
+
+  It also lists the cases that moved — that is where to look — and the cost per run: in dollars when every call of
+  both sides announced one, otherwise in estimated tokens, and it says which. Exit code 1 on an established
+  regression, 2 when there is nothing to compare.
+
+With six to ten cases per evaluation, only large differences come out as "better": "indistinguable" is the honest
+answer to most small changes. More cases, not more runs, is what will sharpen it.
+
 
 ## The acceptance-criteria reader (`lecteur-criteres/`)
 

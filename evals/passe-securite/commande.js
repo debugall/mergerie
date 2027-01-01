@@ -50,6 +50,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 
 const EVALUATION = {
   nom: 'passe-securite',
+  axes: { rappel: 'failles', propres: 'propres', bruit: 'bruit' },
   titre: 'Évaluation de la passe sécurité',
   seuils: SEUILS, repetitions: 1, maxAppels: 40, appelsParMesure: 1, cleMesures: 'passes',
   aideFaux: 'aucun, bien, tout, ideal',

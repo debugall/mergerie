@@ -91,4 +91,4 @@ const EVALUATION = {
 
 const main = (argv, flux) => commande.executer(EVALUATION, argv, flux);
 
-module.exports = { main, evaluer, lireArgs, agentDuPoste, dossierDuPoste, lireSeuils, entreeSeuil, ligneLecture, bilanTexte };
+module.exports = { EVALUATION, main, evaluer, lireArgs, agentDuPoste, dossierDuPoste, lireSeuils, entreeSeuil, ligneLecture, bilanTexte };

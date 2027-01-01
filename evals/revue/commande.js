@@ -50,6 +50,7 @@ async function evaluer(ctx, { cas, repetitions, onLigne = () => {} }) {
 
 const EVALUATION = {
   nom: 'revue',
+  axes: { rappel: 'rappel', propres: 'propres', bruit: 'bruit' },
   titre: 'Évaluation de la review',
   seuils: SEUILS, repetitions: 1, maxAppels: 60, appelsParMesure: 3, cleMesures: 'revues',
   aideFaux: 'aucun, bien, ideal',
