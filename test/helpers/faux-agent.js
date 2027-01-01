@@ -53,6 +53,10 @@ function creerFauxAgent(dir) {
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
     repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Les questions (un tableau) que rend le mode `question` d'une passe qui peut en poser ; `null` : celle par défaut. */
+    repondreQuestions(qs) { const f = path.join(dir, 'questions-reponse'); if (qs) fs.writeFileSync(f, JSON.stringify(qs), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
+    /** Les fichiers qu'une passe de code écrira (`{ 'test/x.test.js': '…' }`) au lieu de son fichier témoin ; `null` : le témoin. */
+    repondreFichiers(parChemin) { const f = path.join(dir, 'fichiers-reponse'); if (parChemin) fs.writeFileSync(f, JSON.stringify(parChemin), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
     /** À l'épreuve du vérificateur, les cassures proposées (`{ file, line, before, after, rule }`) ; vide : celles du mode. */
     repondreEpreuve(cassures) { fs.writeFileSync(path.join(dir, 'epreuve-reponse'), [].concat(cassures || []).map((c) => JSON.stringify(c)).join('\n'), 'utf8'); },
     /** À « Demander à l'IA » d'un merge, le texte de chaque conflit par son bloc (`{ F1H1: '…' }`) ; un bloc absent n'a pas de proposition. */

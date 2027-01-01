@@ -1,0 +1,1 @@
+Le formulaire d'inscription rend la liste de ses erreurs : « email manquant » sans email, « email invalide » pour un email sans @, « mot de passe trop court » sous 12 caractères (12 suffisent). Un formulaire valide ne rend aucune erreur.

@@ -1895,7 +1895,7 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
@@ -1926,7 +1926,11 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   le choix « ia », les tests de chaque côté (oracles) joués dans le worktree fusionné ; un côté perdu alors que tout
   était proposé est un verdict interdit. **L'épreuve du vérificateur** (`evals/epreuve-verificateur/`) : des MR aux
   tests troués (et leurs jumeaux complets), l'épreuve par l'API, chaque cassure non vue rejouée sous un oracle
-  complet — un vrai trou ou un leurre ; ne montrer aucun trou est un verdict interdit. Les neuf partagent
+  complet — un vrai trou ou un leurre ; ne montrer aucun trou est un verdict interdit. **L'écriture de tests** (`evals/ecriture-tests/`) : du code juste et ses
+  mutants, un pipeline Départ → Tests par l'API (session porteuse, commit et push sur la branche), les tests poussés
+  joués contre le bon code et chaque mutant ; un faux vert (aucun mutant vu) est un verdict interdit. **Les questions
+  avant de coder** (`evals/questions-avant-code/`) : des demandes ambiguës et claires, une session hors dépôt qui peut
+  demander ; coder une demande ambiguë sans rien demander est un verdict interdit. Les onze partagent
   `evals/commun/` (le relais compris) (commande, codes de sortie, agent du
   poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des

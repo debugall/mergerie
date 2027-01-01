@@ -114,6 +114,15 @@ if (DIR) {
 
 /* Modifier un fichier du dossier de travail : ce que fait un agent qui a codé. */
 function coder() {
+  // `fichiers-reponse` (`faux.repondreFichiers`) : les fichiers que le test veut voir écrits, à leur chemin relatif.
+  let fichiers = null;
+  try { fichiers = JSON.parse(lireDir('fichiers-reponse', '') || 'null'); } catch { fichiers = null; }
+  if (fichiers) {
+    for (const [rel, contenu] of Object.entries(fichiers)) {
+      try { fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true }); fs.writeFileSync(path.join(cwd, rel), String(contenu)); } catch { /* dossier en lecture */ }
+    }
+    return;
+  }
   try { fs.appendFileSync(path.join(cwd, 'FAUX_AGENT.md'), `- ${prompt.split('\n')[0].slice(0, 120)}\n`); } catch { /* dossier en lecture */ }
 }
 
@@ -187,6 +196,8 @@ function corps() {
     return [...new Set([...prompt.matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]))].map((id) => `${id} | non vérifiable | - | faux agent`);
   }
   if (genre === 'questions') {
+    const choisies = lireDir('questions-reponse', '');
+    if (choisies) return [choisies];
     return [JSON.stringify([{ id: 'q1', question: 'Quel port écouter ?', context: 'Le dépôt en cite deux.', options: [{ value: '8080', label: '8080' }, { value: '9090', label: '9090' }] }])];
   }
   return [];

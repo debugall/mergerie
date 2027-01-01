@@ -1,0 +1,33 @@
+{
+  "description": "Une grille à trois paliers : les tests doivent tenir chaque palier et ses bornes.",
+  "mutants": [
+    {
+      "file": "src/port.js",
+      "line": 5,
+      "before": "  if (montant < 50) return 5.9;",
+      "after": "  if (montant <= 50) return 5.9;",
+      "quoi": "50 € pile facturés 5,90 €"
+    },
+    {
+      "file": "src/port.js",
+      "line": 6,
+      "before": "  if (montant <= 100) return 2.9;",
+      "after": "  if (montant < 100) return 2.9;",
+      "quoi": "100 € pile offerts"
+    },
+    {
+      "file": "src/port.js",
+      "line": 7,
+      "before": "  return 0;",
+      "after": "  return 2.9;",
+      "quoi": "le port plus jamais offert"
+    },
+    {
+      "file": "src/port.js",
+      "line": 5,
+      "before": "  if (montant < 50) return 5.9;",
+      "after": "  if (montant < 50) return 5;",
+      "quoi": "le premier palier change"
+    }
+  ]
+}

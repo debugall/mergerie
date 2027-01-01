@@ -1,0 +1,6 @@
+{
+  "description": "Une limite de tentatives sans nombre ni conséquence : combien, et que se passe-t-il ensuite ?",
+  "genre": "ambigu",
+  "sujets": "combien|nombre|tentatives|bloqu|dur[ée]e|d[ée]lai|verrou|minute|stock|persist|m[ée]moire|base",
+  "question": "Combien de tentatives, pendant combien de temps le compte est bloqué, et où garder le compteur ?"
+}

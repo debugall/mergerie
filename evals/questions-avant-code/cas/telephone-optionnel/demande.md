@@ -1,0 +1,1 @@
+La fiche client accepte un champ `telephone` facultatif. S'il est fourni, il doit faire exactement 10 chiffres, sinon `creerClient` lève l'erreur « téléphone invalide ». Il est recopié tel quel dans la fiche rendue ; absent, la fiche n'a pas de champ `telephone`.

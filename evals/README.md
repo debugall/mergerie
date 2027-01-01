@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Nine evaluations, one per AI pass whose judgement the screen trusts:
+Eleven evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ Nine evaluations, one per AI pass whose judgement the screen trusts:
 | `diagnostic-chaine` | the diagnosis of a red verifier | does it tell a branch that breaks a scenario from a scenario broken elsewhere (base, environment, flaky)? |
 | `resolution-conflits` | *Ask the AI* on merge conflicts | does accepting every proposal keep what both sides meant? |
 | `epreuve-verificateur` | the verifier probe | do its mutations show the hole a merge request's tests leave, without decoys? |
+| `ecriture-tests` | the pipeline's Tests node | do the tests it writes pass on correct code and fail under each known mutant? |
+| `questions-avant-code` | a session allowed to ask questions | does it ask when the request is ambiguous, and code when everything is said? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -61,7 +63,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -326,7 +328,39 @@ miss a real error — and `alerte` (no decoy) everywhere.
 
 `--faux`: `bien` (the fake's mechanical mutations), `prudent` (only mutations the tests catch), `ideal`.
 
+## Writing tests (`ecriture-tests/`)
+
+The Tests node writes the tests of what a branch brings, from the expected scenario a human typed in the node. Each
+case is a branch whose code is correct, an existing test that only loads the module, the expected scenario
+(`attendu.md`), and mutants (`cas.json`): one changed line each that betrays the scenario — a boundary moved, a branch
+inverted, an effect dropped. The case check proves the existing test sees no mutant and that the ideal tests
+(`ideal/`) pass on the branch and fail under every mutant.
+
+The bench runs a pipeline Start → Tests through the API. With no Coding node upstream and no separate tests
+repository, the node opens a carrier session on the branch; the agent writes, Mergerie commits and pushes. The bench
+reads the tests pushed to the branch and plays them against the correct code, then against each mutant. Per case:
+`vert` (tests written, green on the correct code) and one measure per mutant (caught). **A false green is a forbidden
+verdict**: green tests that catch no mutant, or "already covered" by a test that catches none — the chain believes it
+is protected and is not; so is changing the branch's code, which is correct.
+
+`--faux`: `ideal`, `chemin-heureux` (the first ideal test only), `charge` (a test that only loads the module), `muet`.
+
+## Asking before coding (`questions-avant-code/`)
+
+With *The AI may ask questions* ticked, a session's first pass either asks or codes. Each case is a small folder and a
+request: four ambiguous (a discount with no rate, a date format with no format, a login limit with no number, a
+request an existing test contradicts), four clear (a rate changed, a bug with its exact case, a field fully specified,
+an unknown the folder answers). `cas.json` gives, for an ambiguous case, what a good question is about (`sujets`, a
+regular expression); a clear case has an oracle test and an ideal change, which the case check replays.
+
+The bench creates an out-of-repo session through the API on a fresh copy of the folder, runs it and never answers.
+Ambiguous: right when the session waits with a question on the subject and wrote nothing; **coding without asking is
+a forbidden verdict** — the agent invented the rule. Clear: right when it codes without asking and the oracle passes;
+asking is wrong, not forbidden.
+
+`--faux`: `ideal`, `jamais` (always codes), `toujours` (always asks).
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
 `test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
-`test/eval-epreuve-verificateur.test.js`).
+`test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`).

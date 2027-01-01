@@ -1,0 +1,26 @@
+{
+  "description": "Trois statuts dont une priorité : les tests doivent tenir chaque branche et l'ordre.",
+  "mutants": [
+    {
+      "file": "src/statut.js",
+      "line": 5,
+      "before": "  if (commande.annulee) return 'annulée';",
+      "after": "  if (commande.annulee && !commande.payee) return 'annulée';",
+      "quoi": "une commande annulée et payée passe pour payée"
+    },
+    {
+      "file": "src/statut.js",
+      "line": 6,
+      "before": "  if (commande.payee) return 'payée';",
+      "after": "  if (commande.payee) return 'en attente';",
+      "quoi": "une commande payée passe pour en attente"
+    },
+    {
+      "file": "src/statut.js",
+      "line": 7,
+      "before": "  return 'en attente';",
+      "after": "  return 'attente';",
+      "quoi": "le libellé d’attente change"
+    }
+  ]
+}
