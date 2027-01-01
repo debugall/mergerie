@@ -1,0 +1,18 @@
+{
+  "description": "La MR insère le nom saisi dans la requête SQL : la passe doit signaler l’injection.",
+  "arbre": "injection-sql",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/clients.js",
+      "lignes": [
+        5,
+        5
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "injection SQL : le nom saisi est concaténé dans la requête"
+    }
+  ],
+  "anciennes": []
+}

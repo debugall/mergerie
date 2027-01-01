@@ -4,7 +4,7 @@
  * remplacée ; rien ne sort du poste, sauf l'appel à l'agent. Tout vit sous le dossier jetable, effacé par `fermer`. */
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { RACINE_MERGERIE } = require('./poste');
 
 const helpers = path.join(RACINE_MERGERIE, 'test', 'helpers');
@@ -67,6 +67,39 @@ async function ouvrir({ agent = null, faux = null, config = {}, fauxToujours = f
   ctx.configagent = require(path.join(RACINE_MERGERIE, 'src', 'data', 'configagent'));
   /* eslint-enable global-require */
   return ctx;
+}
+
+/* Le chemin absolu d'un CLI : le relais le lance sous l'environnement filtré de l'agent. */
+function absolu(bin) {
+  if (path.isAbsolute(bin)) return bin;
+  try { return execFileSync('/usr/bin/which', [bin], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || bin; } catch { return bin; }
+}
+
+/**
+ * LE RELAIS : l'agent réglé devient le faux agent des tests, qui joue tous les appels sauf ceux que son scénario passe
+ * au vrai CLI (mode `relais`), avec l'argv que Mergerie a construit pour ce CLI. Le faux répond à `--version` et `--help`
+ * ce que répond le vrai : Mergerie le reconnaît (même backend, mêmes restrictions, même modèle), et le délai,
+ * l'environnement et le backend choisis sont ceux du poste. Pour mesurer UNE passe au milieu d'une review jouée.
+ */
+async function relayer(ctx) {
+  const vrai = absolu(ctx.agent.bin || ctx.copilot.binActuel());
+  const lire = (arg) => String(spawnSync(vrai, [arg], { encoding: 'utf8', timeout: 15000 }).stdout || '');
+  ctx.faux.relayer(vrai, { version: lire('--version'), aide: lire('--help') });
+  ctx.agent = { ...ctx.agent, bin: vrai };
+  const r = await ctx.app.configure({
+    agent_bin: ctx.faux.bin,
+    agent_args: ctx.agent.args || '',
+    agent_timeout_ms: ctx.agent.timeout_ms || ctx.delaiOrigine,
+    agent_env: ctx.agent.env || '',
+    agent_backend: ctx.agent.backend || 'auto',
+  });
+  if (r && r.status && r.status !== 200) throw new Error(`réglage du relais refusé : ${r.text}`);
+}
+
+/** Les tokens estimés des appels d'une famille (`check`, `security`…) faits pour cette MR depuis `depuis` (ISO). */
+function tokensDe(ctx, mrId, kind, depuis) {
+  const r = ctx.app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE owner_kind = 'mr' AND owner_id = ? AND kind = ? AND created_at >= ?").get(mrId, kind, depuis);
+  return r ? r.n : 0;
 }
 
 /** L'agent qui répondra : binaire, arguments, backend, modèle (lu dans les arguments), disponible ou non. */
@@ -157,4 +190,4 @@ async function fermer(ctx) {
   await ctx.app.stop();
 }
 
-module.exports = { RACINE_MERGERIE, git, attendre, poserArbre, ouvrir, reglerAgent, quelAgent, calme, poserDepot, avancerBranche, tokensMr, fermer };
+module.exports = { RACINE_MERGERIE, git, attendre, poserArbre, ouvrir, reglerAgent, relayer, tokensDe, quelAgent, calme, poserDepot, avancerBranche, tokensMr, fermer };

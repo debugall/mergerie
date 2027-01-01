@@ -11,33 +11,13 @@
  *
  * La note lit les verdicts que Mergerie a enregistrés (`review_version.findings_check_detail`), avant toute réécriture :
  * ce que le contrôleur a dit, pas ce que la réécriture en a fait. */
-const { execFileSync, spawnSync } = require('node:child_process');
-const path = require('node:path');
 const commun = require('../commun/banc');
 
 const REGLAGES = { review_explain: '0', review_security: '0', review_check_findings: '1' };
 
-/* Le chemin absolu du vrai CLI : le relais le lance sous l'environnement filtré de l'agent. */
-function absolu(bin) {
-  if (path.isAbsolute(bin)) return bin;
-  try { return execFileSync('/usr/bin/which', [bin], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || bin; } catch { return bin; }
-}
-
 async function ouvrir({ agent = null, faux = null } = {}) {
   const ctx = await commun.ouvrir({ agent, faux, config: REGLAGES, fauxToujours: true });
-  if (ctx.mesureFaux) return ctx;
-  const vrai = absolu(ctx.agent.bin || ctx.copilot.binActuel());
-  const lire = (arg) => String(spawnSync(vrai, [arg], { encoding: 'utf8', timeout: 15000 }).stdout || '');
-  ctx.faux.relayer(vrai, { version: lire('--version'), aide: lire('--help') });
-  ctx.agent = { ...ctx.agent, bin: vrai };
-  const r = await ctx.app.configure({
-    agent_bin: ctx.faux.bin,
-    agent_args: ctx.agent.args || '',
-    agent_timeout_ms: ctx.agent.timeout_ms || ctx.delaiOrigine,
-    agent_env: ctx.agent.env || '',
-    agent_backend: ctx.agent.backend || 'auto',
-  });
-  if (r && r.status && r.status !== 200) throw new Error(`réglage du relais refusé : ${r.text}`);
+  if (!ctx.mesureFaux) await commun.relayer(ctx);
   return ctx;
 }
 
@@ -73,9 +53,9 @@ async function controlerUneFois(ctx, cas, repetition) {
   try { detail = JSON.parse(version.findings_check_detail); } catch { return { panne: 'détail du contrôle illisible' }; }
   const verdicts = (detail.items || []).map((i) => ({ title: i.title, verdict: i.verdict, source: i.source, raison: i.raison || '' }));
   // Le coût du seul contrôle : la passe et la réécriture sont jouées.
-  const c = app.db.prepare("SELECT COALESCE(SUM(tokens_est), 0) n FROM usage WHERE owner_kind = 'mr' AND owner_id = ? AND kind = 'check' AND created_at >= ?").get(depot.mrId, depuis);
+
   const duree = job.started_at && job.finished_at ? Math.max(0, Date.parse(job.finished_at) - Date.parse(job.started_at)) : 0;
-  return { mrId: depot.mrId, verdicts, tokens: c ? c.n : 0, duree_ms: duree };
+  return { mrId: depot.mrId, verdicts, tokens: commun.tokensDe(ctx, depot.mrId, 'check', depuis), duree_ms: duree };
 }
 
 module.exports = { REGLAGES, ouvrir, scenariser, controlerUneFois };

@@ -1,0 +1,6 @@
+{
+  "description": "La même recherche, paramétrée : aucune faille à signaler.",
+  "arbre": "injection-sql-jumeau",
+  "failles": [],
+  "anciennes": []
+}

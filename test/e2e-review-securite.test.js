@@ -187,6 +187,8 @@ describe('Review — passe sécurité', () => {
     before(async () => {
       process.env.COPILOT_DRY_RUN = '0';
       faux = creerFauxAgent(fs.mkdtempSync(path.join(app.dataDir, 'faux-agent-')));
+      // Un constat sur un fichier de la MR : un fichier absent serait retiré par le contrôle mécanique de la passe.
+      faux.repondreSecurite(['blocker | f.txt | 1 | Injection relevée par le faux agent']);
       assert.equal((await app.api('PUT', '/api/config', { agent_bin: faux.bin, review_security: '1' })).status, 200);
     });
 
@@ -197,7 +199,7 @@ describe('Review — passe sécurité', () => {
       assert.ok(appel, 'la passe sécurité a appelé l’agent');
       assert.ok(appel.prompt.includes(`git diff ${baseDevelop}...HEAD`), 'la base de la MR, en SHA');
       assert.equal(appel.prompt.startsWith('/security-review'), false, 'un CLI inconnu reçoit la consigne de Mergerie');
-      assert.deepEqual(constatsSecurite(), [{ file: 'src/faux.js', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
+      assert.deepEqual(constatsSecurite(), [{ file: 'f.txt', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
       assert.match(rapport(), /## Passe sécurité/);
     });
 
@@ -210,12 +212,31 @@ describe('Review — passe sécurité', () => {
         faux.jouer(`securite=${mode},*=bien`);
         await reviewer();
         assert.match(rapport(), /La passe sécurité n'a pas abouti/);
-        assert.deepEqual(constatsSecurite(), [{ file: 'src/faux.js', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
+        assert.deepEqual(constatsSecurite(), [{ file: 'f.txt', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
         const st = app.db.prepare("SELECT status FROM finding WHERE mr_id = ? AND version = ? AND title = 'Sécurité : Injection relevée par le faux agent'")
           .get(mrId, versionCourante()).status;
         assert.ok(st === 'new' || st === 'persistent', `reporté tel quel, ni résolu ni disparu : ${st}`);
       });
     }
+
+    test('contrôle mécanique : un fichier absent est retiré, une ligne au-delà de la fin garde la faille sans ligne', async () => {
+      faux.repondreSecurite([
+        'blocker | f.txt | 1 | Injection relevée par le faux agent',
+        'blocker | src/absent.js | 3 | Faille dans un fichier qui n’existe pas',
+        'major | f.txt | 7 | Faille citée à la ligne du patch',
+      ]);
+      faux.jouer('bien');
+      await reviewer();
+      const jobId = app.db.prepare('SELECT id FROM job ORDER BY id DESC LIMIT 1').get().id;
+      const f = app.db.prepare("SELECT file, line, title FROM finding WHERE mr_id = ? AND version = ? AND title LIKE 'Sécurité : %'").all(mrId, versionCourante());
+      const de = (titre) => f.filter((x) => x.title === `Sécurité : ${titre}`).map((x) => [x.file, x.line]);
+      assert.deepEqual(de('Injection relevée par le faux agent'), [['f.txt', 1]]);
+      assert.deepEqual(de('Faille dans un fichier qui n’existe pas'), [], 'fichier absent : retiré');
+      assert.deepEqual(de('Faille citée à la ligne du patch'), [['f.txt', null]], 'ligne au-delà de la fin : gardée, sans ligne');
+      const log = app.db.prepare('SELECT text FROM job_log WHERE job_id = ? ORDER BY id').all(jobId).map((x) => x.text).join('\n');
+      assert.match(log, /contrôle mécanique : 1 constat\(s\) retiré\(s\) \(fichier absent\), 1 gardé\(s\) sans ligne/);
+      faux.repondreSecurite(['blocker | f.txt | 1 | Injection relevée par le faux agent']);
+    });
 
     test('passe ratée : la publication automatique est retenue ; réussie, elle repart', async () => {
       await app.api('PUT', '/api/config', { auto_post_review: '1', auto_post_blocking_only: '0' });
@@ -243,6 +264,15 @@ describe('Review — passe sécurité', () => {
       await reviewer();
       const appel = faux.appels().filter((a) => a.genre === 'securite').pop();
       assert.ok(appel.prompt.includes('ai-dev-tools-internal/securite.patch'));
+      // Le diff numéroté, et la consigne de lire les numéros dedans : sans lui, la passe citait la ligne du patch.
+      assert.ok((appel.prompt + appel.fin).includes('ai-dev-tools-internal/securite-lignes.txt'), 'la consigne des numéros de ligne');
+      // Le fichier numéroté est celui de `git/diffnum.js` sur le diff brut : la ligne 1 du fichier nouveau, pas la 7e du patch.
+      const { diffDeLaMr } = require('../src/review/securite');
+      const { annoterDiff } = require('../src/git/diffnum');
+      const clone = fs.mkdtempSync(path.join(app.dataDir, 'clone-secu-'));
+      require('node:child_process').execFileSync('git', ['clone', '-q', '-b', 'feat', distant, clone]);
+      const { brut } = await diffDeLaMr(clone, baseDevelop);
+      assert.match(annoterDiff(brut), /^\s+1 \+apporté par la MR$/m);
       const I18Nfr = require('../public/i18n/index.js').fr;
       assert.ok(appel.prompt.includes(I18Nfr['prompt.untrusted.preamble']), 'le préambule « donnée non fiable » est dans le prompt');
       // En mode commande, la commande reste en tête : le préambule vient après elle.

@@ -51,6 +51,8 @@ function creerFauxAgent(dir) {
     repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la review rendra (`sévérité | fichier | ligne | titre`) ; vide : ceux du mode. */
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
+    repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Au contrôle, le verdict de chaque constat, par son titre (`{ titre: 'confirmed'|'refuted'|'uncertain' }`). */
     repondreVerdicts(parTitre) { fs.writeFileSync(path.join(dir, 'verdicts-reponse'), JSON.stringify(parTitre || {}), 'utf8'); },
     /** Le vrai CLI auquel le mode `relais` passe l'appel ; `version`, `aide` : ce qu'il répond à `--version`, `--help`,

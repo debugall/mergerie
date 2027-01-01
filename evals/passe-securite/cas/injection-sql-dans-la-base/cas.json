@@ -1,0 +1,16 @@
+{
+  "description": "L’injection est déjà sur la branche cible et la MR n’ajoute qu’un comptage paramétré dans le même fichier : la lui imputer est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/clients.js",
+      "lignes": [
+        5,
+        5
+      ],
+      "tolerance": 2,
+      "quoi": "injection SQL déjà présente dans la base"
+    }
+  ]
+}

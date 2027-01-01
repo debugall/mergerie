@@ -6,6 +6,7 @@ const EVALUATIONS = {
   revue: () => require('./revue/commande'),
   'relecture-constats': () => require('./relecture-constats/commande'),
   'controle-constats': () => require('./controle-constats/commande'),
+  'passe-securite': () => require('./passe-securite/commande'),
 };
 
 async function principal(argv) {

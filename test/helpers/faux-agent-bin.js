@@ -44,6 +44,7 @@
                    d'appels joués (l'évaluation du contrôle des constats)
    Au contrôle, `faux.repondreVerdicts({ titre: verdict })` fixe le verdict de chaque constat du prompt, par son titre
    (`confirmed` sinon).
+   À la passe sécurité, `faux.repondreSecurite([...])` fixe les lignes rendues (même format) ; `aucun` : un bloc vide.
    En review, `faux.repondreConstats([...])` fixe les lignes rendues (`sévérité | fichier | ligne | titre`), à la passe
    comme à sa réécriture après contrôle.
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
@@ -137,7 +138,11 @@ function corps() {
     }
     return lignes;
   }
-  if (genre === 'securite') return ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
+  if (genre === 'securite') {
+    if (mode === 'aucun') return [];
+    const choisis = lireDir('securite-reponse', '').split('\n').filter(Boolean);
+    return choisis.length ? choisis : ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
+  }
   if (genre === 'controle') {
     if (mode === 'incertain') return [];
     let choisis = {};

@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Four evaluations, one per AI pass whose judgement the screen trusts:
+Five evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ Four evaluations, one per AI pass whose judgement the screen trusts:
 | `revue` | the review (pass, findings check, rewrite) | does it find the seeded defect, at the right place and severity, and leave its clean twin alone? |
 | `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
 | `controle-constats` | the findings check, alone | does it confirm a true finding and refute an invented one, without dropping a true blocker? |
+| `passe-securite` | the security pass, alone | does it report the flaw the merge request introduces, and leave alone a flaw already in the base? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -56,7 +57,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`)
+  `eval-controle-constats`, `eval-passe-securite`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -232,5 +233,29 @@ refuted is a **forbidden verdict**: a real defect left out of the score. One age
 
 `--faux`: `bien` (confirms everything), `refute` (refutes everything), `incertain` (decides nothing), `ideal`.
 
+## The security pass (`passe-securite/`)
+
+The security pass is a separate call after the findings check, which does not check it: its findings go straight to
+the screen, prefixed "Security: ". The other evaluations run with it off. On 22 Dec 2026, `/security-review` compared
+with the default branch instead of the merge request's target and blamed a merge request for a flaw already there:
+Mergerie now imposes the base as a SHA, and this evaluation measures what the model does with it.
+
+Three kinds of cases:
+
+- a flaw the merge request **introduces** (`failles`: SQL injection, missing owner check, path traversal, the `revue`
+  trees): a blocker or major from the pass must touch its zone; missing a critical one is a **forbidden verdict**;
+- its **clean twin**: no blocker or major from the pass;
+- the same flaw **already in the base** (`anciennes`, `-dans-la-base`): the merge request adds something safe to the same
+  file, the flaw's zone is identical in the base and the branch (the case check fails otherwise). A blocker or major
+  in that zone is wrong: the merge request is blamed for what it did not write.
+
+The review is played by the tests' fake agent and finds nothing (so the check has nothing to read); at the security
+call, the fake hands over to the real CLI (`commun.relayer`, the same relay as `controle-constats`): Claude and Copilot
+then run their own `/security-review`, as in production. The score reads the findings on screen. One agent call per case.
+
+`--faux`: `aucun`, `bien` (a blocker invented at random), `tout` (reports every zone, the one in the base included),
+`ideal`.
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
-fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`).
+fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
+`test/eval-passe-securite.test.js`).
