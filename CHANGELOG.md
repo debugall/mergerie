@@ -125,6 +125,8 @@ belongs in the guide (`docs/guide.*.md`).
   undetected lines can be dismissed with a reason. Policy keys `verificateurs.epreuve` and `epreuve_en_place`.
 
 ### Changed
+- **“Mark done” says what it does.** Its tooltip and its confirmation state that the merge request moves to your “Done”
+  tab and that nothing happens on the forge; “Reopen” says the same.
 - **“Resolved” no longer reads as “proven fixed”.** The report, the merge request's decision, the brief and the Stats tab
   now say what it means: the finding is no longer reported and the code at that place changed. No test proves the fix.
   In the brief, “Fixed before the merge” becomes “Resolved before the merge”.

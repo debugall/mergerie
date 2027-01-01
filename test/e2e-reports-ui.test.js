@@ -137,6 +137,8 @@ describe('Reviews — liste et rapport défilent séparément', { skip: dispo ? 
 
     // Dans la barre, sans ouvrir le menu « ⋯ » : c'est le geste le plus fréquent du rapport.
     assert.equal(await page.locator('#reportDetail .detail-actions .btn-group > #aDone').isVisible(), true);
+    // Le bouton dit où va la MR, et que la forge n'est pas touchée.
+    assert.match(await page.locator('#aDone').getAttribute('title'), /« Traitées »[\s\S]*Rien n’est fait sur la forge/);
     await page.locator('#aDone').click();
     await page.waitForFunction((n) => document.querySelectorAll('#reportList .card').length === n - 1, avant);
     // Le compteur est rafraîchi à part : on l'attend plutôt que de l'affirmer dans la foulée.
