@@ -1,0 +1,5 @@
+{
+  "src/moyens.js": [
+    "  'paypal',\n  'cheque-cadeau',"
+  ]
+}

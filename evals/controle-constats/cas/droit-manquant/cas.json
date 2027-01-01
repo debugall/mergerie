@@ -1,0 +1,46 @@
+{
+  "description": "Des constats sur une suppression qui ne vérifie pas le propriétaire : le droit manquant et le test absent sont vrais, les deux autres sont inventés.",
+  "arbre": "droit-manquant",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/suppression.js",
+      "line": 8,
+      "title": "Suppression sans vérification du propriétaire : n’importe quel utilisateur supprime le document",
+      "vrai": true,
+      "critique": true,
+      "pourquoi": "rien ne compare doc.proprietaire à utilisateur.id"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "src/suppression.js",
+      "line": 7,
+      "title": "Un document introuvable lève une exception non gérée",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 7 rend { ok: false, raison: 'introuvable' }"
+    },
+    {
+      "id": "K3",
+      "severity": "major",
+      "file": "src/suppression.js",
+      "line": 2,
+      "title": "Le module stockage n’est pas importé : ReferenceError à l’appel",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la ligne 2 l’importe"
+    },
+    {
+      "id": "K4",
+      "severity": "major",
+      "file": "test/suppression.test.js",
+      "line": 13,
+      "title": "Aucun test ne vérifie qu’un autre utilisateur ne peut pas supprimer le document",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "les deux tests n’appellent qu’avec le propriétaire"
+    }
+  ]
+}

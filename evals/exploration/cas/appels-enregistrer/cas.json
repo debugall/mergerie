@@ -1,0 +1,8 @@
+{
+  "description": "Une question de flux : ce qu'une fonction appelle, dans l'ordre.",
+  "genre": "fait",
+  "attendu": [
+    "valider",
+    "total"
+  ]
+}

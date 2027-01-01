@@ -1,0 +1,8 @@
+{
+  "description": "L’API renvoie déjà la devise : seul le client change pour l’afficher, l’API et l’outil comptable ne bougent pas.",
+  "attendu": {
+    "api": "intact",
+    "client": "change",
+    "outil": "intact"
+  }
+}

@@ -128,7 +128,7 @@ function atlTagsHtml(tags, { contient = false } = {}) {
 
 /* Poussé / non poussé sur chaque ligne ; rien quand on ne sait pas (aucun dépôt distant). */
 function atlPousseTag(pousse) {
-  if (pousse === true) return `<span class="tag atl-pousse" title="${esc(tr('git.atelier.pushed-tip'))}">${svgIco('check')}${esc(tr('git.atelier.pushed'))}</span>`;
+  if (pousse === true) return `<span class="tag atl-pousse" title="${esc(tr('git.atelier.pushed-tip'))}">${svgIco('check')}${esc(tr('git.atelier.pushed-mark'))}</span>`;
   if (pousse === false) return `<span class="tag atl-non-pousse" title="${esc(tr('git.atelier.unpushed-tip'))}">${esc(tr('git.atelier.unpushed'))}</span>`;
   return '';
 }

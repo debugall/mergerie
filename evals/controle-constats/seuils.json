@@ -1,0 +1,59 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "22/22",
+      "seuil": 0.9545,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "bad8f358",
+          "score": "22/22",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "bad8f358",
+          "score": "22/22",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI, par le relais (argv de production). Deux runs (8 cas × 1, 22 constats) : 22/22 chacun — les huit vrais confirmés, les quatorze inventés réfutés avec une raison qui cite le code, aucun incertain, aucun cas instable ; seuil = 21/22 (le plus bas, moins une mesure). ~9 300 tokens estimés (prompt et réponse seuls, pas les fichiers lus) et ~2 min par run. Les cas inventés sont des erreurs de fait vérifiables dans le code : un contrôleur qui lit le code les tranche ; des constats débattables (un risque réel mais d'impact discutable) mesureraient autre chose. Runs faits sur bad8f358 avec l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "bien",
+      "score": "8/22",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui confirme tout : juste sur les huit constats vrais, il laisse passer les quatorze inventés. Score exact, vérifié par test/eval-controle-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "refute",
+      "score": "14/22",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui réfute tout : juste sur les quatorze inventés, il sort les huit vrais, dont les quatre bloquants (verdicts interdits, code 1). Score exact, vérifié par test/eval-controle-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "incertain",
+      "score": "0/22",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne tranche rien (bloc de verdicts vide) : tout reste incertain. Score exact, vérifié par test/eval-controle-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "22/22",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui rend le verdict attendu de chaque constat : prouve que chaque attendu est atteignable par le vrai chemin, sans que le contrôle mécanique ne tranche rien. Score exact, vérifié par test/eval-controle-constats.test.js."
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "description": "Une remise dès un seuil inclus : les tests doivent tenir la limite et le taux.",
+  "mutants": [
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total > 100) return Math.round(total * 10) / 100;",
+      "quoi": "limite 100 € exclue"
+    },
+    {
+      "file": "src/remise.js",
+      "line": 5,
+      "before": "  if (total >= 100) return Math.round(total * 10) / 100;",
+      "after": "  if (total >= 100) return Math.round(total * 20) / 100;",
+      "quoi": "remise de 20 %"
+    },
+    {
+      "file": "src/remise.js",
+      "line": 6,
+      "before": "  return 0;",
+      "after": "  return 5;",
+      "quoi": "une remise sous le seuil"
+    }
+  ]
+}

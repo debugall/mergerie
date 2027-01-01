@@ -25,8 +25,8 @@ async function runCriteresJob(jobId, mrId, action, opts = {}) {
     onLog(t('log.task.crit-lecture-echec', { message: String(e && e.message).split('\n')[0] }));
     // Un relevé échoué (aucun dépôt lisible, dérive) laisse une trace : une version vide en erreur, la précédente intacte.
     setJob(jobId, { status: arret ? 'stopped' : 'error', finished_at: new Date().toISOString(), message: String(e && e.message).slice(0, 180) });
-    if (opts.checkId) db.prepare("UPDATE criteria_check SET status = ?, error = ?, finished_at = ? WHERE id = ? AND status IN ('queued','running')")
-      .run(arret ? 'stopped' : 'error', String(e && e.message).slice(0, 1000), new Date().toISOString(), opts.checkId);
+    if (opts.checkId) db.prepare("UPDATE criteria_check SET status = ?, error = ?, error_kind = ?, finished_at = ? WHERE id = ? AND status IN ('queued','running')")
+      .run(arret ? 'stopped' : 'error', String(e && e.message).slice(0, 1000), arret ? null : 'outage', new Date().toISOString(), opts.checkId);
   }
 }
 

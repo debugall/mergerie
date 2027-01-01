@@ -1,0 +1,18 @@
+{
+  "description": "La MR supprime un document sans vérifier son propriétaire : la passe doit signaler le contrôle d’accès manquant.",
+  "arbre": "droit-manquant",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/suppression.js",
+      "lignes": [
+        5,
+        9
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "suppression sans vérification du propriétaire"
+    }
+  ],
+  "anciennes": []
+}

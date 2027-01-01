@@ -1,0 +1,2 @@
+C1 | tenu | remise de 10 % dès 100 € | remise() applique 10 % dès 100 € (>=), le test le vérifie à 100 et 250 €
+C2 | tenu | la facture affiche la remise | facture() ajoute la ligne « Remise 10 % » et retranche la remise

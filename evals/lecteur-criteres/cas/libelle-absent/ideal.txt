@@ -1,0 +1,1 @@
+C1 | non tenu | - | la facture écrit « Réduction », pas « Remise 10 % »

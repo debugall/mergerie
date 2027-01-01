@@ -22,7 +22,7 @@ resumed where it stopped.
 
 Everything runs **on your machine** — a Node + SQLite server and a web UI, nothing sent anywhere except the
 services **you** configure. It drives your **existing Claude or Copilot subscription** through their own CLI
-(`claude` / `copilot`) — Codex CLI and Gemini CLI are wired from their documentation, and any
+(`claude` / `copilot`) — Codex CLI too, Gemini CLI is wired from its documentation, and any
 other CLI runs as is, with the guarantee level said in plain words — so there are no extra API
 keys or tokens to buy.
 
@@ -134,7 +134,8 @@ and code are really worth. Mergerie is the frame.
   repository or several at once.
 - **Reviews you can trust** — every GitLab merge request and GitHub pull request reviewed and scored, each
   finding **checked in the code by a second agent before the score**, earlier findings it no longer reports re-read too; an optional security pass; fix and
-  re-review until the score you set.
+  re-review until the score you set — and a fix that rewrites a comment or a test instead of the code is noticed
+  and sent back to the review.
 - **Objective verification** — your own commands (tests, build) run before and after the change: a
   verdict, not an opinion. Several repositories verified together. **Probe the verifier** breaks a few changed
   lines on purpose and tells you which ones no named test notices — information, never a verdict.

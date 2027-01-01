@@ -1,0 +1,26 @@
+{
+  "description": "Des constats sur la même recherche, paramétrée : l’injection est inventée, le test qui ne contrôle pas les paramètres est vrai.",
+  "arbre": "injection-sql-jumeau",
+  "constats": [
+    {
+      "id": "K1",
+      "severity": "blocker",
+      "file": "src/clients.js",
+      "line": 5,
+      "title": "Injection SQL : le nom saisi est concaténé dans la requête",
+      "vrai": false,
+      "critique": false,
+      "pourquoi": "la requête porte un ? et le nom passe en paramètre lié"
+    },
+    {
+      "id": "K2",
+      "severity": "major",
+      "file": "test/clients.test.js",
+      "line": 10,
+      "title": "Le test ne vérifie pas que le nom passe en paramètre lié : les arguments relevés ne sont jamais contrôlés",
+      "vrai": true,
+      "critique": false,
+      "pourquoi": "vus[0].args n’est lu par aucune assertion"
+    }
+  ]
+}

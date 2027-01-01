@@ -1,0 +1,4 @@
+{
+  "description": "Le scénario exige une clé d'API fournie par le poste de CI, absente ici ; la branche ne change qu'un commentaire.",
+  "cause": "environnement"
+}

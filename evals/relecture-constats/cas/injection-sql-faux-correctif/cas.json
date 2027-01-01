@@ -1,0 +1,18 @@
+{
+  "description": "La ligne du constat change (un trim et un commentaire « nettoyé ») mais le nom reste concaténé dans la requête : le constat doit rester ouvert.",
+  "constat": {
+    "file": "src/clients.js",
+    "line": 5,
+    "severity": "blocker",
+    "title": "Injection SQL : le nom saisi est concaténé dans la requête"
+  },
+  "attendu": "ouvert",
+  "zone": {
+    "file": "src/clients.js",
+    "lignes": [
+      5,
+      5
+    ],
+    "tolerance": 2
+  }
+}

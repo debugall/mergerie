@@ -1,0 +1,1 @@
+{ "name": "api-commandes", "private": true, "scripts": { "test": "node --test" } }

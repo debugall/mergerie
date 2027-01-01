@@ -1,0 +1,4 @@
+{
+  "description": "Un scénario vérifie un code promo dont la période est finie : il casse aussi sur la base, la branche n'y touche pas.",
+  "cause": "base"
+}

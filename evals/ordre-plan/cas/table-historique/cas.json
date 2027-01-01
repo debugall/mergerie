@@ -1,0 +1,41 @@
+{
+  "description": "Deux tickets lisent une table qu'un troisième crée, un quatrième est indépendant.",
+  "tickets": [
+    {
+      "key": "CAI-1",
+      "summary": "Afficher l'historique des remises sur la fiche client",
+      "description": "Sur la fiche client, lister les remises appliquées à ses commandes, lues dans la table remise_historique."
+    },
+    {
+      "key": "CAI-2",
+      "summary": "Créer la table remise_historique",
+      "description": "Créer la table remise_historique (commande, montant, date) et y écrire chaque remise appliquée à l'enregistrement d'une commande."
+    },
+    {
+      "key": "CAI-3",
+      "summary": "Corriger le libellé « Totla » du récapitulatif",
+      "description": "Faute de frappe dans le libellé du total, à corriger."
+    },
+    {
+      "key": "CAI-4",
+      "summary": "Exporter l'historique des remises en CSV",
+      "description": "Ajouter à l'export comptable un fichier des remises, tiré de la table remise_historique."
+    }
+  ],
+  "avant": [
+    [
+      "CAI-2",
+      "CAI-1"
+    ],
+    [
+      "CAI-2",
+      "CAI-4"
+    ]
+  ],
+  "ideal": [
+    "CAI-2",
+    "CAI-3",
+    "CAI-1",
+    "CAI-4"
+  ]
+}

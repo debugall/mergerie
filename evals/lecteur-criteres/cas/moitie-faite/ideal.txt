@@ -1,0 +1,2 @@
+C1 | non tenu | - | facture() calcule la remise mais aPayer vaut le total : rien n’est retranché
+C2 | tenu | la facture affiche la remise | la ligne « Remise 10 % » est ajoutée au texte

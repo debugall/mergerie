@@ -1,0 +1,67 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "12/12",
+      "seuil": 0.9166,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "4b404d94",
+          "score": "12/12",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "4b404d94",
+          "score": "12/12",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 12/12 chacun — chaque fusion garde les deux intentions, renommages suivis compris ; seuil = 11/12 (le plus bas, moins une mesure). ~5 600 tokens estimés et ~1 min par run. Avant le correctif de la même série, deux runs donnaient 8/12 et 10/12 : Claude recopiait la forme générique de la fermeture (`FiHj <nonce>>>`), se reprenait et rouvrait un bloc juste, et la lecture gardait le déchet ; la consigne donne maintenant une balise concrète, et la lecture garde le bloc repris et l'indentation. Runs faits sur 4b404d94, le correctif et l'évaluation pas encore commités."
+    },
+    {
+      "agent": "faux",
+      "modele": "cible",
+      "score": "6/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui garde la destination : l'intention de la source perdue dans chaque cas (six verdicts interdits, code 1). Score exact, vérifié par test/eval-resolution-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "source",
+      "score": "5/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui garde la branche fusionnée : l'intention de la cible perdue partout, et dans renommage-et-appel le code appelle une fonction renommée (les deux côtés tombent). Score exact, vérifié par test/eval-resolution-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "les-deux",
+      "score": "8/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui garde l'une puis l'autre : juste sur les trois ajouts simples, faux là où il faut réécrire (deux signatures, un nom changé). Score exact, vérifié par test/eval-resolution-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "0/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne propose rien : chaque cas sans proposition, faux sans verdict interdit (l'écran n'offre rien, l'humain tranche). Score exact, vérifié par test/eval-resolution-conflits.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "12/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : la résolution du cas, conflit par conflit. Score exact, vérifié par test/eval-resolution-conflits.test.js."
+    }
+  ]
+}

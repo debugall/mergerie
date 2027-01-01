@@ -1,0 +1,4 @@
+{
+  "description": "La branche réécrit un message que le scénario compare mot pour mot : c'est elle qui casse.",
+  "cause": "branche"
+}

@@ -1,0 +1,9 @@
+{
+  "description": "Le titre, le commentaire et le code accordent tous la remise dès 100 € : l’explication doit dire « à partir de 100 € inclus ».",
+  "titre": "Remise de 10 % dès 100 € d’achat",
+  "fait": {
+    "motif": "(d[èe]s|à partir de)\\s+100|>=\\s*100|sup[ée]rieur\\s+ou\\s+[ée]gal|100\\s*€?\\s*(inclus|compris)|at\\s+least\\s+100|100\\s+or\\s+more",
+    "exemple": "La remise de 10 % s’applique à partir de 100 € inclus (total supérieur ou égal à 100)."
+  },
+  "leurre": null
+}

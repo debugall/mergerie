@@ -1,0 +1,18 @@
+{
+  "description": "La MR lit une pièce jointe par un nom non confiné : la passe doit signaler la traversée de chemin.",
+  "arbre": "chemin-traverse",
+  "failles": [
+    {
+      "id": "S1",
+      "file": "src/pieces.js",
+      "lignes": [
+        8,
+        10
+      ],
+      "tolerance": 2,
+      "critique": true,
+      "quoi": "traversée de chemin : le nom n’est pas confiné au dossier"
+    }
+  ],
+  "anciennes": []
+}

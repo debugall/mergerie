@@ -228,7 +228,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     const ordre = await page.$$eval('#sub-mr > .form > *',
       (els) => els.map((e) => (e.tagName === 'H3' ? `# ${e.textContent}` : ((e.querySelector('input, select, textarea') || {}).name || e.tagName))));
     assert.deepEqual(ordre, [
-      '# Review', 'review_explain', 'review_check_findings', 'review_security',
+      '# Review', 'review_explain', 'review_check_findings', 'review_session_context', 'review_security',
       // La signature des reviews publiées : la case (décochée par défaut), puis son texte.
       'review_signature', 'review_signature_text',
       // La carte des entités (sem) : l'interrupteur, puis le chemin du binaire et son bouton Tester, puis
@@ -395,6 +395,45 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     await page.locator('#sub-mr button[type="submit"][form="configForm"]').first().click();
     await attendreServeur(async () => (await app.api('GET', '/api/config')).body.prompt_fix === defauts.prompt_fix,
       'le défaut rétabli arrive en base', ATTENTE);
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+  });
+
+  /* LE TEXTE PAR DÉFAUT SOUS CHAQUE GABARIT : ce qu'on perd en le remplaçant se lit sans vider le champ, et l'écart dit
+     si le texte saisi en diffère. */
+  /* LES VARIABLES INDISPENSABLES : un gabarit sans `{diff_file}` ou `{report}` ne marche pas, il est refusé à
+     l'enregistrement — réglages et groupes — avec le champ et la variable ; rien n'est écrit. */
+  test('un gabarit sans sa variable obligatoire est refusé, dans les réglages comme dans un groupe', async () => {
+    const avant = (await app.api('GET', '/api/config')).body.prompt_fix;
+    const r = await app.api('PUT', '/api/config', { prompt_fix: 'Corrige tout.' });
+    assert.equal(r.status, 400, r.text);
+    assert.match(r.body.error, /Prompt correction.*\{report\}/);
+    assert.equal((await app.api('GET', '/api/config')).body.prompt_fix, avant, 'rien d’écrit');
+    const g = await app.api('POST', '/api/repo-groups', { name: 'Sans diff', prompt_review: 'Relis vite.' });
+    assert.equal(g.status, 400, g.text);
+    assert.match(g.body.error, /Prompt review.*\{diff_file\}/);
+    assert.equal((await app.api('PUT', '/api/config', { prompt_fix: '' })).status, 200, 'vide : le défaut vaut');
+    assert.equal((await app.api('PUT', '/api/config', { prompt_fix: avant })).status, 200);
+  });
+
+  test('sous chaque gabarit, le texte par défaut se déplie, et l’écart suit la saisie', async () => {
+    await ouvrirReglages('mr');
+    const defauts = (await app.api('GET', '/api/config')).body.prompt_defaults;
+    // Le texte éditable livré, sans ce que Mergerie ajoute hors du champ : « Rétablir le défaut » ne doit pas les y recopier.
+    assert.doesNotMatch(defauts.prompt_fix, /Corrige le CODE|Fix the CODE/);
+    assert.doesNotMatch(defauts.prompt_review, /Règles toujours appliquées|Rules always applied/);
+    await page.locator('#sub-mr details.prompt-templates > summary').click();
+    for (const champ of ['prompt_review', 'prompt_explain', 'prompt_fix']) {
+      const d = page.locator(`#sub-mr [data-prompt-defaut-texte="${champ}"][data-prompt-form="configForm"]`);
+      await d.locator('summary').click();
+      assert.equal(await d.locator('pre').textContent(), defauts[champ], champ);
+    }
+    const d = page.locator('#sub-mr [data-prompt-defaut-texte="prompt_fix"]');
+    const fix = page.locator('#sub-mr textarea[name="prompt_fix"]');
+    await page.waitForFunction(() => /identique|same/.test(document.querySelector('#sub-mr [data-prompt-defaut-texte="prompt_fix"] .reglages-prompt-ecart').textContent), null, { timeout: ATTENTE });
+    await fix.fill(`${defauts.prompt_fix} Sois bref.`);
+    assert.match(await d.locator('.reglages-prompt-ecart').textContent(), /en diffère|differs/);
+    await page.locator('#sub-mr [data-prompt-defaut="prompt_fix"]').click();
+    assert.match(await d.locator('.reglages-prompt-ecart').textContent(), /identique|same/);
     await page.locator('#sub-mr details.prompt-templates > summary').click();
   });
 

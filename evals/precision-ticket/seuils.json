@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/9",
+      "seuil": 0.888,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "3610f3f2",
+          "score": "9/9",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (3 cas × 1) : 9/9, puis 8/9 noté d'abord — le second disait « la devise n'est indiquée nulle part » et « toujours le format français, 12,50 € », que le motif du fait `en-dur` ne reconnaissait pas ; motif élargi, les deux runs renotés sur leur texte enregistré : 9/9 et 9/9. Seuil = 8/9 (le plus bas, moins une mesure). ~3 900 tokens estimés et ~1 min 25 s d'analyse par run. Runs faits sur 3610f3f2 avec le banc pas encore commité."
+    },
+    {
+      "agent": "faux",
+      "modele": "ticket",
+      "score": "0/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui reformule le ticket : aucun fait du code, aucun fichier. Score exact, vérifié par test/eval-precision-ticket.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "partiel",
+      "score": "3/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui nomme seulement le fichier à toucher : ce que le code établit n'est pas dit. Score exact, vérifié par test/eval-precision-ticket.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit l'exemple de chaque fait dans le bloc SPEC : prouve que chaque fait est atteignable par le vrai chemin. Score exact, vérifié par test/eval-precision-ticket.test.js."
+    }
+  ]
+}

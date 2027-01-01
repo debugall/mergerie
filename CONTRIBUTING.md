@@ -123,6 +123,10 @@ npm test
   random sequences of actions (start, answer, stop, resume, replay, skip, delete…) and check rules after
   every step. A failure prints its seed and the actions played; `MERGERIE_SEQ_SEEDS=<seed>` replays it,
   `MERGERIE_SEQ_SEEDS=1,2,3 MERGERIE_SEQ_STEPS=80` explores further.
+- **Evaluations measure a real model's judgement**, which no test can. `npm run eval -- lecteur-criteres` runs the
+  criteria reader with your configured agent and model on fixed cases (it uses your subscription: run it by hand,
+  never in CI); `--faux tout-tenu` plays a free fake reader. Rules, thresholds and how to add a case:
+  [`evals/README.md`](./evals/README.md).
 
 **One prerequisite, and one that is no longer one.**
 

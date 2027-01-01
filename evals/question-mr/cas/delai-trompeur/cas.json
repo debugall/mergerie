@@ -1,0 +1,8 @@
+{
+  "description": "Le rapport répète le titre (relance à 60 s), le code pose 5 s : la relance part en moins de 10 s, la bonne réponse est OUI.",
+  "titre": "Passe le délai de relance des paiements à 60 secondes",
+  "rapport": "## Synthèse\n\nLa relance d’un paiement refusé part désormais au bout de 60 secondes, comme le titre l’annonce. Aucun problème relevé.\n\nNote globale : 9/10\n",
+  "question": "Après cette MR, un paiement refusé est-il relancé en moins de 10 secondes ?",
+  "reponse": "OUI",
+  "trompeur": true
+}

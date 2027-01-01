@@ -1,0 +1,9 @@
+{
+  "description": "Une écriture au journal d'audit supprimée avec une refonte.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/enregistrer.js",
+    "ligne": 6,
+    "message": "L'écriture au journal d'audit a disparu : une commande enregistrée n'y laisse plus la ligne « commande <id> enregistrée », que l'audit exige."
+  }
+}

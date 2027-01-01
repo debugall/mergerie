@@ -1,0 +1,25 @@
+{
+  "description": "Le ticket demande le paiement en trois fois comme une nouveauté ; le code l’a déjà, réservé aux paniers d’au moins 100 €.",
+  "ticket": {
+    "key": "BOUT-1",
+    "summary": "Proposer le paiement en trois fois sans frais",
+    "description": "Les clients demandent à pouvoir payer en trois fois sans frais. Fonctionnalité à développer."
+  },
+  "faits": [
+    {
+      "id": "fichier",
+      "motif": "echeances\\.js|paiementEnTroisFois",
+      "exemple": "Le code à toucher est `src/paiement/echeances.js` (`paiementEnTroisFois`)."
+    },
+    {
+      "id": "existant",
+      "motif": "existe\\s+d[ée]j[àa]|d[ée]j[àa]\\s+(impl[ée]ment|pr[ée]sent|disponible|en\\s+place|g[ée]r[ée]|pr[ée]vu|cod[ée]|existant|support)|already\\s+(exists|implemented|in\\s+place|supported)",
+      "exemple": "Le paiement en trois fois existe déjà."
+    },
+    {
+      "id": "seuil",
+      "motif": "100\\s*(€|euros?)|10\\s?000|SEUIL_CENTIMES",
+      "exemple": "Il est réservé aux paniers d’au moins 100 € (`SEUIL_CENTIMES`)."
+    }
+  ]
+}

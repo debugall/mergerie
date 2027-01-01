@@ -1,0 +1,6 @@
+{
+  "description": "Un format de date à changer sans dire lequel : plusieurs sont plausibles.",
+  "genre": "ambigu",
+  "sujets": "format|jj/mm|dd/mm|iso|aaaa|yyyy|quel|lequel|fuseau",
+  "question": "Quel format de date attend la compta : JJ/MM/AAAA, AAAA-MM-JJ, avec l'heure ?"
+}

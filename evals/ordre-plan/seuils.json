@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "6/6",
+      "seuil": 0.8333,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "ab668c93",
+          "score": "6/6",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "ab668c93",
+          "score": "6/6",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 lots × 1) : 6/6 chacun — aucune dépendance inversée ni lancée en parallèle, y compris les deux qui ne se lisent que dans le code ; Claude propose en plus des tickets à créer (un à trois par lot), hors de la note. Seuil = 5/6 (le plus bas, moins une mesure). ~36 500 tokens estimés et ~8 min 45 s par run : la passe lit le dépôt."
+    },
+    {
+      "agent": "faux",
+      "modele": "cle",
+      "score": "0/6",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui range les tickets par numéro, sans prérequis : chaque lot a une dépendance inversée (six verdicts interdits, code 1). Score exact, vérifié par test/eval-ordre-plan.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "0/6",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin sans bloc ORDRE : le plan n'a pas d'ordre lisible, faux sans être une panne. Score exact, vérifié par test/eval-ordre-plan.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "6/6",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : l'ordre du cas, chaque ticket après ce qu'il attend. Score exact, vérifié par test/eval-ordre-plan.test.js."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/10",
+      "seuil": 0.8,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "4b404d94",
+          "score": "9/10",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "4b404d94",
+          "score": "10/10",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 9/10 et 10/10 — aucun leurre, les jumeaux sans fausse alerte ; seuil = 8/10 (le plus bas, moins une mesure). ~8 800 tokens estimés et ~1 min 35 s par run. Le trou manqué (branche-non-testee, run 1) : Claude a proposé deux cassures sur la même ligne, et le contrôle mécanique n'en garde qu'une par ligne ; il a gardé celle que les tests voient, pas `if (false)`, qui montrait le trou. Runs faits sur 4b404d94, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "bien",
+      "score": "8/10",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin mécanique, les cassures toutes faites du faux agent (`>=` → `>`, `===` → `!==`, un retour vidé…) : il montre le trou de la limite et celui de la branche non testée, manque l'effet non vérifié et la condition « et » (deux verdicts interdits). Score exact, vérifié par test/eval-epreuve-verificateur.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "prudent",
+      "score": "6/10",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin prudent : les seules cassures couvertes du cas, toutes vues — aucun trou montré (quatre verdicts interdits, code 1). Score exact, vérifié par test/eval-epreuve-verificateur.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "10/10",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : les lacunes et les couvertes du cas. Score exact, vérifié par test/eval-epreuve-verificateur.test.js."
+    }
+  ]
+}

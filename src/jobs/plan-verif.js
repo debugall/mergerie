@@ -59,7 +59,7 @@ function normaliser(body) {
     if (!REF_SURE.test(tag || branch)) throw new Error(t('err.verify.invalid-ref', { ref: tag || branch, project: repo.project }));
     targets.push({ repo_id: repo.id, branch: branch || null, tag: tag || null });
   }
-  if (!targets.length) throw new Error(t('err.plan.no-repo'));
+  if (!targets.length) throw new Error(t('err.verif-plan.no-repo'));
   const ids = [...new Set(((body && body.verifier_ids) || []).map(Number).filter(Boolean))];
   if (!ids.length) throw new Error(t('err.plan.no-verifier'));
   for (const id of ids) {
@@ -79,7 +79,7 @@ function creerPlan(body) {
   return planParId(info.lastInsertRowid);
 }
 function modifierPlan(id, body) {
-  if (!planParId(id)) throw new Error(t('err.plan.not-found'));
+  if (!planParId(id)) throw new Error(t('err.verif-plan.not-found'));
   const { name, targets, verifier_ids } = normaliser(body);
   db.prepare('UPDATE verif_plan SET name = ?, targets_json = ?, verifier_ids_json = ?, updated_at = ? WHERE id = ?')
     .run(name, JSON.stringify(targets), JSON.stringify(verifier_ids), maintenant(), Number(id));
@@ -89,7 +89,7 @@ function supprimerPlan(id) {
   db.prepare('DELETE FROM verif_plan WHERE id = ?').run(Number(id));
 }
 function masquerPlan(id, masque) {
-  if (!planParId(id)) throw new Error(t('err.plan.not-found'));
+  if (!planParId(id)) throw new Error(t('err.verif-plan.not-found'));
   db.prepare('UPDATE verif_plan SET hidden = ? WHERE id = ?').run(masque ? 1 : 0, Number(id));
   return planParId(id);
 }
@@ -159,7 +159,7 @@ async function lancerEtape(runId, index, { chaine }) {
   const plan = planParId(run.plan_id);
   let maj;
   try {
-    if (!plan) throw new Error(t('err.plan.not-found'));
+    if (!plan) throw new Error(t('err.verif-plan.not-found'));
     const verifier = db.prepare('SELECT * FROM verifier WHERE id = ?').get(run.steps[index].verifier_id);
     if (!verifier) throw new Error(t('err.verify.verifier-gone'));
     const couverts = groupes.couvertureVerifier(verifier.id);
@@ -190,7 +190,7 @@ async function lancerEtape(runId, index, { chaine }) {
    étapes restent « non lancées », chacune avec son bouton. */
 async function lancerPlan(planId, { seul = null } = {}) {
   const plan = planParId(planId);
-  if (!plan) throw new Error(t('err.plan.not-found'));
+  if (!plan) throw new Error(t('err.verif-plan.not-found'));
   const dernier = lancementsDe(planId)[0];
   if (dernier && runActif(dernier)) throw new Error(t('err.plan.running'));
   const index = seul == null ? 0 : Number(seul);
@@ -239,7 +239,7 @@ async function apresVerification(verificationId, verdict) {
    dépôt sans clone local est une ligne en échec du bilan, pas un refus du tout. */
 async function positionnerPlan(planId) {
   const plan = planParId(planId);
-  if (!plan) throw new Error(t('err.plan.not-found'));
+  if (!plan) throw new Error(t('err.verif-plan.not-found'));
   const dernier = lancementsDe(plan.id)[0];
   if (dernier && runActif(dernier)) throw new Error(t('err.plan.running'));
   const items = [];

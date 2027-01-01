@@ -59,7 +59,7 @@ describe('backends : la détection', { skip }, () => {
   });
 });
 
-describe('backends : codex, gemini et le générique — argv d’après leur documentation', { skip }, () => {
+describe('backends : codex, gemini et le générique — argv d’après leur documentation (codex essayé depuis)', { skip }, () => {
   beforeEach(() => { pol.oublierBackend(); pol.oublierCapacites(); });
 
   test('codex : lecture = sandbox read-only, écriture = workspace-write + full-auto, mode large retiré', () => {

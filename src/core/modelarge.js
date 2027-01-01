@@ -32,7 +32,7 @@ function sansModeLarge(extra) {
    silence comme aujourd'hui. */
 
 /* Les options à valeur dont certaines valeurs élargissent, par CLI (vérifié contre `claude --help` ;
-   codex et gemini d'après leur documentation, comme leurs backends). */
+   codex et gemini d'après leur documentation). */
 const VALEURS_LARGES = {
   '--permission-mode': ['bypassPermissions', 'auto'],
   '--sandbox': ['danger-full-access'],

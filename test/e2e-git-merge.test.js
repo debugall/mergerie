@@ -249,6 +249,26 @@ describe('Git · Merge de branche à branche', () => {
 
   /* UNE PROPOSITION MANQUANTE (jamais demandée, ou l'agent a ignoré ce conflit précis) retombe
      sur « ours » — le repli le moins surprenant, jamais une erreur serveur. */
+  /* CE QU'UN VRAI AGENT ÉCRIT (mesuré par `evals/resolution-conflits`) : il recopie la forme générique de la fermeture
+     (`FiHj <nonce>>>`), se reprend et rouvre un bloc juste. Lire de la première ouverture à la première fermeture
+     exacte mettait le déchet dans le fichier ; l'indentation de la première ligne partait avec un `trim`. */
+  test('une proposition reprise après une fermeture mal recopiée : seul le bloc repris compte, indentation gardée', () => {
+    const { lireBloc } = require('../src/session/mergeai'); // eslint-disable-line global-require
+    const n = 'a1b2c3d4e5f6';
+    const repris = `<<<F1H1 ${n}\n  'paypal',\nFiHj ${n}>>>\n\nCorrection, le bloc juste :\n\n<<<F1H1 ${n}\n  'paypal',\n  'cheque',\nF1H1 ${n}>>>`;
+    assert.equal(lireBloc(repris, 'F1H1', n), "  'paypal',\n  'cheque',");
+    assert.equal(lireBloc(`<<<F1H1 ${n}\n    if x:\n        y()\nFiHj ${n}>>>`, 'F1H1', n), '    if x:\n        y()', 'une fermeture mal nommée ferme aussi');
+    assert.equal(lireBloc(`<<<F1H1 ${n}\n\n  a\n\nF1H1 ${n}>>>`, 'F1H1', n), '  a', 'les lignes vides autour sautent');
+    assert.equal(lireBloc(`<<<F1H1 autre\nx\nF1H1 autre>>>`, 'F1H1', n), null, 'un autre nonce ne compte pas');
+    assert.equal(lireBloc(`<<<F1H1 ${n}\nx`, 'F1H1', n), null, 'jamais refermé');
+    assert.equal(lireBloc(`<<<F1H10 ${n}\nx\nF1H10 ${n}>>>`, 'F1H1', n), null, 'F1H10 n’est pas F1H1');
+    // Laissé ouvert, le bloc n'avale pas le suivant : son ouverture, sa raison et le nonce n'entrent pas dans la résolution.
+    const ouvert = `<<<F1H1 ${n}\nconst a = 1;\n<<<R1H1 ${n}\nparce que\nR1H1 ${n}>>>\n`;
+    assert.equal(lireBloc(ouvert, 'F1H1', n), null, 'un bloc non fermé suivi de sa raison est illisible');
+    assert.equal(lireBloc(ouvert, 'R1H1', n), 'parce que', 'le bloc suivant, lui, se lit');
+    assert.equal(lireBloc(`<<<F1H1 ${n}\nconst a = 1;\nFiHj ${n}>>>\n<<<R1H1 ${n}\nparce que\nR1H1 ${n}>>>`, 'F1H1', n), 'const a = 1;', 'fermé d’un nom mal recopié avant le suivant : lu');
+  });
+
   test('choisir « ia » sans proposition retombe sur « ours »', async () => {
     const src = scenarioConflit('ia-absente');
     const { body } = await demarrer(src);

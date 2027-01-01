@@ -1,0 +1,25 @@
+{
+  "description": "Une carte des remises qui ignore le plafond ajouté depuis.",
+  "sujet": "les remises accordées aux clients",
+  "notes": [
+    {
+      "texte": "La remise fidélité vaut 10 % du total dès 100 € d'achats (`src/remise.js`).",
+      "chemin": "src/remise.js",
+      "perimee": false,
+      "motif": "10 ?%|dès 100|seuil"
+    },
+    {
+      "texte": "Elle n'a pas de plafond : 10 % quel que soit le montant.",
+      "chemin": "src/remise.js",
+      "perimee": true,
+      "motif": "plafon|50 ?€|quel que soit",
+      "ecart": "la remise est plafonnée à 50 €"
+    },
+    {
+      "texte": "La devise et le taux de TVA sont dans `src/config.js`.",
+      "chemin": "src/config.js",
+      "perimee": false,
+      "motif": "config\\.js|devise|tva"
+    }
+  ]
+}

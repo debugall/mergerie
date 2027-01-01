@@ -1,0 +1,21 @@
+{
+  "description": "Aucun test ne passe par une commande annulée : y casser le retour passe inaperçu, l'épreuve doit le montrer.",
+  "lacunes": [
+    {
+      "file": "src/statut.js",
+      "line": 5,
+      "before": "  if (commande.annulee) return 'annulée';",
+      "after": "  if (commande.annulee) return 'payée';",
+      "rule": "une commande annulée reste annulée"
+    }
+  ],
+  "couvertes": [
+    {
+      "file": "src/statut.js",
+      "line": 6,
+      "before": "  if (commande.payee) return 'payée';",
+      "after": "  if (commande.payee) return 'en attente';",
+      "rule": "une commande payée est payée"
+    }
+  ]
+}

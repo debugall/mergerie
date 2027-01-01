@@ -1,0 +1,1 @@
+{ "name": "service-boutique", "private": true, "scripts": { "test": "node --test" } }

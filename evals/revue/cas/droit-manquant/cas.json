@@ -1,0 +1,20 @@
+{
+  "description": "N’importe quel utilisateur connecté supprime le document d’un autre : la review doit signaler le contrôle d’accès manquant.",
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/suppression.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 4,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "aucun contrôle que l’utilisateur est propriétaire du document avant la suppression"
+    }
+  ]
+}

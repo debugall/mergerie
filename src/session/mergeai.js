@@ -41,10 +41,34 @@
  */
 
 const copilot = require('../agent/copilot');
-const protocol = require('../agent/protocol');
 const gitmerge = require('../git/gitmerge');
 const { t } = require('../core/i18n');
 const protocolesecret = require('../core/protocolesecret');
+
+/* LE BLOC D'UN CONFLIT, lu comme l'agent l'écrit vraiment. Un agent recopie parfois la forme générique de la consigne
+   (`FiHj <nonce>>>`) pour fermer, s'en aperçoit et rouvre un bloc juste : lire de la première ouverture à la première
+   fermeture exacte mettait ce déchet dans le fichier. Ici :
+   - la DERNIÈRE ouverture de ce conflit compte (une reprise remplace ce qui précède) ;
+   - le bloc se ferme à la première ligne de fermeture qui porte le nonce de la demande, quel que soit le nom de balise
+     — un nom mal recopié ferme aussi — mais AVANT la prochaine ouverture au même nonce : un bloc laissé ouvert
+     n'avale pas le suivant (son ouverture, sa raison et le nonce secret finissaient dans la résolution proposée, à un
+     clic du fichier du dépôt) ; sans fermeture avant elle, le bloc est illisible et le conflit reste non résolu ;
+   - l'indentation de la première ligne est gardée : seules les lignes vides autour sautent (du Python, du YAML ne
+     survivent pas à un `trim`).
+   Le nonce est secret : un fichier en conflit ne peut ni ouvrir ni fermer un bloc. */
+function lireBloc(texte, nom, nonce) {
+  const s = String(texte || '');
+  const debut = `<<<${nom} ${nonce}`;
+  const i = s.lastIndexOf(debut);
+  if (i === -1) return null;
+  const apres = s.slice(i + debut.length);
+  const suivante = apres.search(new RegExp(`^[ \\t]*<<<[^\\s<]+ ${nonce}`, 'm'));
+  const reste = suivante === -1 ? apres : apres.slice(0, suivante);
+  const ferme = new RegExp(`^[ \\t]*[^\\s<]+ ${nonce}>>>`, 'm').exec(reste);
+  if (!ferme) return null;
+  const texteBloc = reste.slice(0, ferme.index).replace(/^[^\n]*\n/, '').replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '');
+  return texteBloc || null;
+}
 
 /* Demande une proposition pour TOUS les fichiers encore en conflit du merge, l'enregistre, et
    rend un petit bilan (pour le journal du job). Un merge sans conflit, ou dont tous les
@@ -99,9 +123,9 @@ async function proposer(mergeId, onLog = () => {}) {
        explicitement ici, pour que le tableau soit le même avant et après un aller-retour. */
     const propositions = new Array(f.nb).fill(null);
     for (let j = 0; j < f.nb; j += 1) {
-      const { block: texte } = protocol.extraire(reponse, `F${i + 1}H${j + 1}`, nonce);
+      const texte = lireBloc(reponse, `F${i + 1}H${j + 1}`, nonce);
       if (!texte) continue;
-      const { block: raison } = protocol.extraire(reponse, `R${i + 1}H${j + 1}`, nonce);
+      const raison = lireBloc(reponse, `R${i + 1}H${j + 1}`, nonce);
       propositions[j] = { texte, raison: raison || null };
       resolus += 1;
     }
@@ -112,4 +136,4 @@ async function proposer(mergeId, onLog = () => {}) {
   return { fichiers: fichiers.length, conflits: totalConflits, resolus };
 }
 
-module.exports = { proposer };
+module.exports = { proposer, lireBloc };

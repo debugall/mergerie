@@ -1,0 +1,1 @@
+{ "name": "outil-compta", "private": true, "scripts": { "test": "node --test" } }

@@ -89,6 +89,20 @@ if (DECOUPE) {
     for (const k of en) if (!fr.has(k)) soucis.push(`public/i18n/${fichier}  ${k} — en en sans son fr`);
     total += fr.size;
   }
+  /* UNE CLÉ ÉCRITE DEUX FOIS dans un même bloc : l'objet littéral garde la seconde sans rien dire, et la première n'est
+     plus qu'un texte mort qu'on croit affiché — ou deux écrans qui partagent la clé reçoivent le texte de l'autre (le
+     toast « {branch} poussée. » affichait le « poussé » de l'historique). Lu dans le texte : `require` ne le voit plus. */
+  for (const fichier of FICHIERS) {
+    let langue = null; let vues = new Map();
+    read(path.join('public/i18n', fichier)).split('\n').forEach((l, i) => {
+      const bloc = /^\s{4}(fr|en):\s*\{/.exec(l);
+      if (bloc) { langue = bloc[1]; vues = new Map(); return; }
+      const m = langue && /^\s*"([^"]+)"\s*:/.exec(l);
+      if (!m) return;
+      if (vues.has(m[1])) soucis.push(`public/i18n/${fichier}:${i + 1}  ${m[1]} (${langue}) — déjà définie ligne ${vues.get(m[1])}, la seconde écrase la première`);
+      else vues.set(m[1], i + 1);
+    });
+  }
   soucis.length
     ? fail('Rangement des clés par famille, et parité par fichier', soucis)
     : ok(`Chaque clé vit dans le fichier de sa famille, fr et en côte à côte (${FICHIERS.length} fichiers, ${total} clés × 2)`);

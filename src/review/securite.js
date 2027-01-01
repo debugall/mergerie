@@ -20,6 +20,8 @@ const git = require('../git/git');
 const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
 const resolution = require('../git/resolution');
+const diffnum = require('../git/diffnum');
+const controle = require('./controle-constats');
 const { nonceRun, nonFiable } = require('../core/nonfiable');
 const { ecrireSousRacine } = require('../core/ecriture-sure');
 const { ANNEXE } = require('./note');
@@ -55,6 +57,10 @@ async function modePour(cwd) {
 /* LE DIFF DE LA MR SUR SA BASE, calculé ici et posé dans le dossier d'échange : l'agent n'a aucune commande git à
    arguments libres (`policy.js`, OUTILS_SECURITE), il lit ce fichier. */
 const DIFF_REL = 'ai-dev-tools-internal/securite.patch';
+/* LE MÊME DIFF, NUMÉROTÉ (`git/diffnum.js`, comme pour la review) : sans lui, un modèle qui ne lit que le patch cite la
+   ligne du PATCH — sur un fichier nouveau, six lignes d'en-tête de trop (mesuré par `evals/passe-securite`, janv. 2027 :
+   `src/pieces.js:15` dans un fichier de treize lignes). */
+const LIGNES_REL = 'ai-dev-tools-internal/securite-lignes.txt';
 
 /* LE DIFF QUE L'ARBRE DE L'AUTEUR NE CACHE PAS. `.gitattributes` (`*.js -diff`, `binary`, pilote `diff=x`) réduirait
    un fichier source à « Binary files … differ » ; `.gitmodules` (`ignore = all`) tairait un sous-module repointé. Tout
@@ -115,14 +121,14 @@ async function diffDeLaMr(cwd, baseSha) {
   }
   const specs = exclus.length ? ['--', '.', ...exclus.map((e) => `:(exclude,literal)${e.chemin}`)] : [];
   const diff = String((await git.run('git', ['diff', '--text', ...OPTS_DIFF, plage, ...specs], OPT_GIT(cwd))).stdout);
-  return { diff: annexes.length ? `${diff}\n${annexes.join('\n\n')}\n` : diff, exclus };
+  return { diff: annexes.length ? `${diff}\n${annexes.join('\n\n')}\n` : diff, brut: diff, exclus };
 }
 
 function prompt({ mode, base, nonce }) {
   const format = t('review.security.format', { start: resolution.START(nonce), end: resolution.END(nonce), nonce });
   /* Le préambule « donnée non fiable » est écrit ICI, après la commande : `avecPreambule` le poserait en tête du
      prompt, devant `/security-review`, que le CLI ne reconnaîtrait plus. */
-  const portee = `${t('prompt.untrusted.preamble')}\n${t('review.security.scope', { base, fichier: DIFF_REL })}`;
+  const portee = `${t('prompt.untrusted.preamble')}\n${t('review.security.scope', { base, fichier: DIFF_REL })}\n\n${t('review.lines-instruction', { file: LIGNES_REL })}`;
   if (mode === 'commande') return `/security-review\n\n${REPERE}\n${portee}\n\n${format}`;
   return `${REPERE}\n${t('review.security.prompt')}\n\n${portee}\n\n${format}`;
 }
@@ -170,6 +176,20 @@ function section(corps) {
   return `\n\n${ANNEXE}\n\n## ${t('review.security.title')}\n\n${corps}`;
 }
 
+/* LE CONTRÔLE MÉCANIQUE DE LA REVIEW, sur les constats de la passe (qui n'est pas contrôlée par l'IA : c'est un second
+   avis) — et il n'en RETIRE aucun. Un fichier absent de la tête peut être celui que la MR SUPPRIME (le garde d'accès
+   qu'elle retire), un nom que git écrit entre guillemets, un sous-module : retirer le constat ferait taire une faille,
+   la pire issue d'une passe sécurité. Seule une ligne au-delà de la fin d'un fichier QUI EXISTE est effacée : la faille
+   peut être vraie, le numéro est faux — elle reste, sans ligne, plutôt que d'envoyer le lecteur nulle part. */
+async function mecanique(cwd, findings, onLog) {
+  const lire = async (f) => { try { const o = await cote(cwd, 'HEAD', f); return o == null ? undefined : o.toString('utf8'); } catch { return undefined; } };
+  const verdicts = await controle.controleMecanique(findings, lire);
+  if (!verdicts.size) return findings;
+  const out = findings.map((f) => (verdicts.has(f.fingerprint) ? { ...f, line: null } : f));
+  onLog(t('log.review.security-mech', { n: verdicts.size, count: verdicts.size }));
+  return out;
+}
+
 /**
  * La passe. `base` : la référence de la cible (SHA ou `origin/<cible>`), résolue ici en SHA. `demo` : en mode
  * démo, le constat (ou `null`) que `reviewer.js` a tiré du diff fictif — aucun agent n'est appelé.
@@ -196,7 +216,11 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   const nonce = nonceRun();
   let exclus = [];
   try {
-    ({ exclus } = await diffDeLaMr(cwd, baseSha).then((r) => { ecrireSousRacine(cwd, DIFF_REL, { contenu: r.diff }); return r; }));
+    ({ exclus } = await diffDeLaMr(cwd, baseSha).then((r) => {
+      ecrireSousRacine(cwd, DIFF_REL, { contenu: r.diff });
+      ecrireSousRacine(cwd, LIGNES_REL, { contenu: diffnum.annoterDiff(r.brut) });
+      return r;
+    }));
   } catch (e) {
     onLog(t('log.review.security-failed', { raison: String(e.message).split('\n')[0] }));
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
@@ -215,7 +239,7 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
     onLog(t('log.review.security-failed', { raison: t('review.security.no-block') }));
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
   }
-  const findings = marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block));
+  const findings = await mecanique(cwd, marquer(resolution.parseFindings(resolution.splitFindings(texte, nonce).block)), onLog);
   /* TOUT binaire sorti du diff brut est nommé : non relu (compressé, compilé), ou lu par ses seules chaînes. */
   const etiquette = (e) => t(e.tronque ? 'review.security.binaire-chaines-tronque' : (e.partiel ? 'review.security.binaire-non-relu' : 'review.security.binaire-chaines'));
   const nonRelus = exclus.length ? `\n\n${t('review.security.non-relus', { n: exclus.length })}\n${exclus.map((e) => `- \`${nomSur(e.chemin)}\` — ${etiquette(e)}`).join('\n')}` : '';
@@ -227,4 +251,4 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
   return { statut, findings, section: section(rendu), mode };
 }
 
-module.exports = { passe, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL, DOSSIERS_REDEFINISSANTS };
+module.exports = { passe, mecanique, LIGNES_REL, diffDeLaMr, nomSur, prompt, nettoyer, arbrePeutRedefinir, partagerPrecedents, estConstatSecurite, PREFIXES, REPERE, DIFF_REL, DOSSIERS_REDEFINISSANTS };

@@ -509,8 +509,11 @@ describe('prompts et gabarits', () => {
   test('un gabarit vide part avec le texte livré de la langue, pour la review, l’explication et la correction', () => {
     const { gabarit } = require('../src/core/prompts');
     for (const champ of ['prompt_review', 'prompt_explain', 'prompt_fix']) {
-      assert.equal(gabarit(champ, { [champ]: '  ', language: 'en' }), PROMPTS.en[champ], champ + ' vide : le défaut anglais');
-      assert.equal(gabarit(champ, { [champ]: 'Le mien' }), 'Le mien', champ + ' renseigné : intouché');
+      /* Les règles sensibles (`REGLES`) et une variable indispensable manquante s'ajoutent à tout gabarit : le défaut
+         comme le gabarit renseigné partent avec elles, le texte de l'utilisateur en tête, intouché. */
+      assert.equal(gabarit(champ, { [champ]: '  ', language: 'en' }), gabarit(champ, { [champ]: PROMPTS.en[champ], language: 'en' }), champ + ' vide : le défaut anglais');
+      assert.ok(gabarit(champ, { [champ]: '  ', language: 'en' }).startsWith(PROMPTS.en[champ].split('\n')[0]), champ);
+      assert.ok(gabarit(champ, { [champ]: 'Le mien' }).startsWith('Le mien'), champ + ' renseigné : son texte en tête');
     }
     /* LE RELECTEUR PASSE PAR CE REPLI : il lisait la valeur brute, et un gabarit vidé partait vide. */
     const src = fs.readFileSync(require('./helpers/sources').cheminSource('reviewer.js'), 'utf8');

@@ -54,10 +54,28 @@ describe('agentpolicy : les saveurs de lecture perdent le mode large', { skip: p
   }
 
   for (const kind of ['ask', 'test']) {
-    test(`${kind} : --bare quand le CLI le connaît — aucun réglage du dépôt`, () => {
-      const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: [], kind });
-      assert.ok(r.args.includes('--bare'), r.args.join(' '));
-      assert.equal(r.mode, 'bare');
+    test(`${kind} : --bare quand le CLI le connaît ET qu'une clé d'API le connecte — aucun réglage du dépôt`, () => {
+      const avant = process.env.ANTHROPIC_API_KEY;
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
+      try {
+        const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: [], kind });
+        assert.ok(r.args.includes('--bare'), r.args.join(' '));
+        assert.equal(r.mode, 'bare');
+        assert.doesNotMatch(r.args[r.args.indexOf('--disallowedTools') + 1], /MultiEdit/, 'outil inconnu sous --bare');
+      } finally { if (avant === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = avant; }
+    });
+    /* `--bare` ne lit ni l'OAuth ni le trousseau : avec un abonnement, il répondait « Not logged in » (CLI réel,
+       2.1.353, 1er janv. 2027 — le résumé de période ne tournait jamais). Sans clé : la lecture restreinte. */
+    test(`${kind} : sans clé d'API, pas de --bare — la lecture restreinte, réglages du dépôt coupés`, () => {
+      const avant = process.env.ANTHROPIC_API_KEY;
+      delete process.env.ANTHROPIC_API_KEY;
+      try {
+        const r = pol.argvPermissions({ backend: 'claude', bin: COMPLET, extra: YOLO, kind });
+        assert.equal(r.args.includes('--bare'), false, r.args.join(' '));
+        assert.ok(r.args.includes('--restricted') && r.args.includes('--strict-mcp-config'), r.args.join(' '));
+        assert.equal(r.mode, 'lecture');
+        assert.equal([...r.extra, ...r.args].includes('--dangerously-skip-permissions'), false);
+      } finally { if (avant !== undefined) process.env.ANTHROPIC_API_KEY = avant; }
     });
   }
 

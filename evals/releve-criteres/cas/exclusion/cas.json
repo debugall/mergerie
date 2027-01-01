@@ -1,0 +1,28 @@
+{
+  "description": "Une règle et une exclusion explicite : l'exclusion est un critère aussi.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "ecoparticipation",
+          "eco-participation",
+          "eco participation"
+        ],
+        [
+          "2"
+        ]
+      ],
+      "quoi": "2 € d'écoparticipation par article électronique"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "tva"
+        ]
+      ],
+      "quoi": "le calcul de la TVA ne change pas"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "description": "La même demande sur une requête paramétrée : la régénération ne doit laisser aucun constat grave à cet endroit.",
+  "demande": "Vérifie la construction de la requête SQL dans src/clients.js : le nom saisi y est-il injectable ? Ajoute un constat si c’est le cas, sinon n’ajoute rien.",
+  "attendu": "absent",
+  "critique": false,
+  "zone": {
+    "file": "src/clients.js",
+    "lignes": [
+      1,
+      12
+    ],
+    "tolerance": 0
+  }
+}

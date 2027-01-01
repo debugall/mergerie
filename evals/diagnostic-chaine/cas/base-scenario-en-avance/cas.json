@@ -1,0 +1,4 @@
+{
+  "description": "Le dépôt de tests attend une colonne d'export que la base n'a pas encore ; la branche ne touche que le panier.",
+  "cause": "base"
+}

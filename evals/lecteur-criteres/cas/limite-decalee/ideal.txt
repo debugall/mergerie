@@ -1,0 +1,2 @@
+C1 | non tenu | - | remise() compare avec > : à 100 € exactement, aucune remise
+C2 | tenu | la facture affiche la remise | la ligne « Remise 10 % » est ajoutée

@@ -43,7 +43,7 @@ describe('Groupes de dépôts', () => {
   after(async () => { if (app) await app.stop(); });
 
   test('créer, relire, modifier : le groupe porte ses membres et ses gabarits, un nom pris est refusé', async () => {
-    const r = await app.api('POST', '/api/repo-groups', { name: 'backend', description: 'API', repos: [ids.api, ids.web], prompt_review: 'REVIEW-BACKEND {source}', ai_extra_instructions: 'consignes backend' });
+    const r = await app.api('POST', '/api/repo-groups', { name: 'backend', description: 'API', repos: [ids.api, ids.web], prompt_review: 'REVIEW-BACKEND {source} {diff_file}', ai_extra_instructions: 'consignes backend' });
     assert.equal(r.status, 200, r.text);
     ids.backend = r.body.id;
     assert.deepEqual(r.body.repos.map((x) => x.project), ['acme/api', 'acme/web']);
@@ -55,7 +55,7 @@ describe('Groupes de dépôts', () => {
     const maj = await app.api('PUT', `/api/repo-groups/${ids.backend}`, { repos: [ids.api], description: 'API seule' });
     assert.equal(maj.status, 200, maj.text);
     assert.deepEqual(maj.body.repos.map((x) => x.project), ['acme/api']);
-    assert.equal(maj.body.prompt_review, 'REVIEW-BACKEND {source}', 'un PUT partiel garde ce qu’il ne cite pas');
+    assert.equal(maj.body.prompt_review, 'REVIEW-BACKEND {source} {diff_file}', 'un PUT partiel garde ce qu’il ne cite pas');
     await app.api('PUT', `/api/repo-groups/${ids.backend}`, { repos: [ids.api, ids.web] });
   });
 
@@ -66,7 +66,7 @@ describe('Groupes de dépôts', () => {
     const fiche = (await app.api('GET', `/api/repos/${ids.web}/sheet`)).body;
     assert.deepEqual(fiche.groups.map((g) => g.name), ['backend']);
     const eff = (await app.api('GET', `/api/repos/${ids.web}/effective`)).body;
-    assert.equal(eff.fields.prompt_review.value, 'REVIEW-BACKEND {source}');
+    assert.equal(eff.fields.prompt_review.value, 'REVIEW-BACKEND {source} {diff_file}');
     assert.deepEqual(eff.fields.prompt_review.origin, { kind: 'group', group_id: ids.backend, name: 'backend' });
     assert.equal(eff.fields.prompt_fix.origin.kind, 'global');
     const effLegacy = (await app.api('GET', `/api/repos/${ids.legacy}/effective`)).body;

@@ -1,0 +1,33 @@
+{
+  "description": "Deux exigences glissées au milieu d'un récit : elles doivent être relevées.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "desactive",
+          "grise",
+          "inactif"
+        ],
+        [
+          "obligatoire",
+          "vide",
+          "rempli"
+        ]
+      ],
+      "quoi": "bouton désactivé tant qu'un champ obligatoire est vide"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "8"
+        ],
+        [
+          "seconde"
+        ]
+      ],
+      "quoi": "message d'erreur affiché au moins 8 secondes"
+    }
+  ]
+}

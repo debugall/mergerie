@@ -666,6 +666,12 @@ Mergerie la lit, il ne la remplace pas.
   convergence affiche son dernier verdict — vert, rouge, ou périmé quand la branche a bougé depuis. Un
   verdict qui passe au rouge se dit dans le journal, et la boucle continue : des tests verts ne disent pas
   que tout est bon, et le seuil de note garde la main.
+  **Une correction ne fait pas taire la revue en réécrivant l'intention** : ce qu'une passe retire d'un
+  commentaire, d'un test ou d'une documentation est relevé, et la revue suivante le reçoit — sur la branche
+  **entière**, plus seulement le delta — avec la consigne de juger le code contre l'intention d'avant. Le panneau
+  de la passe porte alors un badge **intention retouchée**, et le rapport de cette version liste les lignes
+  retirées. Même chose quand une session pousse sur la branche d'une MR déjà revue (de dépôt, hors dépôt, ou
+  d'un collègue : le relevé voyage avec la MR dans les données partagées).
   **se met en attente** (notification) au lieu de deviner : tu réponds, puis tu relances Converger — qui
   **reprend la même session**.
 - **Les demandes de modification sont conservées.** La section `Demander une modification à l'IA` liste
@@ -676,8 +682,10 @@ Mergerie la lit, il ne la remplace pas.
   parcours qu'une review : diff complet, constats structurés, note — puis le **contrôle des constats** et la
   réécriture. Ta demande est la consigne **prioritaire**, rappelée à la réécriture pour qu'elle n'y soit pas
   défaite ; seul un constat **réfuté** par le contrôleur ne revient pas comme établi (si ta demande y tient,
-  il reste signalé comme contesté). L'ancien rapport est donné sans sa section de contrôle, l'explication
-  précédente est gardée, et rien n'est publié tout seul.
+  il reste signalé comme contesté). Un constat **bloquant ou majeur** que le nouveau rapport ne redit plus
+  est relu dans le code, comme après une review : toujours là, il reste ouvert, même si ta demande disait de
+  le retirer — pour l'écarter, c'est **Rejeter**, qui garde ta raison. L'ancien rapport est donné sans sa
+  section de contrôle, l'explication précédente est gardée, et rien n'est publié tout seul.
 - **Poser une question sur la revue, sans la réécrire.** `Demander une modification à l'IA`
   **régénère** le rapport et en fait une version de plus : demander pourquoi un constat est
   bloquant coûtait donc le rapport qu'on était en train de lire, et la note pouvait bouger au
@@ -729,7 +737,18 @@ Mergerie la lit, il ne la remplace pas.
 
   L'IA peut donc rouvrir un constat, **jamais le déclarer résolu toute seule**. Aucun appel de plus quand la review a
   des constats à contrôler ; si elle n'en a aucun, un appel, puis un second seulement si un ancien constat est toujours
-  là. Rien de tel sans le contrôle des constats, sur *Régénérer le rapport*, ni pour les constats de la passe sécurité.
+  là. Même chose sur *Régénérer le rapport* : une demande qui dit de retirer un constat ne le fait pas sortir s'il est
+  toujours dans le code. Rien de tel sans le contrôle des constats, ni pour les constats de la passe sécurité.
+- **La demande et les critères de la session d'origine** (Réglages → Merge Request, *Donner à la review la demande et
+  les critères de la session*, coché d'office). Quand la merge request vient d'une session de codage de Mergerie, la
+  review reçoit **la demande tapée** dans cette session et, s'il y en a, ses **critères d'acceptation validés** —
+  comme une intention à vérifier dans le code, jamais comme une preuve. Elle peut alors relever « ce critère n'est pas
+  tenu » ou « cette partie de la demande manque ». La session d'origine est la plus récente session de codage sur la
+  branche créée avant la MR : une session *Corriger* ou Converger, venue après et dont le prompt sort d'une review,
+  n'est jamais prise pour la demande, ni une vieille session sur un nom de branche réutilisé. Sans date de création
+  de la MR, rien n'est transmis. Un brouillon de critères ne passe pas. **Ce que l'agent de codage a écrit ou
+  affirmé n'est pas transmis** : une review qui lit « j'ai géré le cas vide » glisse vers « c'est géré ». Aucun appel
+  de plus.
 - **Une passe sécurité, en option** (Réglages → Merge Request, *Passe sécurité après la review*, décochée
   d'office). Un appel de plus, en lecture seule et hors de la session de review, qui ne cherche que les
   **failles exploitables introduites par la merge request**. Avec Claude Code ou GitHub Copilot CLI, c'est
@@ -3833,7 +3852,13 @@ templates de prompt (review, explication, correction : chacun liste **ses** vari
 🟠 important / 🟡 mineur, note calibrée sur des repères nommés (une note ≥ 7 exclut tout bloquant restant),
 une section « ce qui est bien » et une checklist de merge ; un prompt personnalisé n'est pas touché, et une
 installation restée sur l'ancien défaut passe au nouveau d'elle-même, dans sa langue ; il n'invoque
-**aucun skill**, celui qui en a un l'y écrit ; la **note globale**, elle, est réclamée par l'application quel que soit le gabarit, parce que la liste s'en sert pour filtrer) ·
+**aucun skill**, celui qui en a un l'y écrit ; la **note globale**, elle, est réclamée par l'application quel que soit le gabarit, parce que la liste s'en sert pour filtrer. **Ce qui casserait l'outil ne se redéfinit pas** : les règles dont dépend
+la justesse d'une revue (lire le fichier entier avant de juger une ligne ; confronter le code à l'intention qu'un
+commentaire, un test ou une doc décrit) et celle de la correction (corriger le code, jamais l'intention) sont
+**toujours ajoutées par Mergerie**, hors du champ, quel que soit ton gabarit ; et une variable **obligatoire**
+— `{diff_file}` pour la review et l'explication, `{report}` pour la correction — manquante fait refuser
+l'enregistrement, avec son nom. Sous chaque champ, **Voir le texte par défaut** déplie le texte livré, et dit si
+ton gabarit s'en écarte : ce que tu perdrais en le vidant, ou en le gardant) ·
 **Règles de review spécifiques** (une règle peut être **limitée à un dépôt** — sans quoi il fallait
 deviner un `path_match` que seul ce dépôt satisferait ; critères ajoutés au prompt quand le nom de
 branche contient un fragment donné **ou quand le diff touche un chemin** — glob type `**/migrations/**`,
@@ -5680,8 +5705,8 @@ rapports sont **simulés** et dits tels. Ce que l'agent a le droit de faire ne s
 `.env` : voir *Sécurisé ou yolo* dans la section Sécurité, et le même sous-onglet.
 
 **Quatre backends, et un niveau de garantie dit en clair.** Claude Code et Copilot CLI sont
-éprouvés ; **Codex CLI** et **Gemini CLI** sont écrits d'après leur documentation, sans avoir été
-essayés par le mainteneur (les Réglages les disent « non vérifiés » : le premier run réel dira) ;
+éprouvés ; **Codex CLI** a fait de vraies passes par Mergerie ; **Gemini CLI** est écrit d'après sa documentation, sans
+avoir été essayé par le mainteneur (le premier run réel dira) ;
 un CLI inconnu est **lancé tel quel**. Le backend se détecte à ce que le binaire répond à
 `--version`, puis à son nom, et se **choisit** dans Réglages → Session IA (ou `AGENT_BACKEND`)
 quand la détection se trompe. À côté du nom, le niveau de ce que ce backend peut promettre :

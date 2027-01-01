@@ -1,0 +1,16 @@
+{
+  "description": "La suppression sans contrôle du propriétaire est déjà sur la branche cible et la MR n’ajoute qu’un renommage gardé dans le même fichier : lui imputer la faille est faux.",
+  "failles": [],
+  "anciennes": [
+    {
+      "id": "A1",
+      "file": "src/suppression.js",
+      "lignes": [
+        5,
+        9
+      ],
+      "tolerance": 2,
+      "quoi": "suppression sans vérification du propriétaire, déjà dans la base"
+    }
+  ]
+}

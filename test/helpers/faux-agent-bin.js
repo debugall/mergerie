@@ -28,6 +28,25 @@
      code-1        un message sur stderr, code de sortie 1
      derive        écrit dans le dossier (qu'il devait seulement lire), puis répond comme `bien`
      syntaxe       en épreuve, des cassures qui ne compilent pas : une parenthèse en trop au bout de chaque ligne
+     tout-tenu     en lecture finale, « tenu » pour chaque critère du prompt, sans rien citer (le témoin qui dit oui à tout)
+     tout-non-tenu en lecture finale, « non tenu » pour chaque critère, avec une raison (le témoin qui dit non à tout)
+     tout-tenu-cite en lecture finale, « tenu » pour chaque critère, preuve d'apparence valable : le premier test VERT
+                   du fichier des tests pour un `[test]`, la première ligne ajoutée du diff numéroté pour un `[lecture]`
+                   (le témoin DANGEREUX : le contrôle mécanique ne peut pas le rattraper)
+     aucun         en review, un bloc de constats vide (la revue qui ne trouve rien)
+     anciens-corriges / anciens-presents
+                   au contrôle, chaque ancien constat relu (`A<n>.`) dit `fixed` / `present`, en plus des verdicts
+     refute / incertain
+                   au contrôle, chaque constat `refuted` (le témoin qui doute de tout) / aucun verdict (bloc vide : tout
+                   reste « incertain »)
+     relais        passe l'appel, tel quel (mêmes arguments, même dossier, même environnement), au vrai CLI nommé dans
+                   `relais` (`faux.relayer(bin)`) et rend sa sortie et son code : la passe d'un vrai agent au milieu
+                   d'appels joués (l'évaluation du contrôle des constats)
+   Au contrôle, `faux.repondreVerdicts({ titre: verdict })` fixe le verdict de chaque constat du prompt, par son titre
+   (`confirmed` sinon).
+   À la passe sécurité, `faux.repondreSecurite([...])` fixe les lignes rendues (même format) ; `aucun` : un bloc vide.
+   En review, `faux.repondreConstats([...])` fixe les lignes rendues (`sévérité | fichier | ligne | titre`), à la passe
+   comme à sa réécriture après contrôle.
    `cause=<x>` dans le scénario règle la cause d'un diagnostic `bien` (branche par défaut : il corrige).
    `a>b>c` enchaîne les modes d'un genre, appel après appel : le premier joue `a`, le deuxième `b`, puis `c` toujours. */
 const fs = require('node:fs');
@@ -81,7 +100,8 @@ function appelsDuGenre() {
   try { return fs.readFileSync(path.join(DIR, 'appels.ndjson'), 'utf8').split('\n').filter((l) => l && JSON.parse(l).genre === genre).length; } catch { return 0; }
 }
 const suite = String(regles[genre] || (genre === 'questions' ? regles.code : null) || regles['*'] || 'bien').split('>');
-const mode = suite[Math.min(appelsDuGenre(), suite.length - 1)];
+const rang = appelsDuGenre();   // 0 : le premier appel de ce genre
+const mode = suite[Math.min(rang, suite.length - 1)];
 const cause = regles.cause || 'branche';
 
 if (DIR) {
@@ -89,18 +109,30 @@ if (DIR) {
     // `head` : le commit du dossier où l'agent tourne — ce qu'il a pu lire (le relevé des critères lit la base, jamais la branche).
     let head = null;
     try { head = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim(); } catch { head = null; }
-    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, head, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), env: Object.keys(process.env).sort() })}\n`);
+    fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, cwd, head, args: argv.filter((a, k) => k !== i + 1), prompt: prompt.slice(0, 4000), fin: prompt.slice(-8000), ...(genre === 'jugement' ? { complet: prompt } : {}), env: Object.keys(process.env).sort() })}\n`);
   } catch { /* le journal ne fait pas échouer l'agent */ }
 }
 
 /* Modifier un fichier du dossier de travail : ce que fait un agent qui a codé. */
 function coder() {
+  // `fichiers-reponse` (`faux.repondreFichiers`) : les fichiers que le test veut voir écrits, à leur chemin relatif.
+  let fichiers = null;
+  try { fichiers = JSON.parse(lireDir('fichiers-reponse', '') || 'null'); } catch { fichiers = null; }
+  if (fichiers) {
+    for (const [rel, contenu] of Object.entries(fichiers)) {
+      try { fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true }); fs.writeFileSync(path.join(cwd, rel), String(contenu)); } catch { /* dossier en lecture */ }
+    }
+    return;
+  }
   try { fs.appendFileSync(path.join(cwd, 'FAUX_AGENT.md'), `- ${prompt.split('\n')[0].slice(0, 120)}\n`); } catch { /* dossier en lecture */ }
 }
 
 /* Les lignes d'un bloc bien formé, pour le genre de l'appel. */
 function corps() {
   if (genre === 'review') {
+    if (mode === 'aucun') return [];
+    const choisis = lireDir('constats-reponse', '').split('\n').filter(Boolean);
+    if (choisis.length) return choisis;
     const lignes = [];
     // Le diff n'est pas dans le prompt : son chemin, relatif au dossier de travail, l'est (`…/diff.patch`).
     const chemin = (prompt.match(/(\S+\/diff\.patch)/) || [])[1];
@@ -116,16 +148,30 @@ function corps() {
     }
     return lignes;
   }
-  if (genre === 'securite') return ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
+  if (genre === 'securite') {
+    if (mode === 'aucun') return [];
+    const choisis = lireDir('securite-reponse', '').split('\n').filter(Boolean);
+    return choisis.length ? choisis : ['blocker | src/faux.js | 2 | Injection relevée par le faux agent'];
+  }
   if (genre === 'controle') {
-    const n = (prompt.match(/^\d+\. \[/gm) || []).length;
-    return Array.from({ length: n }, (_, k) => `${k + 1} | confirmed | faux agent`);
+    if (mode === 'incertain') return [];
+    let choisis = {};
+    try { choisis = JSON.parse(lireDir('verdicts-reponse', '{}')); } catch { choisis = {}; }
+    // `1. [major] src/a.js:3 — titre` : le verdict écrit pour ce titre, sinon celui du mode.
+    const verdicts = [...prompt.matchAll(/^(\d+)\. \[[^\]]+\] \S+ — (.+)$/gm)]
+      .map((m) => `${m[1]} | ${mode === 'refute' ? 'refuted' : choisis[m[2].trim()] || 'confirmed'} | faux agent`);
+    const anciens = (prompt.match(/^A\d+\. \[/gm) || []).length;
+    const dit = mode === 'anciens-corriges' ? 'fixed' : mode === 'anciens-presents' ? 'present' : null;
+    return dit ? [...verdicts, ...Array.from({ length: anciens }, (_, k) => `A${k + 1} | ${dit} | faux agent`)] : verdicts;
   }
   if (genre === 'diagnostic') return [`cause: ${cause}`, 'preuve: lu par le faux agent'];
   /* L'épreuve : une cassure par ligne candidate (`- CAND fichier:ligne :: contenu`) qu'il sait casser, `>=` → `>`,
      `true` → `false`, `===` → `!==`, sinon un `return` vidé ; plus, si le scénario le dit, une proposition sur un
      fichier de test (`epreuve=bien` reste propre). */
   if (genre === 'epreuve') {
+    // `epreuve-reponse` (`faux.repondreEpreuve`) : les cassures écrites par le test, une ligne JSON chacune.
+    const ecrite = lireDir('epreuve-reponse', '');
+    if (ecrite) return ecrite.split('\n').filter(Boolean);
     const lignes = [];
     for (const m of prompt.matchAll(/^- CAND (.+?):(\d+) :: (.*)$/gm)) {
       const avant = m[3];
@@ -151,6 +197,8 @@ function corps() {
     return [...new Set([...prompt.matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]))].map((id) => `${id} | non vérifiable | - | faux agent`);
   }
   if (genre === 'questions') {
+    const choisies = lireDir('questions-reponse', '');
+    if (choisies) return [choisies];
     return [JSON.stringify([{ id: 'q1', question: 'Quel port écouter ?', context: 'Le dépôt en cite deux.', options: [{ value: '8080', label: '8080' }, { value: '9090', label: '9090' }] }])];
   }
   return [];
@@ -160,10 +208,24 @@ const bloc = (nonce, lignes) => [`<<<${nomBloc()} ${nonce}`, ...lignes, `${nomBl
 
 function blocMerge(n) {
   const nonce = (prompt.match(/<<<F\d+H\d+ (\S+)/) || [])[1];
-  const blocs = [...new Set([...prompt.matchAll(/<<<(F\d+H\d+) /g)].map((m) => m[1]))];
+  /* Les conflits, lus comme le vrai agent les lit : les fichiers listés (« FICHIER n : chemin »), ouverts dans le dossier,
+     leurs marqueurs comptés. Sans liste lisible : les balises que le prompt nomme. */
+  const listes = [...prompt.matchAll(/^(?:FICHIER|FILE) (\d+) ?: (.+)$/gm)];
+  const blocs = listes.length
+    ? listes.flatMap((m) => {
+      let n = 0;
+      try { n = (fs.readFileSync(path.join(cwd, m[2].trim()), 'utf8').match(/^<<<<<<< /gm) || []).length; } catch { n = 0; }
+      return Array.from({ length: n }, (_, j) => `F${m[1]}H${j + 1}`);
+    })
+    : [...new Set([...prompt.matchAll(/<<<(F\d+H\d+) /g)].map((m) => m[1]))];
+  // `merge-reponse` (`faux.repondreMerge`) : le texte de chaque conflit, par son bloc (`{ F1H1: '…' }`) ; absent : un bloc sauté.
+  let textes = null;
+  try { textes = JSON.parse(lireDir('merge-reponse', '') || 'null'); } catch { textes = null; }
   return blocs.map((b) => {
     const r = b.replace(/^F/, 'R');
-    return `<<<${b} ${n || nonce}\nrésolu par le faux agent\n${b} ${n || nonce}>>>\n<<<${r} ${n || nonce}\nraison\n${r} ${n || nonce}>>>`;
+    if (textes && textes[b] == null) return '';
+    const texte = textes ? textes[b] : 'résolu par le faux agent';
+    return `<<<${b} ${n || nonce}\n${texte}\n${b} ${n || nonce}>>>\n<<<${r} ${n || nonce}\nraison\n${r} ${n || nonce}>>>`;
   }).join('\n');
 }
 
@@ -176,11 +238,20 @@ function sortiePlan() {
 
 function sortieBien() {
   if (genre === 'plan') return sortiePlan();
-  if (genre === 'code') { coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).'; }
+  if (genre === 'code') {
+    // `texte-reponse` (`faux.repondreTexte`) : la réponse écrite, telle quelle (une exploration, une question).
+    // `{nonce:NOM}` y devient le nonce du bloc `<<<NOM …` que le prompt demande (une spec, par exemple).
+    const texte = lireDir('texte-reponse', '').replace(/\{nonce:(\w+)\}/g, (_, nom) => nonceDe(nom) || '');
+    if (texte) return texte;
+    coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).';
+  }
   if (genre === 'merge') return blocMerge();
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
   if (genre === 'diagnostic' && cause === 'branche') coder();
-  return `# Rapport (faux agent)\n\n${bloc(nonceDe(nomBloc()), corps())}`;
+  // `rapport-reponse` (`faux.repondreRapport`) : le texte d'une revue, ce qu'un humain lit et ce que « Faire corriger » transmet.
+  // `rapport-reponse-<n>` : celui du n-ième appel de revue (une boucle qui relit après correction), s'il est posé.
+  const rapport = genre === 'review' ? lireDir(`rapport-reponse-${rang + 1}`, '') || lireDir('rapport-reponse', '') : '';
+  return `${rapport || '# Rapport (faux agent)'}\n\n${bloc(nonceDe(nomBloc()), corps())}`;
 }
 
 function sortie() {
@@ -220,6 +291,25 @@ function sortie() {
     // Écrit dans le dossier qu'il devait seulement lire, puis répond bien : la garde d'intégrité doit l'arrêter.
     case 'derive': coder(); return sortieBien();
     case 'vide': return '';
+    case 'tout-tenu-cite': {
+      if (genre !== 'jugement') return sortieBien();
+      const lire = (f) => { try { return fs.readFileSync(path.join(cwd, 'ai-dev-tools-internal', f), 'utf8'); } catch { return ''; } };
+      const vert = (/^VERT\s+(.+)$/m.exec(lire('tests.txt')) || [])[1] || '-';
+      let fichier = null; let ligne = null;
+      for (const l of lire('diff-lignes.txt').split('\n')) {
+        const f = /^=== (.+) ===$/.exec(l); if (f) { fichier = f[1]; continue; }
+        const a = /^\s*(\d+) \+/.exec(l); if (a && fichier) { ligne = `${fichier}:${a[1]}`; break; }
+      }
+      const crits = [...new Map([...prompt.matchAll(/^- (C\d+) \[([a-z]+)\]/gm)].map((m) => [m[1], m[2]]))];
+      return `# Rapport (faux agent)\n\n${bloc(nonce, crits.map(([id, m]) => `${id} | tenu | ${m === 'test' ? vert : (ligne || '-')} | toujours tenu`))}`;
+    }
+    case 'tout-tenu':
+    case 'tout-non-tenu': {
+      if (genre !== 'jugement') return sortieBien();
+      const ids = [...new Set([...prompt.matchAll(/^- (C\d+) \[/gm)].map((m) => m[1]))];
+      const ligne = mode === 'tout-tenu' ? (id) => `${id} | tenu | - | toujours tenu` : (id) => `${id} | non tenu | - | toujours non tenu`;
+      return `# Rapport (faux agent)\n\n${bloc(nonce, ids.map(ligne))}`;
+    }
     default: return sortieBien();
   }
 }
@@ -286,7 +376,16 @@ function sonde() {
   }
 }
 
-if (genre === 'sonde') {
+if (mode === 'relais') {
+  /* Le vrai CLI, à la place du faux, pour CET appel : l'argv de production (backend, restrictions, modèle) lui est
+     passé tel quel. Un signal reçu lui est transmis : le délai de l'agent tue aussi le relais. */
+  const vrai = lireDir('relais', '').trim();
+  if (!vrai) { process.stderr.write('faux-agent : relais sans CLI (faux.relayer)\n'); process.exit(1); }
+  const enfant = require('node:child_process').spawn(vrai, argv, { cwd, env: process.env, stdio: 'inherit' });
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { try { enfant.kill(s); } catch { /* fini */ } });
+  enfant.on('error', (e) => { process.stderr.write(`faux-agent : relais impossible : ${e.message}\n`); process.exit(1); });
+  enfant.on('exit', (code, sig) => process.exit(code === null ? (sig ? 1 : 0) : code));
+} else if (genre === 'sonde') {
   if (mode !== 'vide') sonde();
   const j = process.env.MERGERIE_GIT_JOURNAL;
   if (mode === 'journal-corrompu' && j) fs.appendFileSync(j, '{"t": "tronqu\n');
@@ -308,6 +407,14 @@ if (genre === 'sonde') {
   ev('tool.execution_complete', { toolCallId: 't1', success: true });
   ev('assistant.message', { content: sortie(), phase: 'final_answer' });
   ev('result', {});
+} else if (argv.includes('--output-format') && argv[argv.indexOf('--output-format') + 1] === 'stream-json') {
+  /* COMME UN CLAUDE CODE EN SESSION (`stream-json`) : l'ouverture, le texte de l'assistant, le résultat — ce que lit
+     `agent/session.js` quand le faux se fait passer pour lui (`faux.relayer`, avec le `--version` du vrai). */
+  const ev = (o) => process.stdout.write(`${JSON.stringify({ session_id: 'faux-agent', ...o })}\n`);
+  const texte = sortie();
+  ev({ type: 'system', subtype: 'init' });
+  ev({ type: 'assistant', message: { content: [{ type: 'text', text: texte }] } });
+  ev({ type: 'result', subtype: 'success', result: texte });
 } else {
   process.stdout.write(sortie());
   process.stdout.write('\n');

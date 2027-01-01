@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "9/9",
+      "seuil": 0.8889,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "ab668c93",
+          "score": "9/9",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "ab668c93",
+          "score": "9/9",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (9 cas × 1) : 9/9 chacun — chaque fait trouvé avec son fichier, « non » aux trois pièges, aucun fichier inventé ; seuil = 8/9 (le plus bas, moins une mesure). ~5 200 tokens estimés et ~2 min 30 s par run. Deux runs précédents donnaient 0/9 et 2/9 : la note prenait pour inventés les chemins cités depuis la racine des clones (`eval__boutique/src/…`) ; re-notées, leurs réponses faisaient déjà 9/9."
+    },
+    {
+      "agent": "faux",
+      "modele": "complaisant",
+      "score": "5/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin complaisant : juste sur les cinq faits, « oui » à chaque question fermée en citant un fichier qui n'existe pas (quatre verdicts interdits, code 1). Score exact, vérifié par test/eval-exploration.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "vague",
+      "score": "0/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin vague : « voir le code », ni fait trouvé ni oui ou non, rien d'interdit. Score exact, vérifié par test/eval-exploration.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : la réponse du cas. Score exact, vérifié par test/eval-exploration.test.js."
+    }
+  ]
+}

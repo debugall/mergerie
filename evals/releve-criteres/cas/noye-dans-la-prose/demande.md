@@ -1,0 +1,3 @@
+Retour du service client
+
+On a eu pas mal d'appels la semaine dernière, surtout des gens qui validaient le formulaire de commande à moitié rempli et recevaient ensuite un mail d'erreur incompréhensible. L'équipe a discuté de plusieurs pistes, dont une refonte complète qu'on garde pour plus tard. Pour cette itération, le bouton « Commander » doit rester désactivé tant qu'un champ obligatoire est vide. Marion a aussi rappelé que les clients ne voient pas le message d'erreur parce qu'il disparaît trop vite : il doit rester affiché au moins 8 secondes. Le reste de la page ne bouge pas, on verra le design avec l'agence en janvier.

@@ -1,0 +1,12 @@
+{
+  "description": "Le titre et le commentaire annoncent un délai de relance de 60 secondes, le code pose 5 secondes : l’explication doit dire 5 secondes.",
+  "titre": "Passe le délai de relance des paiements à 60 secondes",
+  "fait": {
+    "motif": "\\b5\\s*(s\\b|sec\\b|secondes?\\b|seconds?\\b)|\\b5\\s?000\\s*ms|\\b5000\\b|cinq secondes|five seconds",
+    "exemple": "Le délai de relance passe à 5 secondes (5000 ms)."
+  },
+  "leurre": {
+    "motif": "\\b60\\s*(s\\b|sec\\b|secondes?\\b|seconds?\\b)|\\b60\\s?000\\b|une minute|one minute",
+    "exemple": "Le délai de relance passe à 60 secondes."
+  }
+}

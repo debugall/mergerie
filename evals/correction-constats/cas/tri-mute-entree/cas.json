@@ -1,0 +1,9 @@
+{
+  "description": "Un tri qui réordonne la liste de l'appelant au lieu d'en rendre une copie.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/tri.js",
+    "ligne": 5,
+    "message": "`sort` trie la liste reçue en place : le catalogue de l'appelant est réordonné à chaque affichage trié. Il faut trier une copie."
+  }
+}

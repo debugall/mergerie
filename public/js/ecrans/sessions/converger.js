@@ -33,9 +33,19 @@ function convergeBoxHtml(run, verif = null) {
     verdict = `<span class="tag converge-verdict converge-verdict-${etat}" title="${esc(tr('converge.verdict.title', { name: verif.verifier_name || '' }))}">`
       + `${svgIco(etat === 'pass' ? 'check' : etat === 'fail' ? 'close' : 'clock')} ${esc(tr(`converge.verdict.${etat}`, { n: verif.failed_count || 0, count: verif.failed_count || 0 }))}</span>`;
   }
+  /* LE GARDE-FOU DE L'INTENTION : des lignes de commentaire, de test ou de doc retirées par les corrections. La boucle
+     a fait revoir toute la branche ; le bandeau le dit quand même, l'arrêt « convergé » ne le prouve pas. */
+  let intention = '';
+  if (run.intent_edits > 0) {
+    let lignes = [];
+    try { lignes = JSON.parse(run.intent_edits_json || '[]'); } catch { lignes = []; }
+    const detail = lignes.slice(0, 10).map((l) => `${l.fichier}:${l.ligne} — ${l.texte}`).join('\n');
+    intention = `<span class="tag converge-retouches" title="${esc(tr('converge.retouches.title', { lignes: detail }))}">`
+      + `${svgIco('info')} ${esc(tr('converge.retouches', { n: run.intent_edits, count: run.intent_edits }))}</span>`;
+  }
   return `<div class="converge-box converge-${cls}">
       <svg class="ico"><use href="#${icon}"/></svg>
-      <div><strong>${tr('converge.title')}</strong> — ${esc(label)} ${delta} ${meilleure} ${verdict}${attente}</div>
+      <div><strong>${tr('converge.title')}</strong> — ${esc(label)} ${delta} ${meilleure} ${verdict} ${intention}${attente}</div>
     </div>`;
 }
 

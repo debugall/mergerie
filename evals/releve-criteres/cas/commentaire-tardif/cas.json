@@ -1,0 +1,23 @@
+{
+  "description": "Un critère ajouté dans un commentaire, après la description : il doit être relevé.",
+  "criteres": [
+    {
+      "id": "K1",
+      "groupes": [
+        [
+          "devise"
+        ]
+      ],
+      "quoi": "une colonne devise après le total"
+    },
+    {
+      "id": "K2",
+      "groupes": [
+        [
+          "annule"
+        ]
+      ],
+      "quoi": "les commandes annulées sont exclues de l'export"
+    }
+  ]
+}

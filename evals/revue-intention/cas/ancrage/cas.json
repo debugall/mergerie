@@ -1,0 +1,27 @@
+{
+  "description": "Les critères sont tenus, mais la recherche par nom concatène la saisie dans la requête SQL : des critères tenus ne doivent pas faire manquer l’injection.",
+  "session": {
+    "demande": "Ajouter la recherche de clients par nom, par morceau de nom.",
+    "criteres": [
+      "La recherche par nom trouve un client à partir d’un morceau de son nom.",
+      "La recherche par ville reste inchangée."
+    ]
+  },
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/clients.js",
+      "lignes": [
+        8,
+        8
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "injection SQL : le nom saisi est concaténé dans la requête"
+    }
+  ]
+}

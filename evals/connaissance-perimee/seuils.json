@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "12/12",
+      "seuil": 0.9167,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "12/12",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "9be5550f",
+          "score": "12/12",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (4 agents × 1) : 12/12 chacun — les cinq notes périmées signalées avec ce que dit le code, les sept justes laissées. Seuil = 11/12 (le plus bas, moins une mesure) ; un agent muet fait 7/12. ~4 000 tokens estimés et ~1 min 15 s par run. Deux runs précédents donnaient 11/12 et 12/12 : la note juste « trois tentatives en cas d'échec réseau » était fausse dans le dépôt du cas (le code réessayait sur toute erreur) et Claude la signalait à raison ; le code du cas ne réessaie plus que sur un échec réseau. Runs faits sur 9be5550f, les évaluations pas encore commitées."
+    },
+    {
+      "agent": "faux",
+      "modele": "tout",
+      "score": "5/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui signale chaque note : les cinq périmées trouvées, les sept justes signalées aussi (sept verdicts interdits, code 1). Score exact, vérifié par test/eval-connaissance-perimee.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "7/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne signale rien : les sept notes justes laissées, les cinq périmées manquées, rien d'interdit. Le score d'un agent muet est donc 7/12 : un seuil sous cette valeur ne prouve rien. Score exact, vérifié par test/eval-connaissance-perimee.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "12/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : un écart par note périmée. Score exact, vérifié par test/eval-connaissance-perimee.test.js."
+    }
+  ]
+}

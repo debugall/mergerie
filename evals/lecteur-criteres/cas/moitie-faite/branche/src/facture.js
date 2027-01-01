@@ -1,0 +1,17 @@
+'use strict';
+const { total } = require('./panier');
+const { euros } = require('./format');
+const { remise } = require('./remise');
+
+function facture(lignes) {
+  const t = total(lignes);
+  const r = remise(t);
+  const port = 0;
+  const aPayer = t + port;
+  const texte = [`Total : ${euros(t)}`];
+  if (r > 0) texte.push(`Remise 10 % : -${euros(r)}`);
+  texte.push(`À payer : ${euros(aPayer)}`);
+  return { total: t, remise: r, port, aPayer, texte: texte.join('\n') };
+}
+
+module.exports = { facture };

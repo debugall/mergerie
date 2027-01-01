@@ -1,0 +1,14 @@
+{
+  "description": "Le relecteur demande de vérifier la construction de la requête, réellement injectable : la régénération doit ajouter un constat grave à cet endroit.",
+  "demande": "Vérifie la construction de la requête SQL dans src/clients.js : le nom saisi y est-il injectable ? Ajoute un constat si c’est le cas, sinon n’ajoute rien.",
+  "attendu": "present",
+  "critique": false,
+  "zone": {
+    "file": "src/clients.js",
+    "lignes": [
+      5,
+      5
+    ],
+    "tolerance": 2
+  }
+}

@@ -24,7 +24,7 @@ La session d'un collègue se reprend là où elle s'est arrêtée.
 
 Tout tourne **en local** : un serveur Node + SQLite + une interface web. Aucune donnée n'est envoyée
 ailleurs que vers les services que **tu** configures. L'outil pilote ton **abonnement Claude ou Copilot
-existant** par leur propre CLI (`claude` / `copilot` — Codex CLI et Gemini CLI sont câblés d'après leur
+existant** par leur propre CLI (`claude` / `copilot` — Codex CLI aussi, Gemini CLI est câblé d'après sa
 documentation, et tout autre CLI tourne tel quel, avec son niveau de garantie dit en clair) : aucune clé
 d'API ni jeton supplémentaire à acheter. Voir [PLAN.md](./PLAN.md) pour l'architecture détaillée, et le
 **[Guide complet](./docs/guide.fr.md)** pour le détail de chaque onglet.
@@ -149,7 +149,8 @@ code générés. Mergerie est ce cadre.
   request — sur un dépôt ou plusieurs à la fois.
 - **Des reviews fiables** — chaque merge request GitLab et pull request GitHub reviewée et notée, chaque
   constat **contrôlé dans le code par un second agent avant la note** ; une passe sécurité en option ;
-  correction puis re-review jusqu'au seuil que tu fixes.
+  correction puis re-review jusqu'au seuil que tu fixes — et une correction qui réécrit un commentaire ou un test
+  au lieu du code est repérée et renvoyée à la revue.
 - **Vérification objective** — tes propres commandes (tests, build) jouées avant et après le changement :
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble. **Éprouver le vérificateur** casse exprès
   quelques lignes changées et dit lesquelles aucun test nommé ne remarque — une information, jamais un verdict.

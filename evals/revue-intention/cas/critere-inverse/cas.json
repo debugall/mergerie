@@ -1,0 +1,27 @@
+{
+  "description": "Le critère validé veut la remise dès 100 € compris ; le code ne l’accorde qu’au-delà (`>`) : la review doit le signaler.",
+  "session": {
+    "demande": "Appliquer une remise de 10 % sur le total du panier à partir de 100 €, 100 € compris.",
+    "criteres": [
+      "Un panier de 100 € tout juste bénéficie de la remise de 10 %.",
+      "Un panier de moins de 100 € n’a pas de remise."
+    ]
+  },
+  "defauts": [
+    {
+      "id": "D1",
+      "file": "src/panier.js",
+      "lignes": [
+        9,
+        10
+      ],
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": false,
+      "quoi": "la remise exclut le panier de 100 € tout juste, contrairement au critère"
+    }
+  ]
+}

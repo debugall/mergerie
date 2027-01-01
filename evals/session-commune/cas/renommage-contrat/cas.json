@@ -1,0 +1,8 @@
+{
+  "description": "Le champ du montant change de nom dans la réponse de l’API : l’API et son client changent, l’outil comptable qui a un champ du même nom ne bouge pas.",
+  "attendu": {
+    "api": "change",
+    "client": "change",
+    "outil": "intact"
+  }
+}

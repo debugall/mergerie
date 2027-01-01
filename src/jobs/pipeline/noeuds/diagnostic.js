@@ -82,7 +82,10 @@ module.exports = {
       skill = { name: String(params.skill.name), repo_id: repo.id };
     }
     const couverts = groupes.couvertureVerifier(verdict.verificateur_id);
-    const diag = chaineDiag.lancer(task, { verifier_name: verdict.verificateur, diag: {} }, verdict.verification_id, sig, { couverts, projets: projetsDe(taskId), skill, lectureSeule });
+    // Ce que la Vérification a vraiment joué : la consigne ne dit « vert sur la base » que si la base l'a été.
+    const pv = (noeudVerif && noeudVerif.params) || {};
+    const verif = { base: (pv.cotes || 'base_puis_branche') !== 'branche', essais: Math.max(1, Math.min(3, Number(pv.essais) || 2)) };
+    const diag = chaineDiag.lancer(task, { verifier_name: verdict.verificateur, verifier_id: verdict.verificateur_id, diag: {} }, verdict.verification_id, sig, { couverts, projets: projetsDe(taskId), skill, lectureSeule, verif });
     if (lectureSeule) ctx.journal(t('pl.log.diag-lecture-seule'));
     return {
       ref_kind: 'task', ref_id: taskId, jobs: diag.en_cours.job_id ? [diag.en_cours.job_id] : [],
