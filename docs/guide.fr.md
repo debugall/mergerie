@@ -666,6 +666,12 @@ Mergerie la lit, il ne la remplace pas.
   convergence affiche son dernier verdict — vert, rouge, ou périmé quand la branche a bougé depuis. Un
   verdict qui passe au rouge se dit dans le journal, et la boucle continue : des tests verts ne disent pas
   que tout est bon, et le seuil de note garde la main.
+  **Une correction ne fait pas taire la revue en réécrivant l'intention** : ce qu'une passe retire d'un
+  commentaire, d'un test ou d'une documentation est relevé, et la revue suivante le reçoit — sur la branche
+  **entière**, plus seulement le delta — avec la consigne de juger le code contre l'intention d'avant. Le panneau
+  de la passe porte alors un badge **intention retouchée**, et le rapport de cette version liste les lignes
+  retirées. Même chose quand une session pousse sur la branche d'une MR déjà revue (de dépôt, hors dépôt, ou
+  d'un collègue : le relevé voyage avec la MR dans les données partagées).
   **se met en attente** (notification) au lieu de deviner : tu réponds, puis tu relances Converger — qui
   **reprend la même session**.
 - **Les demandes de modification sont conservées.** La section `Demander une modification à l'IA` liste
@@ -3833,7 +3839,13 @@ templates de prompt (review, explication, correction : chacun liste **ses** vari
 🟠 important / 🟡 mineur, note calibrée sur des repères nommés (une note ≥ 7 exclut tout bloquant restant),
 une section « ce qui est bien » et une checklist de merge ; un prompt personnalisé n'est pas touché, et une
 installation restée sur l'ancien défaut passe au nouveau d'elle-même, dans sa langue ; il n'invoque
-**aucun skill**, celui qui en a un l'y écrit ; la **note globale**, elle, est réclamée par l'application quel que soit le gabarit, parce que la liste s'en sert pour filtrer) ·
+**aucun skill**, celui qui en a un l'y écrit ; la **note globale**, elle, est réclamée par l'application quel que soit le gabarit, parce que la liste s'en sert pour filtrer. **Ce qui casserait l'outil ne se redéfinit pas** : les règles dont dépend
+la justesse d'une revue (lire le fichier entier avant de juger une ligne ; confronter le code à l'intention qu'un
+commentaire, un test ou une doc décrit) et celle de la correction (corriger le code, jamais l'intention) sont
+**toujours ajoutées par Mergerie**, hors du champ, quel que soit ton gabarit ; et une variable **obligatoire**
+— `{diff_file}` pour la review et l'explication, `{report}` pour la correction — manquante fait refuser
+l'enregistrement, avec son nom. Sous chaque champ, **Voir le texte par défaut** déplie le texte livré, et dit si
+ton gabarit s'en écarte : ce que tu perdrais en le vidant, ou en le gardant) ·
 **Règles de review spécifiques** (une règle peut être **limitée à un dépôt** — sans quoi il fallait
 deviner un `path_match` que seul ce dépôt satisferait ; critères ajoutés au prompt quand le nom de
 branche contient un fragment donné **ou quand le diff touche un chemin** — glob type `**/migrations/**`,

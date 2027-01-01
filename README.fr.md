@@ -149,7 +149,8 @@ code générés. Mergerie est ce cadre.
   request — sur un dépôt ou plusieurs à la fois.
 - **Des reviews fiables** — chaque merge request GitLab et pull request GitHub reviewée et notée, chaque
   constat **contrôlé dans le code par un second agent avant la note** ; une passe sécurité en option ;
-  correction puis re-review jusqu'au seuil que tu fixes.
+  correction puis re-review jusqu'au seuil que tu fixes — et une correction qui réécrit un commentaire ou un test
+  au lieu du code est repérée et renvoyée à la revue.
 - **Vérification objective** — tes propres commandes (tests, build) jouées avant et après le changement :
   un verdict, pas une opinion. Plusieurs dépôts vérifiés ensemble. **Éprouver le vérificateur** casse exprès
   quelques lignes changées et dit lesquelles aucun test nommé ne remarque — une information, jamais un verdict.

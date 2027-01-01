@@ -163,5 +163,52 @@ describe('Le garde-fou de l’intention, hors de Converger', () => {
       assert.match(await page.locator('#reportRetouches').innerText(), /intention retouchée \(1 ligne\)/);
       assert.match(await page.locator('#reportRetouches').getAttribute('title'), /src\/app\.js:2/);
     });
+
+    test('le bandeau de Converger porte « intention retouchée », les lignes dans son titre', async () => {
+      const ligne = { fichier: 'src/app.js', ligne: 2, texte: COMMENTAIRE };
+      const run = app.db.prepare(`INSERT INTO convergence_run (mr_id, status, threshold, max_passes, passes_done, start_note, best_note,
+        message, started_at, finished_at, intent_edits, intent_edits_json) VALUES (?, 'converged', 8, 3, 1, 5, 8.5, 'convergé', datetime('now'), datetime('now'), 1, ?)`)
+        .run(mrId, JSON.stringify([ligne])).lastInsertRowid;
+      try {
+        await page.evaluate((id) => navMrReport(id), mrId);
+        const tag = page.locator('.converge-box .converge-retouches');
+        await tag.waitFor({ state: 'visible', timeout: 20000 });
+        assert.match(await tag.innerText(), /intention retouchée \(1 ligne\)/);
+        assert.match(await tag.getAttribute('title'), /src\/app\.js:2/);
+      } finally { app.db.prepare('DELETE FROM convergence_run WHERE id = ?').run(run); }
+    });
+  });
+
+  /* HORS DÉPÔT : le dossier de l'utilisateur, un clone dont le remote `origin` est le dépôt enregistré, pousse sur la
+     branche de la merge request déjà revue — `localgit.enregistrer` range la ligne retirée comme une session de dépôt. */
+  test('une session hors dépôt qui réécrit un commentaire sur la branche revue : la merge request garde la ligne', async () => {
+    const dossier = fs.mkdtempSync(path.join(app.dataDir, 'dossier-'));
+    execFileSync('git', ['clone', '-q', repo.bare, dossier]);
+    poserIdentiteGit(dossier);
+    const actuel = execFileSync('git', ['show', `origin/${repo.branch}:src/app.js`], { cwd: dossier, encoding: 'utf8' });
+    assert.ok(actuel.includes(COMMENTAIRE));
+    faux.repondreFichiers({ 'src/app.js': actuel.replace(COMMENTAIRE, '// b vaut ce qu’il vaut.') });
+    const lt = (await app.api('POST', '/api/local-tasks', { prompt: 'Aligne le commentaire', dirs: [dossier], branch: repo.branch, auto_push: true })).body;
+    assert.ok(lt.id, JSON.stringify(lt));
+    await app.api('POST', `/api/local-tasks/${lt.id}/run`);
+    await waitForJobs(app.api);
+    const fin = (await app.api('GET', `/api/local-tasks/${lt.id}`)).body.task;
+    assert.equal(fin.dirs[0].git_status, 'pushed', JSON.stringify(fin.dirs[0]));
+    const attente = JSON.parse(ligneMr().intent_edits_json || 'null');
+    assert.deepEqual(attente && attente.commentaires.map((l) => [l.fichier, l.texte]), [['src/app.js', COMMENTAIRE]]);
+  });
+
+  /* LE RELEVÉ VOYAGE DANS LE FICHIER PARTAGÉ DE LA MR : le collègue pousse la correction, la revue tourne ici. Ce qui
+     arrive d'un autre poste est relu champ par champ. */
+  test('le relevé en attente part dans le fichier partagé de la MR, et ce qui en revient est relu', () => {
+    const registre = require('../src/data/store-registry');
+    const e = registre.pour('mr');
+    const ctx = require('../src/data/store').contexte();
+    const doc = e.toFile(app.db.prepare('SELECT * FROM mr WHERE id = ?').get(mrId), ctx);
+    assert.deepEqual(doc.intent_edits.commentaires.map((l) => l.texte), [COMMENTAIRE]);
+    const retour = e.fromFile({ ...doc, intent_edits: { commentaires: [{ fichier: 'a.js', ligne: 'x', texte: 'y'.repeat(900) }, { fichier: 3 }], tests: 'non' } }, ctx);
+    assert.deepEqual(JSON.parse(retour.intent_edits_json), { tests: [], commentaires: [{ fichier: 'a.js', ligne: null, texte: 'y'.repeat(200) }], docs: [], n: 1 });
+    assert.equal(e.fromFile({ ...doc, intent_edits: null }, ctx).intent_edits_json, null);
+    assert.ok(e.partagees.includes('intent_edits_json'));
   });
 });

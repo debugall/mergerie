@@ -41,6 +41,25 @@
 /* Les tables de travail des migrations : elles sont créées, remplies, renommées et n'existent
    plus après le démarrage. Les classer n'aurait aucun sens. */
 // Un SHA de commit venu d'un autre poste : de l'hexadécimal ou rien (il finit en argument de git).
+/* LE RELEVÉ D'INTENTION D'UNE MR, tel qu'il voyage : texte venu d'un autre poste, donc relu champ par champ — trois
+   listes de lignes `{ fichier, ligne, texte }`, bornées comme à la source (`review/retouches-intention.js`, 40 lignes,
+   200 caractères). Tout le reste est jeté ; rien ou illisible : `null`. Accepte l'objet ou son JSON. */
+function retouchesPartagees(v) {
+  let o = v;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch { return null; } }
+  if (!o || typeof o !== 'object') return null;
+  const out = { tests: [], commentaires: [], docs: [], n: 0 };
+  for (const g of ['tests', 'commentaires', 'docs']) {
+    for (const l of Array.isArray(o[g]) ? o[g] : []) {
+      if (out.n >= 40 || !l || typeof l.fichier !== 'string' || typeof l.texte !== 'string') continue;
+      const ligne = Number(l.ligne);
+      out[g].push({ fichier: l.fichier.slice(0, 500), ligne: Number.isInteger(ligne) && ligne > 0 ? ligne : null, texte: l.texte.slice(0, 200) });
+      out.n += 1;
+    }
+  }
+  return out.n ? out : null;
+}
+
 const shaOuNull = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v) ? v : null);
 const TRANSITOIRES = ['todo_v2', 'service_url_v2', 'verification_new'];
 
@@ -240,7 +259,11 @@ const REGISTRE = [
       /* CES QUATRE-LÀ SONT UN REPLI, PAS UNE VÉRITÉ — voir `toFile` : la découverte locale les
          réécrit depuis la forge, et le fichier ne sert qu'au poste qui n'a pas encore vu la MR
          (ou pas de jeton pour la voir). */
-      'title', 'source_branch', 'target_branch', 'author'],
+      'title', 'source_branch', 'target_branch', 'author',
+      /* CE QU'UNE CORRECTION A RETIRÉ DE L'INTENTION et que la prochaine revue doit confronter au code
+         (`review/retouches-intention.js`) : un collègue qui pousse la correction depuis son poste, et la revue tourne
+         sur le mien. La revue qui le reçoit le solde, et le fichier suit. */
+      'intent_edits_json'],
     fichiers: ['mrs/{forge}/{project}/{iid}.{ext} (image du ticket)'],
     note: 'la forge fait foi du reste : titre, branches, SHA, auteur, fichiers changés, Jira ; '
       + 'l’adresse et la date d’ouverture voyagent parce qu’elles ne changent jamais',
@@ -293,6 +316,7 @@ const REGISTRE = [
         squash: r.squash == null ? null : (r.squash ? 1 : 0),
         remove_source_branch: r.remove_source_branch == null ? null : (r.remove_source_branch ? 1 : 0),
         closed_seen: r.closed_seen ? 1 : 0,
+        intent_edits: retouchesPartagees(r.intent_edits_json),
         /* `updated_at` NE PART PAS, ET C'EST TOUT SAUF UN DÉTAIL. La découverte réécrit CHAQUE
            merge request ouverte à chaque passage — mêmes valeurs, horodatage neuf. Exporté, il
            faisait changer le fichier de toutes les MR à chaque découverte : un commit « mr
@@ -366,6 +390,7 @@ const REGISTRE = [
       squash: doc.squash == null ? null : (doc.squash ? 1 : 0),
       remove_source_branch: doc.remove_source_branch == null ? null : (doc.remove_source_branch ? 1 : 0),
       closed_seen: doc.closed_seen ? 1 : 0,
+      intent_edits_json: (() => { const r = retouchesPartagees(doc.intent_edits); return r ? JSON.stringify(r) : null; })(),
       /* Pas d'`updated_at` non plus au retour : le fichier n'en porte plus, et la valeur locale
          — la dernière fois que CE poste a vu la MR bouger — n'a pas à être écrasée. */
     }),

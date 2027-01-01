@@ -72,6 +72,32 @@ describe('Le relevé des retouches d\'intention', () => {
     assert.deepEqual(r.tests.map((l) => [l.fichier, l.ligne]), [['test/remise.test.js', 1], ['test/remise.test.js', 2]]);
     assert.deepEqual(r.docs.map((l) => [l.fichier, l.ligne]), [['docs/règles.md', 2]]);
   });
+  test('un chemin à espaces, terminé par la tabulation de git, est lu sans elle', () => {
+    const texte = [
+      'diff --git a/docs/mode emploi.md b/docs/mode emploi.md', '--- a/docs/mode emploi.md\t', '+++ b/docs/mode emploi.md\t',
+      '@@ -1 +1 @@', '-Cent euros inclus.', '+Plus de cent euros.',
+    ].join('\n');
+    assert.deepEqual(R.releverDiff(texte, motifs).docs.map((l) => l.fichier), ['docs/mode emploi.md']);
+  });
+  /* SUR UN VRAI DÉPÔT : un test déplacé hors de l'arbre des tests, assertion changée au passage, reste relevé. */
+  test('un test renommé hors de test/, assertion changée : relevé comme le test retiré', async () => {
+    const { execFileSync } = require('node:child_process');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'retouches-git-'));
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: d, encoding: 'utf8' }).trim();
+    git('init', '-q');
+    fs.mkdirSync(path.join(d, 'test'));
+    const corps = Array.from({ length: 12 }, (_, i) => `test('cas ${i}', () => {});`).join('\n');
+    fs.writeFileSync(path.join(d, 'test/remise.test.js'), `${corps}\nassert.equal(remise(100), 10);\n`);
+    git('add', '-A'); git('commit', '-q', '-m', 'a');
+    const avant = git('rev-parse', 'HEAD');
+    fs.mkdirSync(path.join(d, 'src'));
+    git('mv', 'test/remise.test.js', 'src/remise-verif.js');
+    fs.writeFileSync(path.join(d, 'src/remise-verif.js'), `${corps}\nassert.equal(remise(100), 0);\n`);
+    git('add', '-A'); git('commit', '-q', '-m', 'b');
+    const r = await R.relever(d, avant, git('rev-parse', 'HEAD'), {}, null);
+    assert.ok(r.tests.some((l) => l.fichier === 'test/remise.test.js' && l.texte === 'assert.equal(remise(100), 10);'), JSON.stringify(r));
+    fs.rmSync(d, { recursive: true, force: true });
+  });
   test('la revue reçoit l’attente de la MR et le relevé de Converger sans doublon', () => {
     const l = { fichier: 'src/a.js', ligne: 2, texte: '// x' };
     const f = R.fusionner({ tests: [], commentaires: [l], docs: [], n: 1 }, { tests: [], commentaires: [{ ...l }, { ...l, ligne: 9 }], docs: [], n: 2 });

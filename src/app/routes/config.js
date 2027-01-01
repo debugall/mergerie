@@ -203,7 +203,11 @@ app.get('/api/config', wrap((req, res) => {
   /* LE TEXTE QUI PART QUAND UN GABARIT EST VIDE : celui de la langue configurée, montré en grisé
      dans le champ et recopié par « Rétablir le défaut ». */
   const promptDefaults = {};
-  for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.gabarit(champ, { language: c.language });
+  /* LE TEXTE ÉDITABLE LIVRÉ, pas le prompt envoyé : les règles sensibles et les replis de variables s'ajoutent hors du
+     champ (`prompts.gabarit`). Les montrer ici les ferait recopier par « Rétablir le défaut », et un gabarit resté au
+     texte livré passerait pour « différent ». */
+  const langue = prompts.PROMPTS[c.language] ? c.language : 'fr';
+  for (const champ of prompts.FIELDS) promptDefaults[champ] = prompts.PROMPTS[langue][champ] || '';
   /* CE QUE LA POLITIQUE DE L'ORGANISATION IMPOSE : l'écran grise ces champs et le dit. */
   const pol = politique.etat();
   const policy = pol.etat === 'appliquee' ? { version: pol.version, imposes: politique.imposes(), agents_securises: politique.agentsSecurises(), verifs_auto_interdites: politique.verifsAutoInterdites() } : null;

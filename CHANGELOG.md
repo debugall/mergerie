@@ -120,11 +120,14 @@ belongs in the guide (`docs/guide.*.md`).
   explanation) or `{report}` (fix) is refused on save, with the field and the variable. Under each prompt, Settings show
   the default text and whether yours differs from it.
 - **A fix that rewrote the intent instead of the code is noticed.** When *Converge*, *Fix with AI*, *Apply the review*
-  or any follow-up pushes commits that remove or rewrite existing comment, test or documentation lines on a reviewed
+  or any follow-up (out-of-repo sessions included, and a teammate's push: the record travels with the merge request)
+  pushes commits that remove or rewrite existing comment, test or documentation lines on a reviewed
   branch, the next review covers the whole branch and checks those lines against the code. The convergence banner and
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **The Git workshop toast names the branch again** ("feature/x pushed." instead of a bare "pushed"), and a missing
+  repository in a verification preparation no longer shows the Jira plan's message: two screens shared one label.
 - **Security-pass findings point to the right line.** The pass now reads the same numbered diff as the review, so on a
   new file it no longer quotes a line of the patch, past the end of the file; a finding whose line is still past the
   end keeps no line, and the job log says how many. No finding is ever dropped (a missing file may be one the merge

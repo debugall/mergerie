@@ -634,6 +634,12 @@ for (const m of REVIEWED) {
     .run(mr.id, L('convergé : 8.4/10 en 2 passe(s) (seuil 8)', 'converged: 8.4/10 in 2 pass(es) (threshold 8)'), iso(1.5), iso(1));
   // La note de chaque review, dans l'ordre : la frise du cockpit les montre passe par passe.
   db.prepare("UPDATE convergence_run SET notes_json = '[5.8,7.1,8.4]' WHERE mr_id = ?").run(mr.id);
+  /* LE GARDE-FOU DE L'INTENTION, en vitrine : la 2e correction a réécrit le commentaire qui décrivait le total au lieu de
+     toucher au code. La revue v3 l'a reçu (branche entière), le bandeau et le rapport v3 le disent. */
+  const retouche = { fichier: 'src/checkout/total.js', ligne: 7, texte: L('// Le total est recalculé côté serveur, jamais repris du client.', '// The total is recomputed on the server, never taken from the client.') };
+  db.prepare('UPDATE convergence_run SET intent_edits = 1, intent_edits_json = ? WHERE mr_id = ?').run(JSON.stringify([retouche]), mr.id);
+  db.prepare('UPDATE review_version SET intent_edits_json = ? WHERE mr_id = ? AND version = 3')
+    .run(JSON.stringify({ tests: [], commentaires: [retouche], docs: [], n: 1 }), mr.id);
 
   // Vitrine « Converger DEPUIS une session » : la session de dev qui a produit CETTE MR
   // (du prompt → code → push → MR → convergée). Dans Dev IA, la carte pointe la MR convergée.

@@ -418,6 +418,9 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
   test('sous chaque gabarit, le texte par défaut se déplie, et l’écart suit la saisie', async () => {
     await ouvrirReglages('mr');
     const defauts = (await app.api('GET', '/api/config')).body.prompt_defaults;
+    // Le texte éditable livré, sans ce que Mergerie ajoute hors du champ : « Rétablir le défaut » ne doit pas les y recopier.
+    assert.doesNotMatch(defauts.prompt_fix, /Corrige le CODE|Fix the CODE/);
+    assert.doesNotMatch(defauts.prompt_review, /Règles toujours appliquées|Rules always applied/);
     await page.locator('#sub-mr details.prompt-templates > summary').click();
     for (const champ of ['prompt_review', 'prompt_explain', 'prompt_fix']) {
       const d = page.locator(`#sub-mr [data-prompt-defaut-texte="${champ}"][data-prompt-form="configForm"]`);

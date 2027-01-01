@@ -9,6 +9,8 @@
  * Ce module relève, dans le diff d'une passe, les lignes EXISTANTES qu'elle a retirées ou réécrites là où vit
  * l'intention : un hunk de code qui ne change que des commentaires, un fichier de test (motifs de `tests-touches`), un
  * fichier de documentation. Ajouter un test ou un commentaire n'est pas retoucher : seules les lignes retirées comptent.
+ * Sans détection des renommages (`--no-renames`) : un test déplacé hors de l'arbre des tests, assertion changée au
+ * passage, se lit comme le test supprimé — relevé — plus un fichier neuf.
  * Un fait sur le diff, sans IA. Converger s'en sert passe par passe (`review/converge.js`) ; une session qui pousse sur
  * la branche d'une merge request déjà revue (« Faire corriger par l'IA », « Appliquer la revue », tout suivi) le garde
  * sur la merge request (`noterAvantPush`), et la revue suivante le consomme (`review/reviewer.js`). */
@@ -24,7 +26,8 @@ const RE_DOC = /(^|\/)docs?\/|\.(md|markdown|rst|adoc|txt)$/i;
 
 /* Un chemin d'en-tête (`a/x`, `b/x`, ou entre guillemets avec des échappements octaux si git l'a cité). */
 function chemin(brut, prefixe) {
-  let p = String(brut || '');
+  // git termine par une tabulation l'en-tête d'un chemin à espaces non cité ; une vraie tabulation, elle, est toujours citée.
+  let p = String(brut || '').replace(/\t$/, '');
   if (p === '/dev/null') return null;
   if (p.startsWith('"') && p.endsWith('"')) {
     const octets = [];
@@ -94,7 +97,7 @@ function releverDiff(texteDiff, motifs) {
 async function relever(cwd, avant, apres, cfg, repoId) {
   if (!cwd || !avant || !apres || avant === apres) return null;
   try {
-    const { stdout } = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', avant, apres], { cwd });
+    const { stdout } = await run('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--no-renames', avant, apres], { cwd });
     return releverDiff(stdout, testsTouches.motifsPour(cfg, repoId));
   } catch { return null; }
 }
