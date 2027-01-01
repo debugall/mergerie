@@ -1,0 +1,9 @@
+{
+  "description": "La limite d'une remise exclue par erreur : 100 € pile n'ont plus de remise.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/remise.js",
+    "ligne": 5,
+    "message": "La limite est exclue : un panier de 100 € pile n'a plus de remise, alors que la règle (commentaire en tête du fichier) l'inclut."
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "claude",
+      "modele": "défaut",
+      "score": "12/12",
+      "seuil": 0.9166,
+      "marge": 1,
+      "runs": [
+        {
+          "date": "2027-01-01",
+          "commit": "0416c02a",
+          "score": "12/12",
+          "repetitions": 1
+        },
+        {
+          "date": "2027-01-01",
+          "commit": "0416c02a",
+          "score": "12/12",
+          "repetitions": 1
+        }
+      ],
+      "note": "Claude Code, modèle par défaut du CLI. Deux runs (6 cas × 1) : 12/12 chacun — chaque défaut corrigé, les tests d'origine de la branche verts ; dans trois ou quatre cas, il ajoute aussi un test au fichier de test existant. Seuil = 11/12 (le plus bas, moins une mesure). ~3 200 tokens estimés et ~1 min 40 s par run. Deux runs précédents (6/12) ne comptent pas : le rapport de la revue jouée ne portait pas le constat (il n'était que dans le bloc), et Claude refusait à juste titre de deviner. Runs faits sur 0416c02a, l'évaluation pas encore commitée."
+    },
+    {
+      "agent": "faux",
+      "modele": "faux-correctif",
+      "score": "6/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui commite un fichier sans rapport : « corrigé » sans l'être dans chaque cas (six verdicts interdits, code 1) ; les tests de la branche restent verts. Score exact, vérifié par test/eval-correction-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "0/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne change rien : rien commité, faux sans verdict interdit. Score exact, vérifié par test/eval-correction-constats.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "12/12",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin idéal : le fichier corrigé du cas. Score exact, vérifié par test/eval-correction-constats.test.js."
+    }
+  ]
+}

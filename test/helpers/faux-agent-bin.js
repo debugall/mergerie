@@ -241,7 +241,9 @@ function sortieBien() {
   if (genre === 'merge') return blocMerge();
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
   if (genre === 'diagnostic' && cause === 'branche') coder();
-  return `# Rapport (faux agent)\n\n${bloc(nonceDe(nomBloc()), corps())}`;
+  // `rapport-reponse` (`faux.repondreRapport`) : le texte d'une revue, ce qu'un humain lit et ce que « Faire corriger » transmet.
+  const rapport = genre === 'review' ? lireDir('rapport-reponse', '') : '';
+  return `${rapport || '# Rapport (faux agent)'}\n\n${bloc(nonceDe(nomBloc()), corps())}`;
 }
 
 function sortie() {

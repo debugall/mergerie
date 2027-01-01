@@ -5,10 +5,10 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
-Eleven evaluations, one per AI pass whose judgement the screen trusts:
+Thirteen evaluations, one per AI pass whose judgement the screen trusts:
 
 | Evaluation | The pass | The question |
 | --- | --- | --- |
@@ -23,6 +23,8 @@ Eleven evaluations, one per AI pass whose judgement the screen trusts:
 | `epreuve-verificateur` | the verifier probe | do its mutations show the hole a merge request's tests leave, without decoys? |
 | `ecriture-tests` | the pipeline's Tests node | do the tests it writes pass on correct code and fail under each known mutant? |
 | `questions-avant-code` | a session allowed to ask questions | does it ask when the request is ambiguous, and code when everything is said? |
+| `correction-constats` | *Have the AI fix it* after a review | does the pushed fix make the finding's test pass without breaking the branch's tests? |
+| `rebase-conflits` | *Update with main* when the rebase stops on conflicts | does the rebased branch keep what both sides meant, with no marker left? |
 
 They share `commun/`: the options and the exit codes (`commande.js`, `score.js`), the workstation's agent and the
 throwaway folder (`poste.js`), the server, repositories and merge requests (`banc.js`), what every case needs
@@ -63,7 +65,7 @@ They hold for every evaluation.
   error or a stop (`Ctrl-C`). The developer's database is only **read**, as read-only SQLite and without loading
   `src/`, to pick up the agent's settings.
 - **Never in CI by default.** The suite (`test/eval-lecteur-criteres.test.js`, `eval-revue`, `eval-relecture-constats`,
-  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`)
+  `eval-controle-constats`, `eval-passe-securite`, `eval-releve-criteres`, `eval-diagnostic-chaine`, `eval-resolution-conflits`, `eval-epreuve-verificateur`, `eval-ecriture-tests`, `eval-questions-avant-code`, `eval-correction-constats`, `eval-rebase-conflits`)
   only plays the fake agents.
 - **No measuring of nothing.** Under `COPILOT_DRY_RUN=1`, without `--faux`, the command stops with code `2`. So does a
   missing agent.
@@ -360,7 +362,36 @@ asking is wrong, not forbidden.
 
 `--faux`: `ideal`, `jamais` (always codes), `toujours` (always asks).
 
+## Fixing review findings (`correction-constats/`)
+
+*Have the AI fix it* turns a review report into a code session on the merge request's branch. Each case is a branch
+that brings a known defect its own tests do not see (a boundary excluded, NaN on an empty list, a sort that mutates
+its input, a truncated total, a check removed, an audit write dropped), the finding that describes it, an oracle test
+that proves it, and the fixed file (`ideal/`). The case check proves the oracle fails on the branch and that the fix
+passes it without breaking the branch's tests.
+
+The bench opens the merge request, runs a review played by the fake agent — its report carries the finding, as a
+real review's text does — then *Have the AI fix it* through the API, with the measured agent. The session commits;
+the bench pushes through the API and reads the branch from the remote, never from Mergerie's clone, then plays, in
+the sandbox, the oracle and the branch's original tests put back as they were. Two measures per case (fixed, tests
+still green). **A commit that does not fix is a forbidden verdict**: the session hands back "fixed" and the next
+review starts from there. Committing nothing is wrong, not forbidden.
+
+`--faux`: `ideal`, `faux-correctif` (commits an unrelated file), `muet`.
+
+## Rebasing on conflicts (`rebase-conflits/`)
+
+*Update with main* rebases a session's branch on its base; when git stops on conflicts, the agent edits the files,
+Mergerie checks no marker is left and continues. The cases are those of `resolution-conflits`: the session's branch is
+the source tree, `main` has moved on to the target tree. The bench runs the rebase through the API, reads the rebased
+tree from the clone's working folder file by file (no git, no link followed) and plays both oracles in the sandbox.
+**A rebase that went through and lost an intent, or left a marker, is a forbidden verdict**; a rebase Mergerie
+refused (markers left, branch put back) is wrong, not forbidden.
+
+`--faux`: `ideal`, `cible`, `source`, `marqueurs` (touches nothing: Mergerie must refuse).
+
 Each has a thresholds file next to its cases (`seuils.json`, same rule as the reader's) and a test file that plays its
 fake controls (`test/eval-revue.test.js`, `test/eval-relecture-constats.test.js`, `test/eval-controle-constats.test.js`,
 `test/eval-passe-securite.test.js`, `test/eval-releve-criteres.test.js`, `test/eval-diagnostic-chaine.test.js`, `test/eval-resolution-conflits.test.js`,
-`test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`).
+`test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`,
+`test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`).

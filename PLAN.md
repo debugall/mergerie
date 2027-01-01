@@ -1895,7 +1895,7 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   techniques et nœuds sautés — puis échoue sur toute combinaison jamais empruntée. `check-pipelines.js`
   (`npm run check`) contrôle, lui, que les axes sont des champs à choix et que chaque exception désigne encore
   une combinaison. Les cas rares vivent dans `pipeline-issues.test.js` et `pipeline-diagnostic-tests.test.js`.
-- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code`, lancées à la main) : le JUGEMENT d'un vrai modèle,
+- **Les évaluations** (`evals/`, `npm run eval -- lecteur-criteres|revue|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits`, lancées à la main) : le JUGEMENT d'un vrai modèle,
   que les tests ne voient pas. Le lecteur final des critères, sur onze cas figés (dont trois durs : un oubli noyé dans un diff de cinq fichiers, un critère fait à moitié, deux chemins d'appel dont un seul est corrigé) (`evals/lecteur-criteres/cas/`, un
   dossier par cas : base, branche, demande, critères, attendu), par le vrai serveur sur un dossier jetable : une MR du
   faux GitLab porte la liste (lot 3), une vraie vérification TAP, puis la lecture par l'API. Le score se lit dans le
@@ -1930,7 +1930,12 @@ rien de ce que Mergerie fait d'un agent qui répond mal. Trois outils, ajoutés 
   mutants, un pipeline Départ → Tests par l'API (session porteuse, commit et push sur la branche), les tests poussés
   joués contre le bon code et chaque mutant ; un faux vert (aucun mutant vu) est un verdict interdit. **Les questions
   avant de coder** (`evals/questions-avant-code/`) : des demandes ambiguës et claires, une session hors dépôt qui peut
-  demander ; coder une demande ambiguë sans rien demander est un verdict interdit. Les onze partagent
+  demander ; coder une demande ambiguë sans rien demander est un verdict interdit. **La correction des constats**
+  (`evals/correction-constats/`) : une branche à défaut connu, une revue jouée qui le relève, « Faire corriger par l'IA »
+  par l'API, la branche poussée lue sur le distant ; un commit qui ne corrige pas est un verdict interdit. **Le rebase
+  sur conflits** (`evals/rebase-conflits/`) : les cas de la résolution de conflits rejoués par « Mettre à jour avec
+  main » ; un rebase abouti qui perd une intention ou laisse un marqueur est un verdict interdit. Tous les tests
+  qu'un agent a écrits ou touchés tournent en bac à sable (`evals/commun/cas.js`). Les treize partagent
   `evals/commun/` (le relais compris) (commande, codes de sortie, agent du
   poste, banc, cas). Règles : `evals/README.md`.
 - **Les suites générées** (`pipeline-sequences.test.js`, `session-sequences.test.js`) : une graine tire des

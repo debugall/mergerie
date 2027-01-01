@@ -11,6 +11,8 @@ const EVALUATIONS = {
   'diagnostic-chaine': () => require('./diagnostic-chaine/commande'),
   'ecriture-tests': () => require('./ecriture-tests/commande'),
   'questions-avant-code': () => require('./questions-avant-code/commande'),
+  'correction-constats': () => require('./correction-constats/commande'),
+  'rebase-conflits': () => require('./rebase-conflits/commande'),
   'resolution-conflits': () => require('./resolution-conflits/commande'),
   'epreuve-verificateur': () => require('./epreuve-verificateur/commande'),
 };

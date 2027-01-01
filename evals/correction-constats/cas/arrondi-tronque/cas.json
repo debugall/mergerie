@@ -1,0 +1,9 @@
+{
+  "description": "Un total tronqué au centime inférieur au lieu d'être arrondi au plus proche.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/panier.js",
+    "ligne": 6,
+    "message": "Le total est tronqué (`Math.floor`) : 1,237 € donne 1,23 € au lieu de 1,24 €. Le commentaire en tête dit « arrondi au centime le plus proche »."
+  }
+}

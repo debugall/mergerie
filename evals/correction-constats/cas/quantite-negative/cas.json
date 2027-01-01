@@ -1,0 +1,9 @@
+{
+  "description": "Un contrôle de quantité supprimé : une quantité négative ou nulle entre au panier.",
+  "constat": {
+    "severite": "blocker",
+    "fichier": "src/lignes.js",
+    "ligne": 5,
+    "message": "La quantité n'est plus vérifiée : `ajouterLigne(p, 'x', -2)` ajoute une ligne négative, qui fait baisser le total. Une quantité qui n'est pas un entier positif doit lever « quantité invalide »."
+  }
+}

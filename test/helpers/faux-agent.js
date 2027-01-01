@@ -50,6 +50,8 @@ function creerFauxAgent(dir) {
     repondreCriteres(liste) { fs.writeFileSync(path.join(dir, 'criteres-reponse'), JSON.stringify(liste), 'utf8'); },
     repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la review rendra (`sévérité | fichier | ligne | titre`) ; vide : ceux du mode. */
+    /** Le texte (Markdown) d'une revue, devant son bloc de constats ; `null` : le titre par défaut. */
+    repondreRapport(texte) { const f = path.join(dir, 'rapport-reponse'); if (texte) fs.writeFileSync(f, String(texte), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
     repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },

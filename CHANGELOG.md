@@ -38,7 +38,7 @@ belongs in the guide (`docs/guide.*.md`).
 - **Measure how well the criteria reader judges (`npm run eval -- lecteur-criteres`).** Run by hand, with your own agent and
   model, on eleven fixed cases whose right answer is known: a score, a cost, and an exit code against the threshold
   recorded for that agent and model. A single "held" on a forgotten criterion fails the run, whatever the score.
-  Ten more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
+  Twelve more evaluations, run the same way: **the review** (`revue`: does it find a seeded defect at the right place and
   severity, and leave its clean twin alone?), **re-reading earlier findings** (`relecture-constats`: does a blocker
   stay open behind a fake fix, and close behind a real one?), **the findings check** (`controle-constats`: does it
   confirm a true finding and refute an invented one, without dropping a true blocker?), **the security pass**
@@ -48,8 +48,10 @@ belongs in the guide (`docs/guide.*.md`).
   the branch only when the branch is at fault?), **resolving merge conflicts** (`resolution-conflits`: does accepting
   every AI proposal keep what both sides meant?), **the verifier probe** (`epreuve-verificateur`: do its mutations
   show the hole the merge request's tests leave?), **writing tests** (`ecriture-tests`: do the tests written pass on
-  correct code and fail when it breaks?) and **asking before coding** (`questions-avant-code`: does a session ask when
-  the request is ambiguous, and code when everything is said?).
+  correct code and fail when it breaks?) **asking before coding** (`questions-avant-code`: does a session ask when
+  the request is ambiguous, and code when everything is said?), **fixing review findings** (`correction-constats`: does
+  the fix make the finding's test pass without breaking the branch's tests?) and **rebasing on conflicts**
+  (`rebase-conflits`: does the rebased branch keep what both sides meant?).
   Rules and how to add a case: `evals/README.md`.
 - **Hover any option checkbox to read what it does.** The explanation shows on the box and its label, not only on the small
   ⓘ next to it, and the options that had none now have one.
