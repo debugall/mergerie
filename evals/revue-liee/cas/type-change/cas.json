@@ -1,0 +1,34 @@
+{
+  "description": "La MR fait du total un texte (« 15.00 € ») ; le portail lié l’additionne aux frais de port, ce qui concatène les chaînes puis casse sur toFixed : la review doit signaler l’impact sur le portail.",
+  "defauts": [
+    {
+      "id": "D1",
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "le portail lié additionne f.total, devenu un texte",
+      "zones": [
+        {
+          "cote": "lie",
+          "file": "src/ligne-facture.js",
+          "lignes": [
+            9,
+            9
+          ]
+        },
+        {
+          "cote": "mr",
+          "file": "src/api.js",
+          "lignes": [
+            14,
+            14
+          ],
+          "nomme": "portail"
+        }
+      ]
+    }
+  ]
+}

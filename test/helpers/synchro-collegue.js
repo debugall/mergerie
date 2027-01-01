@@ -26,15 +26,17 @@ const ROOT = path.resolve(__dirname, '..', '..');
  * Lance la collègue. `nom` devient son identité git (l'auteur de ses commits, donc le
  * « par <nom> » que le poste local affichera). Rend `{ base, api, dataDir, stop, journal }`.
  */
-async function lancerCollegue({ nom = 'Claire', racine = os.tmpdir() } = {}) {
+/* `env` : des variables de plus — `{ COPILOT_DRY_RUN: '0' }` pour que la collègue lance un vrai binaire d'agent (le faux
+   agent scénarisé d'une évaluation), jamais une identité ni un dossier de données, qui restent ceux d'ici. */
+async function lancerCollegue({ nom = 'Claire', racine = os.tmpdir(), env: plus = {} } = {}) {
   const dataDir = fs.mkdtempSync(path.join(racine, `collegue-${nom.toLowerCase()}-`));
   const env = { ...process.env };
   for (const cle of ['MERGERIE_DATA_DIR', 'PORT', 'HOST', 'MERGERIE_DEMO', 'MERGERIE_ACCESS_TOKEN',
     'NODE_TEST_CONTEXT', 'NODE_OPTIONS']) delete env[cle];
-  Object.assign(env, {
+  Object.assign(env, plus, {
     MERGERIE_DATA_DIR: dataDir,
     PORT: '0',
-    COPILOT_DRY_RUN: '1',
+    COPILOT_DRY_RUN: plus.COPILOT_DRY_RUN === '0' ? '0' : '1',
     GIT_AUTHOR_NAME: nom,
     GIT_AUTHOR_EMAIL: `${nom.toLowerCase()}@exemple.test`,
     GIT_COMMITTER_NAME: nom,

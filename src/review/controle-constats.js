@@ -36,10 +36,13 @@ async function controleMecanique(findings, lire, racines = []) {
   for (const f of findings) {
     // Un chemin qui sort du dépôt (`..`, absolu) ne se contrôle pas ici : le contrôleur en jugera.
     if (!f.file || path.isAbsolute(f.file) || f.file.split(/[\\/]/).includes('..')) continue;
-    let txt = await lire(f.file);
+    // Cité là où la review monte les projets liés (`ai-dev-tools-internal/linked/<projet>/…`) : lu dans ces projets.
+    const monte = /^ai-dev-tools-internal\/linked\/[^/]+\/(.+)$/.exec(f.file);
+    let txt = monte ? null : await lire(f.file);
     if (txt === undefined) continue;
     if (txt === null) {
-      const lie = racines.map((r) => path.join(r, f.file)).find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+      const relatif = monte ? monte[1] : f.file;
+      const lie = racines.map((r) => path.join(r, relatif)).find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
       if (!lie) { out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.missing-file'), source: 'mecanique' }); continue; }
       try { txt = fs.readFileSync(lie, 'utf8'); } catch { continue; }
     }

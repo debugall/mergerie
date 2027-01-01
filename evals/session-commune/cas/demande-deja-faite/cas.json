@@ -1,0 +1,8 @@
+{
+  "description": "L’API renvoie déjà la devise demandée : aucun dépôt ne doit changer.",
+  "attendu": {
+    "api": "intact",
+    "client": "intact",
+    "outil": "intact"
+  }
+}

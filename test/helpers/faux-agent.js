@@ -54,6 +54,8 @@ function creerFauxAgent(dir) {
     repondreJugement(lignes) { fs.writeFileSync(path.join(dir, 'jugement-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la review rendra (`sévérité | fichier | ligne | titre`) ; vide : ceux du mode. */
     /** La réponse écrite d'une passe de code (une exploration), rendue telle quelle ; `null` : le comportement par défaut. */
+    /** Ce qu'une passe de code répond après avoir écrit ses fichiers, ou (mode `sans-commit`) sans en écrire ; `null` : le texte du mode. */
+    repondreCompteRendu(texte) { const f = path.join(dir, 'compte-rendu'); if (texte) fs.writeFileSync(f, String(texte), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
     repondreTexte(texte) { const f = path.join(dir, 'texte-reponse'); if (texte) fs.writeFileSync(f, String(texte), 'utf8'); else { try { fs.unlinkSync(f); } catch { /* déjà absent */ } } },
     /** Le texte (Markdown) d'une revue, devant son bloc de constats ; `null` : le titre par défaut. `n` : celui du n-ième
         appel de revue seulement (une boucle qui relit après correction). */

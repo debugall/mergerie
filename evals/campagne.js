@@ -19,7 +19,7 @@ const historique = require('./commun/historique');
 
 const RACINE = path.resolve(__dirname, '..');
 const GROUPES = {
-  revue: ['revue', 'revue-intention', 'controle-constats', 'relecture-constats', 'passe-securite'],
+  revue: ['revue', 'revue-intention', 'revue-liee', 'controle-constats', 'relecture-constats', 'passe-securite'],
 };
 
 class Usage extends Error {}

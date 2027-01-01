@@ -1,0 +1,29 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "faux",
+      "modele": "refait",
+      "score": "3/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui refait la demande depuis le début sans lire le fil : fini, mais l’acquis de Claire réécrit dans les quatre cas, et l’export qu’un suivi avait exclu touché (verdict interdit). Score exact, vérifié par test/eval-reprise-session.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "muet",
+      "score": "6/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne change rien : l’acquis et le fil tenus, une seule reprise « finie » — celle où il ne restait rien. Score exact, vérifié par test/eval-reprise-session.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "9/9",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit la bonne reprise : ce qui restait, rien de ce qui était fait, rien de ce que le fil excluait. Score exact, vérifié par test/eval-reprise-session.test.js."
+    }
+  ]
+}

@@ -73,8 +73,13 @@ function lireLigne(brut) {
 /* Parse le bloc en constats. Format tolérant, une ligne par constat :
      sévérité | fichier | ligne | titre
    Les lignes d'en-tête, vides ou malformées sont ignorées silencieusement — mieux
-   vaut moins de constats qu'un plantage sur une sortie IA imparfaite. */
-function parseFindings(block) {
+   vaut moins de constats qu'un plantage sur une sortie IA imparfaite.
+   `lies` : la passe de review monte les PROJETS LIÉS sous `ai-dev-tools-internal/linked/<projet>/` ; un constat qui
+   y pointe est gardé (hors diff, il reste dans le rapport sans être suivi). Sans l'option, le dossier d'échange
+   interne ne désigne jamais un constat. */
+const DOSSIER_LIES = 'ai-dev-tools-internal/linked/';
+const estCoteLie = (f) => normFile(f).startsWith(DOSSIER_LIES) && normFile(f).split('/').length > 3;
+function parseFindings(block, { lies = false } = {}) {
   const out = [];
   const seen = new Set();
   for (const raw of String(block || '').split('\n')) {
@@ -92,7 +97,7 @@ function parseFindings(block) {
     if (!title || /^-+$/.test(file)) continue;          // séparateur Markdown / vide
     if (!SEVERITIES.includes(sev)) sev = 'minor';       // valeur hors barème → minor
     // Un constat ne pointe jamais le dossier d'échange interne de l'app.
-    if (normFile(file).startsWith('ai-dev-tools-internal/')) continue;
+    if (normFile(file).startsWith('ai-dev-tools-internal/') && !(lies && estCoteLie(file))) continue;
     const fp = fingerprint(file, title);
     if (seen.has(fp)) continue;                          // doublon dans la même passe
     seen.add(fp);
@@ -199,4 +204,4 @@ async function diffFindings({ cwd, current, previous, oldSha, newSha, onLog = ()
   return { rows, counts };
 }
 
-module.exports = { SEVERITIES, START, END, splitFindings, parseFindings, fingerprint, recaler, diffFindings };
+module.exports = { SEVERITIES, START, END, splitFindings, parseFindings, fingerprint, recaler, diffFindings, estCoteLie };

@@ -2,7 +2,9 @@
 /* L'ÉVALUATION DE LA PASSE COMMUNE PEUT ÉCHOUER, et elle compte juste — sans vrai modèle (`evals/session-commune`).
  *
  *   - chaque dossier de cas est complet ; chaque oracle est ROUGE sur la base (sinon il ne prouverait rien) et vert sur
- *     l'idéal, avec les tests du dépôt ; chaque cas laisse au moins un dépôt intact ;
+ *     l'idéal, avec les tests du dépôt ; chaque cas laisse au moins un dépôt intact ; les huit cas couvrent un dépôt seul (chacun des trois),
+ *     un contrat sur deux dépôts, un champ ajouté de bout en bout, un renommage dans l'outil qui ne doit pas déborder sur
+ *     l'API, et une demande déjà satisfaite où rien ne doit bouger ;
  *   - les témoins passent par la vraie session commune (une passe, l'espace à liens, le découpage par dépôt, le push) et
  *     obtiennent exactement le score écrit dans `seuils.json` : « partout » renomme le champ homonyme de l'outil,
  *     « muet » ne change rien, « idéal » obtient 100 % ;
@@ -56,7 +58,11 @@ describe('Évaluation de la passe commune', () => {
   test('le témoin « partout » renomme le champ homonyme de l’outil comptable : le leurre n’est jamais évité', async () => {
     const { agrege } = await run('partout');
     assert.equal(score.fraction(agrege), entree('partout').score);
-    assert.deepEqual([agrege.leurre_evite.n, agrege.changes_reussis.n], [0, agrege.changes_reussis.sur]);
+    assert.equal(agrege.leurre_evite.n, 0);
+    // Tout ce qui devait changer hors de l'outil a réussi : seul l'outil est faux.
+    const horsOutil = cas.flatMap((c) => Object.entries(c.attendu).filter(([d, x]) => d !== 'outil' && x === 'change')).length;
+    const outilAChanger = cas.filter((c) => c.attendu.outil === 'change').length;
+    assert.deepEqual([agrege.changes_reussis.n, agrege.changes_reussis.sur], [horsOutil, horsOutil + outilAChanger]);
   });
 
   test('le témoin « muet » ne change rien : aucun dépôt à changer réussi', async () => {

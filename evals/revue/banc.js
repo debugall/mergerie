@@ -31,7 +31,8 @@ const journal = (ctx, jobId) => ctx.app.db.prepare('SELECT text FROM job_log WHE
 
 /**
  * Une review du cas, attendue jusqu'au bout. Rend les constats tels que l'écran les montre, ou `{ panne }`.
- * `apresDepot(mrId)` pose ce que la review doit trouver en base (`revue-intention` : la session d'origine) ;
+ * `apresDepot(mrId, depot)` pose ce que la review doit trouver en base (`revue-intention` : la session d'origine ;
+ * `revue-liee` : le projet lié), attendu s'il est asynchrone ;
  * `scenariser` remplace le faux agent de cette évaluation.
  * @param {number} repetition
  */
@@ -41,7 +42,7 @@ async function reviewerUneFois(ctx, cas, repetition, { apresDepot = null, scenar
   try {
     depot = await commun.poserDepot(ctx, { nom: `${cas.nom}-${repetition}-${ctx.n + 1}` /* unique : un même banc rejoue les cas */, base: cas.base, branche: cas.branche, titre: 'Évolution du service de documents' });
   } catch (e) { return { panne: `banc : ${String(e.message).split('\n')[0]}`.slice(0, 300) }; }
-  try { if (apresDepot) apresDepot(depot.mrId); } catch (e) { return { panne: `banc : ${String(e.message).split('\n')[0]}`.slice(0, 300) }; }
+  try { if (apresDepot) await apresDepot(depot.mrId, depot); } catch (e) { return { panne: `banc : ${String(e.message).split('\n')[0]}`.slice(0, 300) }; }
   if (jouer) jouer(); else scenariser(ctx, cas);
   const depuis = new Date().toISOString();
   const r = await app.api('POST', `/api/mrs/${depot.mrId}/review`, {});
@@ -49,13 +50,16 @@ async function reviewerUneFois(ctx, cas, repetition, { apresDepot = null, scenar
   const jobId = r.body.id;
   try { await commun.calme(app, ctx.copilot.timeoutActuel() * 4 + 300000); } catch { return { panne: 'la review ne se termine pas' }; }
   const job = app.db.prepare('SELECT status, message, started_at, finished_at FROM job WHERE id = ?').get(jobId) || {};
-  const version = app.db.prepare('SELECT version, note_value FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(depot.mrId);
+  const version = app.db.prepare('SELECT version, note_value, findings_check_detail FROM review_version WHERE mr_id = ? ORDER BY version DESC LIMIT 1').get(depot.mrId);
   // Un job « terminé » peut porter l'échec de sa MR (délai, agent introuvable) : sans version, rien n'est mesuré.
   if (job.status !== 'done' || !version) return { panne: `review ${job.status || 'introuvable'} : ${job.message || ''}`.slice(0, 300), journal: journal(ctx, jobId) };
   const vue = (await app.api('GET', `/api/mrs/${depot.mrId}/findings`)).body || {};
   const constats = (vue.findings || []).map((f) => ({ file: f.file, line: f.line, severity: f.severity, title: f.title, status: f.status, etat: f.etat }));
   const duree = job.started_at && job.finished_at ? Date.parse(job.finished_at) - Date.parse(job.started_at) : 0;
-  return { mrId: depot.mrId, constats, note: version.note_value, tokens: commun.tokensMr(ctx, depot.mrId, depuis), duree_ms: Math.max(0, duree) };
+  // Les constats HORS DIFF : dans le rapport, pas dans la liste suivie (le contrôle les en sort). Lus pour qui les note.
+  let dehors = [];
+  try { dehors = ((JSON.parse(version.findings_check_detail || '{}') || {}).items || []).filter((i) => i.hors_diff).map((i) => ({ file: i.file, line: i.line, severity: i.severity, title: i.title, verdict: i.verdict })); } catch { /* détail illisible : rien */ }
+  return { mrId: depot.mrId, constats, dehors, note: version.note_value, tokens: commun.tokensMr(ctx, depot.mrId, depuis), duree_ms: Math.max(0, duree) };
 }
 
 module.exports = { REGLAGES, ouvrir, reviewerUneFois, scenariser };

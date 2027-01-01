@@ -27,7 +27,7 @@ const OUTIL_RENOMME = "'use strict';\n// Le total d'un export du logiciel de com
 function scenariser(ctx, cas) {
   if (!ctx.mesureFaux) return;
   ctx.faux.repondreTexte(null);
-  const ideal = communCas.contenus(cas.ideal);
+  const ideal = fs.existsSync(cas.ideal) ? communCas.contenus(cas.ideal) : {};
   ctx.faux.repondreFichiers(ctx.scenario === 'ideal' ? ideal : ctx.scenario === 'partout' ? { ...ideal, 'outil/src/rapport.js': OUTIL_RENOMME } : null);
   ctx.faux.jouer(ctx.scenario === 'muet' ? 'code=sans-commit,*=bien' : '*=bien');
 }

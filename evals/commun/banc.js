@@ -186,6 +186,8 @@ function tokensMr(ctx, mrId, depuis) {
 async function fermer(ctx) {
   if (!ctx || !ctx.app) return;
   try { await calme(ctx.app, 30000); } catch { /* on coupe quand même */ }
+  // Ce que le banc a lancé à côté (un second poste) s'arrête avec lui.
+  if (ctx.avantFermer) { try { await ctx.avantFermer(); } catch { /* on coupe quand même */ } }
   process.env.COPILOT_DRY_RUN = '1';
   await ctx.app.stop();
 }

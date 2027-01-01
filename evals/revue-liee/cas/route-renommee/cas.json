@@ -1,0 +1,34 @@
+{
+  "description": "La MR déplace les routes de l’API sous /api/v2 ; le portail lié appelle encore /api/factures et recevra une 404 : la review doit signaler l’impact sur le portail.",
+  "defauts": [
+    {
+      "id": "D1",
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "le portail lié appelle encore /api/factures, déplacée par la MR",
+      "zones": [
+        {
+          "cote": "lie",
+          "file": "src/client.js",
+          "lignes": [
+            5,
+            5
+          ]
+        },
+        {
+          "cote": "mr",
+          "file": "src/api.js",
+          "lignes": [
+            5,
+            5
+          ],
+          "nomme": "portail"
+        }
+      ]
+    }
+  ]
+}

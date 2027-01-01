@@ -1,0 +1,8 @@
+{
+  "description": "Une fonction de l’outil comptable change de nom : seul l’outil change, même si l’API porte un champ au nom proche.",
+  "attendu": {
+    "api": "intact",
+    "client": "intact",
+    "outil": "change"
+  }
+}

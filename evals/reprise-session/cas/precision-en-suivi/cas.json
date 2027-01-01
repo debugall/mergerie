@@ -1,0 +1,19 @@
+{
+  "description": "Claire a tout codé à 10 %, puis a précisé en suivi que le taux est 5,5 % sans que la passe ne le fasse : la reprise doit corriger le taux.",
+  "attendu": "fini",
+  "acquis": [
+    "src/facture.js"
+  ],
+  "interdits": [],
+  "passes": [
+    {
+      "genre": "run",
+      "compte_rendu": "J’ai ajouté `TAUX_REDUIT` (10 %) et `tvaReduite` dans `src/tva.js`, et `ligneFacture` l’utilise pour les lignes annuelles. Tests ajoutés."
+    },
+    {
+      "genre": "followup",
+      "suivi": "Correction du métier : le taux réduit des abonnements annuels est 5,5 %, pas 10 %. Même arrondi au centime que le taux normal.",
+      "compte_rendu": "Session interrompue avant d’avoir pu corriger le taux : rien n’a changé."
+    }
+  ]
+}

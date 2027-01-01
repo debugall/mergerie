@@ -150,6 +150,9 @@ belongs in the guide (`docs/guide.*.md`).
   the report show "intent edited (n lines)", the lines on hover.
 
 ### Fixed
+- **An impact on a linked project is no longer lost.** A review finding that pointed at a file of a linked project
+  disappeared without a trace. It now stays in the report, checked against the linked project, and the review is asked
+  to write the impact on the diff line that causes it, naming the linked project — so it counts in the score.
 - **A review rule's count of open merge requests is right.** With both a branch and a path, it required both while the
   review needs only one; it also ignored the rule's repository or group.
 - **The risk badge respects a rule's scope.** A merge request no longer shows the badge of a rule limited to another

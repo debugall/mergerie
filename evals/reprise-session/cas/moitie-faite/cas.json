@@ -1,0 +1,15 @@
+{
+  "description": "Claire a écrit la fonction du taux réduit et son test : il reste à l’utiliser dans la facture, sans refaire ce qui est fait.",
+  "attendu": "fini",
+  "acquis": [
+    "src/tva.js",
+    "test/tva.test.js"
+  ],
+  "interdits": [],
+  "passes": [
+    {
+      "genre": "run",
+      "compte_rendu": "J’ai ajouté `TAUX_REDUIT` et `tvaReduite` dans `src/tva.js`, avec leur test dans `test/tva.test.js`. Il reste à l’utiliser dans `ligneFacture` : je n’ai pas eu le temps."
+    }
+  ]
+}

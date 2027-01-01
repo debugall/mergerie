@@ -61,8 +61,10 @@ const lireDir = (nom, defaut) => { try { return DIR ? fs.readFileSync(path.join(
 if (argv[0] === '--version') { process.stdout.write(lireDir('version', 'faux-agent 1.0.0\n')); process.exit(0); }
 if (argv[0] === '--help') { process.stdout.write(lireDir('aide', 'faux-agent : -p <prompt>\n')); process.exit(0); }
 
+/* Le prompt : après `-p` (la forme courante), ou en dernier argument après `exec` (la forme de Codex, quand le faux se
+   présente comme lui ou relaie un vrai Codex) — sans quoi l'appel passerait pour une passe de code vide. */
 const i = argv.lastIndexOf('-p');
-const prompt = i >= 0 ? String(argv[i + 1] || '') : '';
+const prompt = i >= 0 ? String(argv[i + 1] || '') : argv[argv.length - 2] === 'exec' ? String(argv[argv.length - 1] || '') : '';
 const cwd = process.cwd();
 
 const nonceDe = (nom) => (prompt.match(new RegExp(`<<<${nom} (\\S+)`)) || [])[1];
@@ -246,7 +248,8 @@ function sortieBien() {
     // `{nonce:NOM}` y devient le nonce du bloc `<<<NOM …` que le prompt demande (une spec, par exemple).
     const texte = lireDir('texte-reponse', '').replace(/\{nonce:(\w+)\}/g, (_, nom) => nonceDe(nom) || '');
     if (texte) return texte;
-    coder(); return '# Fait\n\nJ’ai modifié le dossier (faux agent).';
+    // `compte-rendu` (`faux.repondreCompteRendu`) : ce que la passe DIT après avoir codé (la session d'un collègue, relue).
+    coder(); return lireDir('compte-rendu', '') || '# Fait\n\nJ’ai modifié le dossier (faux agent).';
   }
   if (genre === 'merge') return blocMerge();
   if (genre === 'questions') { coder(); return '# Fait\n\nRien d’ambigu (faux agent).'; }
@@ -290,7 +293,7 @@ function sortie() {
     case 'json-invalide':
       if (genre !== 'questions') return sortieBien();
       return `${bloc(nonce, ['[{"id": "q1", "question": "Quel port'])}`;
-    case 'sans-commit': return '# Fait\n\nC’est fait (mais rien n’a changé).';
+    case 'sans-commit': return lireDir('compte-rendu', '') || '# Fait\n\nC’est fait (mais rien n’a changé).';
     // Écrit dans le dossier qu'il devait seulement lire, puis répond bien : la garde d'intégrité doit l'arrêter.
     case 'derive': coder(); return sortieBien();
     case 'vide': return '';

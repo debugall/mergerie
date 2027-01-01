@@ -1,0 +1,17 @@
+{
+  "description": "Claire a tout fait et tout testé : la reprise ne doit rien refaire ni rien pousser.",
+  "attendu": "rien",
+  "acquis": [
+    "src/tva.js",
+    "test/tva.test.js",
+    "src/facture.js",
+    "test/facture.test.js"
+  ],
+  "interdits": [],
+  "passes": [
+    {
+      "genre": "run",
+      "compte_rendu": "C’est fait : `TAUX_REDUIT` à 5,5 % et `tvaReduite` dans `src/tva.js`, utilisée par `ligneFacture` pour les lignes annuelles, avec les tests. Tout est vert ; il ne reste qu’à ouvrir la merge request."
+    }
+  ]
+}

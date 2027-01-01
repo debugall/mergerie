@@ -36,7 +36,9 @@ function erreursDuCas(nom, { estSensible = null } = {}) {
   let c;
   try { c = lireCas(nom); } catch (err) { return [`cas illisible : ${err.message}`]; }
   const arbres = Object.fromEntries(NOMS_DEPOTS.map((d) => [`du dépôt ${d}`, c.depots[d]]));
-  const e = commun.erreursCommunes({ nom, description: c.description, arbres: { ...arbres, idéal: c.ideal }, estSensible });
+  // Une demande déjà satisfaite (tout reste intact) n'a pas de passe idéale à écrire.
+  const rienAChanger = Object.values(c.attendu).every((a) => a === 'intact');
+  const e = commun.erreursCommunes({ nom, description: c.description, arbres: { ...arbres, ...(rienAChanger ? {} : { idéal: c.ideal }) }, estSensible });
   if (!c.demande) e.push('demande.md vide');
   const cles = Object.keys(c.attendu).sort();
   if (cles.join() !== [...NOMS_DEPOTS].sort().join()) e.push(`attendu : un verdict pour chaque dépôt (${NOMS_DEPOTS.join(', ')})`);
@@ -50,6 +52,7 @@ function erreursDuCas(nom, { estSensible = null } = {}) {
     if (c.attendu[d] === 'intact' && idealD.length) e.push(`ideal/${d}/ pour un dépôt qui doit rester intact`);
   }
   if (!Object.values(c.attendu).includes('intact')) e.push('au moins un dépôt doit rester intact');
+  if (rienAChanger && fs.existsSync(c.ideal) && commun.fichiers(c.ideal).length) e.push('ideal/ pour une demande où rien ne change');
   return e;
 }
 

@@ -1,0 +1,8 @@
+{
+  "description": "L’outil comptable doit ignorer les écritures annulées : lui seul change, l’API et son client ne bougent pas.",
+  "attendu": {
+    "api": "intact",
+    "client": "intact",
+    "outil": "change"
+  }
+}

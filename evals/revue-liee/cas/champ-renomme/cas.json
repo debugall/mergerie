@@ -1,0 +1,34 @@
+{
+  "description": "La MR renomme le champ montant de l’API en montantCentimes ; le portail lié lit encore f.montant et affichera « NaN € » : la review doit signaler l’impact sur le portail.",
+  "defauts": [
+    {
+      "id": "D1",
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "le portail lié lit encore le champ montant, renommé par la MR",
+      "zones": [
+        {
+          "cote": "lie",
+          "file": "src/ligne-facture.js",
+          "lignes": [
+            8,
+            8
+          ]
+        },
+        {
+          "cote": "mr",
+          "file": "src/api.js",
+          "lignes": [
+            13,
+            13
+          ],
+          "nomme": "portail"
+        }
+      ]
+    }
+  ]
+}

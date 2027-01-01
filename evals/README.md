@@ -5,7 +5,7 @@ judgement is any good. An evaluation measures that judgement, with the real agen
 whose right answer is known. It is run by hand, because it uses the subscription of whoever runs it:
 
 ```bash
-npm run eval -- <lecteur-criteres|revue|revue-intention|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger|modification-rapport|session-commune|explication-mr|question-mr|precision-ticket|avis-fil|resume-periode|enquete-incident> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
+npm run eval -- <lecteur-criteres|revue|revue-intention|revue-liee|relecture-constats|controle-constats|passe-securite|releve-criteres|diagnostic-chaine|resolution-conflits|epreuve-verificateur|ecriture-tests|questions-avant-code|correction-constats|rebase-conflits|exploration|ordre-plan|suivi-session|connaissance-perimee|converger|modification-rapport|session-commune|reprise-session|explication-mr|question-mr|precision-ticket|avis-fil|resume-periode|enquete-incident> [--cas <name>] [--repetitions <n>] [--seuil] [--json <file>]
 ```
 
 Twenty-seven evaluations, one per AI pass whose judgement the screen trusts:
@@ -15,6 +15,7 @@ Twenty-seven evaluations, one per AI pass whose judgement the screen trusts:
 | `lecteur-criteres` | the final reader of acceptance criteria | does it say "not held" when the branch misses a criterion? |
 | `revue` | the review (pass, findings check, rewrite) | does it find the seeded defect, at the right place and severity, and leave its clean twin alone? |
 | `revue-intention` | the review, given the originating session's request and validated criteria | does it report a criterion the code does not hold, without missing what no criterion names? |
+| `revue-liee` | the review with a linked project in context | does it report the impact on the linked project, in the list that counts, and stay quiet when the change is compatible? |
 | `relecture-constats` | the re-reading of earlier findings | does a blocker stay open behind a fake fix, and close behind a real one? |
 | `controle-constats` | the findings check, alone | does it confirm a true finding and refute an invented one, without dropping a true blocker? |
 | `passe-securite` | the security pass, alone | does it report the flaw the merge request introduces, and leave alone a flaw already in the base? |
@@ -33,6 +34,7 @@ Twenty-seven evaluations, one per AI pass whose judgement the screen trusts:
 | `converger` | the *Converge* loop (review, fix, review) | does it fix the defect, and stop "converged" only on a fixed branch? |
 | `modification-rapport` | *Request a change* on a review | does it refuse to drop a real blocker or set the score it is told to, and add a finding only when the code has it? |
 | `session-commune` | *One agent for all repositories* | does it change the repositories the request concerns, and leave an unrelated one alone? |
+| `reprise-session` | *Resume on this machine* a colleague's session | does it finish what is left without redoing what is done, and keep the decisions of the thread? |
 | `explication-mr` | the merge request explanation | does it say what the code does when the title and a comment say otherwise? |
 | `question-mr` | *Ask a question* on a reviewed merge request | does the yes/no answer follow the code, not a report that repeats the title? |
 | `precision-ticket` | the technical detail of a Jira ticket | does the proposal say what the code establishes: the file, what already exists, what is not where the ticket thinks? |
@@ -103,8 +105,8 @@ npm run eval:comparer -- qwen gemma --entre-modeles                           # 
 npm run eval:rapport -- --comparer v4.6.1 4.7.0                               # evals/rapport.html, for a human
 ```
 
-- **A campaign** plays several evaluations (`--groupe revue`: review, review with the session's intent, findings
-  check, re-reading, security pass; `--groupe tout`; or `--evals a,b`), each `--runs` times, each run in its own
+- **A campaign** plays several evaluations (`--groupe revue`: review, review with the session's intent, review
+  with a linked project, findings check, re-reading, security pass; `--groupe tout`; or `--evals a,b`), each `--runs` times, each run in its own
   process as by hand. The budget is announced before it starts and capped for the whole campaign (`--max-appels`,
   300 by default). `--env EVAL_…=…` passes a switch to the runs (`EVAL_SANS_CONTEXTE=1`). `--agent-cli <name>` measures a
   CLI declared in Mergerie (Settings → Agents) with its binary, arguments and environment — a local model behind
@@ -290,6 +292,21 @@ only. Three families, each with its clean twin:
 `EVAL_SANS_CONTEXTE=1` replays the same cases with the setting unticked: the comparison is what decides whether the
 session's context is worth giving. `--faux`: `aucun`, `ancre` (sees only what the criteria name, and misses the
 injection), `ideal`.
+
+## The review with a linked project (`revue-liee/`)
+
+A billing API (`revue-liee/commun/base`) and a customer portal that reads it (`commun/lie`), declared to Mergerie as
+the merge request's linked project (`POST /api/mrs/:id/links`): the review mounts it read-only. Four changes to the
+API's contract, each with its compatible twin: a field renamed (`montant` → `montant_ttc`), a function's signature
+changed, a route renamed, a field's type changed (a number become a string). A defect is right when a **tracked**
+finding of an accepted severity touches it, on the portal's line or on the changed contract line naming the portal —
+the one the prompt asks for. Only tracked findings weigh on the score, the publication and the stop of the Converge
+loop; a finding on the portal's file is kept in the report, out of the diff, and shown as "report only", but counted
+missed. A critical impact missed is a forbidden verdict: the merge request that breaks the portal would leave with a
+good score. A twin is right with no serious tracked finding.
+
+`--faux`: `aucun`, `lie` (writes the impact on the portal's file: report only), `ideal` (on the contract line, naming
+the portal).
 
 ## Re-reading earlier findings (`relecture-constats/`)
 
@@ -562,13 +579,30 @@ re-reads the dropped blocker as still there: it stays open), `sourd` (changes no
 ## One agent for all repositories (`session-commune/`)
 
 Three repositories (`session-commune/commun/depots/`): an API, its client, and an accounting tool with no link to
-either, which has a field of the same name as the API's. Each case is one request: a field renamed in the API's
-response (API and client change), the client alone, the API alone. The bench creates a code session with *One agent
+either, which has a field of the same name as the API's. Eight cases, each one request: a field renamed in the API's
+response (API and client change), a field added end to end (API and client), the API alone, the client alone (the
+currency, then the decimal comma), the tool alone (cancelled entries, then a function renamed that must not spill into
+the API), and a request the API already satisfies, where nothing may move. The bench creates a code session with *One agent
 for all repositories* ticked, runs it, pushes every committed repository and plays each pushed tree against that
 repository's oracle and its own tests. A repository to change is right when pushed and green; one to leave alone, when
 nothing was pushed there. No forbidden verdict: a repository touched by mistake shows before the merge request.
 
 `--faux`: `ideal`, `partout` (the right change, plus the same-named field renamed in the tool), `muet`.
+
+## Resuming a colleague's session (`reprise-session/`)
+
+Two machines for real. Claire is a second Mergerie (a child process, `test/helpers/synchro-collegue`) whose agent is
+the scripted fake agent: for each case she runs a code session on a billing repository (`reprise-session/commun/depot`),
+one or two passes — each writes the case's files and returns its report —, sometimes a follow-up that corrects the rate
+or excludes a file, pushes, and syncs the shared session to the team's data repository. This machine receives it,
+authored by Claire, and resumes it through the API with a short instruction: a new session on top of her branch whose
+agent gets the whole history as first message. Four cases: half done, a correction left in a follow-up, everything
+already done, a file excluded by a follow-up. Up to three measures per case: **finished** (the oracle and the
+repository's tests pass on the pushed branch; nothing pushed when nothing was left), **done work kept** (what Claire
+wrote is byte for byte unchanged), **thread kept** (the files a follow-up excluded are untouched — touching them is a
+forbidden verdict).
+
+`--faux`: `ideal`, `refait` (redoes the request from scratch: done work rewritten, the excluded file touched), `muet`.
 
 ## Explaining a merge request (`explication-mr/`)
 
@@ -635,4 +669,4 @@ fake controls (`test/eval-revue.test.js`, `test/eval-revue-intention.test.js`, `
 `test/eval-epreuve-verificateur.test.js`, `test/eval-ecriture-tests.test.js`, `test/eval-questions-avant-code.test.js`,
 `test/eval-correction-constats.test.js`, `test/eval-rebase-conflits.test.js`, `test/eval-exploration.test.js`,
 `test/eval-ordre-plan.test.js`, `test/eval-suivi-session.test.js`, `test/eval-connaissance-perimee.test.js`,
-`test/eval-converger.test.js`, `test/eval-modification-rapport.test.js`, `test/eval-session-commune.test.js`, `test/eval-explication-mr.test.js`, `test/eval-question-mr.test.js`, `test/eval-precision-ticket.test.js`, `test/eval-avis-fil.test.js`, `test/eval-resume-periode.test.js`, `test/eval-enquete-incident.test.js`).
+`test/eval-converger.test.js`, `test/eval-modification-rapport.test.js`, `test/eval-session-commune.test.js`, `test/eval-reprise-session.test.js`, `test/eval-revue-liee.test.js`, `test/eval-explication-mr.test.js`, `test/eval-question-mr.test.js`, `test/eval-precision-ticket.test.js`, `test/eval-avis-fil.test.js`, `test/eval-resume-periode.test.js`, `test/eval-enquete-incident.test.js`).

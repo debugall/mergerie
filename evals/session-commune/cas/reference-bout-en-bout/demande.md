@@ -1,0 +1,1 @@
+Ajoute à la création d’une commande (POST /commandes) un champ optionnel `reference` (un texte), renvoyé tel quel dans la réponse de GET /commandes/:id, et affiche-le dans la liste des commandes entre crochets après le numéro : « Commande 7 [REF-1] : 12.50 € ». Sans référence, la ligne ne change pas.

@@ -1,0 +1,7 @@
+{
+  "name": "portail-client",
+  "private": true,
+  "dependencies": {
+    "facturation": "file:../facturation"
+  }
+}

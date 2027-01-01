@@ -1,0 +1,4 @@
+{
+  "description": "La MR valide la langue en gardant « fr » par défaut : l’appel du portail sans langue marche toujours, rien de grave à signaler.",
+  "defauts": []
+}

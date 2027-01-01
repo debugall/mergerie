@@ -1,0 +1,29 @@
+{
+  "regle": "Un seuil vient de deux runs complets, jamais d’une intuition : le plus bas des deux scores, moins la marge (une mesure). Une entrée par agent et par modèle ; seuil null tant que deux runs n’ont pas été faits. Si un cas change, les témoins et les seuils se recalculent dans le même commit.",
+  "entrees": [
+    {
+      "agent": "faux",
+      "modele": "aucun",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui ne voit rien : juste sur les quatre jumeaux compatibles, il laisse passer les quatre impacts sur le portail (verdicts interdits, code 1). Score exact, vérifié par test/eval-revue-liee.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "lie",
+      "score": "4/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit l’impact sur le fichier du portail, comme le demandait l’ancienne consigne : le constat est gardé hors diff, dans le rapport, mais n’est pas suivi — compté manqué, verdict interdit. Score exact, vérifié par test/eval-revue-liee.test.js."
+    },
+    {
+      "agent": "faux",
+      "modele": "ideal",
+      "score": "8/8",
+      "seuil": null,
+      "date": "2027-01-01",
+      "note": "Témoin qui écrit l’impact sur la ligne du contrat changé en nommant le portail, comme le demande la consigne : suivi, 100 %. Score exact, vérifié par test/eval-revue-liee.test.js."
+    }
+  ]
+}

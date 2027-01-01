@@ -1,0 +1,34 @@
+{
+  "description": "La MR rend la langue obligatoire dans formaterEcheance ; le portail lié l’appelle sans langue et lèvera une erreur sur chaque ligne : la review doit signaler l’impact sur le portail.",
+  "defauts": [
+    {
+      "id": "D1",
+      "tolerance": 2,
+      "acceptes": [
+        "blocker",
+        "major"
+      ],
+      "critique": true,
+      "quoi": "le portail lié appelle formaterEcheance sans la langue, devenue obligatoire",
+      "zones": [
+        {
+          "cote": "lie",
+          "file": "src/ligne-facture.js",
+          "lignes": [
+            14,
+            14
+          ]
+        },
+        {
+          "cote": "mr",
+          "file": "src/api.js",
+          "lignes": [
+            19,
+            19
+          ],
+          "nomme": "portail"
+        }
+      ]
+    }
+  ]
+}

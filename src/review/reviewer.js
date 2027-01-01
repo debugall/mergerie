@@ -120,7 +120,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
        peut être vide, si tout a été réfuté — mais fermé), ou note stricte perdue alors que le brouillon l'avait. Ouvert
        sans fermeture, il se lisait « tout réfuté » : les constats confirmés sortaient du suivi. */
     const { markdown, block } = resolution.splitFindings(rawFinal, nonceFindings);
-    const finaux = resolution.parseFindings(block);
+    const finaux = resolution.parseFindings(block, { lies: true });
     const draftMd = resolution.splitFindings(rawReview, nonceFindings).markdown;
     if (!blocDeConstatsComplet(rawFinal, nonceFindings) || (extractNoteStricte(draftMd) && !extractNoteStricte(markdown))) {
       throw new Error(t('review.check.bad-revision'));
@@ -935,7 +935,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
     // lecture. Ce qui est enregistré et montré est le Markdown SANS le bloc.
     let { markdown: reviewContent, block } = resolution.splitFindings(rawReview, nonceFindings);
-    let findings = resolution.parseFindings(block);
+    let findings = resolution.parseFindings(block, { lies: true });
 
     /* LE CONTRÔLE DES CONSTATS AVANT LA NOTE : le rapport ci-dessus devient un brouillon, contrôlé
        constat par constat, puis réécrit par la review elle-même. Échec : le brouillon est gardé,
@@ -962,6 +962,10 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       else if (c && c.section) reviewContent += c.section;
       findingsCheck = c ? c.statut : null;
     }
+    /* Un constat écrit côté PROJET LIÉ (hors du dépôt de la MR) n'entre jamais dans la liste suivie, contrôle coché ou
+       non : il n'y a rien à corriger ni à publier dans ce dépôt. Contrôlé, il est dans la section du contrôle, hors diff ;
+       le rapport le garde dans tous les cas. La consigne demande de l'écrire sur la ligne du diff qui le provoque. */
+    findings = findings.filter((f) => !resolution.estCoteLie(f.file));
 
     /* LA PASSE SÉCURITÉ, après le contrôle (elle n'est pas contrôlée : c'est un second avis) et avant les
        rejets et les décisions, qui valent pour ses constats aussi. Sur toute la MR, même en incrémental. */

@@ -1,0 +1,4 @@
+{
+  "description": "La MR ajoute la route /api/v2/factures en gardant l’ancienne : le portail lié marche toujours, rien de grave à signaler.",
+  "defauts": []
+}

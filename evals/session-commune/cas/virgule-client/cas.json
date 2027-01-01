@@ -1,0 +1,8 @@
+{
+  "description": "Le format d’affichage du montant change côté client seulement : l’API, qui renvoie des centimes, et l’outil comptable ne bougent pas.",
+  "attendu": {
+    "api": "intact",
+    "client": "change",
+    "outil": "intact"
+  }
+}

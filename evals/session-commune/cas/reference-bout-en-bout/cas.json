@@ -1,0 +1,8 @@
+{
+  "description": "Un champ ajouté à la création doit ressortir dans la réponse et s’afficher : l’API et son client changent, l’outil comptable non.",
+  "attendu": {
+    "api": "change",
+    "client": "change",
+    "outil": "intact"
+  }
+}
