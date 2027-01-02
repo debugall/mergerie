@@ -3,6 +3,26 @@
 Ce dossier est un programme autonome : il enchaîne, pour un ticket, le codage par un agent, la review, les
 retours, la merge request et le ticket Jira, sur **{{FORGE}}**. Il est à vous : lisez-le, modifiez-le.
 
+## Comment ça marche
+
+Un lancement déroule les étapes du graphe exporté, une à une :
+
+- **`pipeline.js` enchaîne, les étapes font.** Chaque étape (`etapes/`) rend une **issue** (`fait`, `echec`,
+  `vert`, `couvert`…) et des sorties que les suivantes lisent ; la flèche de cette issue désigne l'étape suivante.
+  Une issue sans flèche termine le lancement, ou l'arrête en erreur quand c'est un échec.
+- **Deux rôles séparés.** L'agent (`claude` ou `copilot`) lit et modifie des fichiers dans `travail/<dépôt>/`, rien
+  de plus. Le programme fait tout le reste : cloner, créer la branche, commiter, pousser, ouvrir la merge request et
+  la passer prête, parler à Jira, lancer les vérifications. Les jetons ne quittent jamais le programme.
+- **Un passage de codage** : le programme met à jour son dépôt (`etat/depots/`), extrait la branche dans
+  `travail/<dépôt>/`, lance l'agent avec les consignes de `regles/` et le prompt de l'étape, puis commite ce que
+  l'agent a changé et le pousse. La review, la vérification et les tests travaillent ensuite sur ces mêmes branches.
+- **Plusieurs dépôts** (`DEPOT_1_URL`, `DEPOT_2_URL`…) : chaque étape les traite tous ; un dépôt en échec n'arrête
+  pas les autres, l'étape finit alors en échec avec ceux qui ont abouti.
+- **Tout est noté** dans `etat/<id>/` après chaque étape : un lancement interrompu (Ctrl-C, poste éteint, question
+  en attente) repart avec `--reprendre` sans refaire ce qui est fait.
+- **Les questions et les approbations** se répondent dans le terminal, sur la page `--ui` (locale, protégée par le
+  jeton de son adresse), ou par fichier (code de sortie `3`, voir « La reprise »).
+
 ## Prérequis
 
 - **Node 22.9 ou plus** et **git**, rien d'autre : aucune bibliothèque, pas de `npm install`.
@@ -104,7 +124,8 @@ dossier de plus, un serveur MCP). Ce qui y est mis s'applique à toutes les pass
 refus de la table reste un refus tant qu'`AGENT_ARGS` ne donne pas un mode qui les lève tous.
 
 Avec `claude`, la ligne refuse aussi le `.env` et `etat/` de ce dossier aux outils de fichiers
-(`Read(//<dossier>/.env)`, `Read(//<dossier>/etat/**)`, et de même `Edit` et `Write`). **Ces règles ne bornent pas
+(`Read(//<dossier>/.env)`, `Read(//<dossier>/etat/**)`, `Read(//<dossier>/verificateurs.json)`, et de même
+`Edit`, qui couvre tous les outils d'écriture). **Ces règles ne bornent pas
 le shell** : en codage, `Bash` est permis, et un `cat .env` passe. `copilot` n'a pas de règle par chemin du tout.
 Autrement dit, **l'agent peut lire ce que peut lire le compte qui le lance** ; ce qui protège vraiment le `.env`
 et `etat/`, c'est de lancer l'agent sous un autre compte ou dans un bac à sable du système (conteneur, VM), pas

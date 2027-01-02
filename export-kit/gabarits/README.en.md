@@ -3,6 +3,26 @@
 This folder is a standalone program: for a ticket, it chains the coding by an agent, the review, the feedback,
 the merge request and the Jira ticket, on **{{FORGE}}**. It is yours: read it, change it.
 
+## How it works
+
+A run plays the steps of the exported graph, one by one:
+
+- **`pipeline.js` chains, the steps do.** Each step (`etapes/`) returns an **outcome** (`fait`, `echec`, `vert`,
+  `couvert`…) and outputs the next ones read; the arrow of that outcome names the next step. An outcome with no
+  arrow ends the run, or stops it in error when it is a failure.
+- **Two separate roles.** The agent (`claude` or `copilot`) reads and changes files in `travail/<repository>/`,
+  nothing more. The program does everything else: clone, create the branch, commit, push, open the merge request
+  and mark it ready, talk to Jira, run the verifications. The tokens never leave the program.
+- **One coding pass**: the program updates its repository (`etat/depots/`), checks the branch out into
+  `travail/<repository>/`, runs the agent with the rules of `regles/` and the step's prompt, then commits what the
+  agent changed and pushes it. The review, the verification and the tests then work on those same branches.
+- **Several repositories** (`DEPOT_1_URL`, `DEPOT_2_URL`…): each step handles them all; a failing repository does
+  not stop the others, the step then fails with those that made it.
+- **Everything is recorded** in `etat/<id>/` after each step: an interrupted run (Ctrl-C, machine off, question
+  waiting) goes on with `--reprendre` without redoing what is done.
+- **Questions and approvals** are answered in the terminal, on the `--ui` page (local, protected by the token in
+  its address), or by file (exit code `3`, see "Resuming").
+
 ## Requirements
 
 - **Node 22.9 or later** and **git**, nothing else: no library, no `npm install`.
@@ -100,7 +120,8 @@ folder, an MCP server). What you put there applies to every pass, read and write
 stays a refusal unless `AGENT_ARGS` gives a mode that lifts them all.
 
 With `claude`, the line also denies this folder's `.env` and `etat/` to the file tools
-(`Read(//<folder>/.env)`, `Read(//<folder>/etat/**)`, and likewise `Edit` and `Write`). **These rules do not bound
+(`Read(//<folder>/.env)`, `Read(//<folder>/etat/**)`, `Read(//<folder>/verificateurs.json)`, and likewise
+`Edit`, which covers every file-editing tool). **These rules do not bound
 the shell**: in coding, `Bash` is allowed, and a `cat .env` goes through. `copilot` has no per-path rule at all.
 In other words, **the agent can read what the account running it can read**; what really protects the `.env` and
 `etat/` is running the agent under another account or in an OS sandbox (container, VM), not the command line.

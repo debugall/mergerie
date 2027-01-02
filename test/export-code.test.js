@@ -104,6 +104,9 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.match(readme, /## Retiré à l'export\n\nAucun : le graphe est exporté tel quel\./, 'aucun nœud retiré');
     for (const cle of ['verif', 'diag', 'base_rouge', 'tests', 'verif_tests', 'mr_tests']) assert.ok(readme.includes(`(\`${cle}\`)`), `README : l'étape ${cle} est décrite`);
     assert.match(readme, /sans les secrets du programme/, 'le README dit que les commandes ne voient pas les secrets');
+    // Le fonctionnement d'ensemble, avant la mise en route : qui fait quoi, et ce qui reste vrai depuis la vraie ligne de commande.
+    assert.ok(readme.indexOf('## Comment ça marche') > 0 && readme.indexOf('## Comment ça marche') < readme.indexOf('## Mise en route'), 'README : le fonctionnement, avant la mise en route');
+    assert.doesNotMatch(readme, /`Write`\)|étape est sautée/, 'README : ni règle Write (refusée par claude), ni vérification sautée');
     assert.match(readme, /"env"/, 'et comment en rendre une par son nom');
     assert.deepEqual(JSON.parse(z['ticket-vers-mr/verificateurs.json'].data.toString()), { verificateurs: [], essais: 2 }, 'aucun vérificateur nommé : un fichier vide, à remplir (sinon la vérification échoue)');
     assert.deepEqual(JSON.parse(z['ticket-vers-mr/test/non-prouve.json'].data.toString()), []);
@@ -183,6 +186,7 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.ok(z['ticket-vers-mr/lib/forge-github.js'] && !z['ticket-vers-mr/lib/forge-gitlab.js']);
     assert.match(z['ticket-vers-mr/lib/forge.js'].data.toString(), /forge-github/);
     assert.match(z['ticket-vers-mr/README.md'].data.toString(), /## Getting started/);
+    assert.match(z['ticket-vers-mr/README.md'].data.toString(), /## How it works/);
     assert.match(z['ticket-vers-mr/regles/review.md'].data.toString(), /[A-Za-z]/);
     const textes = JSON.parse(z['ticket-vers-mr/lib/textes.json'].data.toString());
     assert.match(textes['lock.busy'], /already/i);
