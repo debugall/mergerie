@@ -14,6 +14,7 @@ const groupes = require('../data/groupes');
 const { getConfig } = require('../data/config');
 const { t } = require('../core/i18n');
 const { nonFiable, nonceRun } = require('../core/nonfiable');
+const { refermer } = require('../core/bloc');
 const resolution = require('../git/resolution');
 const controle = require('./controle-constats');
 const demoReview = require('../demo/review');
@@ -58,7 +59,7 @@ function prompt({ regle, mr, ctx, nonce }) {
 
 /** Les constats du bloc, ou `null` sans bloc complet : ne rien avoir répondu n'est pas « la règle est respectée ». */
 function lire(texte, nonce) {
-  const s = String(texte || '');
+  const s = refermer(texte, 'ESSAI', nonce);
   const debut = s.lastIndexOf(START(nonce));
   const fin = debut === -1 ? -1 : s.indexOf(END(nonce), debut);
   return fin === -1 ? null : resolution.parseFindings(s.slice(debut + START(nonce).length, fin));

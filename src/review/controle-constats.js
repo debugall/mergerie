@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { t } = require('../core/i18n');
 const { nonFiable } = require('../core/nonfiable');
+const { refermer } = require('../core/bloc');
 
 const VERDICTS = ['confirmed', 'refuted', 'uncertain'];
 const START = (nonce) => `<<<VERDICTS ${nonce}`;
@@ -48,10 +49,14 @@ async function controleMecanique(findings, lire, racines = []) {
     }
     if (!f.line) continue;
     const n = txt.length ? txt.split('\n').length - (txt.endsWith('\n') ? 1 : 0) : 0;
-    if (f.line > n) out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.line-out', { line: f.line, n }), source: 'mecanique' });
+    if (f.line > n) out.set(f.fingerprint, { verdict: 'refuted', raison: t('review.check.mech.line-out', { line: f.line, n }), source: 'mecanique', ligneFausse: true });
   }
   return out;
 }
+
+/* UNE LIGNE QUI N'EXISTE PAS NE RESTE JAMAIS DANS LE SUIVI : quand le contrôle échoue (le brouillon est gardé) ou que la
+   réécriture en introduit une, le constat reste — il peut être vrai — mais sans ligne, plutôt qu'à un endroit faux. */
+const sansLigneFausse = (findings, mecanique) => findings.map((f) => ((mecanique.get(f.fingerprint) || {}).ligneFausse ? { ...f, line: null } : f));
 
 /* HORS DIFF. Le contrôleur dit si un constat est VRAI, pas s'il est dans le périmètre : un défaut réel
    dans un fichier que la merge request ne touche pas ressortait « confirmé » et pesait sur la note
@@ -123,15 +128,20 @@ function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel, vi
   const liste = aControler.map((f, i) => `${i + 1}. [${f.severity}] ${f.file || '—'}${f.line ? `:${f.line}` : ''} — ${f.title}`).join('\n');
   const base = t('review.check.prompt', {
     list: liste, draft: brouillonRel, diff: diffRel, lines: linesRel,
-    start: START(nonce), end: END(nonce), n: aControler.length,
+    start: START(nonce), end: END(nonce), n: aControler.length, severites: t('review.severites'),
   });
   return vieux ? `${base}\n\n${vieux}` : base;
 }
 
-/* Les verdicts du contrôleur : `numéro | verdict | raison`, dans SON bloc. Un numéro absent, en
+/* LA GRAVITÉ, CONTRÔLÉE AUSSI : `confirmed:minor` — le problème est vrai, mais surclassé. Le contrôleur ne peut que la
+   BAISSER : la relever serait un constat de plus, ce qu'on ne lui demande pas. */
+const RANG = ['info', 'minor', 'major', 'blocker'];
+const plusBasse = (g, severity) => RANG.includes(g) && RANG.indexOf(g) < RANG.indexOf(severity);
+
+/* Les verdicts du contrôleur : `numéro | verdict[:gravité] | raison`, dans SON bloc. Un numéro absent, en
    double ou hors liste est ignoré ; un constat sans verdict lisible reste « incertain ». */
 function lireVerdicts(texte, nonce, n) {
-  const s = String(texte || '');
+  const s = refermer(texte, 'VERDICTS', nonce);
   const debut = s.lastIndexOf(START(nonce));
   if (debut === -1) return null;
   const fin = s.indexOf(END(nonce), debut);
@@ -142,9 +152,9 @@ function lireVerdicts(texte, nonce, n) {
     const parts = brut.split('|').map((x) => x.trim());
     if (parts.length < 2) continue;
     const i = parseInt(parts[0].replace(/^#/, ''), 10);
-    const v = String(parts[1] || '').toLowerCase();
+    const [v, g] = String(parts[1] || '').toLowerCase().split(':').map((x) => x.trim());
     if (!(i >= 1 && i <= n) || out.has(i) || !VERDICTS.includes(v)) continue;
-    out.set(i, { verdict: v, raison: parts.slice(2).join(' | ').slice(0, 400) });
+    out.set(i, { verdict: v, raison: parts.slice(2).join(' | ').slice(0, 400), ...(v === 'confirmed' && RANG.includes(g) ? { gravite: g } : {}) });
   }
   return out;
 }
@@ -156,6 +166,7 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
     if (m) return { ...f, ...m };
     const i = aControler.indexOf(f);
     const v = i !== -1 && verdictsIA ? verdictsIA.get(i + 1) : null;
+    if (v && v.gravite && !plusBasse(v.gravite, f.severity)) { const { gravite, ...reste } = v; return { ...f, ...reste, source: 'ia' }; }
     return v ? { ...f, ...v, source: 'ia' } : { ...f, verdict: 'uncertain', raison: t('review.check.no-verdict'), source: 'ia' };
   });
 }
@@ -167,7 +178,7 @@ function assembler(findings, mecanique, aControler, verdictsIA) {
 /* `demande` : la demande du relecteur, quand ce contrôle suit « Régénérer le rapport ». Elle est
    RAPPELÉE ici : la réécriture après contrôle ne doit pas la défaire — c'est elle qui a motivé le run. */
 function promptRevision({ verdicts, brouillonRel, demande = '', anciens = '' }) {
-  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}${v.horsDiff ? ` · ${t('review.check.v.outside')}` : ''}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
+  const lignes = verdicts.map((v) => `- [${t(`review.check.v.${v.verdict}`)}${v.horsDiff ? ` · ${t('review.check.v.outside')}` : ''}${v.gravite ? ` · ${t('review.check.v.severity', { severity: v.gravite })}` : ''}] ${v.file || '—'}${v.line ? `:${v.line}` : ''} — ${v.title} : ${v.raison}`).join('\n');
   let base = t('review.check.revision', { verdicts: lignes || '—', draft: brouillonRel }) + anciens;
   if (verdicts.some((v) => v.horsDiff)) base += `\n\n${t('review.check.revision-outside')}`;
   return demande ? `${base}\n\n${t('review.modify.revision-reminder', { demande })}` : base;
@@ -193,7 +204,7 @@ function sansSection(md) {
 function gardeFous(finaux, verdicts, note10, bloquantAncien = false) {
   const refutes = new Set(verdicts.filter((v) => v.verdict === 'refuted').map((v) => v.fingerprint));
   const reintroduits = finaux.filter((f) => refutes.has(f.fingerprint));
-  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker' && !v.horsDiff
+  const bloquantConfirme = verdicts.some((v) => v.verdict === 'confirmed' && v.severity === 'blocker' && !v.gravite && !v.horsDiff
     && finaux.some((f) => f.fingerprint === v.fingerprint));
   return { reintroduits, noteBloquant: note10 != null && note10 >= 7 && (bloquantConfirme || bloquantAncien) };
 }
@@ -338,4 +349,4 @@ function dementis(lignes, rejets = [], max = 40) {
   })).sort((a, b) => (b.count - a.count) || (b.rejected - a.rejected) || String(b.at).localeCompare(String(a.at))).slice(0, max);
 }
 
-module.exports = { statistiques, dementis, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+module.exports = { sansLigneFausse, statistiques, dementis, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

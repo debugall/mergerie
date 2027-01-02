@@ -12,6 +12,7 @@
 const db = require('../db');
 const { t } = require('../core/i18n');
 const { nonFiable } = require('../core/nonfiable');
+const { refermer } = require('../core/bloc');
 const resolution = require('../git/resolution');
 const rejets = require('./rejets');
 const decisionsChantier = require('../notes/chantiers-decisions');
@@ -73,7 +74,7 @@ function prompt({ anciens, seuls, nonce, diffRel, linesRel }) {
 /** Les réponses `A1 | fixed | raison` du bloc ; `A1 | same 2 | …` : le constat n° 2 de la nouvelle passe dit la même
  *  chose (`meme` = son empreinte). Illisible, en double ou hors liste : ignoré. `null` sans bloc. */
 function lire(texte, nonce, anciens, aControler = []) {
-  const s = String(texte || '');
+  const s = refermer(texte, 'VERDICTS', nonce);
   const debut = s.lastIndexOf(START(nonce));
   const fin = debut === -1 ? -1 : s.indexOf(END(nonce), debut);
   if (fin === -1) return null;

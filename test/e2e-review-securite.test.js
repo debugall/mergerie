@@ -219,6 +219,13 @@ describe('Review — passe sécurité', () => {
       });
     }
 
+    test('un bloc complet mais refermé à l’envers est lu : la passe aboutit', async () => {
+      faux.jouer('securite=fin-envers,*=bien');
+      await reviewer();
+      assert.doesNotMatch(rapport(), /La passe sécurité n'a pas abouti/);
+      assert.deepEqual(constatsSecurite(), [{ file: 'f.txt', severity: 'blocker', title: 'Sécurité : Injection relevée par le faux agent' }]);
+    });
+
     test('contrôle mécanique : rien n’est retiré (un fichier absent peut être supprimé par la MR) ; une ligne au-delà de la fin est effacée', async () => {
       faux.repondreSecurite([
         'blocker | f.txt | 1 | Injection relevée par le faux agent',

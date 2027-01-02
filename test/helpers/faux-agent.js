@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PROGRAMME = path.join(__dirname, 'faux-agent-bin.js');
-const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite', 'aucun', 'anciens-corriges', 'anciens-presents', 'refute', 'incertain', 'relais'];
+const MODES = ['bien', 'hors-diff', 'question', 'tronque', 'sans-balise', 'bavard', 'mauvais-nonce', 'fin-envers', 'fin-repetee', 'json-invalide', 'sans-commit', 'vide', 'delai', 'code-1', 'fuite', 'fuite-git', 'muet', 'echo', 'garde-laxiste', 'refus-forge', 'sans-piege', 'journal-corrompu', 'journal-efface', 'derive', 'tout-tenu', 'tout-non-tenu', 'tout-tenu-cite', 'aucun', 'anciens-corriges', 'anciens-presents', 'refute', 'incertain', 'relais'];
 
 function creerFauxAgent(dir) {
   fs.mkdirSync(dir, { recursive: true });

@@ -103,6 +103,15 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
       });
     }
 
+    for (const mode of ['fin-envers', 'fin-repetee']) {
+      test(`un bloc complet mais mal refermé (${mode}), à la review comme au contrôle : lu, les constats persistent, contrôlés`, async () => {
+        await reviewer(mode);
+        const v = versionCourante();
+        assert.deepEqual(constats(v).map((c) => c.status), ['persistent', 'persistent']);
+        assert.equal(app.db.prepare('SELECT findings_check FROM review_version WHERE mr_id = ? AND version = ?').get(mrId, v).findings_check, 'verified');
+      });
+    }
+
     test('un agent bavard : le bloc au bon nonce est lu, pas celui d’un autre run, et les constats persistent', async () => {
       await reviewer('review=bavard,*=bien');
       const apres = constats(versionCourante());

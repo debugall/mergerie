@@ -130,6 +130,11 @@ belongs in the guide (`docs/guide.*.md`).
   undetected lines can be dismissed with a reason. Policy keys `verificateurs.epreuve` and `epreuve_en_place`.
 
 ### Changed
+- **Review severities are defined, and checked.** The review prompt now says what *blocker*, *major*, *minor* and *info*
+  mean, and the findings check can lower a severity set too high. A weak test is no longer "major" with smaller
+  models, and an exploitable flaw is never "minor".
+- **Small models' answers are read more reliably.** A findings block closed the wrong way round is accepted instead of
+  losing the whole answer, and a finding never keeps a line number that does not exist in its file.
 - **Reviews → Period says what it will build.** A *What will Mergerie build?* line unfolds the list of what is gathered
   between the two dates, where it comes from, and that nothing changes on the forge.
 - **“Mark done” says what it does.** Its tooltip and its confirmation state that the merge request moves to your “Done”

@@ -19,6 +19,7 @@ const path = require('node:path');
 const git = require('../git/git');
 const copilot = require('../agent/copilot');
 const agentpolicy = require('../agent/policy');
+const { refermer } = require('../core/bloc');
 const resolution = require('../git/resolution');
 const diffnum = require('../git/diffnum');
 const controle = require('./controle-constats');
@@ -234,6 +235,7 @@ async function passe({ cwd, mr, base, onLog = () => {}, demo }) {
     onLog(t('log.review.security-failed', { raison: String(e.message).split('\n')[0] }));
     return { statut: 'echec', findings: [], section: section(t('review.security.failed')), mode };
   }
+  texte = refermer(texte, 'FINDINGS', nonce);
   const debut = texte.indexOf(resolution.START(nonce));
   if (debut === -1 || texte.indexOf(resolution.END(nonce), debut) === -1) {
     onLog(t('log.review.security-failed', { raison: t('review.security.no-block') }));

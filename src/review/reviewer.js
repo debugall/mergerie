@@ -24,6 +24,7 @@ const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const { refermer } = require('../core/bloc');
 const mesureRegles = require('./mesure-regles');   // quelle règle a motivé quel constat
 const retouchesIntention = require('./retouches-intention');
 const intentionSession = require('./intention-session');   // la demande et les critères de la session d'origine
@@ -54,7 +55,7 @@ const { SHARED_DIR } = require('../core/paths');
    (`prepareContext`) et redemandé ici à l'agent, en clair — ce n'est pas un secret, c'est ce qui
    empêche une donnée de fabriquer un bloc que le parseur prendrait pour celui de CE run. */
 const findingsInstruction = (nonce) =>
-  `\n\n${t('review.prompt.findings', { debut: resolution.START(nonce), fin: resolution.END(nonce), nonce })}`;
+  `\n\n${t('review.prompt.findings', { debut: resolution.START(nonce), fin: resolution.END(nonce), nonce })} ${t('review.severites')}`;
 
 /* L'AGENT QUI A ÉCRIT LA REVIEW, tel que Statistiques le compare : le nom donné à l'écran au binaire
    par défaut, sinon son backend reconnu (claude, copilot, codex…), sinon le nom du binaire. */
@@ -88,9 +89,10 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
   const { generate, controler, poserBrouillon, lireTete, racines, fichiersMr } = ctx;
   if (!findings.length && !anciens.length) { onLog(t('log.review.check.skip')); return null; }
   let relus = new Map();
+  let mecanique = new Map();
   const rendu = (r) => (relus.size ? { ...r, relus } : r);
   try {
-    const mecanique = lireTete ? await controle.controleMecanique(findings, lireTete, racines) : new Map();
+    if (lireTete) mecanique = await controle.controleMecanique(findings, lireTete, racines);
     const aControler = findings.filter((f) => !mecanique.has(f.fingerprint));
     onLog(t('log.review.check.start', { n: findings.length, mech: mecanique.size }));
     const brouillonRel = poserBrouillon(rawReview);
@@ -121,7 +123,8 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
        peut être vide, si tout a été réfuté — mais fermé), ou note stricte perdue alors que le brouillon l'avait. Ouvert
        sans fermeture, il se lisait « tout réfuté » : les constats confirmés sortaient du suivi. */
     const { markdown, block } = resolution.splitFindings(rawFinal, nonceFindings);
-    const finaux = mesureRegles.heriter(resolution.parseFindings(block, { lies: true, regles: ctx.regles }), findings);
+    const reecrits = mesureRegles.heriter(resolution.parseFindings(block, { lies: true, regles: ctx.regles }), findings);
+    const finaux = lireTete ? controle.sansLigneFausse(reecrits, await controle.controleMecanique(reecrits, lireTete, racines)) : reecrits;
     const draftMd = resolution.splitFindings(rawReview, nonceFindings).markdown;
     if (!blocDeConstatsComplet(rawFinal, nonceFindings) || (extractNoteStricte(draftMd) && !extractNoteStricte(markdown))) {
       throw new Error(t('review.check.bad-revision'));
@@ -136,7 +139,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
       agent: agentDeLaReview(),
       items: verdicts.map((v) => ({
         fingerprint: v.fingerprint, file: v.file || null, line: v.line || null, severity: v.severity, title: v.title,
-        verdict: v.verdict, source: v.source, raison: v.raison || '', repris: repris.has(v.fingerprint),
+        verdict: v.verdict, ...(v.gravite ? { severity_checked: v.gravite } : {}), source: v.source, raison: v.raison || '', repris: repris.has(v.fingerprint),
         ...(v.horsDiff ? { hors_diff: true } : {}),
         ...(v.rule_uid ? { rule: v.rule_uid } : {}),
       })),
@@ -150,7 +153,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
   } catch (e) {
     onLog(t('log.review.check.failed', { message: String(e.message).split('\n')[0] }));
     // Sans constat à contrôler, le brouillon n'est pas « non vérifié » : seule la relecture des anciens manque.
-    return rendu({ statut: findings.length || relus.size ? 'unverified' : null });
+    return rendu({ statut: findings.length || relus.size ? 'unverified' : null, ...([...mecanique.values()].some((m) => m.ligneFausse) ? { findings: controle.sansLigneFausse(findings, mecanique) } : {}) });
   }
 }
 
@@ -962,8 +965,10 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
       const c = await controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onLog, demande, anciens });
       if (c && c.relus) relus = c.relus;
       if (c && c.statut === 'verified') ({ rawReview, markdown: reviewContent, findings, detail: findingsCheckDetail } = c);
-      else if (c && c.statut === 'unverified') reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
-      else if (c && c.section) reviewContent += c.section;
+      else if (c && c.statut === 'unverified') {
+        if (c.findings) findings = c.findings;
+        reviewContent += controle.section({ verdicts: [], garde: { reintroduits: [] }, statut: 'unverified' });
+      } else if (c && c.section) reviewContent += c.section;
       findingsCheck = c ? c.statut : null;
     }
     /* Un constat écrit côté PROJET LIÉ (hors du dépôt de la MR) n'entre jamais dans la liste suivie, contrôle coché ou
@@ -1112,8 +1117,9 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
    une défaillance du suivi ne doit pas faire échouer la review elle-même. */
 /* Le bloc de constats au nonce de la passe, ouvert ET refermé. */
 function blocDeConstatsComplet(raw, nonce) {
-  const debut = String(raw || '').indexOf(resolution.START(nonce));
-  return debut !== -1 && String(raw).indexOf(resolution.END(nonce), debut) !== -1;
+  const s = refermer(raw, 'FINDINGS', nonce);
+  const debut = s.indexOf(resolution.START(nonce));
+  return debut !== -1 && s.indexOf(resolution.END(nonce), debut) !== -1;
 }
 
 /* `blocComplet` faux — bloc absent, tronqué, au nonce d'un autre run : l'agent n'a pas dit ce qu'il voyait,

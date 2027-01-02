@@ -21,6 +21,7 @@
      sans-balise   de la prose, sans le bloc demandé
      bavard        200 Ko de prose, un faux bloc au mauvais nonce, un autre dans une clôture, puis le bon
      mauvais-nonce le bloc, mais au nonce d'un autre run
+     fin-envers    le bloc complet, mais refermé par `>>>NOM nonce` (`fin-repetee` : par l'ouverture, écrite deux fois)
      json-invalide le bloc QUESTIONS, au bon nonce, avec un JSON cassé
      sans-commit   « c'est fait », sans toucher un fichier
      vide          rien sur la sortie, code 0
@@ -293,6 +294,10 @@ function sortie() {
       if (genre === 'merge') return blocMerge('autre-nonce');
       if (!nomBloc()) return sortieBien();
       return bloc('autre-nonce', corps());
+    case 'fin-envers':
+    case 'fin-repetee':
+      if (!nomBloc()) return sortieBien();
+      return sortieBien().split('\n').map((l) => (l.trim() === `${nomBloc()} ${nonce}>>>` ? `${mode === 'fin-envers' ? '>>>' : '<<<'}${nomBloc()} ${nonce}` : l)).join('\n').trimEnd();
     case 'json-invalide':
       if (genre !== 'questions') return sortieBien();
       return `${bloc(nonce, ['[{"id": "q1", "question": "Quel port'])}`;

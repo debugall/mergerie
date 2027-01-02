@@ -101,7 +101,7 @@ function promptReview(cfg, { brouillon = false } = {}) {
 function etapeControle() {
   const consigne = t('review.check.prompt', {
     list: t('settings.skill.check.list'), n: t('settings.skill.check.n'),
-    diff: FICHIERS.diff, lines: FICHIERS.diff, draft: FICHIERS.brouillon,
+    diff: FICHIERS.diff, lines: FICHIERS.diff, draft: FICHIERS.brouillon, severites: t('review.severites'),
     start: '<<<VERDICTS', end: 'VERDICTS>>>',
   })
     /* La consigne de l'application cite deux fichiers, le diff et sa version numérotée ; le skill n'a que le diff :

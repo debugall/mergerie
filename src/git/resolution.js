@@ -12,6 +12,7 @@
    Sinon il est « disparu, non vérifié » — l'IA a pu simplement ne pas le
    re-signaler, et compter ça comme résolu donnerait un taux flatteur et faux. */
 
+const { refermer } = require('../core/bloc');
 const crypto = require('crypto');
 const path = require('path');
 const git = require('./git');
@@ -29,7 +30,8 @@ const START = (nonce) => `<<<FINDINGS ${nonce}`;
 const END = (nonce) => `FINDINGS ${nonce}>>>`;
 
 // Retire le bloc de constats du rapport (il ne doit pas s'afficher) et le renvoie.
-function splitFindings(md, nonce) {
+function splitFindings(brut, nonce) {
+  const md = refermer(brut, 'FINDINGS', nonce);
   const debut = START(nonce);
   const fin = END(nonce);
   const s = md.indexOf(debut);

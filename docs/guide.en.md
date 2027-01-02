@@ -692,12 +692,15 @@ overridden at launch**. A
   scoring*, ticked by default). The report the review returns is only a **draft**: a finding that cites a
   file missing from the reviewed commit, or a line past its end, is refuted outright; the others go to a
   **second agent, read-only and outside the review session**, which assumes each finding is wrong and
-  returns *confirmed*, *refuted* or *uncertain*, with its reason. The review then resumes its session and
+  returns *confirmed*, *refuted* or *uncertain*, with its reason. It can also **lower a severity** set too
+  high, never raise it: *blocker* and *major* need a real situation and a wrong result; a weak test is
+  *minor*, an exploitable flaw never is. The review then resumes its session and
   **rewrites its report** — same template, same score anchors — dropping the refuted findings and redoing
   the score on what remains: that report is the one saved, posted, and read by convergence. A **🔎 Findings
   check** section at the end of the report says what was dropped and why, and flags a refuted finding the
   review kept, or a score of 7 or more despite a confirmed blocker; the report carries the *Findings
-  checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*. Cost: two more AI
+  checked* badge. If the check cannot finish, the draft is kept, badge *Not verified*; a line that does not
+  exist in the file is then removed from the tracked finding. Cost: two more AI
   calls per review. A finding **outside the diff** — its file is modified nowhere in the merge request,
   even when the re-review only reads the delta — may be true, and the checker then confirms it: it stays in
   the report **for information**, marked *(outside the diff)* and listed in the check section: it **does not

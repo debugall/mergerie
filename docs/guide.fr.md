@@ -715,13 +715,17 @@ Mergerie la lit, il ne la remplace pas.
   avant de noter*, coché d'office). Le rapport que rend la review n'est qu'un **brouillon** : un constat
   qui cite un fichier absent du commit relu, ou une ligne au-delà de sa fin, est réfuté d'office ; les
   autres passent à un **second agent, en lecture seule et hors de la session de review**, qui part du
-  principe que chaque constat est faux et rend *confirmé*, *réfuté* ou *incertain*, avec sa raison. La
+  principe que chaque constat est faux et rend *confirmé*, *réfuté* ou *incertain*, avec sa raison. Il peut
+  aussi **baisser une gravité** trop haute, jamais la relever : *bloquant* et *majeur* demandent une situation
+  réelle et un résultat faux ; un test faible est *mineur*, une faille qu'on sait exploiter ne l'est
+  jamais. La
   review reprend ensuite sa session et **réécrit son rapport** — même gabarit, mêmes ancres de note — en
   retirant les réfutés et en refaisant la note sur ce qui reste : c'est ce rapport-là qui est enregistré,
   publié, et lu par la convergence. Une section **🔎 Contrôle des constats** en fin de rapport dit ce qui
   a été retiré et pourquoi, et signale un constat réfuté que la review aurait gardé, ou une note d'au
   moins 7 malgré un bloquant confirmé ; le rapport porte le badge *Constats contrôlés*. Si le contrôle
-  ne va pas au bout, le brouillon est gardé, badge *Non vérifié*. Coût : deux appels IA de plus par
+  ne va pas au bout, le brouillon est gardé, badge *Non vérifié* ; une ligne qui n'existe pas dans le fichier
+  est alors effacée du constat suivi. Coût : deux appels IA de plus par
   review. Un constat **hors diff** — son fichier n'est modifié nulle part dans la merge request, même
   quand la re-review ne relit que le delta — peut être vrai, et le contrôleur le confirme alors : il reste
   dans le rapport **à titre d'information**, marqué *(hors diff)* et listé dans la section de contrôle : il

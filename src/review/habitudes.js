@@ -14,6 +14,7 @@ const copilot = require('../agent/copilot');
 const { TASKS_DIR, ensureDir } = require('../core/paths');
 const { t } = require('../core/i18n');
 const { nonFiable, nonceRun, avecPreambule } = require('../core/nonfiable');
+const { refermer } = require('../core/bloc');
 
 const SEUIL = 3;            // merge requests distinctes, comme « Constats qui reviennent »
 const MAX_CONSTATS = 600;   // les plus récents : au-delà, le prompt enfle sans rien apprendre
@@ -69,7 +70,7 @@ function apercu(projet = '') {
 /** Les groupes du bloc `numéros | titre | règle`, ou null sans bloc complet. Un constat ne compte que dans le premier
  *  groupe qui le cite. */
 function lire(texte, nonce, liste) {
-  const s = String(texte || '');
+  const s = refermer(texte, 'HABITUDES', nonce);
   const debut = s.lastIndexOf(START(nonce));
   const fin = debut === -1 ? -1 : s.indexOf(END(nonce), debut);
   if (fin === -1) return null;
