@@ -22,8 +22,13 @@ describe('La démo montre les pipelines', () => {
       const pipelines = p.donnees.tous().map((x) => ({ name: x.name, draft: x.draft, enabled: x.enabled, declencheur: p.declencheurs.declencheurDe(x).type }));
       const runs = p.actions.lister({ limite: 50 }).runs.map((r) => ({ id: r.id, etat: r.etat, outcome: r.outcome, a_toi: r.a_toi, parcours: r.parcours.length, nom: r.pipeline_name }));
       const boucle = runs.find((r) => r.etat === 'a_toi');
+      // L'export en code autonome marche en démo (il ne lit ni forge ni Jira) : celui du pipeline manuel.
+      const manuel = p.donnees.tous().find((x) => p.declencheurs.declencheurDe(x).type === 'declencheur.manuel');
+      const ap = p.exportCode.apercu(manuel.uid, { forge: 'gitlab', langue: 'fr' });
+      const archive = ap.refus.length ? null : p.exportCode.archiver(manuel.uid, { forge: 'gitlab', langue: 'fr' });
+      const exportDemo = { nom: manuel.name, refus: ap.refus, octets: archive ? archive.zip.length : 0 };
       const detail = boucle ? p.actions.vue(boucle.id) : null;
-      require('fs').writeFileSync(process.argv[1], JSON.stringify({ pipelines, runs, boucle: detail && detail.fleches.f5, noeuds: detail && detail.noeuds }));
+      require('fs').writeFileSync(process.argv[1], JSON.stringify({ pipelines, runs, boucle: detail && detail.fleches.f5, noeuds: detail && detail.noeuds, exportDemo }));
       process.exit(0);`;
     execFileSync('node', ['-e', lecture, fichier], { env, cwd: RACINE, stdio: 'pipe' });
     const d = JSON.parse(fs.readFileSync(fichier, 'utf8'));
@@ -42,6 +47,8 @@ describe('La démo montre les pipelines', () => {
       assert.equal(d.noeuds.review.tour, 3);
       assert.equal(d.noeuds.tests.etat, 'a_venir');
       assert.ok(d.runs.every((r) => r.parcours >= 2));
+      assert.deepEqual(d.exportDemo.refus, [], 'le pipeline manuel de la démo s’exporte');
+      assert.ok(d.exportDemo.octets > 10000, JSON.stringify(d.exportDemo));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
