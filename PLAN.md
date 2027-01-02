@@ -1315,14 +1315,15 @@ d'abord) rend un `.zip` : un programme Node.js sans dépendance qui rejoue le pi
   depuis le lot 2, Vérification, Diagnostic, Tests et Approbation sont des étapes), rassemble **tous** les
   refus (§ 6.1 de `export-pipeline.md`), puis assemble l'archive (README, `.env.example`, `pipeline.json`,
   `ui/graphe.svg`, `verificateurs.json` — les commandes des vérificateurs nommés, lues par
-  `depots.verificateurExporte` —, le kit, la forge choisie) ; `export-code-js.js` écrit `pipeline.js` — du code direct, une
+  `depots.verificateurExporte`, avec les NOMS de leurs variables (`env`) —, le kit, la forge choisie) ; `export-code-js.js` écrit `pipeline.js` — du code direct, une
   boucle `for (;;)` par flèche bornée avec sa borne testée avant le chemin droit qui y ramène, une fonction par
   nœud de jonction, les nombres du graphe en constantes surchargeables ; `export-chemins.js` **simule** ce même
   programme pour générer `test/chemins.test.js` : les chemins qui couvrent chaque (nœud, issue), les valeurs de
   note et de constats qui orientent chaque Condition, un nœud à plusieurs issues traitées énuméré comme une
   Condition (le mode du faux agent, du faux vérificateur ou la réponse d'approbation qui provoque chacune), un test
   par manière d'échouer, et les transverses (reprise, verrou, claude / copilot, questions, page, `.env`,
-  `verificateurs.json` absent, approbation depuis la page ou mal répondue). Sortie stable octet pour octet. `core/zip.js` porte un mode
+  `verificateurs.json` absent ou changé avant une reprise, réécrit par l'agent, approbation depuis la page, mal
+  répondue ou pré-remplie par l'agent). Sortie stable octet pour octet. `core/zip.js` porte un mode
   Unix par entrée (`lancer.sh` en 0755).
 - **Ce que l'agent peut toucher** : rien de git. Son dossier `travail/<dossier>` ne contient que des fichiers ;
   le dépôt du programme est dans `etat/depots/`, et chaque commande git le désigne (`--git-dir`, `--work-tree`).

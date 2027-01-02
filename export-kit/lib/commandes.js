@@ -1,7 +1,9 @@
 'use strict';
-/* A verifier's command: through the shell, in its work tree, with the WHOLE environment of the program (decided:
-   these are the team's commands) plus VERIF_COTE (`base` or `branche`) and GIT_CEILING_DIRECTORIES (its own git
-   stops at the work tree and never finds an enclosing repository). Past `timeoutS` its whole process group gets
+/* A verifier's command: through the shell, in its work tree, with the environment of the program WITHOUT its
+   secrets (`commandEnv`) — the commands run code the agent wrote (the branch's tests), which must not reach the
+   tokens the agent is denied — plus VERIF_COTE (`base` or `branche`) and GIT_CEILING_DIRECTORIES (its own git
+   stops at the work tree and never finds an enclosing repository). A variable a verifier needs is given back by
+   name (`env` in verificateurs.json). Past `timeoutS` its whole process group gets
    SIGTERM, then SIGKILL 5 s later. It settles on the command's exit; its group is then killed, so a background
    child cannot outlive it holding its output. `env`: added on top (a throwaway HOME). `stopCurrent`: the launcher's
    SIGTERM. */
@@ -11,6 +13,18 @@ const { spawn } = require('node:child_process');
 const { mask } = require('./journal');
 
 const OUTPUT_MAX = 200000;
+
+// The program's own secrets, and anything named like one: never given to a command unless a verifier names it.
+const STRIPPED = new Set(['FORGE_TOKEN', 'JIRA_TOKEN', 'JIRA_EMAIL', 'NOTIF_WEBHOOK', 'GITHUB_TOKEN', 'GH_TOKEN', 'GIT_ASKPASS', 'SSH_ASKPASS']);
+const STRIPPED_PREFIXES = ['KIT_GIT_', 'ANTHROPIC_', 'OPENAI_', 'COPILOT_', 'CLAUDE_', 'AWS_', 'VERTEX_', 'AZURE_OPENAI_', 'GOOGLE_APPLICATION_'];
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|WEBHOOK|CREDENTIAL/i;
+const isSecretName = (k) => STRIPPED.has(k) || STRIPPED_PREFIXES.some((p) => k.startsWith(p)) || SECRET_NAME.test(k);
+/* The environment of a command: the program's, minus the secrets, plus the names `allow` gives back. */
+function commandEnv(source = process.env, allow = []) {
+  const env = {};
+  for (const [k, v] of Object.entries(source)) if (!isSecretName(k) || allow.includes(k)) env[k] = v;
+  return env;
+}
 const KILL_GRACE_MS = 5000;
 const EXIT_GRACE_MS = 500;
 
@@ -24,10 +38,10 @@ function stopCurrent(signal = 'SIGTERM') {
 /* One command, through the shell, in `cwd`, with the whole environment plus VERIF_COTE. Past `timeoutS` its whole
    process group gets SIGTERM, then SIGKILL. It settles on the command's exit (a background child that kept its
    output is killed with its group, as for the agent). → { code, output, timedOut } (the output masked, then its last 200 000 characters) */
-function runCommand(command, { cwd, timeoutS, side, env: extra = {} }) {
+function runCommand(command, { cwd, timeoutS, side, env: extra = {}, allow = [] }) {
   let ceiling = path.dirname(path.resolve(cwd));
   try { ceiling = fs.realpathSync(ceiling); } catch { /* as is */ }
-  const env = { ...process.env, ...extra, VERIF_COTE: side, GIT_CEILING_DIRECTORIES: ceiling };
+  const env = { ...commandEnv(process.env, allow), ...extra, VERIF_COTE: side, GIT_CEILING_DIRECTORIES: ceiling };
   return new Promise((resolve) => {
     let out = '';
     let timedOut = false;
@@ -66,4 +80,4 @@ function runCommand(command, { cwd, timeoutS, side, env: extra = {} }) {
   });
 }
 
-module.exports = { runCommand, stopCurrent, OUTPUT_MAX };
+module.exports = { runCommand, stopCurrent, commandEnv, isSecretName, OUTPUT_MAX };

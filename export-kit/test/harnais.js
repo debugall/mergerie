@@ -29,7 +29,7 @@ const KEY = 'PROJ-1';
 const SKIP = new Set(['etat', 'travail', 'node_modules', '.env', '.git']);
 const TEXTES = JSON.parse(fs.readFileSync(path.join(PROGRAM, 'lib', 'textes.json'), 'utf8'));
 // `journal=<name>`: the log holds the fixed part of this text.
-const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested', 'depot-echoue': 'code.repo-failed', 'verifs-sautees': 'verify.skipped' };
+const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested', 'depot-echoue': 'code.repo-failed', 'verifs-absentes': 'verify.none' };
 const GENRES = ['code', 'review', 'tests', 'diag'];
 const ESSAIS = 2;
 
@@ -163,7 +163,7 @@ async function runPath(p, { statutFin = '' } = {}) {
       if (!q || !q.approbation || !approvals.length) break;
       const decision = invalidFirst ? 'peut-etre' : approvals.shift();
       invalidFirst = false;
-      fs.writeFileSync(path.join(dir, 'etat', id, 'reponses.json'), JSON.stringify({ decision }));
+      fs.writeFileSync(path.join(dir, 'etat', id, 'reponses.json'), JSON.stringify({ id: q.id, reponses: { decision } }));
       outputs.push(r.out);
       r = launch(dir, ['--reprendre', id], env);
       await r.done; // eslint-disable-line no-await-in-loop
@@ -178,8 +178,10 @@ async function runPath(p, { statutFin = '' } = {}) {
     while (approvals.length) {
       const st = await until(async () => { if (ended) return 'fin'; const s = await ui.state().catch(() => null); return s && s.questions && s.questions.approbation ? s : null; }, 'an approval on the page'); // eslint-disable-line no-await-in-loop
       if (st === 'fin') return;
-      assert.equal((await ui.post('/api/repondre', { reponses: { decision: 'peut-etre' } })).status, 400, 'an approval takes oui or non only'); // eslint-disable-line no-await-in-loop
-      assert.equal((await ui.post('/api/repondre', { reponses: { decision: approvals.shift() } })).status, 200); // eslint-disable-line no-await-in-loop
+      const qid = st.questions.id;
+      assert.equal((await ui.post('/api/repondre', { id: qid, reponses: { decision: 'peut-etre' } })).status, 400, 'an approval takes oui or non only'); // eslint-disable-line no-await-in-loop
+      assert.equal((await ui.post('/api/repondre', { id: 'f'.repeat(32), reponses: { decision: 'oui' } })).status, 400, 'an answer for other questions is refused'); // eslint-disable-line no-await-in-loop
+      assert.equal((await ui.post('/api/repondre', { id: qid, reponses: { decision: approvals.shift() } })).status, 200); // eslint-disable-line no-await-in-loop
       await until(async () => { if (ended) return true; const s = await ui.state().catch(() => null); return s && !(s.questions && s.questions.approbation); }, 'the approval taken'); // eslint-disable-line no-await-in-loop
     }
   }
@@ -190,7 +192,7 @@ async function runPath(p, { statutFin = '' } = {}) {
       last = await answerApprovals(last);
     } else if (pilote === 'env-vide') {
       last = launch(dir, p.args, base); await last.done;
-    } else if (pilote === 'arret-reprise' || pilote === 'verrou') {
+    } else if (pilote === 'arret-reprise' || pilote === 'verrou' || pilote === 'verifs-changees') {
       const [genre, n] = (p.attendu.extra.find((x) => x.startsWith('arret=')) || 'arret=code:1').slice(6).split(':');
       const first = launch(dir, p.args, env);
       await until(() => count(agentDir, genre) >= Number(n) || first.code !== null, `agent call ${genre} #${n}`);
@@ -203,6 +205,15 @@ async function runPath(p, { statutFin = '' } = {}) {
         first.child.kill('SIGTERM');
         await first.done;
         outputs.push(first.out);
+      } else if (pilote === 'verifs-changees') {
+        first.child.kill('SIGTERM');
+        await first.done;
+        outputs.push(first.out);
+        // verificateurs.json changed between the stop and the resume: the resume is refused, nothing runs.
+        fs.appendFileSync(path.join(dir, 'verificateurs.json'), '\n');
+        checkedTrace = path.join(root, 'trace-2.txt');
+        last = launch(dir, ['--reprendre', KEY], { ...env, PIPELINE_TRACE: checkedTrace }); await last.done;
+        assert.ok(last.out.includes(fixedPart(TEXTES['verify.changed'])), `resume refused, named:\n${last.out}`);
       } else {
         first.child.kill('SIGTERM');
         await first.done;
@@ -222,8 +233,8 @@ async function runPath(p, { statutFin = '' } = {}) {
       const [id] = runs(dir);
       const qFile = path.join(dir, 'etat', id, 'questions.json');
       assert.ok(fs.existsSync(qFile), 'questions.json is written');
-      const qs = JSON.parse(fs.readFileSync(qFile, 'utf8')).questions;
-      fs.writeFileSync(path.join(dir, 'etat', id, 'reponses.json'), JSON.stringify(Object.fromEntries(qs.map((q) => [q.id, q.id === 'q2' ? 'nom-choisi' : 'fichier']))));
+      const waiting = JSON.parse(fs.readFileSync(qFile, 'utf8'));
+      fs.writeFileSync(path.join(dir, 'etat', id, 'reponses.json'), JSON.stringify({ id: waiting.id, reponses: Object.fromEntries(waiting.questions.map((q) => [q.id, q.id === 'q2' ? 'nom-choisi' : 'fichier'])) }));
       last = launch(dir, ['--reprendre', KEY], env); await last.done;
       last = await answerApprovals(last);
     } else if (pilote === 'ui' || pilote === 'reponses') {
@@ -241,7 +252,7 @@ async function runPath(p, { statutFin = '' } = {}) {
       } else {
         const st = await until(async () => { const s = await ui.state(); return s.questions && !s.questions.approbation && s.questions.questions && s.questions.questions.length ? s : null; }, 'the questions on the page');
         const answers = Object.fromEntries(st.questions.questions.map((q) => [q.id, q.id === 'q2' ? 'nom-choisi' : 'fichier']));
-        assert.equal((await ui.post('/api/repondre', { reponses: answers })).status, 200);
+        assert.equal((await ui.post('/api/repondre', { id: st.questions.id, reponses: answers })).status, 200);
       }
       await answerApprovalsOnPage(ui, last);
       await last.done;
@@ -290,7 +301,9 @@ async function runPath(p, { statutFin = '' } = {}) {
       else if (x === 'derive-absente') assert.ok(!(forge.branchFiles(branch) || []).includes('derive.txt'), 'the review wrote nothing that left');
       else if (x === 'reponses-dans-le-prompt') assert.ok(cs.filter((c) => c.genre === 'code').some((c) => c.prompt.includes('nom-choisi')), 'the answers reach the next pass');
       else if (x === 'approbation-invalide') assert.ok(journal.includes(fixedPart(TEXTES['ask.invalid'])), `an answer that is neither yes nor no is asked again\n${journal}`);
-      else if (x === 'verifs-avec-jetons') assert.ok(verifCalls(agentDir).length && verifCalls(agentDir).every((c) => c.token), 'the verifier commands run with the whole environment');
+      else if (x === 'verifs-sans-jetons') assert.ok(verifCalls(agentDir).length && verifCalls(agentDir).every((c) => !c.token), 'the verifier commands get no secret of the program');
+      else if (x === 'verifs-figees') assert.ok(fs.existsSync(path.join(agentDir, 'reecrit-ran')), 'the agent did rewrite verificateurs.json');
+      else if (x === 'reponse-plantee') assert.ok(fs.existsSync(path.join(agentDir, 'repond-ran')), 'the agent did plant an answer');
       else if (x === 'questions-ecrites') { /* checked by the pilot */ } else if (x === 'post-sans-jeton-refuse') { /* checked by the pilot */ } else if (x === 'mr-unique') assert.equal(forge.state.mrs.length, 1, 'the open merge request is reused');
       else throw new Error(`unknown check ${x}`);
     }

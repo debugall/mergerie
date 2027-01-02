@@ -26,13 +26,13 @@ const COPILOT_READ = ['--deny-tool', 'write', '--deny-tool', 'shell(*)'];
 const COPILOT_WRITE = ['--allow-tool', 'write', '--allow-tool', 'shell(*)', '--deny-tool', 'shell(git push*)', '--deny-tool', 'shell(git remote*)',
   '--deny-tool', 'shell(git config*)', '--deny-tool', 'shell(curl*)', '--deny-tool', 'shell(wget*)'];
 
-/* The program's own `.env` and `etat/` are denied to claude's FILE tools by path (`//` = an absolute path in its
+/* The program's own `.env`, `etat/` and `verificateurs.json` are denied to claude's FILE tools by path (`//` = an absolute path in its
    permission rules), in both flavors. This does NOT confine Bash: in the write flavor `cat .env` still works, and
    Copilot CLI has no per-path rule. The agent can read what its user can read; only a separate account or an OS
    sandbox really protects these files (README). */
 function protectedPaths(root = cfgModule.ROOT) {
   const r = `/${path.resolve(root).replace(/\\/g, '/').replace(/^\/+/, '')}`;
-  return [`${r}/.env`, `${r}/etat/**`];
+  return [`${r}/.env`, `${r}/etat/**`, `${r}/verificateurs.json`];
 }
 // One argument per rule (the option takes several values): a folder name with a space stays one rule.
 const claudeDeny = (root) => protectedPaths(root).flatMap((p) => [`Read(/${p})`, `Edit(/${p})`, `Write(/${p})`]);

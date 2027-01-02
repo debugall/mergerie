@@ -93,8 +93,9 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     app = await startApp();
     racine = fs.mkdtempSync(path.join(os.tmpdir(), 'export-kit-'));
     // Les vérificateurs que le pipeline riche nomme : leurs commandes partent dans verificateurs.json.
-    for (const [name, commande, base] of [['unitaires', 'npm test', 1], ['lint', 'npm run lint -- --quiet', 0]]) {
-      const v = await app.api('POST', '/api/verifiers', { name, kind: 'commands', commands: [commande], timeout_s: 300, run_base: base });
+    // `lint` a une variable : son NOM part (`env`), sa valeur reste sur ce poste.
+    for (const [name, commande, base, env] of [['unitaires', 'npm test', 1, null], ['lint', 'npm run lint -- --quiet', 0, 'LINT_NPM_TOKEN=valeur-du-poste-lint']]) {
+      const v = await app.api('POST', '/api/verifiers', { name, kind: 'commands', commands: [commande], timeout_s: 300, run_base: base, ...(env ? { env } : {}) });
       assert.equal(v.status, 200, JSON.stringify(v.body));
     }
     const a = (await app.api('POST', '/api/pipelines', { modele: 'ticket-mr', name: 'Ticket vers MR' })).body;
@@ -116,8 +117,9 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     if (cas === 'riche') {
       assert.deepEqual(verifs, { verificateurs: [
         { nom: 'unitaires', depots: ['*'], commandes: ['npm test'], delai_s: 300, rejouer_sur_base: true },
-        { nom: 'lint', depots: ['*'], commandes: ['npm run lint -- --quiet'], delai_s: 300, rejouer_sur_base: false },
-      ], essais: 2 }, 'les vérificateurs de ce poste, avec leurs commandes');
+        { nom: 'lint', depots: ['*'], commandes: ['npm run lint -- --quiet'], delai_s: 300, rejouer_sur_base: false, env: ['LINT_NPM_TOKEN'] },
+      ], essais: 2 }, 'les vérificateurs de ce poste, avec leurs commandes et les noms de leurs variables');
+      assert.ok(!fs.readFileSync(path.join(dossier, 'verificateurs.json'), 'utf8').includes('valeur-du-poste-lint'), 'jamais la valeur');
     } else assert.deepEqual(verifs, { verificateurs: [], essais: 2 });
     const r = await suite(dossier, ['test/*.test.js']);
     assert.equal(r.fail, 0, r.echecs.slice(0, 12000) || r.out.slice(-6000));
@@ -126,8 +128,9 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     assert.ok(r.pass >= PATHS.length + 10, `chaque chemin a tourné (${r.pass} réussis pour ${PATHS.length} chemins)`);
     // Les garde-fous de sécurité ont bien tourné, pas seulement compté : l'agent qui fuit, git sans hooks, la page.
     for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'planted .git in the work tree: no effect on the program', 'git: a .git planted in the work tree', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the review diff shows a gitlink', 'git: a failed pass goes back', 'git: commondir, alternates', 'git: a work tree that is a symlink', 'agent: git run from the agent folder never discovers', 'git: the askpass parses the prompt strictly', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'mask before truncating', 'page: the state needs the token',
-      'verifier command: the whole environment plus VERIF_COTE', 'verifier command: its output is masked before it is cut', 'verifier command: stopped at its time limit', 'verifiers: verificateurs.json absent or empty skips',
-      'approval: a yes or a no, nothing else', 'tests: a COUVERT block at the nonce', 'no verificateurs.json: every verification skipped, logged',
+      'verifier command: the environment WITHOUT the program\'s secrets', 'verifier command: its output is masked before it is cut', 'verifier command: stopped at its time limit', 'verifiers: verificateurs.json absent or empty gives nothing to run',
+      'approval: a yes or a no, nothing else', 'tests: a COUVERT block at the nonce', 'no verificateurs.json: the verification fails, named', 'verificateurs.json changed before --reprendre: the resume is refused',
+      'an agent rewriting verificateurs.json changes nothing', 'an answer planted by the agent before the approval is ignored', 'mask: any variable named like a secret', 'agent: claude is denied the .env, verificateurs.json',
       '--ui: the approval answered from the page', 'an approval answered neither yes nor no is asked again']) {
       assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);
     }

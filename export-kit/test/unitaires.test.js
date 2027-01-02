@@ -73,6 +73,15 @@ test('journal: tokens are masked, longest first, short values left alone', () =>
   assert.deepEqual(journal.maskDeep({ a: ['abcd-efgh-1234'] }, env), { a: ['***'] });
 });
 
+test('mask: any variable named like a secret is masked too — in the logs, the verifier outputs, the diagnostic prompt', () => {
+  const env = { NPM_TOKEN: 'npm-unit-aaaa1111', DB_PASSWORD: 'db-unit-bbbb2222', SENTRY_API_KEY: 'sentry-unit-cccc', SLACK_WEBHOOK_URL: 'https://hooks.example.invalid/zz', MY_SECRET: 'shh-unit-dddd4444', HOME: '/home/unit-user-dir', SHORT_TOKEN: 'abc' };
+  const text = Object.values(env).join(' | ');
+  const masked = journal.mask(text, env);
+  for (const k of ['NPM_TOKEN', 'DB_PASSWORD', 'SENTRY_API_KEY', 'SLACK_WEBHOOK_URL', 'MY_SECRET']) assert.ok(!masked.includes(env[k]), k);
+  assert.ok(masked.includes('/home/unit-user-dir'), 'a variable not named like a secret stays');
+  assert.ok(masked.includes('abc'), 'a value too short to be a secret stays (it would mask everything)');
+});
+
 test('config: every missing variable is listed at once, invalid values named', () => {
   const c = cfg.build({});
   const p = cfg.problems(c, { jira: true }, {}).join('\n');
@@ -136,10 +145,10 @@ test('command line and conditions', () => {
   assert.equal(cond.isEmpty(undefined), false);
 });
 
-test('agent: claude is denied the .env and the state of the program, in both flavors', () => {
+test('agent: claude is denied the .env, verificateurs.json and the state of the program, in both flavors', () => {
   for (const flavor of ['read', 'write']) {
     const a = agent.buildArgs({ agent: 'claude', flavor, prompt: 'P', root: '/srv/mon programme' });
-    for (const rule of ['Read(///srv/mon programme/.env)', 'Read(///srv/mon programme/etat/**)', 'Edit(///srv/mon programme/.env)']) assert.ok(a.includes(rule.replace('///', '//')), `${flavor}: ${rule}`);
+    for (const rule of ['Read(///srv/mon programme/.env)', 'Read(///srv/mon programme/etat/**)', 'Edit(///srv/mon programme/.env)', 'Edit(///srv/mon programme/verificateurs.json)', 'Write(///srv/mon programme/verificateurs.json)']) assert.ok(a.includes(rule.replace('///', '//')), `${flavor}: ${rule}`);
     assert.ok(a.indexOf('--disallowedTools') < a.indexOf('Read(//srv/mon programme/.env)'));
   }
 });

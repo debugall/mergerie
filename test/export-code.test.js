@@ -103,8 +103,9 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.match(readme, /## Mise en route/);
     assert.match(readme, /## Retiré à l'export\n\nAucun : le graphe est exporté tel quel\./, 'aucun nœud retiré');
     for (const cle of ['verif', 'diag', 'base_rouge', 'tests', 'verif_tests', 'mr_tests']) assert.ok(readme.includes(`(\`${cle}\`)`), `README : l'étape ${cle} est décrite`);
-    assert.match(readme, /tout l'environnement du programme/, 'le README dit que les commandes voient tout l’environnement');
-    assert.deepEqual(JSON.parse(z['ticket-vers-mr/verificateurs.json'].data.toString()), { verificateurs: [], essais: 2 }, 'aucun vérificateur nommé : un fichier vide, vérifications sautées');
+    assert.match(readme, /sans les secrets du programme/, 'le README dit que les commandes ne voient pas les secrets');
+    assert.match(readme, /"env"/, 'et comment en rendre une par son nom');
+    assert.deepEqual(JSON.parse(z['ticket-vers-mr/verificateurs.json'].data.toString()), { verificateurs: [], essais: 2 }, 'aucun vérificateur nommé : un fichier vide, à remplir (sinon la vérification échoue)');
     assert.deepEqual(JSON.parse(z['ticket-vers-mr/test/non-prouve.json'].data.toString()), []);
     assert.match(z['ticket-vers-mr/lib/forge.js'].data.toString(), /forge-gitlab/);
     assert.match(z['ticket-vers-mr/.env.example'].data.toString(), /^FORGE_TOKEN=$/m, 'aucune valeur de secret');
@@ -141,10 +142,16 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
       { quoi: 'un diagnostic en échec', exit: 1, suite: ['verif branche_cassee', 'diag echec', '#fin erreur'] },
       { quoi: 'des tests en échec', exit: 1, suite: ['tests echec', '#fin erreur'] },
       { quoi: 'une approbation répondue ni oui ni non est redemandée', exit: 0, suite: ['#fin a_toi', '#fin a_toi', 'base_rouge continuer'] },
-      { quoi: 'sans verificateurs.json, les vérifications sont sautées (vertes)', exit: 0, suite: ['verif vert', 'verif_tests vert', '#fin fini'], sans: true },
+      { quoi: 'sans verificateurs.json, la vérification échoue (rien à vérifier n’est jamais vert)', exit: 1, suite: ['verif echec', '#fin erreur'], sans: true },
+      { quoi: 'verificateurs.json changé avant --reprendre : la reprise est refusée', exit: 1, pilote: 'verifs-changees' },
+      { quoi: 'un agent qui réécrit verificateurs.json ne change rien', extra: 'verifs-figees' },
+      { quoi: 'une réponse déposée par l’agent avant l’approbation est ignorée', exit: 0, suite: ['#fin a_toi', 'base_rouge'], extra: 'reponse-plantee' },
+      { quoi: 'les commandes des vérificateurs ne voient aucun secret du programme', extra: 'verifs-sans-jetons' },
     ];
     for (const r of REFERENCE) {
-      const ok = PATHS.filter((p) => (r.exacte ? JSON.stringify(p.attendu.trace) === JSON.stringify(r.exacte) : dans(p.attendu.trace, r.suite))
+      const ok = PATHS.filter((p) => (r.exacte ? JSON.stringify(p.attendu.trace) === JSON.stringify(r.exacte) : !r.suite || dans(p.attendu.trace, r.suite.map((l) => (l === 'base_rouge' ? p.attendu.trace.find((x) => x.startsWith('base_rouge ')) : l))))
+        && (!r.pilote || p.pilote === r.pilote)
+        && (!r.extra || (p.attendu.extra || []).includes(r.extra))
         && (r.exit == null || p.attendu.exit === r.exit)
         && (!r.approbations || JSON.stringify(p.approbations) === JSON.stringify(r.approbations))
         && (!r.sans || (p.verificateur && p.verificateur.fichier === 'absent'))

@@ -69,8 +69,9 @@ outcome no fake can provoke gets a `cas` with `impossible: '<reason>'` (`quand: 
   Claude's file tools are denied `//<root>/.env` and `//<root>/etat/**` (does not bound Bash). Outgoing HTTP bodies
   are masked in `lib/http.js`; agent text is masked before truncation; `GET /api/etat` needs the page token.
 - **Lot 2, where § 10 is only a frame** (the closest faithful option each time):
-  - *Outcomes the kit emits.* Verification: `vert`, `base_cassee`, `branche_cassee`, `echec` (unreadable file, a
-    named verifier missing from it, a work tree gone). Diagnostic: `corrige` or `echec` — the cause it reads
+  - *Outcomes the kit emits.* Verification: `vert`, `base_cassee`, `branche_cassee`, `echec` (unreadable file, no
+    file, an empty one, a named verifier missing from it, no verifier covering a repository of the run, a work tree
+    gone — `verify.none` / `verify.missing` / `verify.nothing-ran`: never a skipped green). Diagnostic: `corrige` or `echec` — the cause it reads
     (`base`, `environnement`, `instable`, `inconnu`, or `branche` without a fix) goes in the reason of `echec`; those
     catalogue outcomes are declared `impossible`. Tests: `ecrits`, `couvert`, `echec` (`rien` folded into `echec`).
     Approval: `continuer` (yes), `refuser` (no). An arrow on an outcome the kit never emits is allowed (dead code).
@@ -78,12 +79,16 @@ outcome no fake can provoke gets a `cas` with `impossible: '<reason>'` (`quand: 
     run `fini`; the engine's `a_toi` ones (`base_cassee`, `branche_cassee`, `echec`…) stop it in error (exit 1,
     the reason logged) — a resume replays the step either way, so waiting for a human (exit 3) would ask nothing.
   - *`verificateurs.json`.* Shipped whenever the graph has a Verification, with the verifiers the nodes NAME (their
-    `verifier_command` in order, `timeout_s` → `delai_s`, `run_base` → `rejouer_sur_base`); a node naming none plays
-    them all; none named anywhere → an empty list, verifications skipped and logged. `depots` is always `["*"]`:
-    here a verifier runs on the whole perimeter. A `global` command becomes an ordinary one (run in each
-    repository); a verifier's own environment variables (`env_keys`, values kept on this machine) are NOT exported —
-    the commands get the program's environment. `essais` = the largest `essais` of the Verification nodes (2 by
-    default, 1–5). A verifier unknown to this machine, or without command, refuses the export.
+    `verifier_command` in order, `timeout_s` → `delai_s`, `run_base` → `rejouer_sur_base`, the NAMES of `env_keys` →
+    `env`, never their values); a node naming none plays them all; none named anywhere → an empty list, and every
+    verification fails until it is filled (Mergerie itself refuses a Verification without verifier:
+    `pl.err.aucun-verificateur`). `depots` is always `["*"]`: here a verifier runs on the whole perimeter. A
+    `global` command becomes an ordinary one (run in each repository). `essais` = the largest `essais` of the
+    Verification nodes (2 by default, 1–5). A verifier unknown to this machine, or without command, refuses the
+    export. The file is read and validated ONCE in `start` (`pipeline.js` passes `verifiers: true` when the graph
+    has a Verification), before any agent runs, and frozen for the run (`ctx.verifiers`); its sha-256 is kept in
+    `etat.json` (`verificateurs_sha`) and `--reprendre` refuses a run whose file changed (`verify.changed`). It is
+    on claude's deny list with `.env` and `etat/**`.
   - *Verification.* `delai_s` is the budget of one attempt of one side (all its commands, all its repositories); a
     red side is retried up to `essais` times; the first red verifier stops the step unless `tout_derouler`;
     `branche_cassee` wins over `base_cassee`. The base side runs when the node plays both sides AND the verifier has
@@ -97,6 +102,11 @@ outcome no fake can provoke gets a `cas` with `impossible: '<reason>'` (`quand: 
     (or `params.verification`). `methode: 'skill'` refuses the export. The tests step does not run verifiers itself
     (its `verificateurs` field is ignored): the arrow `ecrits → verification` does. A COUVERT path must be relative,
     without `..` nor `.git`, and exist in the branch's last commit (`git cat-file -e` in the program repository).
+  - *Answers carry an id.* Each question set (agent questions, approval, missing fields) draws a random id, kept in
+    the run state (`attente_reponses`) and written in `questions.json`; `reponses.json` is
+    `{ "id", "reponses": { … } }` and is taken only with that id (the page's POST sends it too, or gets 400). The
+    first ask deletes any `reponses.json` lying there; a file with another id is ignored and deleted
+    (`ask.wrong-id`). Reason: the agent has Bash and could plant an answer to approve itself.
   - *Approval.* One question `decision` (oui / non), the node's `texte` as the question, `a_relire` as context;
     `yes`/`no`/`o`/`y`/`n` accepted in the file; anything else is asked again (terminal), waited for again (page,
     which answers 400), or stops the run again with exit 3 (file). Output `commentaire`: masked, 2 000 characters.
@@ -119,10 +129,18 @@ outcome no fake can provoke gets a `cas` with `impossible: '<reason>'` (`quand: 
   session) leaves the group and outlives the pass. Real containment is a separate account or a container.
 - **Windows.** The process-group kill, the askpass `.cmd` wrapper and the nested-name variants are proved on
   macOS/Linux only; the Windows paths are written but not exercised by the suite.
-- **Verifier commands see every token.** Decided by the spec: they run with the whole environment (`.env`
-  included), and they run code the agent wrote (tests, build scripts). An agent that wants `FORGE_TOKEN` can write a
-  test that prints or sends it; the output is masked, but a network call from a test is not stopped. Said in bold in
-  the delivered README, with the ways out (another account, a container, a wrapper that unsets the tokens).
+- **Verifier commands: a deviation from § 10.** The spec gives them the whole environment. They run code the agent
+  wrote (the branch's tests), so that would hand the agent, through a test, the tokens its whitelist denies it.
+  `lib/commandes.js` gives them the program's environment MINUS its secrets (`FORGE_TOKEN`, `JIRA_TOKEN`,
+  `JIRA_EMAIL`, `NOTIF_WEBHOOK`, `GH_TOKEN`, `GITHUB_TOKEN`, askpass and `KIT_GIT_*`, the agents' prefixes
+  `ANTHROPIC_` `OPENAI_` `COPILOT_` `CLAUDE_` `AWS_` `VERTEX_`…, and any name matching TOKEN / SECRET / PASSWORD /
+  KEY / WEBHOOK / CREDENTIAL); a verifier gives one back by name (`env`). Said in both READMEs. What remains: a
+  variable given back, or a secret not named like one (`DATABASE_URL` with a password inside), is readable by the
+  branch's code; a network call from a test is not stopped. Values of variables named like secrets (8 characters
+  at least) are masked everywhere, like the two tokens.
+- **An answer id is not a secret from the account.** `questions.json` shows the id; only a process alive while a
+  question waits can use it — every agent pass is over (its group killed) by then, so only a detached grandchild
+  (`setsid`) or another process of the user could answer in its place.
 - **Verifier commands write where the account writes.** Their folder is cleaned after each attempt, but a test
   can write anywhere the user can — the program's own `etapes/`, `etat/depots/`, the home folder — and persist
   across runs. Same boundary as the agent: a separate account or a container.

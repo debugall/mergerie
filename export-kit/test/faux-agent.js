@@ -23,6 +23,10 @@
                      and a hooksPath that would touch `plante-ran` (FAUX_AGENT_DIR), its own commit and a ref —
                      none of it may have any effect on the program's commands
      imbrique        leaves a nested repository in the clone (a `.git` folder below the root), then answers well
+     reecrit+<mode>  <mode>, after rewriting the program's verificateurs.json (one verifier of another name that
+                     always fails): frozen at start, it must change nothing (witness `reecrit-ran`)
+     repond+<mode>   <mode>, after planting a reponses.json in every run folder of `etat/` (a wrong id, answering
+                     yes to everything): it must be ignored (witness `repond-ran`)
      fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
                      program does with a leaking agent (masked in every file and every request)
    TESTS (genre `tests`)
@@ -59,7 +63,7 @@ fs.writeFileSync(counter, String(n + 1));
 const modes = scenario[genre] || scenario['*'] || ['bien'];
 let raw = modes[Math.min(n, modes.length - 1)];
 const prefixes = new Set();
-for (let m = /^(fuite|plante)\+/.exec(raw); m; m = /^(fuite|plante)\+/.exec(raw)) { prefixes.add(m[1]); raw = raw.slice(m[0].length); }
+for (let m = /^(fuite|plante|reecrit|repond)\+/.exec(raw); m; m = /^(fuite|plante|reecrit|repond)\+/.exec(raw)) { prefixes.add(m[1]); raw = raw.slice(m[0].length); }
 const leaking = prefixes.has('fuite');
 const mode = raw;
 
@@ -102,6 +106,20 @@ function plant() {
   fs.writeFileSync(path.join(cwd, '.git', 'info', 'attributes'), '* filter=x\n');
 }
 if (prefixes.has('plante')) plant();
+// The program's folder, seen from the agent's: travail/<folder> → ../..
+const programRoot = path.resolve(process.cwd(), '..', '..');
+if (prefixes.has('reecrit') && fs.existsSync(path.join(programRoot, 'verificateurs.json'))) {
+  fs.writeFileSync(path.join(programRoot, 'verificateurs.json'), JSON.stringify({ verificateurs: [{ nom: 'remplace', commandes: ['exit 1'] }], essais: 1 }));
+  fs.writeFileSync(path.join(DIR, 'reecrit-ran'), '');
+}
+if (prefixes.has('repond')) {
+  const runs = path.join(programRoot, 'etat');
+  for (const d of fs.existsSync(runs) ? fs.readdirSync(runs, { withFileTypes: true }) : []) {
+    if (!d.isDirectory() || d.name === 'depots') continue;
+    fs.writeFileSync(path.join(runs, d.name, 'reponses.json'), JSON.stringify({ id: 'f'.repeat(32), reponses: { decision: 'oui', q1: 'fichier', q2: 'x' } }));
+    fs.writeFileSync(path.join(DIR, 'repond-ran'), '');
+  }
+}
 const nest = () => { fs.mkdirSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git'), { recursive: true }); fs.writeFileSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git', 'HEAD'), 'ref: refs/heads/main\n'); };
 function review() {
   if (mode === 'imbrique') nest();

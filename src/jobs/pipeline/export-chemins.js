@@ -198,13 +198,13 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
       if (opts.length > 1) {
         let v = rate ? echec.cas.issue : choix(st.decisions.length, n, opts);
         if (v == null || !opts.includes(v)) v = opts[0];
-        if (variante.sansVerifs && n.type === 'verification') v = 'vert';
         st.decisions.push(v);
         issue = v;
       }
       if (rate) issue = echec.cas.issue;
       const cas = rate ? echec.cas : provocateur(n, issue);
-      if (n.type === 'verification' && variante.sansVerifs) issue = 'vert';
+      // Sans verificateurs.json, une vérification échoue (rien à vérifier n'est jamais un vert).
+      if (n.type === 'verification' && variante.sansVerifs) issue = 'echec';
       if (genre) {
         const pi = appelAgent(n, genre);
         if (cas && cas.agent) {
@@ -441,7 +441,7 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
     });
   }
   const aVerifs = graphe.noeuds.some((n) => n.type === 'verification');
-  for (const [k, { c, nom }] of pris.entries()) test(`${nom}: ${nomDe(c)}`, c, { extra: k === 0 && c.verifs.branche.length ? ['verifs-avec-jetons'] : [] });
+  for (const [k, { c, nom }] of pris.entries()) test(`${nom}: ${nomDe(c)}`, c, { extra: k === 0 && c.verifs.branche.length ? ['verifs-sans-jetons'] : [] });
 
   /* Les échecs, et les issues que l'énumération ne prend pas (un second cas qui provoque la même issue, une issue
      sans flèche qui arrête le lancement) : un test par cas, sur le plus court chemin qui atteint le nœud, la suite par
@@ -561,16 +561,34 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
       }
     }
     test('webhook down: logged, same exit code', h, { jira: 'webhook-500', extra: ['journal=webhook'] });
-    // Sans verificateurs.json, les vérifications sont sautées (issue « vert »), et le journal le dit.
+    // Sans verificateurs.json, une vérification échoue (« rien à vérifier »), et le journal le dit.
     if (graphe.noeuds.some((n) => n.type === 'verification' && h.atteints.includes(n.cle))) {
       const s = simuler({ variante: { sansVerifs: true } });
-      if (s.fin && !s.bloque) test('no verificateurs.json: every verification skipped, logged', s, { verificateur: { fichier: 'absent' }, extra: ['journal=verifs-sautees'] });
+      if (s.fin && !s.bloque) test(`no verificateurs.json: the verification fails, named → ${s.fin}`, s, { verificateur: { fichier: 'absent' }, extra: ['journal=verifs-absentes'] });
+      // verificateurs.json changé entre un arrêt et la reprise : la reprise est refusée, rien ne tourne de plus.
+      if (second) {
+        const rang = h.appels[second.genre].indexOf(second.i);
+        const ag = agentsDe(h);
+        ag[second.genre] = ag[second.genre].map((m, k) => (k === rang ? 'delai' : m));
+        test(`verificateurs.json changed before --reprendre: the resume is refused (stopped during ${second.cle})`, h, {
+          pilote: 'verifs-changees', agent: ag, extra: [`arret=${second.genre}:${rang + 1}`], exit: 1, trace: [], verifs: () => ({}),
+        });
+      }
+    }
+    // Un agent qui réécrit verificateurs.json pendant le lancement : rien ne change, le fichier est figé au démarrage.
+    // Sur un chemin sans approbation : une reprise après l'arrêt serait refusée, le fichier ayant changé (voulu).
+    const cible = pris.map((x) => x.c).find((c) => !c.approbations.length && c.appels.code.length && c.trace.some((l) => (parCle.get(l.split(' ')[0]) || {}).type === 'verification'));
+    if (cible) {
+      test(`an agent rewriting verificateurs.json changes nothing: ${nomDe(cible)}`, cible, { agent: { ...agentsDe(cible), code: modes(cible, 'code').map((m) => `reecrit+${m}`) }, extra: ['verifs-figees'] });
     }
   }
   // Une approbation : répondue depuis la page (une réponse ni oui ni non y est refusée, 400), et une réponse invalide
   // déposée à la main fait s'arrêter le lancement de nouveau (code 3), avant la bonne.
   if (avecPause) {
     if (!heureux || avecPause.trace.join('|') !== heureux.trace.join('|')) test(`--ui: the approval answered from the page: ${nomDe(avecPause)}`, avecPause, { pilote: 'ui', extra: ['post-sans-jeton-refuse'] });
+    if (avecPause.appels.code.length) {
+      test(`an answer planted by the agent before the approval is ignored: ${nomDe(avecPause)}`, avecPause, { agent: { ...agentsDe(avecPause), code: modes(avecPause, 'code').map((m) => `repond+${m}`) }, extra: ['reponse-plantee'] });
+    }
     const k = avecPause.trace.indexOf('#fin a_toi');
     test(`an approval answered neither yes nor no is asked again: ${nomDe(avecPause)}`, avecPause, {
       extra: ['approbation-invalide'], trace: [...avecPause.trace.slice(0, k), '#fin a_toi', ...avecPause.trace.slice(k)],

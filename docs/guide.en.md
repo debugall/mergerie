@@ -4658,12 +4658,15 @@ version** and holds **no token**: secrets live in the recipient's `.env`.
 - **Validation.** Verification, Diagnostic, Tests and Approval are exported as steps. A Verification runs the
   commands of `verificateurs.json` — written at export with the commands of the verifiers the nodes name, on this
   machine — in each repository's folder, on the base branch then on the branch, and says green, base already
-  broken or branch broken; without the file, or with an empty one, it is skipped and the log says so. **Those
-  commands run with the whole environment of the program, tokens included** (they run the code the agent wrote):
-  the window lists the commands that leave before the download, and the README says how to keep the tokens out of
-  their reach. Diagnostic hands the agent the failing output and commits its fix; Tests writes the tests or names
+  broken or branch broken; without the file, with an empty one, or without the verifier named, it **fails**
+  (nothing to verify is never green). The file is read once at start: an agent rewriting it changes nothing, and a
+  resume refuses a changed file. **Those commands run without the program's secrets** (forge and Jira tokens,
+  webhook, agent keys, any variable named like a secret), because they run the code the agent wrote; a verifier
+  gets back by name the variables it declares (`env`, exported from its environment variables, without the
+  values). The window lists the commands that leave before the download. Diagnostic hands the agent the failing output and commits its fix; Tests writes the tests or names
   those that already cover; Approval stops and asks yes or no — in the terminal, on the page, or in
-  `etat/<id>/reponses.json` after exit code `3`. Only a disabled node, or one no longer reachable, is removed.
+  `etat/<id>/reponses.json` after exit code `3` — with the `id` of `questions.json`, so an answer left in advance,
+  by the agent for instance, does not count. Only a disabled node, or one no longer reachable, is removed.
 - **What is refused**, all refusals at once: a trigger other than manual, a node type outside coding, review,
   condition, merge request (except Merge), Jira, the Notify output and the four validation nodes, an agent
   profile, context repositories, "Plan first", a Diagnostic by skill, a verifier unknown to this machine or

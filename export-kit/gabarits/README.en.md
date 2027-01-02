@@ -53,8 +53,11 @@ repositories, apart, in `etat/depots/`.
 
 When the agent asks questions: in a terminal, they are asked one by one; with `--ui`, the page shows them; with
 neither, the program writes `etat/<id>/questions.json` and exits with code `3` — put your answers in
-`etat/<id>/reponses.json` (`{ "q1": "…" }`) and run again with `--reprendre <id>`. An approval works the same way,
-with `{ "decision": "oui" }` or `{ "decision": "non" }` (`yes` / `no` too); any other answer is asked again.
+`etat/<id>/reponses.json`, with the `id` that `questions.json` carries —
+`{ "id": "<id of questions.json>", "reponses": { "q1": "…" } }` — and run again with `--reprendre <id>`. An approval
+works the same way, with `"reponses": { "decision": "oui" }` or `{ "decision": "non" }` (`yes` / `no` too); any
+other answer is asked again. A `reponses.json` without the right `id` (left before the question, by the agent for
+instance) is ignored and deleted.
 
 ## Verification
 
@@ -63,19 +66,22 @@ with `{ "decision": "oui" }` or `{ "decision": "non" }` (`yes` / `no` too); any 
 `verificateurs.json` holds the verifiers the verification steps run, with the commands of the machine the pipeline
 was exported from: `nom`, `depots` (`["*"]`: every repository of the run, or `["DEPOT_1", …]`), `commandes` (run
 in order through the shell, the first that fails makes the verifier red), `delai_s` (time budget of one attempt),
-`rejouer_sur_base` (play the base branch first: a base already red says the branch is not the cause), and
-`essais` (attempts of a red side before it is believed). A step that names no verifier plays them all. Without the
-file, or with an empty list, every verification is skipped, and the log says so.
+`rejouer_sur_base` (play the base branch first: a base already red says the branch is not the cause), `env`
+(names of variables given back to its commands, below), and `essais` (attempts of a red side before it is believed). A step that names no verifier plays them all. Without the
+file, with an empty list, or without a verifier a step names, the verification **fails** ("nothing to verify" is
+never green): fill it. The file is read **once, at start**, before the agent works: changing it during a run
+changes nothing, and `--reprendre` refuses a run whose file changed since it started.
 
 The commands run in the repository's folder `travail/<folder>`, checked out at the commit under test, with
-`VERIF_COTE=base` or `VERIF_COTE=branche`. **They run with the whole environment of the program — `.env`
-included, so `FORGE_TOKEN` and `JIRA_TOKEN` too**: they are your team's commands, not the agent's. But they run
-the code the agent wrote (its tests, its build scripts): an agent that wants the tokens can write a test that
-reads them. If that matters, run the program under an account or in a container where that is acceptable, or
-remove the tokens from the commands' reach (a wrapper script that unsets them). What stays closed: the folder has
-no git repository (the program's is in `etat/depots/`), the folder is reset and cleaned after each attempt, the
-process group of a command is killed when it ends or times out, and its output is masked before it is saved
-(`etat/<id>/verifications/`) or given to an agent.
+`VERIF_COTE=base` or `VERIF_COTE=branche`, and **with the program's environment minus the program's secrets**: no
+`FORGE_TOKEN`, `JIRA_TOKEN`, `JIRA_EMAIL`, `NOTIF_WEBHOOK`, no agent keys (`ANTHROPIC_*`, `OPENAI_*`, `COPILOT_*`,
+`GH_TOKEN`, `GITHUB_TOKEN`…), and no variable named like a secret (`TOKEN`, `SECRET`, `PASSWORD`, `KEY`,
+`WEBHOOK`…). They run the code the agent wrote (its tests, its build scripts): a test must not read the tokens the
+agent is denied. A command that needs a variable gets it by name: `"env": ["NPM_TOKEN"]` in its verifier (the
+value in `.env` or the terminal) — the branch's code can then read it, choose accordingly. What stays closed: the
+folder has no git repository (the program's is in `etat/depots/`), the folder is reset and cleaned after each
+attempt, the process group of a command is killed when it ends or times out, and its output is masked before it is
+cut, saved (`etat/<id>/verifications/`) or given to an agent.
 
 ## What the agent may do
 

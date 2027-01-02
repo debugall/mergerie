@@ -24,6 +24,8 @@ const forge = require('./forge');
 const jira = require('./jira');
 const agent = require('./agent');
 const commandes = require('./commandes');
+const verificateurs = require('./verificateurs');
+const crypto = require('node:crypto');
 const { sendWebhook } = require('./notif');
 const { t } = require('./textes');
 
@@ -62,46 +64,60 @@ async function askInTerminal(questions) {
   }
   return answers;
 }
-function waitForFile(file) {
+/* Answers are taken from `reponses.json` only when they carry the id drawn for THIS question set
+   (`{ "id": "<id of questions.json>", "reponses": { … } }`): a file left before the question was asked — by an
+   agent that wants to answer itself, or from an earlier run — is ignored and deleted. The id lives in the run's
+   state (`attente_reponses`), so a resume expects the same one. */
+function readAnswers(id) {
+  const file = runPath('reponses.json');
+  const v = etat.readJson(file);
+  if (!v) return null;
+  try { fs.unlinkSync(file); } catch { /* gone */ }
+  if (!id || v.id !== id || !v.reponses || typeof v.reponses !== 'object' || Array.isArray(v.reponses)) { log(t('ask.wrong-id')); return null; }
+  return v.reponses;
+}
+function waitForAnswers(id) {
   return new Promise((resolve) => {
     const tick = () => {
-      if (fs.existsSync(file)) { const v = etat.readJson(file); if (v) { resolve(v); return; } }
+      if (fs.existsSync(runPath('reponses.json'))) { const v = readAnswers(id); if (v) { resolve(v); return; } }
       setTimeout(tick, 300);
     };
     tick();
   });
 }
-/* Answers already dropped by the page (or by hand) in `reponses.json`: consumed once. */
-function takeAnswers() {
-  const file = runPath('reponses.json');
-  const v = etat.readJson(file);
-  if (!v) return null;
-  try { fs.unlinkSync(file); } catch { /* gone */ }
-  try { fs.unlinkSync(runPath('questions.json')); } catch { /* gone */ }
-  return v;
-}
-/* Questions of the agent, an approval, or missing fields of the form: `questions.json`, status `a_toi`, then the
-   terminal, the page, or — with neither — exit code 3. `valid(answers)`: answers that fail it are not taken — the
-   terminal asks again, the page's file is waited for again, a file dropped by hand makes the run stop again (3).
-   `approval`: written in `questions.json`, so the page only accepts a yes or a no. */
+/* Questions of the agent, an approval, or missing fields of the form: `questions.json` (with its id), status
+   `a_toi`, then the terminal, the page, or — with neither — exit code 3. `valid(answers)`: answers that fail it
+   are not taken — the terminal asks again, the page's file is waited for again, a file dropped by hand makes the
+   run stop again (3). `approval`: written in `questions.json`, so the page only accepts a yes or a no. */
 async function ask(questions, { node = null, valid = () => true, approval = false } = {}) {
-  const ready = takeAnswers();
-  if (ready && valid(ready)) return ready;
-  if (ready) log(t('ask.invalid'));
-  etat.writeJsonAtomic(runPath('questions.json'), { noeud: node, questions, ...(approval ? { approbation: true } : {}) });
+  const waiting = ctx.run.attente_reponses && ctx.run.attente_reponses.noeud === node ? ctx.run.attente_reponses : null;
+  if (waiting) {
+    const ready = readAnswers(waiting.id);
+    if (ready && valid(ready)) return answered(ready);
+    if (ready) log(t('ask.invalid'));
+  } else {
+    // A first ask: whatever answers lie there were not written for it.
+    try { fs.unlinkSync(runPath('reponses.json')); } catch { /* none */ }
+  }
+  const id = waiting ? waiting.id : crypto.randomBytes(16).toString('hex');
+  ctx.run.attente_reponses = { id, noeud: node };
+  etat.writeJsonAtomic(runPath('questions.json'), { id, noeud: node, questions, ...(approval ? { approbation: true } : {}) });
   ctx.run.statut = 'a_toi';
   save();
   log(t('ask.waiting', { n: questions.length }));
   let answers = null;
   for (;;) {
-    if (ctx.ui) answers = await waitForFile(runPath('reponses.json')); // eslint-disable-line no-await-in-loop
+    if (ctx.ui) answers = await waitForAnswers(id); // eslint-disable-line no-await-in-loop
     else if (process.stdin.isTTY) answers = await askInTerminal(questions); // eslint-disable-line no-await-in-loop
     else throw new Pause(t('ask.no-terminal', { id: ctx.run.id }));
-    if (ctx.ui) { try { fs.unlinkSync(runPath('reponses.json')); } catch { /* gone */ } }
     if (valid(answers)) break;
     log(t('ask.invalid'));
   }
+  return answered(answers);
+}
+function answered(answers) {
   try { fs.unlinkSync(runPath('questions.json')); } catch { /* gone */ }
+  delete ctx.run.attente_reponses;
   ctx.run.statut = 'en_cours';
   save();
   return answers;
@@ -154,7 +170,7 @@ function onSignal(sig) {
   process.exit(1);
 }
 
-async function start({ trigger = 'depart', form = [], jira: needsJira = false } = {}) {
+async function start({ trigger = 'depart', form = [], jira: needsJira = false, verifiers: needsVerifiers = false } = {}) {
   ctx.trigger = trigger;
   ctx.form = form;
   const args = cli.parse(process.argv.slice(2));
@@ -167,6 +183,8 @@ async function start({ trigger = 'depart', form = [], jira: needsJira = false } 
   if (problems.length) throw Object.assign(new Error(`${t('config.title')}\n${problems.map((p) => `  - ${p}`).join('\n')}`), { code: 'CONFIG' });
   const checks = await prealable.check({ jira: needs });
   if (checks.length) throw Object.assign(new Error(`${t('check.title')}\n${checks.map((p) => `  - ${p}`).join('\n')}`), { code: 'CHECK' });
+  // verificateurs.json, read once, before any agent runs; a malformed file stops here (lib/verificateurs.js).
+  const frozen = needsVerifiers ? verificateurs.read() : null;
   if (args.verify) { process.stdout.write(`${t('check.ok')}\n`); process.exit(0); }
 
   etat.lock();
@@ -183,6 +201,7 @@ async function start({ trigger = 'depart', form = [], jira: needsJira = false } 
     run = etat.findForResume(args.resume);
     if (!run) throw new Error(t('resume.not-found', { what: args.resume }));
     if (run.statut === 'fini') throw new Error(t('resume.finished', { id: run.id }));
+    if (frozen && run.verificateurs_sha && run.verificateurs_sha !== frozen.sha) throw new Error(t('verify.changed', { file: verificateurs.FILE, id: run.id }));
     run.statut = 'en_cours';
     run.erreur = null;
     run.fin = null;
@@ -198,6 +217,7 @@ async function start({ trigger = 'depart', form = [], jira: needsJira = false } 
     const firstTicket = form.find((f) => f.type === 'ticket' && withTickets[f.key]);
     run = etat.create(etat.newId(firstTicket ? withTickets[firstTicket.key].key : null), { inputs: withTickets });
   }
+  if (frozen) { ctx.verifiers = frozen.verifiers; run.verificateurs_sha = run.verificateurs_sha || frozen.sha; }
   ctx.run = run;
   journal.open(runPath('journal.log'));
   if (ctx.ui) ctx.ui.attach(run.id);
@@ -341,4 +361,4 @@ async function fail(e) {
   exitWith(EXIT.erreur);
 }
 
-module.exports = { start, step, decide, finish, fail, current, ask, takeAnswers, Pause, runPath: (...p) => runPath(...p) };
+module.exports = { start, step, decide, finish, fail, current, ask, Pause, runPath: (...p) => runPath(...p) };

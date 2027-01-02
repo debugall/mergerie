@@ -4893,12 +4893,16 @@ enregistrée** et ne contient **aucun jeton** : les secrets vivent dans le `.env
 - **La validation.** Vérification, Diagnostic, Tests et Approbation s'exportent en étapes. Une Vérification lance
   les commandes de `verificateurs.json` — écrit à l'export avec les commandes, sur ce poste, des vérificateurs que
   les nœuds nomment — dans le dossier de chaque dépôt, sur la branche de base puis sur la branche, et dit vert,
-  base déjà cassée ou branche cassée ; sans le fichier, ou vide, elle est sautée et le journal le dit. **Ces
-  commandes tournent avec tout l'environnement du programme, jetons compris** (elles exécutent le code que l'agent
-  a écrit) : la modale liste les commandes qui partent avant le téléchargement, et le README dit comment mettre
-  les jetons hors de leur portée. Le Diagnostic donne à l'agent la sortie en échec et commite sa correction ; Tests
+  base déjà cassée ou branche cassée ; sans le fichier, vide, ou sans le vérificateur nommé, elle **échoue** (rien
+  à vérifier n'est jamais un vert). Le fichier est lu une fois au démarrage : l'agent qui le réécrit ne change
+  rien, et une reprise refuse un fichier changé. **Ces commandes tournent sans les secrets du programme** (jetons
+  de la forge et de Jira, webhook, clés des agents, toute variable nommée comme un secret), car elles exécutent le
+  code que l'agent a écrit ; un vérificateur rend par leur nom les variables qu'il déclare (`env`, exportées depuis
+  ses variables d'environnement, sans les valeurs). La modale liste les commandes qui partent avant le
+  téléchargement. Le Diagnostic donne à l'agent la sortie en échec et commite sa correction ; Tests
   écrit les tests ou nomme ceux qui couvrent déjà ; l'Approbation s'arrête et demande oui ou non — au terminal, sur
-  la page, ou dans `etat/<id>/reponses.json` après le code de sortie `3`. Seul un nœud désactivé, ou qui n'est
+  la page, ou dans `etat/<id>/reponses.json` après le code de sortie `3` — avec l'`id` de `questions.json`, pour
+  qu'une réponse déposée à l'avance, par l'agent par exemple, ne compte pas. Seul un nœud désactivé, ou qui n'est
   plus atteignable, est retiré.
 - **Ce qui est refusé**, tous les refus à la fois : un déclencheur autre que manuel, un type de nœud hors
   codage, review, condition, merge request (sauf Merger), Jira, sortie Notifier et les quatre nœuds de

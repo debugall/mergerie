@@ -32,7 +32,11 @@ function verificateurExporte(nom) {
   if (!v) return null;
   const commandes = db.prepare('SELECT command FROM verifier_command WHERE verifier_id = ? ORDER BY position').all(v.id).map((c) => String(c.command || '').trim()).filter(Boolean);
   if (!commandes.length && String(v.command || '').trim()) commandes.push(String(v.command).trim());
-  return { nom: v.name, depots: ['*'], commandes, delai_s: Number(v.timeout_s) > 0 ? Number(v.timeout_s) : 900, rejouer_sur_base: !!v.run_base };
+  // Les NOMS de ses variables partent (`env` : le programme les rend à ses commandes, valeurs dans son .env), jamais les valeurs.
+  let env = [];
+  try { env = JSON.parse(v.env_keys || '[]'); } catch { env = []; }
+  env = [...new Set((Array.isArray(env) ? env : []).map(String).filter((k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)))];
+  return { nom: v.name, depots: ['*'], commandes, delai_s: Number(v.timeout_s) > 0 ? Number(v.timeout_s) : 900, rejouer_sur_base: !!v.run_base, ...(env.length ? { env } : {}) };
 }
 
 /* Une saisie de dépôts — [{ depot | repo_id, base, head }] — devient un périmètre :

@@ -4,11 +4,12 @@
    verdict comes from exit codes: the first command that fails stops its verifier; past `delai_s` it is stopped
    and counts as a failure; a red side is tried `essais` times before it is believed.
    Outcomes: `vert`; `base_cassee` (the base is already red: the branch is not the cause); `branche_cassee`;
-   `echec` (the file is unreadable, a verifier the step names is missing from it, the work tree is gone).
-   With no `verificateurs.json`, or an empty one, the step is skipped — outcome `vert` — and the log says so.
+   `echec` (nothing to verify: no `verificateurs.json`, an empty one, a verifier the step names missing from it,
+   no verifier covering a repository of the perimeter — never a silent green; the work tree is gone).
+   The file is the one `start` read and froze (lib/verificateurs.js): an agent rewriting it changes nothing.
 
-   THE COMMANDS RUN WITH THE WHOLE ENVIRONMENT of the program (the terminal's plus the .env, tokens included): they
-   are the team's commands, not the agent's — but they run code the agent wrote (README, « Verification »).
+   THE COMMANDS RUN WITHOUT THE PROGRAM'S SECRETS (lib/commandes.js): they run code the agent wrote (the branch's
+   tests), and the agent is denied FORGE_TOKEN and JIRA_TOKEN; a verifier gives a variable back by name (`env`).
    What stays closed: git is never run by them on our repository — the work tree holds files only, its
    repository is in `etat/depots/`, and GIT_CEILING_DIRECTORIES stops their own git at the work tree; the work
    tree is reset and cleaned (`clean -ffdx`) after each attempt, so nothing a command wrote (a dump of its
@@ -23,45 +24,12 @@ const { current } = require('../lib/deroule');
 const { log, mask } = require('../lib/journal');
 const { t } = require('../lib/textes');
 const { runCommand } = require('../lib/commandes');
+const { FILE } = require('../lib/verificateurs');
 
-const FILE = 'verificateurs.json';
 const EXTRACT_MAX = 6000;
 
 const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim();
 const tail = (s, n) => (String(s).length > n ? `[…]\n${String(s).slice(-n)}` : String(s));
-
-/* The file, checked: `{ verificateurs: [{ nom, depots, commandes, delai_s, rejouer_sur_base }], essais }`.
-   Absent, or without any verifier: null (the step is skipped). Anything malformed throws, naming the file. */
-function loadVerifiers(root = cfgModule.ROOT) {
-  const file = path.join(root, FILE);
-  if (!fs.existsSync(file)) return null;
-  const bad = (detail) => new Error(t('verify.file-invalid', { file: FILE, detail }));
-  let raw;
-  try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw bad(e.message); }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('{ "verificateurs": [...] }');
-  const list = raw.verificateurs == null ? [] : raw.verificateurs;
-  if (!Array.isArray(list)) throw bad('"verificateurs" is not a list');
-  const essais = raw.essais == null ? 2 : Number(raw.essais);
-  if (!Number.isInteger(essais) || essais < 1 || essais > 5) throw bad('"essais": a whole number from 1 to 5');
-  const seen = new Set();
-  const verifiers = list.map((v, i) => {
-    const where = `verificateurs[${i}]`;
-    if (!v || typeof v !== 'object') throw bad(where);
-    const nom = oneLine(v.nom);
-    if (!nom) throw bad(`${where}.nom`);
-    if (seen.has(nom)) throw bad(`${where}.nom « ${nom} » twice`);
-    seen.add(nom);
-    const depots = v.depots == null ? ['*'] : v.depots;
-    if (!Array.isArray(depots) || !depots.length || depots.some((d) => d !== '*' && !/^DEPOT_[1-9]\d*$/.test(String(d)))) throw bad(`${where}.depots: "*" or DEPOT_1, DEPOT_2…`);
-    if (!Array.isArray(v.commandes) || !v.commandes.length || v.commandes.some((c) => typeof c !== 'string' || !c.trim())) throw bad(`${where}.commandes`);
-    const delai = v.delai_s == null ? 900 : Number(v.delai_s);
-    if (!Number.isFinite(delai) || delai <= 0) throw bad(`${where}.delai_s`);
-    if (v.rejouer_sur_base != null && typeof v.rejouer_sur_base !== 'boolean') throw bad(`${where}.rejouer_sur_base: true or false`);
-    return { nom, depots: depots.map(String), commandes: v.commandes.map((c) => c.trim()), delai_s: delai, rejouer_sur_base: v.rejouer_sur_base !== false };
-  });
-  if (!verifiers.length) return null;
-  return { verifiers, essais };
-}
 
 const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'verificateur';
 
@@ -92,7 +60,7 @@ async function attemptIn({ verifier, targets, side, logName, env }) {
     try {
       for (const command of verifier.commandes) {
         const left = Math.ceil((deadline - Date.now()) / 1000);
-        const r = left > 0 ? await runCommand(command, { cwd: dir, timeoutS: left, side, env }) : { code: 124, output: '', timedOut: true }; // eslint-disable-line no-await-in-loop
+        const r = left > 0 ? await runCommand(command, { cwd: dir, timeoutS: left, side, env, allow: verifier.env || [] }) : { code: 124, output: '', timedOut: true }; // eslint-disable-line no-await-in-loop
         all += `$ ${command}   (${repo.name}, ${side})\n${r.output}\n`;
         if (r.timedOut) { all += `${t('verify.timeout', { seconds: verifier.delai_s })}\n`; failed = command; break; }
         if (r.code !== 0) { all += `[exit ${r.code}]\n`; failed = command; break; }
@@ -137,11 +105,10 @@ function targetsOf(perimeter, testsPerimeter) {
 async function verify({ perimeter = [], testsPerimeter = [], verifiers = [], sides = 'base_puis_branche', allSteps = false, isolatedHome = false } = {}) {
   const { step, run } = current();
   const perimetre = [...new Map([...(perimeter || []), ...(testsPerimeter || [])].filter(Boolean).map((p) => [p.depot, p])).values()];
-  const file = loadVerifiers();
-  if (!file) {
-    log(t('verify.skipped', { file: FILE }));
-    return { issue: 'vert', outputs: { verdict: { ok: true, verdict: 'vert', verificateur: null, commande: null, depot: null, extrait_log: '', resultats: [], saute: true }, casses: [], extrait_log: '', perimetre } };
-  }
+  // Frozen at start; `undefined` only for a pipeline.js whose `start` was not asked for them: read nothing now.
+  const file = current().verifiers;
+  if (file === undefined) throw new Error(t('verify.not-loaded', { file: FILE }));
+  if (!file) throw new Error(t('verify.none', { file: FILE }));
   const targets = targetsOf(perimeter, testsPerimeter);
   if (!targets.length) throw new Error(t('verify.no-perimeter'));
   const missing = (verifiers || []).filter((n) => !file.verifiers.some((v) => v.nom === n));
@@ -154,6 +121,7 @@ async function verify({ perimeter = [], testsPerimeter = [], verifiers = [], sid
   fs.mkdirSync(dir, { recursive: true });
   const round = step.round == null ? 1 : step.round + 1;
   const home = isolatedHome ? path.join(dir, 'home') : null;
+  if (!chosen.some((v) => targets.some((p) => v.depots.includes('*') || v.depots.includes(p.depot)))) throw new Error(t('verify.nothing-ran', { file: FILE }));
   const results = [];
   try {
     for (const v of chosen) {
@@ -193,5 +161,4 @@ async function verify({ perimeter = [], testsPerimeter = [], verifiers = [], sid
 }
 
 module.exports = verify;
-module.exports.loadVerifiers = loadVerifiers;
 module.exports.FILE = FILE;

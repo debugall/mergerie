@@ -55,9 +55,11 @@ début. Un ticket désigne son lancement le plus récent non terminé. Un seul l
 
 Quand l'agent pose des questions : dans un terminal, elles sont posées une à une ; avec `--ui`, la page les
 affiche ; sans l'un ni l'autre, le programme écrit `etat/<id>/questions.json` et sort en code `3` — déposez vos
-réponses dans `etat/<id>/reponses.json` (`{ "q1": "…" }`) et relancez avec `--reprendre <id>`. Une approbation
-se répond de même, par `{ "decision": "oui" }` ou `{ "decision": "non" }` (`yes` / `no` aussi) ; toute autre
-réponse est redemandée.
+réponses dans `etat/<id>/reponses.json`, avec l'`id` que porte `questions.json` —
+`{ "id": "<id de questions.json>", "reponses": { "q1": "…" } }` — et relancez avec `--reprendre <id>`. Une
+approbation se répond de même, par `"reponses": { "decision": "oui" }` ou `{ "decision": "non" }` (`yes` / `no`
+aussi) ; toute autre réponse est redemandée. Un `reponses.json` sans le bon `id` (laissé avant la question, par
+exemple par l'agent) est ignoré et effacé.
 
 ## La vérification
 
@@ -67,20 +69,23 @@ réponse est redemandée.
 d'où le pipeline a été exporté : `nom`, `depots` (`["*"]` : tous les dépôts du lancement, ou `["DEPOT_1", …]`),
 `commandes` (lancées dans l'ordre par le shell, la première qui échoue rend le vérificateur rouge), `delai_s`
 (temps d'un essai), `rejouer_sur_base` (jouer d'abord la branche de base : une base déjà rouge dit que la branche
-n'y est pour rien), et `essais` (les essais d'un côté rouge avant d'y croire). Une étape qui ne nomme aucun
-vérificateur les joue tous. Sans le fichier, ou avec une liste vide, chaque vérification est sautée, et le journal
-le dit.
+n'y est pour rien), `env` (les noms des variables rendues à ses commandes, ci-dessous), et `essais` (les essais d'un côté rouge avant d'y croire). Une étape qui ne nomme aucun
+vérificateur les joue tous. Sans le fichier, avec une liste vide, ou sans le vérificateur qu'une étape nomme, la
+vérification **échoue** (« rien à vérifier » n'est jamais un vert) : remplissez-le. Le fichier est lu **une fois, au
+démarrage**, avant que l'agent ne travaille : le modifier pendant un lancement ne change rien, et `--reprendre`
+refuse un lancement dont le fichier a changé depuis son départ.
 
 Les commandes tournent dans le dossier du dépôt `travail/<dossier>`, extrait au commit vérifié, avec
-`VERIF_COTE=base` ou `VERIF_COTE=branche`. **Elles tournent avec tout l'environnement du programme — `.env`
-compris, donc `FORGE_TOKEN` et `JIRA_TOKEN` aussi** : ce sont les commandes de votre équipe, pas celles de
-l'agent. Mais elles exécutent le code que l'agent a écrit (ses tests, ses scripts de build) : un agent qui veut les
-jetons peut écrire un test qui les lit. Si cela compte, faites tourner le programme sous un compte ou dans un
-conteneur où c'est acceptable, ou retirez les jetons de la portée des commandes (un script qui les efface avant de
-lancer les vôtres). Ce qui reste fermé : le dossier n'a pas de dépôt git (celui du programme est dans
-`etat/depots/`), il est remis à zéro et nettoyé après chaque essai, le groupe de processus d'une commande est tué
-quand elle finit ou dépasse son délai, et sa sortie est masquée avant d'être enregistrée (`etat/<id>/verifications/`)
-ou donnée à un agent.
+`VERIF_COTE=base` ou `VERIF_COTE=branche`, et **avec l'environnement du programme sans les secrets du programme** :
+ni `FORGE_TOKEN`, ni `JIRA_TOKEN`, `JIRA_EMAIL`, `NOTIF_WEBHOOK`, ni les clés des agents (`ANTHROPIC_*`,
+`OPENAI_*`, `COPILOT_*`, `GH_TOKEN`, `GITHUB_TOKEN`…), ni aucune variable dont le nom ressemble à un secret
+(`TOKEN`, `SECRET`, `PASSWORD`, `KEY`, `WEBHOOK`…). Elles exécutent en effet le code que l'agent a écrit (ses
+tests, ses scripts de build) : un test ne doit pas pouvoir lire les jetons que l'agent n'a pas. Une commande qui a
+besoin d'une variable la reçoit par son nom : `"env": ["NPM_TOKEN"]` dans son vérificateur (la valeur, dans
+`.env` ou le terminal) — elle devient alors lisible par le code de la branche, choisissez-la en conséquence.
+Ce qui reste fermé : le dossier n'a pas de dépôt git (celui du programme est dans `etat/depots/`), il est remis à
+zéro et nettoyé après chaque essai, le groupe de processus d'une commande est tué quand elle finit ou dépasse son
+délai, et sa sortie est masquée avant d'être coupée, enregistrée (`etat/<id>/verifications/`) ou donnée à un agent.
 
 ## Ce que l'agent a le droit de faire
 

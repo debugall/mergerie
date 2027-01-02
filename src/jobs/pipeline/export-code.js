@@ -127,7 +127,7 @@ function refuser(p, g) {
     // Une erreur de RÉGLAGE d'un nœud retiré ne compte pas ; une erreur de structure (clé ou flèche en double,
     // borne invalide, cycle…) compte toujours, même sur un nœud retiré.
     if (cle != null && retire.has(cle) && SAUTABLES.test(e.code)) continue;
-    // Une vérification sans vérificateur nommé joue tous ceux de verificateurs.json (vide : elle est sautée).
+    // Une vérification sans vérificateur nommé joue tous ceux de verificateurs.json (vide : elle échoue, « rien à vérifier »).
     if (e.code === 'champ-obligatoire' && e.champ === 'verificateurs' && ((g.noeuds.find((n) => n.cle === cle) || {}).type === 'verification')) continue;
     de(cle != null ? g.noeuds.find((n) => n.cle === cle) || { cle, nom: cle } : null, e.message);
   }
@@ -194,7 +194,7 @@ function grapheExporte(p, g) {
 
 /* `verificateurs.json` : les vérificateurs que les vérifications nomment, avec leurs commandes de ce poste. Une
    vérification qui n'en nomme aucun joue tous ceux du fichier ; aucun nommé nulle part : le fichier est vide, et les
-   vérifications sont sautées tant qu'on ne l'a pas rempli (README). `null` : le graphe n'a pas de vérification. */
+   vérifications échouent tant qu'on ne l'a pas rempli (README) — rien à vérifier n'est jamais un vert. `null` : le graphe n'a pas de vérification. */
 function verificateursExportes(graphe) {
   const verifs = graphe.noeuds.filter((n) => n.type === 'verification');
   if (!verifs.length) return null;

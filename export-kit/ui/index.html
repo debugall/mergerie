@@ -87,6 +87,7 @@ function showQuestions(q) {
   if (sig === questionsShown) return;
   questionsShown = sig;
   el('questions').hidden = !q;
+  el('questions').dataset.id = q ? String(q.id || '') : '';
   if (!q) return;
   el('liste').innerHTML = q.questions.map((x) => `<div class="q"><b>${esc(x.question)}</b>${x.context ? `<div class="ctx">${esc(x.context)}</div>` : ''}${x.options
     ? `<select data-q="${esc(x.id)}">${x.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>`
@@ -126,7 +127,7 @@ el('lancer').addEventListener('click', async () => {
 el('repondre').addEventListener('click', async () => {
   const reponses = {};
   for (const i of document.querySelectorAll('#liste [data-q]')) reponses[i.dataset.q] = i.value.trim();
-  try { await post('/api/repondre', { reponses }); } catch (e) { el('erreur').textContent = e.message; }
+  try { await post('/api/repondre', { id: el('questions').dataset.id, reponses }); } catch (e) { el('erreur').textContent = e.message; }
   refresh();
 });
 fetch('/graphe.svg').then((r) => r.text()).then((svg) => { el('graphe').innerHTML = svg; refresh(); });

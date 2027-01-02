@@ -101,7 +101,6 @@
   "step.outcome": "{key} : {issue}",
   "ask.invalid": "Réponse non comprise : la question est reposée.",
   "verify.file-invalid": "{file} est illisible : {detail}",
-  "verify.skipped": "Aucun vérificateur dans {file} : vérification sautée.",
   "verify.no-perimeter": "Rien à vérifier : aucun dépôt avec une branche en amont.",
   "verify.missing": "Vérificateur(s) {names} absent(s) de {file}.",
   "verify.no-repo": "Le vérificateur « {name} » ne couvre aucun dépôt du périmètre : sauté.",
@@ -132,5 +131,10 @@
   "approval.no": "Non, s'arrêter là",
   "approval.accepted": "{key} : approuvé.",
   "approval.refused": "{key} : refusé.",
-  "ui.answer-invalid": "Une approbation se répond par oui ou non."
+  "ui.answer-invalid": "Réponse refusée : elle doit porter l'id des questions en attente, et une approbation se répond par oui ou non.",
+  "ask.wrong-id": "Un fichier de réponses qui ne porte pas l'id des questions en attente est ignoré (reponses.json : { \"id\": …, \"reponses\": { … } }).",
+  "verify.none": "Rien à vérifier : {file} est absent ou ne liste aucun vérificateur — remplissez-le (README, « La vérification »).",
+  "verify.not-loaded": "{file} n'a pas été lu au démarrage : pipeline.js doit appeler start({ verifiers: true }).",
+  "verify.nothing-ran": "Aucun vérificateur de {file} ne couvre un dépôt de ce lancement : rien n'a été vérifié.",
+  "verify.changed": "Lancement {id} : {file} a changé depuis son démarrage ; une reprise vérifierait avec d'autres commandes. Remettez-le, ou démarrez un nouveau lancement."
 }

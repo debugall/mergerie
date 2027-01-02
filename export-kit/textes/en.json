@@ -101,7 +101,6 @@
   "step.outcome": "{key}: {issue}",
   "ask.invalid": "Answer not understood: asked again.",
   "verify.file-invalid": "{file} cannot be read: {detail}",
-  "verify.skipped": "No verifier in {file}: verification skipped.",
   "verify.no-perimeter": "Nothing to verify: no repository with a branch upstream.",
   "verify.missing": "Verifier(s) {names} missing from {file}.",
   "verify.no-repo": "Verifier “{name}” covers no repository of the perimeter: skipped.",
@@ -132,5 +131,10 @@
   "approval.no": "No, stop here",
   "approval.accepted": "{key}: approved.",
   "approval.refused": "{key}: refused.",
-  "ui.answer-invalid": "An approval takes oui or non."
+  "ui.answer-invalid": "Answer refused: it must carry the id of the waiting questions, and an approval takes oui or non.",
+  "ask.wrong-id": "An answer file that does not carry the id of the waiting questions is ignored (reponses.json: { \"id\": …, \"reponses\": { … } }).",
+  "verify.none": "Nothing to verify: {file} is absent or lists no verifier — fill it (README, « Verification »).",
+  "verify.not-loaded": "{file} was not read at start: pipeline.js must call start({ verifiers: true }).",
+  "verify.nothing-ran": "No verifier of {file} covers a repository of this run: nothing verified.",
+  "verify.changed": "Run {id}: {file} changed since the run started; a resume would verify with other commands. Put it back, or start a new run."
 }

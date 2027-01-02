@@ -441,7 +441,7 @@ function genererPipelineJs(graphe) {
     ...cst,
     '',
     'async function main() {',
-    `  const { inputs, outputs } = await start({ trigger: ${chaine(depart ? depart.cle : 'depart')}, jira: ${jiraNoeud ? 'true' : 'false'}, form: [`,
+    `  const { inputs, outputs } = await start({ trigger: ${chaine(depart ? depart.cle : 'depart')}, jira: ${jiraNoeud ? 'true' : 'false'}, ${graphe.noeuds.some((n) => n.type === 'verification') ? 'verifiers: true, ' : ''}form: [`,
     ...formulaire.map((c) => `    { key: ${chaine(c.cle)}, type: ${chaine(c.type)}, required: ${c.obligatoire ? 'true' : 'false'} },`),
     '  ] });',
     '',

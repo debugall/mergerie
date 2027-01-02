@@ -1,6 +1,7 @@
 'use strict';
 /* The run log: one timestamped line per event, in `etat/<id>/journal.log` and on standard output.
-   MASKING: every occurrence of the values of FORGE_TOKEN and JIRA_TOKEN becomes `***` — in the log, in
+   MASKING: every occurrence of the values of FORGE_TOKEN and JIRA_TOKEN — and of any variable named like a
+   secret (TOKEN, SECRET, PASSWORD, KEY, WEBHOOK…) — becomes `***` — in the log, in
    etat.json, in the saved agent outputs and in error messages. Everything that is written goes through
    `mask` first. */
 const fs = require('node:fs');
@@ -10,9 +11,12 @@ let file = null;
 let quiet = false;
 const listeners = new Set();
 
+// Any other variable named like a secret is masked too (8 characters at least: a short value is not one).
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|WEBHOOK|CREDENTIAL/i;
 /* The secrets, longest first: a secret that contains another one is masked whole, not in two pieces. */
 function secrets(env = process.env) {
-  return [...new Set(SECRET_VARS.map((k) => String(env[k] || '').trim()).filter((v) => v.length >= 4))]
+  const named = Object.keys(env).filter((k) => !SECRET_VARS.includes(k) && SECRET_NAME.test(k)).map((k) => String(env[k] || '').trim()).filter((v) => v.length >= 8);
+  return [...new Set([...SECRET_VARS.map((k) => String(env[k] || '').trim()).filter((v) => v.length >= 4), ...named])]
     .sort((a, b) => b.length - a.length);
 }
 function mask(text, env = process.env) {
