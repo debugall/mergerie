@@ -14,7 +14,8 @@ const { t } = require('./textes');
 
 const PROMPT_MAX_ARG = 100000;
 const EXIT_GRACE_MS = 500;
-const COMMON_ENV = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SHELL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA'];
+// USER / LOGNAME: claude on macOS finds its login in the keychain by the account name; without them, « Not logged in ».
+const COMMON_ENV = ['PATH', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'USERNAME', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SHELL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA'];
 const PREFIXES = { claude: ['ANTHROPIC_', 'CLAUDE_', 'AWS_', 'VERTEX_'], copilot: ['COPILOT_', 'GH_', 'GITHUB_'] };
 const NEVER = new Set(['FORGE_TOKEN', 'JIRA_TOKEN']);
 
@@ -34,8 +35,9 @@ function protectedPaths(root = cfgModule.ROOT) {
   const r = `/${path.resolve(root).replace(/\\/g, '/').replace(/^\/+/, '')}`;
   return [`${r}/.env`, `${r}/etat/**`, `${r}/verificateurs.json`];
 }
-// One argument per rule (the option takes several values): a folder name with a space stays one rule.
-const claudeDeny = (root) => protectedPaths(root).flatMap((p) => [`Read(/${p})`, `Edit(/${p})`, `Write(/${p})`]);
+// One argument per rule (the option takes several values): a folder name with a space stays one rule. Read and Edit
+// only: `Edit(path)` covers every file-editing tool, and claude refuses to start (exit 1) on a `Write(path)` rule.
+const claudeDeny = (root) => protectedPaths(root).flatMap((p) => [`Read(/${p})`, `Edit(/${p})`]);
 
 function buildArgs({ agent, flavor, prompt, extra = [], root = cfgModule.ROOT }) {
   if (agent === 'copilot') return ['-p', prompt, ...(flavor === 'read' ? COPILOT_READ : COPILOT_WRITE), ...extra];

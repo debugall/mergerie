@@ -129,8 +129,9 @@ test('agent: the command lines of the table, and no token in its environment', (
   assert.equal(c[1], 'P');
   assert.equal(c[c.length - 1], '--x');
   assert.ok(agent.buildArgs({ agent: 'copilot', flavor: 'write', prompt: 'P' }).some((a) => /^--(allow|deny)-tool/.test(a)));
-  const env = agent.agentEnv('claude', { PATH: '/bin', HOME: '/h', FORGE_TOKEN: 't', JIRA_TOKEN: 'u', ANTHROPIC_API_KEY: 'k', OTHER: 'o' });
-  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'HOME', 'PATH']);
+  const env = agent.agentEnv('claude', { PATH: '/bin', HOME: '/h', USER: 'moi', LOGNAME: 'moi', FORGE_TOKEN: 't', JIRA_TOKEN: 'u', ANTHROPIC_API_KEY: 'k', OTHER: 'o' });
+  // USER / LOGNAME pass: claude on macOS finds its login in the keychain by the account name.
+  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'HOME', 'LOGNAME', 'PATH', 'USER']);
 });
 
 test('command line and conditions', () => {
@@ -148,7 +149,9 @@ test('command line and conditions', () => {
 test('agent: claude is denied the .env, verificateurs.json and the state of the program, in both flavors', () => {
   for (const flavor of ['read', 'write']) {
     const a = agent.buildArgs({ agent: 'claude', flavor, prompt: 'P', root: '/srv/mon programme' });
-    for (const rule of ['Read(///srv/mon programme/.env)', 'Read(///srv/mon programme/etat/**)', 'Edit(///srv/mon programme/.env)', 'Edit(///srv/mon programme/verificateurs.json)', 'Write(///srv/mon programme/verificateurs.json)']) assert.ok(a.includes(rule.replace('///', '//')), `${flavor}: ${rule}`);
+    for (const rule of ['Read(///srv/mon programme/.env)', 'Read(///srv/mon programme/etat/**)', 'Edit(///srv/mon programme/.env)', 'Edit(///srv/mon programme/verificateurs.json)']) assert.ok(a.includes(rule.replace('///', '//')), `${flavor}: ${rule}`);
+    // claude exits 1 on a `Write(path)` rule (only Edit rules are matched against paths): none may be emitted.
+    assert.ok(!a.some((x) => /^Write\(\//.test(x)), `${flavor}: no Write(path) rule`);
     assert.ok(a.indexOf('--disallowedTools') < a.indexOf('Read(//srv/mon programme/.env)'));
   }
 });
