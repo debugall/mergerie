@@ -1320,6 +1320,11 @@ d'abord) rend un `.zip` : un programme Node.js sans dépendance qui rejoue le pi
   note et de constats qui orientent chaque Condition, un test par manière d'échouer, et les transverses (reprise,
   verrou, claude / copilot, questions, page, `.env`). Sortie stable octet pour octet. `core/zip.js` porte un mode
   Unix par entrée (`lancer.sh` en 0755).
+- **Ce que l'agent peut toucher** : rien de git. Son dossier `travail/<dossier>` ne contient que des fichiers ;
+  le dépôt du programme est dans `etat/depots/`, et chaque commande git le désigne (`--git-dir`, `--work-tree`).
+  Le programme commite et pousse le sha exact qu'il vient de créer ; une passe ratée remet le dossier au sha noté
+  avant elle. Les risques qui restent (l'agent lit ce que lit son compte, un groupe de processus n'est pas un bac à
+  sable) sont écrits dans le README livré et dans `export-kit/README.md`.
 - **Les tests** : `export-code.test.js` (route, refus, politique, modale) et `export-kit.test.js` (l'archive
   extraite joue sa propre suite, deux pipelines, deux forges).
 
