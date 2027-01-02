@@ -94,6 +94,8 @@ function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { err += e.message; });
     child.on('close', (code) => {
+      // Nothing of the pass survives it: a child the agent left running (same process group) is killed too.
+      if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already empty */ } }
       clearTimeout(timer);
       if (killer) clearTimeout(killer);
       current = null;

@@ -12,7 +12,7 @@ const { mask } = require('./journal');
 const { t } = require('./textes');
 
 let askpass = null;
-/* The askpass: a small Node script, written once per run in `etat/<id>/` (no secret in it: it reads the variables).
+/* The askpass: a small Node script (no secret in it: it reads the variables), written per network command.
    It parses git's prompt strictly — `Username for '<url>': ` / `Password for '<url>': ` — takes the authority of an
    http(s) URL, refuses more than one `@`, and answers only when the host equals KIT_GIT_HOST exactly (FORGE_URL's
    host). Anything else gets an empty answer, so a remote pointed elsewhere never receives the token. */
@@ -29,18 +29,23 @@ const want = String(process.env.KIT_GIT_HOST || '').toLowerCase();
 const ok = m && want && host(m[2]) === want;
 process.stdout.write(\`\${ok ? (m[1] === 'Username' ? process.env.KIT_GIT_USER || '' : process.env.FORGE_TOKEN || '') : ''}\\n\`);
 `;
-function prepareAskpass(dir, gitUser) {
-  fs.mkdirSync(dir, { recursive: true });
+/* The helper is written FRESH for each network command, in a new private temporary folder (exclusive creation,
+   then an lstat check that both files are regular), and deleted when the command ends: nothing the agent could
+   have written during a pass is ever executed with the token. */
+function writeAskpass(dir) {
   const js = path.join(dir, 'askpass.js');
-  fs.writeFileSync(js, ASKPASS_JS, { mode: 0o600 });
-  if (process.platform === 'win32') {
-    askpass = path.join(dir, 'askpass.cmd');
-    fs.writeFileSync(askpass, `@"${process.execPath}" "${js}" %1\r\n`);
-  } else {
-    const sq = (x) => `'${String(x).replace(/'/g, "'\\''")}'`;
-    askpass = path.join(dir, 'askpass.sh');
-    fs.writeFileSync(askpass, `#!/bin/sh\nexec ${sq(process.execPath)} ${sq(js)} "$1"\n`, { mode: 0o700 });
-  }
+  const sq = (x) => `'${String(x).replace(/'/g, "'\\''")}'`;
+  const wrapper = path.join(dir, process.platform === 'win32' ? 'askpass.cmd' : 'askpass.sh');
+  fs.writeFileSync(js, ASKPASS_JS, { mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(wrapper, process.platform === 'win32' ? `@"${process.execPath}" "${js}" %1\r\n` : `#!/bin/sh\nexec ${sq(process.execPath)} ${sq(js)} "$1"\n`, { mode: 0o700, flag: 'wx' });
+  for (const f of [js, wrapper]) if (!fs.lstatSync(f).isFile()) throw new Error(`askpass: ${f} is not a regular file`);
+  return wrapper;
+}
+let gitUserName = '';
+/* Kept for the run's start: records the user name git sends with the token (the helper itself is per command). */
+function prepareAskpass(dir, gitUser) {
+  askpass = true;
+  gitUserName = gitUser;
   process.env.KIT_GIT_USER = gitUser;
 }
 const hostOf = (url) => { try { return new URL(url).host; } catch { return ''; } };
@@ -67,7 +72,6 @@ function gitEnv(network, source = process.env) {
   for (const [k, v] of Object.entries(source)) if (ENV_KEEP.includes(k) || k.startsWith('LC_')) env[k] = v;
   if (network) {
     if (source.FORGE_TOKEN) env.FORGE_TOKEN = source.FORGE_TOKEN;
-    if (askpass) env.GIT_ASKPASS = askpass;
     env.KIT_GIT_HOST = hostOf(cfgModule.config.forgeUrl);
   }
   return env;
@@ -79,10 +83,25 @@ const argsFor = (args, cwd = null) => [...(cwd ? [`--git-dir=${path.join(cwd, '.
 
 function run(args, { cwd, allowFail = false } = {}) {
   const network = isNetwork(args);
+  const env = gitEnv(network);
+  let helperDir = null;
   // Fail closed: a command with a folder runs only in a guarded clone (a missing `.git` is refused, not skipped).
-  try { if (cwd) resetConfig(cwd); } catch (e) { return Promise.reject(e); }
+  try {
+    if (cwd) resetConfig(cwd);
+    if (network && askpass) {
+      helperDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-askpass-'));
+      env.GIT_ASKPASS = writeAskpass(helperDir);
+      env.KIT_GIT_USER = gitUserName;
+    }
+  } catch (e) {
+    if (helperDir) fs.rmSync(helperDir, { recursive: true, force: true });
+    return Promise.reject(e);
+  }
+  const cleanup = () => { if (helperDir) fs.rmSync(helperDir, { recursive: true, force: true }); };
   return new Promise((resolve, reject) => {
-    const child = spawn('git', argsFor(args, cwd), { cwd, env: gitEnv(network), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('git', argsFor(args, cwd), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.on('close', cleanup);
+    child.on('error', cleanup);
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -158,7 +177,7 @@ async function ensureClone(repo) {
   return dir;
 }
 
-async function isClean(dir) { return !(await run(['status', '--porcelain', '--ignore-submodules=all'], { cwd: dir })).out.trim(); }
+async function isClean(dir) { return !(await run(['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: dir })).out.trim(); }
 /* Any `.git` entry below the clone's root (a nested repository, a submodule's pointer) left by an agent pass:
    refused, named — `git add` would record it, `git clean` does not remove it. Symlinks are not followed. */
 function nestedRepos(dir) {
@@ -166,7 +185,8 @@ function nestedRepos(dir) {
   const walk = (d, rel) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.name === '.git') { if (rel) found.push(r); continue; }
+      // `.GIT`, `.git.`, `.git ` and the 8.3 short name `GIT~1` all reach the same folder on some file systems.
+      if (/^(\.git[. ]*|git~\d+)$/i.test(e.name)) { if (rel) found.push(r); continue; }
       if (e.isDirectory() && !e.isSymbolicLink()) walk(path.join(d, e.name), r);
     }
   };
@@ -189,8 +209,16 @@ function identityArgs() {
   return [...(cfg.gitAuthorName ? ['-c', `user.name=${cfg.gitAuthorName}`] : []), ...(cfg.gitAuthorEmail ? ['-c', `user.email=${cfg.gitAuthorEmail}`] : [])];
 }
 /* `git add -A` then commit. Returns the new sha, or null when there was nothing to commit. */
+/* Mode 160000 = a gitlink (a submodule entry): refused whatever it is named — the backstop behind the scan of
+   nested `.git` folders. `range`: the staged changes by default, or a commit range. */
+async function refuseGitlinks(dir, range = ['--cached']) {
+  const raw = (await run(['diff', '--raw', '--no-abbrev', '--ignore-submodules=none', ...range], { cwd: dir })).out;
+  const links = raw.split('\n').filter((l) => /^:\d{6} 160000 /.test(l) || /^:160000 \d{6} /.test(l)).map((l) => l.split('\t').pop());
+  if (links.length) throw Object.assign(new Error(t('git.nested', { dir: path.basename(dir), paths: links.slice(0, 5).join(', ') })), { code: 'GIT' });
+}
 async function commitAll(dir, message) {
   await run(['add', '-A'], { cwd: dir });
+  try { await refuseGitlinks(dir); } catch (e) { await discardChanges(dir); throw e; }
   const staged = await run(['diff', '--cached', '--quiet'], { cwd: dir, allowFail: true });
   if (staged.code === 0) return null;
   await run([...identityArgs(), 'commit', '-q', '-m', message], { cwd: dir });
@@ -201,7 +229,12 @@ async function head(dir) { return (await run(['rev-parse', 'HEAD'], { cwd: dir }
 async function push(dir, branch) {
   await run(['push', 'origin', `${branch}:refs/heads/${branch}`], { cwd: dir });
 }
-async function diff(dir, base, branch) { return (await run(['diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', `origin/${base}...${branch}`], { cwd: dir })).out; }
+/* The review diff shows a gitlink change (`--submodule=short`, overriding the global `diff.ignoreSubmodules=all`),
+   and the range is refused outright when it holds one. */
+async function diff(dir, base, branch) {
+  await refuseGitlinks(dir, [`origin/${base}...${branch}`]);
+  return (await run(['diff', '--no-ext-diff', '--no-textconv', '--submodule=short', '--ignore-submodules=dirty', `origin/${base}...${branch}`], { cwd: dir })).out;
+}
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, guardClone, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, run, gitEnv, argsFor, resetConfig, guardClone, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

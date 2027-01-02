@@ -224,7 +224,8 @@ test('git: a clone whose .git, .git/config or commondir was tampered with is ref
 test('git: the askpass parses the prompt strictly and answers only for the exact forge host', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'askpass-'));
   try {
-    git.prepareAskpass(dir, 'oauth2');
+    const wrapper = git.writeAskpass(dir);
+    assert.throws(() => git.writeAskpass(dir), /EEXIST/, 'exclusive creation: an existing file is never reused');
     const ask = (prompt, host) => execFileSync(process.execPath, [path.join(dir, 'askpass.js'), prompt], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_USER: 'oauth2', KIT_GIT_HOST: host } }).toString().trim();
     assert.equal(ask("Username for 'https://forge.invalid': ", 'forge.invalid'), 'oauth2');
     assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", 'forge.invalid'), 'jeton-askpass-1');
@@ -242,7 +243,7 @@ test('git: the askpass parses the prompt strictly and answers only for the exact
     ]) assert.equal(ask(hostile, 'forge.invalid'), '', hostile);
     assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", ''), '', 'no host configured: nothing');
     if (process.platform !== 'win32') {
-      const viaSh = execFileSync(path.join(dir, 'askpass.sh'), ["Password for 'https://oauth2@forge.invalid': "], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_HOST: 'forge.invalid' } }).toString().trim();
+      const viaSh = execFileSync(wrapper, ["Password for 'https://oauth2@forge.invalid': "], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_HOST: 'forge.invalid' } }).toString().trim();
       assert.equal(viaSh, 'jeton-askpass-1', 'the wrapper git calls runs the same script');
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -267,6 +268,54 @@ test('git: a nested repository left by the agent is refused and named', () => wi
   assert.deepEqual(git.nestedRepos(repo).sort(), ['lib/.git', 'vendor/imbrique/.git']);
   assert.throws(() => git.refuseNested(repo), /vendor\/imbrique\/\.git/);
 }));
+
+test('git: a gitlink is refused whatever its name, and the clone is left clean', () => withRepo(async ({ repo, env }) => {
+  const sub = path.join(repo, 'vendor', 'x');
+  execFileSync('git', ['init', '-q', sub], { env });
+  fs.writeFileSync(path.join(sub, 'f.txt'), 'f\n');
+  execFileSync('git', ['-C', sub, 'add', '-A'], { env });
+  execFileSync('git', ['-C', sub, 'commit', '-q', '-m', 'sub'], { env });
+  fs.renameSync(path.join(sub, '.git'), path.join(sub, '.GIT'));
+  await assert.rejects(git.commitAll(repo, 'with a gitlink'), /vendor\/x/);
+  assert.ok(!fs.existsSync(sub), 'discarded: the nested repository is gone (clean -ffd)');
+  assert.equal(await git.isClean(repo), true);
+}));
+
+test('git: the nested scan sees .GIT, .git. and GIT~1 as .git', () => withRepo(async ({ repo }) => {
+  for (const name of ['a/.GIT', 'b/.git.', 'c/GIT~1']) fs.mkdirSync(path.join(repo, name), { recursive: true });
+  assert.deepEqual(git.nestedRepos(repo).sort(), ['a/.GIT', 'b/.git.', 'c/GIT~1']);
+}));
+
+test('git: the review diff shows a gitlink change and the range holding one is refused', () => withRepo(async ({ repo, env }) => {
+  const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
+  execFileSync('git', ['-C', repo, 'update-ref', 'refs/remotes/origin/main', sha], { env });
+  execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'travail'], { env });
+  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${sha},vendored`], { env });
+  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'gitlink'], { env });
+  await assert.rejects(git.diff(repo, 'main', 'travail'), /vendored/);
+}));
+
+test('agent: nothing the agent started survives its pass', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groupe-'));
+  const pidFile = path.join(dir, 'pid');
+  const bin = path.join(dir, 'agent.sh');
+  // Starts a background child that outlives it, with its output detached, then exits at once.
+  fs.writeFileSync(bin, `#!/bin/sh\nsleep 300 </dev/null >/dev/null 2>&1 &\necho $! > '${pidFile}'\necho done\n`, { mode: 0o755 });
+  cfg.reload({ ...process.env, AGENT: 'claude', AGENT_CMD: bin });
+  try {
+    const r = await agent.runAgent({ flavor: 'read', cwd: dir, prompt: 'P', timeoutS: 30 });
+    assert.equal(r.code, 0);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    let alive = true;
+    for (let i = 0; i < 50 && alive; i += 1) {
+      try { process.kill(pid, 0); await new Promise((res) => { setTimeout(res, 20); }); } catch { alive = false; } // eslint-disable-line no-await-in-loop
+    }
+    assert.equal(alive, false, 'the background child was killed with the group');
+  } finally {
+    cfg.reload(process.env);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('mask before truncating: a token cut at the boundary never leaks in part', () => {
   // Masking a truncated text misses a token cut in two; the steps mask first, then truncate.

@@ -59,6 +59,26 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   `rapport` / `resume` are masked when produced. `GET /api/etat` needs the page token (constant-time compare).
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
 
+- **Fourth review**: the review diff shows gitlinks (`--submodule=short --ignore-submodules=dirty`) and a range
+  holding one is refused; `commitAll` refuses any staged mode-160000 entry (naming-independent backstop) and
+  discards; `isClean` uses `--ignore-submodules=dirty`; a failed agent pass always discards the clone's changes;
+  the nested scan matches `.git` case-insensitively, with trailing dots/spaces, and `GIT~1`; the askpass is written
+  fresh (exclusive creation, lstat-checked) in a new temporary folder for each network command and deleted after;
+  the agent's whole process group is killed when its pass ends.
+
+## Residual risks (known, not addressed by code)
+
+- **The agent runs as the user.** The file-tool deny rules do not bound Bash in coding; copilot has no per-path
+  rule. The `.env`, `etat/`, the user's home and other clones are readable by the agent. Only a separate account or
+  an OS sandbox closes this (said in the delivered README).
+- **git's own parsing of the clone.** The guard rewrites `.git/config` and refuses `commondir`, a non-directory
+  `.git`, a symlinked config; it does not audit every file under `.git/` (packed refs, `info/`, object files):
+  a git vulnerability reachable through crafted repository content stays a git issue.
+- **Windows.** The process-group kill, the askpass `.cmd` wrapper and the nested-name variants are proved on
+  macOS/Linux only; the Windows paths are written but not exercised by the suite.
+- **A time-of-check gap** remains between the guard and git's own reads if another process writes the clone
+  concurrently; the agent's group is dead by then, so only an outside process could exploit it.
+
 ## What the tests do not prove
 
 A real agent binary, a real GitLab / GitHub / Jira; that claude's path rules actually stop a read (only the

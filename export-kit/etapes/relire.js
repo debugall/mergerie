@@ -43,7 +43,7 @@ async function reviewOne(step, p) {
   const res = await runAgent({ flavor: 'read', cwd: dir, prompt, promptDir: path.join(etat.runDir(current().run.id), 'prompts') });
   const round = step.round == null ? 1 : step.round + 1;
   fs.writeFileSync(path.join(etat.runDir(current().run.id), 'agent', `${step.key}-${round}-${repo.name}.md`), mask(`${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`));
-  git.refuseNested(dir);
+  try { git.refuseNested(dir); } catch (e) { await git.discardChanges(dir).catch(() => {}); throw e; }
   // Read-only: whatever the agent wrote in the clone is thrown away, never committed nor pushed.
   if (!(await git.isClean(dir))) {
     log(t('review.drift', { repo: repo.name }));
