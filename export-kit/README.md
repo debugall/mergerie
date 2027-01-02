@@ -54,6 +54,11 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   work tree to the recorded sha and `clean -ffdx`; a cleanup failure is raised with the error, never swallowed (a
   `suite` codage starts from the last head the run pushed, `run.depots`). The agent's pass settles on its `exit`
   (group SIGKILL, 500 ms grace, pipes destroyed), so a background child holding its output cannot hold it open.
+  The program repo refuses a `commondir` (dangling link included) and `objects/info/alternates`, and drops
+  `config.worktree` and `info/attributes`; the work tree must be a real directory whose realpath is its expected
+  place under realpath(`travail/`), checked before anything is deleted or run (in `ensureClone` too). The agent
+  runs with `GIT_CEILING_DIRECTORIES` = the real parent of its folder: its own git never reaches an enclosing
+  repository.
   Claude's file tools are denied `//<root>/.env` and `//<root>/etat/**` (does not bound Bash). Outgoing HTTP bodies
   are masked in `lib/http.js`; agent text is masked before truncation; `GET /api/etat` needs the page token.
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.

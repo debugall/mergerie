@@ -64,6 +64,13 @@ function stopCurrent(signal = 'SIGTERM') {
   try { if (process.platform !== 'win32') process.kill(-current.pid, signal); else current.kill(signal); } catch { try { current.kill(signal); } catch { /* gone */ } }
 }
 
+/* git run by the agent from its folder stops at that folder: it never discovers an enclosing repository (the
+   program's own folder kept under git, a home directory repository…). */
+function ceiling(cwd) {
+  if (!cwd) return {};
+  try { return { GIT_CEILING_DIRECTORIES: fs.realpathSync(path.dirname(path.resolve(cwd))) }; } catch { return { GIT_CEILING_DIRECTORIES: path.dirname(path.resolve(cwd)) }; }
+}
+
 function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
   const cfg = cfgModule.config;
   let arg = String(prompt);
@@ -81,7 +88,7 @@ function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
     let timedOut = false;
     let child;
     try {
-      child = spawn(cfg.agentCmd, args, { cwd, env: agentEnv(cfg.agent), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      child = spawn(cfg.agentCmd, args, { cwd, env: { ...agentEnv(cfg.agent), ...ceiling(cwd) }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     } catch (e) {
       resolve({ code: 127, output: '', error: e.message, timedOut: false });
       return;
@@ -132,4 +139,4 @@ function version() {
   });
 }
 
-module.exports = { runAgent, buildArgs, agentEnv, version, stopCurrent, protectedPaths, PROMPT_MAX_ARG };
+module.exports = { ceiling, runAgent, buildArgs, agentEnv, version, stopCurrent, protectedPaths, PROMPT_MAX_ARG };

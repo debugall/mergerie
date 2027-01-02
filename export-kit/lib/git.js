@@ -124,11 +124,41 @@ const refuse = (dir, why) => Object.assign(new Error(mask(t('git.failed', { args
 /* Before every command on a work tree, synchronously: the program's repository must exist (a real directory —
    otherwise refused, never guessed), its config is rewritten to a neutral one (origin at the configured URL), and
    a `.git` the agent created at the root of its folder is deleted. */
+let workRoot = null;
+/* Tests point the work root elsewhere; the program's is `<ROOT>/travail`. */
+const setWorkRoot = (dir) => { workRoot = dir; };
+const lexists = (f) => { try { fs.lstatSync(f); return true; } catch { return false; } };
+/* The work tree must be where the program put it: a real directory (no symlink) whose real path is its expected
+   path under the real `travail/`. Checked before anything is deleted or any git runs. `mustExist`: false while
+   it is being created (its parent is then checked). */
+function checkWorkTree(workTree, { mustExist = true } = {}) {
+  const root = path.resolve(workRoot || path.join(cfgModule.ROOT, 'travail'));
+  const rel = path.relative(root, path.resolve(workTree));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw refuse(workTree, 'not under travail/');
+  fs.mkdirSync(root, { recursive: true });
+  const realRoot = fs.realpathSync(root);
+  let target = path.resolve(workTree);
+  let expected = path.join(realRoot, rel);
+  if (!lexists(target)) {
+    if (mustExist) throw refuse(workTree, 'the work tree is missing');
+    target = path.dirname(target);
+    expected = path.dirname(expected);
+    if (!lexists(target)) return;
+  }
+  const st = fs.lstatSync(target);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw refuse(workTree, 'the work tree is not a real directory');
+  if (fs.realpathSync(target) !== expected) throw refuse(workTree, 'the work tree resolves elsewhere');
+}
 function guardWorkTree(workTree, url) {
+  checkWorkTree(workTree);
   const gitDir = gitDirFor(workTree);
   let st = null;
   try { st = fs.lstatSync(gitDir); } catch { throw refuse(workTree, 'the program repository is missing'); }
   if (!st.isDirectory()) throw refuse(workTree, 'the program repository is not a directory');
+  // What would make git read elsewhere or apply attributes: refused or removed (a dangling link counts).
+  if (lexists(path.join(gitDir, 'commondir'))) throw refuse(workTree, 'commondir');
+  if (lexists(path.join(gitDir, 'objects', 'info', 'alternates'))) throw refuse(workTree, 'objects/info/alternates');
+  for (const f of ['config.worktree', path.join('info', 'attributes')]) fs.rmSync(path.join(gitDir, f), { force: true });
   for (const e of fs.existsSync(workTree) ? fs.readdirSync(workTree) : []) {
     if (/^(\.git[. ]*|git~\d+)$/i.test(e)) fs.rmSync(path.join(workTree, e), { recursive: true, force: true });
   }
@@ -173,6 +203,7 @@ const absDir = (repo) => path.join(cfgModule.ROOT, repo.dir);
 async function ensureClone(repo) {
   const dir = absDir(repo);
   const gitDir = gitDirFor(dir);
+  checkWorkTree(dir, { mustExist: false });
   if (fs.existsSync(gitDir)) {
     fs.mkdirSync(dir, { recursive: true });
     await run(['fetch', '--no-recurse-submodules', 'origin', '--prune'], { cwd: dir });
@@ -253,4 +284,4 @@ async function diff(dir, base, branch) {
 }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, resetTo, run, gitEnv, argsFor, gitDirFor, guardWorkTree, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, resetTo, run, gitEnv, argsFor, gitDirFor, guardWorkTree, checkWorkTree, setWorkRoot, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

@@ -167,6 +167,7 @@ async function withRepo(fn) {
   const stateBefore = etat.stateDir();
   Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
   etat.setStateDir(path.join(dir, 'etat'));
+  git.setWorkRoot(path.join(dir, 'travail'));
   try {
     const repo = path.join(dir, 'travail', 'r');
     const gitDir = git.gitDirFor(repo);
@@ -178,6 +179,7 @@ async function withRepo(fn) {
     await git.commitAll(repo, 'first');
     await fn({ dir, repo, env, gitDir, g });
   } finally {
+    git.setWorkRoot(null);
     etat.setStateDir(stateBefore);
     for (const k of ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL']) { if (k in before) process.env[k] = before[k]; else delete process.env[k]; }
     fs.rmSync(dir, { recursive: true, force: true });
@@ -258,6 +260,57 @@ test('git: a failed pass goes back to the recorded sha, ignored files included',
   assert.equal(await git.isClean(repo), true);
   assert.ok(!fs.existsSync(path.join(repo, 'build')));
 }));
+
+test('git: commondir, alternates, config.worktree and info/attributes in the program repository', () => withRepo(async ({ dir, repo, gitDir }) => {
+  fs.writeFileSync(path.join(gitDir, 'config.worktree'), '[core]\n\thooksPath = /tmp\n');
+  fs.mkdirSync(path.join(gitDir, 'info'), { recursive: true });
+  fs.writeFileSync(path.join(gitDir, 'info', 'attributes'), '* filter=x\n');
+  assert.equal(await git.isClean(repo), true);
+  assert.ok(!fs.existsSync(path.join(gitDir, 'config.worktree')) && !fs.existsSync(path.join(gitDir, 'info', 'attributes')), 'removed');
+  fs.symlinkSync(path.join(dir, 'nowhere'), path.join(gitDir, 'commondir'));
+  await assert.rejects(git.run(['status'], { cwd: repo }), /commondir/, 'a dangling link counts');
+  fs.rmSync(path.join(gitDir, 'commondir'));
+  fs.writeFileSync(path.join(gitDir, 'objects', 'info', 'alternates'), '/elsewhere/objects\n');
+  await assert.rejects(git.run(['status'], { cwd: repo }), /alternates/);
+  fs.rmSync(path.join(gitDir, 'objects', 'info', 'alternates'));
+  assert.equal(await git.isClean(repo), true);
+}));
+
+test('git: a work tree that is a symlink, or outside travail/, is refused before anything runs', { skip: process.platform === 'win32' }, () => withRepo(async ({ dir, repo }) => {
+  const elsewhere = path.join(dir, 'ailleurs');
+  fs.mkdirSync(elsewhere);
+  fs.writeFileSync(path.join(elsewhere, 'keep.txt'), 'k');
+  const link = path.join(dir, 'travail', 'lien');
+  fs.symlinkSync(elsewhere, link);
+  assert.throws(() => git.checkWorkTree(link), /not a real directory/);
+  assert.throws(() => git.checkWorkTree(elsewhere), /not under travail/);
+  // The work tree replaced by a symlink between two commands: refused, nothing deleted at the target.
+  fs.renameSync(repo, `${repo}-vrai`);
+  fs.symlinkSync(elsewhere, repo);
+  await assert.rejects(git.run(['status'], { cwd: repo }), /not a real directory/);
+  assert.ok(fs.existsSync(path.join(elsewhere, 'keep.txt')));
+}));
+
+test('agent: git run from the agent folder never discovers an enclosing repository', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plafond-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    const work = path.join(dir, 'travail', 'appli');
+    fs.mkdirSync(work, { recursive: true });
+    const outFile = path.join(dir, 'sortie');
+    const bin = path.join(dir, 'agent.sh');
+    fs.writeFileSync(bin, `#!/bin/sh\ngit rev-parse --git-dir > '${outFile}' 2>&1; echo "code=$?" >> '${outFile}'\n`, { mode: 0o755 });
+    cfg.reload({ ...process.env, AGENT: 'claude', AGENT_CMD: bin });
+    await agent.runAgent({ flavor: 'read', cwd: work, prompt: 'P', timeoutS: 30 });
+    const out = fs.readFileSync(outFile, 'utf8');
+    assert.doesNotMatch(out, /code=0/, out);
+    assert.match(out, /not a git repository/i);
+    assert.equal(agent.ceiling(work).GIT_CEILING_DIRECTORIES, fs.realpathSync(path.join(dir, 'travail')));
+  } finally {
+    cfg.reload(process.env);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('git: the askpass parses the prompt strictly and answers only for the exact forge host', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'askpass-'));
