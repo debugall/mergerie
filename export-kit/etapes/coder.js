@@ -66,6 +66,7 @@ async function agentPasses({ step, repo, dir, basePrompt, allowQuestions }) {
     const prompt = `${basePrompt}${allowQuestions ? questionsLib.instruction(n) : ''}${extra}`;
     const res = await runAgent({ flavor: 'write', cwd: dir, prompt, promptDir: path.join(require('../lib/etat').runDir(current().run.id), 'prompts') }); // eslint-disable-line no-await-in-loop
     saveOutput(step, repo, pass, `${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`);
+    git.refuseNested(dir);
     if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
     if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim()).slice(-300) }));
     const qs = allowQuestions ? questionsLib.parse(res.output, n) : null;

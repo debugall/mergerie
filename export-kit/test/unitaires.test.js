@@ -221,19 +221,52 @@ test('git: a clone whose .git, .git/config or commondir was tampered with is ref
   await assert.rejects(git.run(['status'], { cwd: other }), /not a directory/);
 }));
 
-test('git: the askpass answers the token only for the forge host', { skip: process.platform === 'win32' }, () => {
+test('git: the askpass parses the prompt strictly and answers only for the exact forge host', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'askpass-'));
   try {
     git.prepareAskpass(dir, 'oauth2');
-    const ask = (prompt, host) => execFileSync(path.join(dir, 'askpass.sh'), [prompt], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_USER: 'oauth2', KIT_GIT_HOST: host } }).toString().trim();
+    const ask = (prompt, host) => execFileSync(process.execPath, [path.join(dir, 'askpass.js'), prompt], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_USER: 'oauth2', KIT_GIT_HOST: host } }).toString().trim();
     assert.equal(ask("Username for 'https://forge.invalid': ", 'forge.invalid'), 'oauth2');
     assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", 'forge.invalid'), 'jeton-askpass-1');
-    assert.equal(ask("Password for 'https://oauth2@evil.invalid': ", 'forge.invalid'), '');
-    assert.equal(ask("Password for 'https://oauth2@forge.invalid.evil.invalid': ", 'forge.invalid'), '', 'a longer host is another host');
     assert.equal(ask("Password for 'https://oauth2@forge.invalid/equipe/appli.git': ", 'forge.invalid'), 'jeton-askpass-1');
-    assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", ''), '');
+    assert.equal(ask("Password for 'https://oauth2@FORGE.invalid': ", 'forge.invalid'), 'jeton-askpass-1', 'a host has no case');
+    for (const hostile of [
+      "Password for 'https://oauth2@evil.invalid': ",
+      "Password for 'https://oauth2@forge.invalid.evil.invalid': ",
+      "Password for 'https://forge.invalid@evil.invalid': ",
+      "Password for 'https://a@forge.invalid@evil.invalid': ",
+      "Password for 'https://evil.invalid/x@forge.invalid': ",
+      "Password for 'ssh://oauth2@forge.invalid': ",
+      "Password for 'https://oauth2@forge.invalid': extra",
+      'forge.invalid',
+    ]) assert.equal(ask(hostile, 'forge.invalid'), '', hostile);
+    assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", ''), '', 'no host configured: nothing');
+    if (process.platform !== 'win32') {
+      const viaSh = execFileSync(path.join(dir, 'askpass.sh'), ["Password for 'https://oauth2@forge.invalid': "], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_HOST: 'forge.invalid' } }).toString().trim();
+      assert.equal(viaSh, 'jeton-askpass-1', 'the wrapper git calls runs the same script');
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('git: fail closed — a folder without its own .git is refused, never a parent repository', () => withRepo(async ({ repo }) => {
+  const sub = path.join(repo, 'sous-dossier');
+  fs.mkdirSync(sub);
+  await assert.rejects(git.run(['status'], { cwd: sub }), /\.git is missing/);
+  const a = git.argsFor(['status'], repo);
+  assert.equal(a[0], `--git-dir=${path.join(repo, '.git')}`);
+  assert.equal(a[1], `--work-tree=${repo}`);
+  for (const c of ['safe.bareRepository=explicit', 'submodule.recurse=false', 'diff.ignoreSubmodules=all', 'fetch.recurseSubmodules=false', 'push.recurseSubmodules=no']) assert.ok(a.includes(c), c);
+  assert.ok(git.argsFor(['fetch', 'origin']).includes('core.sshCommand=ssh'));
+}));
+
+test('git: a nested repository left by the agent is refused and named', () => withRepo(async ({ repo, env }) => {
+  assert.doesNotThrow(() => git.refuseNested(repo));
+  execFileSync('git', ['init', '-q', path.join(repo, 'vendor', 'imbrique')], { env });
+  fs.mkdirSync(path.join(repo, 'lib'));
+  fs.writeFileSync(path.join(repo, 'lib', '.git'), 'gitdir: /elsewhere\n');
+  assert.deepEqual(git.nestedRepos(repo).sort(), ['lib/.git', 'vendor/imbrique/.git']);
+  assert.throws(() => git.refuseNested(repo), /vendor\/imbrique\/\.git/);
+}));
 
 test('mask before truncating: a token cut at the boundary never leaks in part', () => {
   // Masking a truncated text misses a token cut in two; the steps mask first, then truncate.

@@ -94,5 +94,6 @@
   "ui.no-question": "No question waiting.",
   "ui.open": "Local page: {url}",
   "ui.still-open": "The page stays open ({url}): Ctrl-C to quit.",
-  "ui.token": "Page token missing or wrong."
+  "ui.token": "Page token missing or wrong.",
+  "git.nested": "Nested repository left by the agent in {dir} ({paths}): refused, nothing is committed."
 }

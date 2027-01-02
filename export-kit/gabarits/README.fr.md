@@ -79,7 +79,8 @@ Autrement dit, **l'agent peut lire ce que peut lire le compte qui le lance** ; c
 et `etat/`, c'est de lancer l'agent sous un autre compte ou dans un bac à sable du système (conteneur, VM), pas
 la ligne de commande. Le programme, lui, lance git sans hooks ni fsmonitor, avec un environnement restreint, et
 remet la configuration du clone à neuf avant chaque commande git : un hook, un filtre ou une redirection d'URL
-plantés par l'agent ne s'exécutent pas et ne reçoivent pas le jeton.
+plantés par l'agent ne s'exécutent pas et ne reçoivent pas le jeton ; un dépôt imbriqué (un `.git` sous le
+clone) laissé par une passe fait échouer le pas, nommé.
 
 Une review qui écrit dans le clone qu'elle devait seulement lire : ses modifications sont jetées, jamais
 commitées. Le texte venu de Jira ou de la forge (ticket, diff, rapport) entre dans le prompt **encadré comme une

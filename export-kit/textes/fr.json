@@ -94,5 +94,6 @@
   "ui.no-question": "Aucune question en attente.",
   "ui.open": "Page locale : {url}",
   "ui.still-open": "La page reste ouverte ({url}) : Ctrl-C pour quitter.",
-  "ui.token": "Jeton de la page absent ou faux."
+  "ui.token": "Jeton de la page absent ou faux.",
+  "git.nested": "Dépôt imbriqué laissé par l'agent dans {dir} ({paths}) : refusé, rien n'est commité."
 }

@@ -77,7 +77,7 @@ In other words, **the agent can read what the account running it can read**; wha
 `etat/` is running the agent under another account or in an OS sandbox (container, VM), not the command line. The
 program itself runs git without hooks nor fsmonitor, with a restricted environment, and resets the clone's
 configuration before every git command: a hook, a filter or a URL rewrite planted by the agent neither runs nor
-receives the token.
+receives the token; a nested repository (a `.git` below the clone) left by a pass fails the step, named.
 
 A review that writes in the clone it should only read: its changes are thrown away, never committed. Text coming
 from Jira or the forge (ticket, diff, report) enters the prompt **framed as data**, never as an instruction; that

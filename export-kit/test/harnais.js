@@ -26,7 +26,7 @@ const KEY = 'PROJ-1';
 const SKIP = new Set(['etat', 'travail', 'node_modules', '.env', '.git']);
 const TEXTES = JSON.parse(fs.readFileSync(path.join(PROGRAM, 'lib', 'textes.json'), 'utf8'));
 // `journal=<name>`: the log holds the fixed part of this text.
-const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed' };
+const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested' };
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /* Wait for an effect, not for a duration: `probe` is polled until it answers something, within a bound. */

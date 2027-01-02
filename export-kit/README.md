@@ -49,7 +49,13 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   the token only when git's prompt names the FORGE_URL host; push names `refs/heads/<branch>` without `-u`.
   Claude's FILE tools get `Read/Edit/Write(//<root>/.env)` and `(//<root>/etat/**)` denied — this does not bound
   Bash in coding, and copilot has no per-path rule: said plainly in the delivered README (separate account / OS
-  sandbox). Agent text is masked before it is truncated. Every outgoing HTTP body is masked in `lib/http.js`, and
+  sandbox). Agent text is masked before it is truncated.
+- **Fail closed** (third review): every git command with a folder is pinned (`--git-dir=<clone>/.git
+  --work-tree=<clone>`, `safe.bareRepository=explicit`) and refused when `.git` is missing — git never discovers
+  a parent repository. Submodules are never entered (`submodule.recurse=false`, `diff.ignoreSubmodules=all`,
+  `fetch/push` recursion off, `--ignore-submodules=all`); a nested `.git` left by an agent pass fails the step,
+  named (`git.nested`), and `git clean -ffd` removes it at the next start. The askpass is a Node script
+  (`askpass.js`) parsing git's prompt strictly: http(s) only, one `@` at most, host equal to FORGE_URL's. Every outgoing HTTP body is masked in `lib/http.js`, and
   `rapport` / `resume` are masked when produced. `GET /api/etat` needs the page token (constant-time compare).
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
 

@@ -18,6 +18,7 @@
      code-1          a message on stderr, exit code 1
      delai           never returns
      derive          review: writes in the clone it should only read, then answers like `bien`
+     imbrique        leaves a nested repository in the clone (a `.git` folder below the root), then answers well
      fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
                      program does with a leaking agent (masked in every file and every request) */
 const fs = require('node:fs');
@@ -68,7 +69,9 @@ function verdictBlock(spec, nonce) {
 }
 const QUESTIONS = [{ id: 'q1', question: 'Which storage?', context: 'Two are possible.', options: [{ value: 'fichier', label: 'A file' }, { value: 'memoire', label: 'Memory' }] }, { id: 'q2', question: 'Which name?', context: '' }];
 
+const nest = () => { fs.mkdirSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git'), { recursive: true }); fs.writeFileSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git', 'HEAD'), 'ref: refs/heads/main\n'); };
 function review() {
+  if (mode === 'imbrique') nest();
   if (mode === 'delai') { setInterval(() => {}, 1000); return; }
   if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
   if (mode === 'vide') return;
@@ -85,6 +88,7 @@ function code() {
   if (mode === 'delai') { setInterval(() => {}, 1000); return; }
   if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
   if (mode === 'vide') return;
+  if (mode === 'imbrique') nest();
   if (mode === 'rien-modifie') { out("C'est fait.\n"); return; }
   if (mode === 'question') { out(`I need to know.\n<<<QUESTIONS ${questionsNonce}\n${JSON.stringify(QUESTIONS)}\nQUESTIONS ${questionsNonce}>>>\n`); return; }
   if (mode === 'json-invalide') { change(); out(`Done.\n<<<QUESTIONS ${questionsNonce}\n[{ "id": "q1", "question": \nQUESTIONS ${questionsNonce}>>>\n`); return; }

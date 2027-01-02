@@ -12,23 +12,34 @@ const { mask } = require('./journal');
 const { t } = require('./textes');
 
 let askpass = null;
-/* Written once per run, in `etat/<id>/`: it holds no secret, only the names of the variables to print. The token
-   is printed only when git's prompt names the configured forge host (KIT_GIT_HOST): a remote pointed elsewhere
-   gets an empty answer. */
+/* The askpass: a small Node script, written once per run in `etat/<id>/` (no secret in it: it reads the variables).
+   It parses git's prompt strictly — `Username for '<url>': ` / `Password for '<url>': ` — takes the authority of an
+   http(s) URL, refuses more than one `@`, and answers only when the host equals KIT_GIT_HOST exactly (FORGE_URL's
+   host). Anything else gets an empty answer, so a remote pointed elsewhere never receives the token. */
+const ASKPASS_JS = `'use strict';
+const q = process.argv[2] || '';
+const m = /^(Username|Password) for '([^']*)': ?$/.exec(q);
+function host(url) {
+  const u = /^https?:\\/\\/([^/?#]*)/i.exec(url);
+  if (!u) return null;
+  const parts = u[1].split('@');
+  return parts.length > 2 ? null : parts[parts.length - 1].toLowerCase();
+}
+const want = String(process.env.KIT_GIT_HOST || '').toLowerCase();
+const ok = m && want && host(m[2]) === want;
+process.stdout.write(\`\${ok ? (m[1] === 'Username' ? process.env.KIT_GIT_USER || '' : process.env.FORGE_TOKEN || '') : ''}\\n\`);
+`;
 function prepareAskpass(dir, gitUser) {
   fs.mkdirSync(dir, { recursive: true });
-  // The host must END where git's prompt puts it (`…@host': ` or `…@host/path': `): `forge.x.evil` is not `forge.x`.
+  const js = path.join(dir, 'askpass.js');
+  fs.writeFileSync(js, ASKPASS_JS, { mode: 0o600 });
   if (process.platform === 'win32') {
     askpass = path.join(dir, 'askpass.cmd');
-    fs.writeFileSync(askpass, '@echo off\r\nset "q=%~1"\r\nif /i "%q:~0,8%"=="Username" (echo %KIT_GIT_USER%& exit /b 0)\r\n'
-      + 'if "%KIT_GIT_HOST%"=="" (echo.& exit /b 0)\r\n'
-      + 'echo %q%| findstr /i /c:"@%KIT_GIT_HOST%\'" /c:"//%KIT_GIT_HOST%\'" /c:"@%KIT_GIT_HOST%/" /c:"//%KIT_GIT_HOST%/" >nul && (echo %FORGE_TOKEN%) || (echo.)\r\n');
+    fs.writeFileSync(askpass, `@"${process.execPath}" "${js}" %1\r\n`);
   } else {
+    const sq = (x) => `'${String(x).replace(/'/g, "'\\''")}'`;
     askpass = path.join(dir, 'askpass.sh');
-    fs.writeFileSync(askpass, '#!/bin/sh\ncase "$1" in Username*) printf "%s\\n" "$KIT_GIT_USER"; exit 0 ;; esac\n'
-      + 'if [ -n "$KIT_GIT_HOST" ]; then\n'
-      + '  case "$1" in *"@$KIT_GIT_HOST\'"*|*"//$KIT_GIT_HOST\'"*|*"@$KIT_GIT_HOST/"*|*"//$KIT_GIT_HOST/"*) printf "%s\\n" "$FORGE_TOKEN"; exit 0 ;; esac\n'
-      + 'fi\nprintf "\\n"\n', { mode: 0o700 });
+    fs.writeFileSync(askpass, `#!/bin/sh\nexec ${sq(process.execPath)} ${sq(js)} "$1"\n`, { mode: 0o700 });
   }
   process.env.KIT_GIT_USER = gitUser;
 }
@@ -43,7 +54,10 @@ const hostOf = (url) => { try { return new URL(url).host; } catch { return ''; }
      planted filter, textconv, diff driver, include or `url.*.insteadOf` survives to the next command;
    — `git diff` runs with `--no-ext-diff --no-textconv`; the askpass answers only for the forge host. */
 const SAFE = ['-c', `core.hooksPath=${os.devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never',
-  '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false'];
+  '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', '-c', 'safe.bareRepository=explicit',
+  // Nested repositories and submodules are never entered (a planted one would bring its own config).
+  '-c', 'submodule.recurse=false', '-c', 'diff.ignoreSubmodules=all', '-c', 'fetch.recurseSubmodules=false', '-c', 'push.recurseSubmodules=no'];
+const NETWORK_SAFE = ['-c', 'credential.helper=', '-c', 'core.sshCommand=ssh'];
 const NETWORK = new Set(['clone', 'fetch', 'push', 'ls-remote']);
 const ENV_KEEP = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA',
   'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_SSL_CAINFO', 'SSL_CERT_FILE', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'KIT_GIT_USER'];
@@ -58,13 +72,17 @@ function gitEnv(network, source = process.env) {
   }
   return env;
 }
-const argsFor = (args) => [...SAFE, ...(NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '') ? ['-c', 'credential.helper='] : []), ...args];
+const isNetwork = (args) => NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '');
+/* A command in a clone is pinned to it (`--git-dir`, `--work-tree`): git never discovers a parent repository. */
+const argsFor = (args, cwd = null) => [...(cwd ? [`--git-dir=${path.join(cwd, '.git')}`, `--work-tree=${cwd}`] : []),
+  ...SAFE, ...(isNetwork(args) ? NETWORK_SAFE : []), ...args];
 
 function run(args, { cwd, allowFail = false } = {}) {
-  const network = NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '');
-  try { if (cwd && fs.existsSync(path.join(cwd, '.git'))) resetConfig(cwd); } catch (e) { return Promise.reject(e); }
+  const network = isNetwork(args);
+  // Fail closed: a command with a folder runs only in a guarded clone (a missing `.git` is refused, not skipped).
+  try { if (cwd) resetConfig(cwd); } catch (e) { return Promise.reject(e); }
   return new Promise((resolve, reject) => {
-    const child = spawn('git', argsFor(args), { cwd, env: gitEnv(network), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('git', argsFor(args, cwd), { cwd, env: gitEnv(network), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -87,7 +105,8 @@ const refuse = (dir, why) => Object.assign(new Error(mask(t('git.failed', { args
    and are gone. Only `extensions.objectFormat` is kept (a sha256 clone needs it). */
 function guardClone(dir, url) {
   const gitDir = path.join(dir, '.git');
-  const st = fs.lstatSync(gitDir);
+  let st = null;
+  try { st = fs.lstatSync(gitDir); } catch { throw refuse(dir, '.git is missing'); }
   if (!st.isDirectory()) throw refuse(dir, '.git is not a directory');
   if (fs.existsSync(path.join(gitDir, 'commondir'))) throw refuse(dir, '.git/commondir');
   const file = path.join(gitDir, 'config');
@@ -131,18 +150,36 @@ const absDir = (repo) => path.join(cfgModule.ROOT, repo.dir);
 async function ensureClone(repo) {
   const dir = absDir(repo);
   if (fs.existsSync(path.join(dir, '.git'))) {
-    await run(['fetch', 'origin', '--prune'], { cwd: dir });
+    await run(['fetch', '--no-recurse-submodules', 'origin', '--prune'], { cwd: dir });
     return dir;
   }
   fs.mkdirSync(path.dirname(dir), { recursive: true });
-  await onConfigLock(() => run(['clone', repo.url, dir]));
+  await onConfigLock(() => run(['clone', '--no-recurse-submodules', repo.url, dir]));
   return dir;
 }
 
-async function isClean(dir) { return !(await run(['status', '--porcelain'], { cwd: dir })).out.trim(); }
+async function isClean(dir) { return !(await run(['status', '--porcelain', '--ignore-submodules=all'], { cwd: dir })).out.trim(); }
+/* Any `.git` entry below the clone's root (a nested repository, a submodule's pointer) left by an agent pass:
+   refused, named — `git add` would record it, `git clean` does not remove it. Symlinks are not followed. */
+function nestedRepos(dir) {
+  const found = [];
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.name === '.git') { if (rel) found.push(r); continue; }
+      if (e.isDirectory() && !e.isSymbolicLink()) walk(path.join(d, e.name), r);
+    }
+  };
+  walk(dir, '');
+  return found;
+}
+function refuseNested(dir) {
+  const found = nestedRepos(dir);
+  if (found.length) throw Object.assign(new Error(t('git.nested', { dir: path.basename(dir), paths: found.slice(0, 5).join(', ') })), { code: 'GIT' });
+}
 async function discardChanges(dir) {
   await run(['reset', '--hard', '-q'], { cwd: dir });
-  await run(['clean', '-fdq'], { cwd: dir });
+  await run(['clean', '-ffdq'], { cwd: dir }); // -ff: a nested repository left by an agent goes too
 }
 async function checkoutNew(dir, branch, base) { await run(['checkout', '-q', '-B', branch, `origin/${base}`], { cwd: dir }); }
 async function checkout(dir, branch) { await run(['checkout', '-q', branch], { cwd: dir }); }
@@ -164,7 +201,7 @@ async function head(dir) { return (await run(['rev-parse', 'HEAD'], { cwd: dir }
 async function push(dir, branch) {
   await run(['push', 'origin', `${branch}:refs/heads/${branch}`], { cwd: dir });
 }
-async function diff(dir, base, branch) { return (await run(['diff', '--no-ext-diff', '--no-textconv', `origin/${base}...${branch}`], { cwd: dir })).out; }
+async function diff(dir, base, branch) { return (await run(['diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', `origin/${base}...${branch}`], { cwd: dir })).out; }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, guardClone, SAFE, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, guardClone, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
