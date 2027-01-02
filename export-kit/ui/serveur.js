@@ -7,7 +7,8 @@
      GET  /              the page            GET /graphe.svg    the graph
      GET  /api/etat      etat.json, the waiting questions, the last twenty lines of the log
      POST /api/lancer    { entrees }: starts the run
-     POST /api/repondre  { reponses }: answers the agent's questions (written to reponses.json) */
+     POST /api/repondre  { reponses }: answers the agent's questions, or an approval (`decision`: oui | non only),
+                         written to reponses.json */
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -81,7 +82,14 @@ function startUi({ form = [] } = {}) {
       if (req.method === 'POST' && url.pathname === '/api/repondre') {
         if (!runId || !fs.existsSync(path.join(etat.runDir(runId), 'questions.json'))) { send(res, 409, { error: t('ui.no-question') }); return; }
         const body = await readBody(req);
-        etat.writeJsonAtomic(path.join(etat.runDir(runId), 'reponses.json'), (body && body.reponses) || {});
+        const waiting = etat.readJson(path.join(etat.runDir(runId), 'questions.json'), {}) || {};
+        const answers = body && body.reponses && typeof body.reponses === 'object' && !Array.isArray(body.reponses) ? body.reponses : {};
+        // An approval takes a yes or a no, nothing else (the program checks it again when it reads the file).
+        if (waiting.approbation && !(typeof answers.decision === 'string' && ['oui', 'non'].includes(answers.decision))) { send(res, 400, { error: t('ui.answer-invalid') }); return; }
+        const kept = waiting.approbation
+          ? { decision: String(answers.decision), commentaire: String(answers.commentaire || '').slice(0, 2000) }
+          : Object.fromEntries(Object.entries(answers).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), String(v == null ? '' : v).slice(0, 4000)]));
+        etat.writeJsonAtomic(path.join(etat.runDir(runId), 'reponses.json'), kept);
         send(res, 200, { ok: true });
         return;
       }

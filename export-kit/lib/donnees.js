@@ -10,7 +10,7 @@ const { t } = require('./textes');
 
 const OPEN = '<<<DONNEE';
 // The closed list of protocol words. Other `<<<` (a PHP heredoc, a shell here-string) are left alone.
-const IMITATION = /<<<(\s*)(DONNEE|FIN DONNEE|QUESTIONS|VERDICT)\b/gi;
+const IMITATION = /<<<(\s*)(DONNEE|FIN DONNEE|QUESTIONS|VERDICT|COUVERT|DIAGNOSTIC)\b/gi;
 
 const neutralize = (text) => String(text == null ? '' : text).replace(IMITATION, '‹‹‹$1$2');
 

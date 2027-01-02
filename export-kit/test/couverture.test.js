@@ -13,11 +13,21 @@ const { PATHS } = require('./chemins.test');
 const ROOT = path.join(__dirname, '..');
 const graph = JSON.parse(fs.readFileSync(path.join(ROOT, 'pipeline.json'), 'utf8'));
 const notProven = JSON.parse(fs.readFileSync(path.join(__dirname, 'non-prouve.json'), 'utf8'));
-const outcomes = (n) => (n.type === 'condition' ? ['oui', 'non'] : /^declencheur\./.test(n.type) ? ['fait'] : ['fait', 'echec']);
-function impossible(n, issue) {
+const scenario = (n) => {
   const f = path.join(__dirname, 'scenarios', `${n.type}.js`);
-  if (!fs.existsSync(f)) return null;
-  const c = (require(f).cas || []).find((x) => x.issue === issue && x.impossible); // eslint-disable-line global-require, import/no-dynamic-require
+  return fs.existsSync(f) ? require(f) : null; // eslint-disable-line global-require, import/no-dynamic-require
+};
+/* The outcomes of a step: those its type declares in its scenario (condition: oui / non; trigger: fait). */
+function outcomes(n) {
+  if (n.type === 'condition') return ['oui', 'non'];
+  if (/^declencheur\./.test(n.type)) return ['fait'];
+  const s = scenario(n);
+  return s ? [...new Set((s.cas || []).map((c) => c.issue))] : ['fait', 'echec'];
+}
+/* `quand`: the step parameters an impossible case is restricted to. */
+const applies = (c, n) => !c.quand || Object.entries(c.quand).every(([k, v]) => ((n.params || {})[k]) === v);
+function impossible(n, issue) {
+  const c = (((scenario(n) || {}).cas) || []).find((x) => x.issue === issue && x.impossible && applies(x, n));
   return c ? c.impossible : null;
 }
 

@@ -1,28 +1,34 @@
 # export-kit — notes for the maintainer (never copied into an export)
 
-This folder is the fixed half of "Export as standalone code" (`export-pipeline.md`, lot 1): everything here is
+This folder is the fixed half of "Export as standalone code" (`export-pipeline.md`, lots 1 and 2): everything here is
 copied as is into the archive by `src/jobs/pipeline/export-code.js`, except this file. The generated half —
 `pipeline.js`, `pipeline.json`, `README.md`, `.env.example`, `ui/graphe.svg`, `lib/textes.json`,
-`test/chemins.test.js`, `test/non-prouve.json` — is written at export.
+`test/chemins.test.js`, `test/non-prouve.json`, `verificateurs.json` — is written at export.
 
 Rules, checked by `scripts/check-export-kit.js` (part of `npm run check`): `'use strict';` first; `require` only
 `node:*` and files of the kit; same keys in `textes/fr.json` and `textes/en.json`, every literal `t('key')`
 among them; `regles/`, `gabarits/env.*.txt` blocks and `gabarits/README.*.md` placeholders paired fr/en; no word
 naming the tool nor a licence in any file but this one; one `etapes/<step>.js` and one `test/scenarios/<type>.js`
-per exported node type, the scenario declaring both outcomes (`fait`, `echec`).
+per exported node type, the scenario declaring a `cas` for every outcome of the type in the catalogue (read behind
+a throwaway `MERGERIE_DATA_DIR`), each one but the default provoking something (`agent`, `forge`, `jira`, `verif`,
+`reponse`) or `impossible` with its reason.
 
 ## Adding a way for a step to fail
 
-Add a `cas` to `test/scenarios/<type>.js`: `agent` (a mode of `test/faux-agent.js`), or `forge` / `jira` (a
-failure of the fakes, aimed at the n-th operation of kind `op`), `si` / `variantes` to restrict it. The generator
-makes one test per `cas` on the shortest path to each node of that type. An outcome no fake can provoke gets a
-`cas` with `impossible: '<reason>'`.
+Add a `cas` to `test/scenarios/<type>.js`: `agent` (a mode of `test/faux-agent.js`, per genre: code, review,
+tests, diag), `verif` (`{ base | branche: mode }` of `test/faux-verificateur.js`: ok, ko, delai, supprime — the red
+side, tried `essais` times), `reponse` (an approval's `oui` / `non`), or `forge` / `jira` (a failure of the fakes,
+aimed at the n-th operation of kind `op`); `si` / `variantes` / `quand` to restrict it. The first `cas` of an
+outcome provokes it in the enumeration (a node with several handled outcomes is a decision point, like a
+condition); every other non-default `cas` gets its own test on the shortest path to each node of that type. An
+outcome no fake can provoke gets a `cas` with `impossible: '<reason>'` (`quand: { param: value }`: only there).
 
 ## Where this differs from the spec, and why
 
-- **Drafts.** A duplicated "Ticket → MR" model is a draft (its Verification nodes have no verifier). The export
-  refuses a draft only for validation errors on nodes that survive the reduction of § 3.2; errors on removed nodes,
-  and unknown repositories / profiles of this machine, do not count.
+- **Drafts.** A duplicated "Ticket → MR" model is a draft (its Verification nodes have no verifier). Lot 2 reduces
+  nothing any more but disabled (and then unreachable) nodes; the export refuses a draft only for validation errors
+  on nodes that survive; errors on removed nodes, unknown repositories / profiles of this machine, and a
+  Verification without verifier (it plays every verifier of `verificateurs.json`) do not count.
 - **Parallel branches and tangled loops** (several arrows from one outcome, two back edges on one node, loops
   that overlap without nesting) are refused: the generated code is sequential.
 - **Paths.** `test/chemins.test.js` runs its paths when it is the main module (`node --test`); required by
@@ -62,6 +68,43 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   repository.
   Claude's file tools are denied `//<root>/.env` and `//<root>/etat/**` (does not bound Bash). Outgoing HTTP bodies
   are masked in `lib/http.js`; agent text is masked before truncation; `GET /api/etat` needs the page token.
+- **Lot 2, where § 10 is only a frame** (the closest faithful option each time):
+  - *Outcomes the kit emits.* Verification: `vert`, `base_cassee`, `branche_cassee`, `echec` (unreadable file, a
+    named verifier missing from it, a work tree gone). Diagnostic: `corrige` or `echec` — the cause it reads
+    (`base`, `environnement`, `instable`, `inconnu`, or `branche` without a fix) goes in the reason of `echec`; those
+    catalogue outcomes are declared `impossible`. Tests: `ecrits`, `couvert`, `echec` (`rien` folded into `echec`).
+    Approval: `continuer` (yes), `refuser` (no). An arrow on an outcome the kit never emits is allowed (dead code).
+  - *An outcome without an arrow.* `sansFleche: 'fin'` ones (`vert`, `couvert`, `continuer`, `refuser`…) end the
+    run `fini`; the engine's `a_toi` ones (`base_cassee`, `branche_cassee`, `echec`…) stop it in error (exit 1,
+    the reason logged) — a resume replays the step either way, so waiting for a human (exit 3) would ask nothing.
+  - *`verificateurs.json`.* Shipped whenever the graph has a Verification, with the verifiers the nodes NAME (their
+    `verifier_command` in order, `timeout_s` → `delai_s`, `run_base` → `rejouer_sur_base`); a node naming none plays
+    them all; none named anywhere → an empty list, verifications skipped and logged. `depots` is always `["*"]`:
+    here a verifier runs on the whole perimeter. A `global` command becomes an ordinary one (run in each
+    repository); a verifier's own environment variables (`env_keys`, values kept on this machine) are NOT exported —
+    the commands get the program's environment. `essais` = the largest `essais` of the Verification nodes (2 by
+    default, 1–5). A verifier unknown to this machine, or without command, refuses the export.
+  - *Verification.* `delai_s` is the budget of one attempt of one side (all its commands, all its repositories); a
+    red side is retried up to `essais` times; the first red verifier stops the step unless `tout_derouler`;
+    `branche_cassee` wins over `base_cassee`. The base side runs when the node plays both sides AND the verifier has
+    `rejouer_sur_base`. The work tree is checked out detached (base: `origin/<base>` after a fetch; branch: the last
+    head this run pushed, `run.depots`), reset and `clean -ffdx` after each attempt, then the branch is checked out
+    again. `home_jetable` gives the commands an empty HOME per attempt. Outputs: `verdict`, `casses` (always empty:
+    the kit does not parse test reports), `extrait_log` (masked tail), `perimetre` (perimeter ∪ `perimetre_tests`).
+  - *Diagnostic and tests* reuse the coding pass (`coder.workOnBranches`): same whitelist, same commit/push by the
+    program, a failed repository does not stop the others. Their `session` field is ignored (the kit has no
+    session: it works on the perimeter's branches); the failure they read is the red verification that leads to them
+    (or `params.verification`). `methode: 'skill'` refuses the export. The tests step does not run verifiers itself
+    (its `verificateurs` field is ignored): the arrow `ecrits → verification` does. A COUVERT path must be relative,
+    without `..` nor `.git`, and exist in the branch's last commit (`git cat-file -e` in the program repository).
+  - *Approval.* One question `decision` (oui / non), the node's `texte` as the question, `a_relire` as context;
+    `yes`/`no`/`o`/`y`/`n` accepted in the file; anything else is asked again (terminal), waited for again (page,
+    which answers 400), or stops the run again with exit 3 (file). Output `commentaire`: masked, 2 000 characters.
+  - *Simulator.* A node with several handled outcomes is enumerated like a condition (breadth first, bounded); the
+    harness answers approvals after each exit 3 (or on the page) and writes a `verificateurs.json` calling the fake
+    verifier, which always prints the tokens it sees and writes them in its folder: every path proves the masking of
+    saved outputs and the cleanup of `travail/`.
+  - *Exit code 2* now says "a loop reached its bound" (review, diagnostic or tests), not only the review threshold.
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
 
 ## Residual risks (known, not addressed by code)
@@ -76,10 +119,25 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   session) leaves the group and outlives the pass. Real containment is a separate account or a container.
 - **Windows.** The process-group kill, the askpass `.cmd` wrapper and the nested-name variants are proved on
   macOS/Linux only; the Windows paths are written but not exercised by the suite.
+- **Verifier commands see every token.** Decided by the spec: they run with the whole environment (`.env`
+  included), and they run code the agent wrote (tests, build scripts). An agent that wants `FORGE_TOKEN` can write a
+  test that prints or sends it; the output is masked, but a network call from a test is not stopped. Said in bold in
+  the delivered README, with the ways out (another account, a container, a wrapper that unsets the tokens).
+- **Verifier commands write where the account writes.** Their folder is cleaned after each attempt, but a test
+  can write anywhere the user can — the program's own `etapes/`, `etat/depots/`, the home folder — and persist
+  across runs. Same boundary as the agent: a separate account or a container.
+- **Commands are exported verbatim.** A secret written inline in a verifier command of this machine leaves in
+  `verificateurs.json`; the modal lists the exported commands before the download, and the intro says they leave
+  as they are.
+- **A command's detached grandchild** (`setsid`, double fork) outlives the kill of its process group, as for the
+  agent.
 - **A time-of-check gap** remains between the guard and git's own reads if another process writes the clone
   concurrently; the agent's group is dead by then, so only an outside process could exploit it.
 
 ## What the tests do not prove
 
 A real agent binary, a real GitLab / GitHub / Jira; that claude's path rules actually stop a read (only the
-command line is checked). Try an export on a test repository before the first delivery.
+command line is checked); a real test suite as a verifier (only the fake verifier command runs); a verifier named
+with restricted `depots` (`DEPOT_n`) on several repositories, and the verification of several repositories at once
+(the paths use one; the two-repository test stops before any verification); Windows (commands run through
+`cmd.exe`, no process group). Try an export on a test repository before the first delivery.

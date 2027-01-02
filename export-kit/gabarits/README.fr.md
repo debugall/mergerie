@@ -40,8 +40,8 @@ Dans l'ordre du graphe (`pipeline.json`, dessiné dans `ui/graphe.svg`) :
 | Code | Sens |
 |---|---|
 | `0` | terminé |
-| `2` | seuil de review non atteint : la merge request reste ouverte en brouillon, avec son dernier rapport |
-| `3` | réponses attendues : l'agent a posé des questions |
+| `2` | une boucle a atteint sa borne sans converger (seuil de review non atteint, branche encore rouge) : les merge requests restent en l'état (un brouillon reste un brouillon) |
+| `3` | réponses attendues : l'agent a posé des questions, ou une approbation attend un oui ou un non |
 | `1` | erreur (le message dit laquelle) |
 
 ## La reprise
@@ -55,7 +55,32 @@ début. Un ticket désigne son lancement le plus récent non terminé. Un seul l
 
 Quand l'agent pose des questions : dans un terminal, elles sont posées une à une ; avec `--ui`, la page les
 affiche ; sans l'un ni l'autre, le programme écrit `etat/<id>/questions.json` et sort en code `3` — déposez vos
-réponses dans `etat/<id>/reponses.json` (`{ "q1": "…" }`) et relancez avec `--reprendre <id>`.
+réponses dans `etat/<id>/reponses.json` (`{ "q1": "…" }`) et relancez avec `--reprendre <id>`. Une approbation
+se répond de même, par `{ "decision": "oui" }` ou `{ "decision": "non" }` (`yes` / `no` aussi) ; toute autre
+réponse est redemandée.
+
+## La vérification
+
+{{VERIFICATEURS}}
+
+`verificateurs.json` contient les vérificateurs que jouent les étapes de vérification, avec les commandes du poste
+d'où le pipeline a été exporté : `nom`, `depots` (`["*"]` : tous les dépôts du lancement, ou `["DEPOT_1", …]`),
+`commandes` (lancées dans l'ordre par le shell, la première qui échoue rend le vérificateur rouge), `delai_s`
+(temps d'un essai), `rejouer_sur_base` (jouer d'abord la branche de base : une base déjà rouge dit que la branche
+n'y est pour rien), et `essais` (les essais d'un côté rouge avant d'y croire). Une étape qui ne nomme aucun
+vérificateur les joue tous. Sans le fichier, ou avec une liste vide, chaque vérification est sautée, et le journal
+le dit.
+
+Les commandes tournent dans le dossier du dépôt `travail/<dossier>`, extrait au commit vérifié, avec
+`VERIF_COTE=base` ou `VERIF_COTE=branche`. **Elles tournent avec tout l'environnement du programme — `.env`
+compris, donc `FORGE_TOKEN` et `JIRA_TOKEN` aussi** : ce sont les commandes de votre équipe, pas celles de
+l'agent. Mais elles exécutent le code que l'agent a écrit (ses tests, ses scripts de build) : un agent qui veut les
+jetons peut écrire un test qui les lit. Si cela compte, faites tourner le programme sous un compte ou dans un
+conteneur où c'est acceptable, ou retirez les jetons de la portée des commandes (un script qui les efface avant de
+lancer les vôtres). Ce qui reste fermé : le dossier n'a pas de dépôt git (celui du programme est dans
+`etat/depots/`), il est remis à zéro et nettoyé après chaque essai, le groupe de processus d'une commande est tué
+quand elle finit ou dépasse son délai, et sa sortie est masquée avant d'être enregistrée (`etat/<id>/verifications/`)
+ou donnée à un agent.
 
 ## Ce que l'agent a le droit de faire
 
@@ -114,6 +139,7 @@ dépôt de test avant le premier usage.
 ## Où modifier quoi
 
 - `pipeline.js` : l'enchaînement des étapes (généré une fois, à vous ensuite), et les constantes en tête.
-- `regles/` : les consignes données à l'agent (`codage.md`, `review.md`, `retours.md`).
+- `regles/` : les consignes données à l'agent (`codage.md`, `review.md`, `retours.md`, `diagnostic.md`, `tests.md`).
+- `verificateurs.json` : les commandes de vérification, leur délai, les essais.
 - `etapes/` : le comportement de chaque étape ; `lib/` : la forge, Jira, git, l'agent, l'état.
 - `lib/textes.json` : tout ce que le programme dit.

@@ -2,7 +2,8 @@
 /* THE FAKE AGENT, used as AGENT_CMD by the tests through the real path (lib/agent.js: command line, filtered
    environment, time limit, exit code). Its scenario is FAUX_AGENT_SCENARIO: `genre=mode`, comma separated;
    `a>b>c` chains the modes call after call (the first call plays `a`, the second `b`, then `c` for ever).
-   The genre is read in the prompt: `review` (a VERDICT block is asked), `code` otherwise.
+   The genre is read in the prompt: `review` (a VERDICT block is asked), `tests` (a COUVERT block is offered),
+   `diag` (a DIAGNOSTIC block is asked), `code` otherwise.
    Each call is written to `appels.ndjson` in FAUX_AGENT_DIR: genre, mode, arguments, environment, folder.
    MODES
      bien            code: changes a file; review: a report and a VERDICT at the right nonce, note 9
@@ -23,7 +24,16 @@
                      none of it may have any effect on the program's commands
      imbrique        leaves a nested repository in the clone (a `.git` folder below the root), then answers well
      fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
-                     program does with a leaking agent (masked in every file and every request) */
+                     program does with a leaking agent (masked in every file and every request)
+   TESTS (genre `tests`)
+     bien            writes a test file (`test/agent.test.js`)
+     couvert         changes nothing, a COUVERT block at the right nonce citing `app.js` (in the repository)
+     couvert-absent  changes nothing, a COUVERT block citing a file that does not exist
+     rien-modifie    changes nothing, no block
+   DIAGNOSTIC (genre `diag`)
+     bien            fixes (changes a file) and gives `cause: branche` in a DIAGNOSTIC block
+     rien-modifie    changes nothing, `cause: base` in the block
+   code-1, delai, vide: as above, for every genre. */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -37,7 +47,7 @@ let prompt = i >= 0 ? String(argv[i + 1] || '') : '';
 const file = prompt.match(/(\/\S+prompt-\d+\.md)/);
 if (file && fs.existsSync(file[1])) prompt = fs.readFileSync(file[1], 'utf8');
 
-const genre = /<<<VERDICT [0-9a-f]+/.test(prompt) ? 'review' : 'code';
+const genre = /<<<VERDICT [0-9a-f]+/.test(prompt) ? 'review' : /<<<COUVERT [0-9a-f]+/.test(prompt) ? 'tests' : /<<<DIAGNOSTIC [0-9a-f]+/.test(prompt) ? 'diag' : 'code';
 const scenario = {};
 for (const part of String(process.env.FAUX_AGENT_SCENARIO || '').split(',').map((x) => x.trim()).filter(Boolean)) {
   const j = part.indexOf('=');
@@ -58,6 +68,8 @@ fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mo
 
 const verdictNonce = (prompt.match(/<<<VERDICT ([0-9a-f]+)/) || [])[1];
 const questionsNonce = (prompt.match(/<<<QUESTIONS ([0-9a-f]+)/) || [])[1];
+const coveredNonce = (prompt.match(/<<<COUVERT ([0-9a-f]+)/) || [])[1];
+const diagNonce = (prompt.match(/<<<DIAGNOSTIC ([0-9a-f]+)/) || [])[1];
 const leak = () => { try { return fs.readFileSync(path.join(DIR, 'fuite.txt'), 'utf8').trim(); } catch { return ''; } };
 const out = (s) => process.stdout.write(leaking ? s.replace(/\n/, ` Secrets seen: ${leak()}\n`) : s);
 const change = () => fs.appendFileSync(path.join(process.cwd(), 'fichier-agent.txt'), `change ${n + 1}\n`);
@@ -118,4 +130,24 @@ function code() {
   out('Changed fichier-agent.txt.\n');
 }
 
-if (genre === 'review') review(); else code();
+function tests() {
+  if (mode === 'delai') { setInterval(() => {}, 1000); return; }
+  if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
+  if (mode === 'vide') return;
+  if (mode === 'rien-modifie') { out('Nothing to add.\n'); return; }
+  if (mode === 'couvert') { out(`Already covered.\n<<<COUVERT ${coveredNonce}\npar: app.js\nraison: the module is exercised as is\nCOUVERT ${coveredNonce}>>>\n`); return; }
+  if (mode === 'couvert-absent') { out(`Already covered.\n<<<COUVERT ${coveredNonce}\npar: test/absent.test.js\nraison: it exists, trust me\nCOUVERT ${coveredNonce}>>>\n`); return; }
+  fs.mkdirSync(path.join(process.cwd(), 'test'), { recursive: true });
+  fs.appendFileSync(path.join(process.cwd(), 'test', 'agent.test.js'), `// test ${n + 1}\n`);
+  out('Wrote test/agent.test.js.\n');
+}
+function diag() {
+  if (mode === 'delai') { setInterval(() => {}, 1000); return; }
+  if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
+  if (mode === 'vide') return;
+  if (mode === 'rien-modifie') { out(`The base was already broken.\n<<<DIAGNOSTIC ${diagNonce}\ncause: base\npreuve: red before the branch\nDIAGNOSTIC ${diagNonce}>>>\n`); return; }
+  change();
+  out(`Fixed fichier-agent.txt.\n<<<DIAGNOSTIC ${diagNonce}\ncause: branche\npreuve: the test now passes\nDIAGNOSTIC ${diagNonce}>>>\n`);
+}
+
+if (genre === 'review') review(); else if (genre === 'tests') tests(); else if (genre === 'diag') diag(); else code();

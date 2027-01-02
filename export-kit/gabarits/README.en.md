@@ -39,8 +39,8 @@ In the order of the graph (`pipeline.json`, drawn in `ui/graphe.svg`):
 | Code | Meaning |
 |---|---|
 | `0` | finished |
-| `2` | review threshold not reached: the merge request stays open as a draft, with its last report |
-| `3` | answers expected: the agent asked questions |
+| `2` | a loop reached its bound without converging (a review threshold not reached, a branch still red): the merge requests stay as they are (a draft stays a draft) |
+| `3` | answers expected: the agent asked questions, or an approval waits for a yes or a no |
 | `1` | error (the message says which) |
 
 ## Resuming
@@ -53,7 +53,29 @@ repositories, apart, in `etat/depots/`.
 
 When the agent asks questions: in a terminal, they are asked one by one; with `--ui`, the page shows them; with
 neither, the program writes `etat/<id>/questions.json` and exits with code `3` — put your answers in
-`etat/<id>/reponses.json` (`{ "q1": "…" }`) and run again with `--reprendre <id>`.
+`etat/<id>/reponses.json` (`{ "q1": "…" }`) and run again with `--reprendre <id>`. An approval works the same way,
+with `{ "decision": "oui" }` or `{ "decision": "non" }` (`yes` / `no` too); any other answer is asked again.
+
+## Verification
+
+{{VERIFICATEURS}}
+
+`verificateurs.json` holds the verifiers the verification steps run, with the commands of the machine the pipeline
+was exported from: `nom`, `depots` (`["*"]`: every repository of the run, or `["DEPOT_1", …]`), `commandes` (run
+in order through the shell, the first that fails makes the verifier red), `delai_s` (time budget of one attempt),
+`rejouer_sur_base` (play the base branch first: a base already red says the branch is not the cause), and
+`essais` (attempts of a red side before it is believed). A step that names no verifier plays them all. Without the
+file, or with an empty list, every verification is skipped, and the log says so.
+
+The commands run in the repository's folder `travail/<folder>`, checked out at the commit under test, with
+`VERIF_COTE=base` or `VERIF_COTE=branche`. **They run with the whole environment of the program — `.env`
+included, so `FORGE_TOKEN` and `JIRA_TOKEN` too**: they are your team's commands, not the agent's. But they run
+the code the agent wrote (its tests, its build scripts): an agent that wants the tokens can write a test that
+reads them. If that matters, run the program under an account or in a container where that is acceptable, or
+remove the tokens from the commands' reach (a wrapper script that unsets them). What stays closed: the folder has
+no git repository (the program's is in `etat/depots/`), the folder is reset and cleaned after each attempt, the
+process group of a command is killed when it ends or times out, and its output is masked before it is saved
+(`etat/<id>/verifications/`) or given to an agent.
 
 ## What the agent may do
 
@@ -111,6 +133,7 @@ with a real agent binary nor with your real forge: try it on a test repository b
 ## Where to change what
 
 - `pipeline.js`: the chaining of the steps (generated once, yours afterwards), and the constants at its top.
-- `regles/`: the instructions given to the agent (`codage.md`, `review.md`, `retours.md`).
+- `regles/`: the instructions given to the agent (`codage.md`, `review.md`, `retours.md`, `diagnostic.md`, `tests.md`).
+- `verificateurs.json`: the verification commands, their time limit, the attempts.
 - `etapes/`: the behaviour of each step; `lib/`: the forge, Jira, git, the agent, the state.
 - `lib/textes.json`: everything the program says.

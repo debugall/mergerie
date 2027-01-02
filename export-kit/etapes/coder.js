@@ -173,11 +173,17 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
   return outcome(r, summary);
 }
 
-async function followUp({ perimeter, prompt }) {
+/* A NEW AGENT PASS ON THE BRANCHES OF A PERIMETER (the review's feedback, a diagnostic, the tests): for each
+   repository, its branch checked out at the last head this run pushed (`run.depots`, updated at each pass; the
+   perimeter may be older), never at whatever the branch holds locally; then the agent, then — the program — commit
+   and push. `nothing({ output, dir, p, repo })`: what a pass that changed nothing gives (an entry to keep, or it
+   throws); absent, « the agent changed nothing » is a failure. Returns the outcome of `eachRepo`, the summary, and
+   which repositories got a commit (`written`). */
+async function workOnBranches({ perimeter, basePrompt, message, nothing = null }) {
   const { step } = current();
   const cfg = cfgModule.config;
-  const basePrompt = withPreamble([rules('retours.md'), String(prompt || '').trim()].filter(Boolean).join('\n\n'));
   let summary = '';
+  const written = new Set();
   if (!(perimeter || []).length) throw new Error(t('code.no-perimeter'));
   const repoOf = (p) => cfg.repos.find((x) => x.name === p.depot) || { name: p.depot, dir: p.dossier };
   const r = await eachRepo((perimeter || []).map((p) => ({ ...repoOf(p), p })), async (repo) => {
@@ -185,22 +191,37 @@ async function followUp({ perimeter, prompt }) {
     const dir = git.absDir(repo);
     if (!(await git.isClean(dir))) await git.discardChanges(dir); // eslint-disable-line no-await-in-loop
     await git.checkout(dir, p.head); // eslint-disable-line no-await-in-loop
-    // From the last head this run pushed (run.depots, updated at each pass; the perimeter may be older), never from
-    // whatever the branch holds locally.
-    const known = ((current().run.depots || []).find((d) => d.nom === p.depot) || {}).commit || p.head_sha;
+    const known = lastHead(p);
     if (known) await git.resetTo(dir, known); // eslint-disable-line no-await-in-loop
     const start = await git.head(dir); // eslint-disable-line no-await-in-loop
     const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions: false, start }); // eslint-disable-line no-await-in-loop
     summary = summary || output.trim();
-    const sha = await git.commitAll(dir, t('code.followup-commit', { key: step.key }).slice(0, 72)); // eslint-disable-line no-await-in-loop
-    if (!sha) throw new Error(t('code.nothing'));
+    const sha = await git.commitAll(dir, mask(message).split('\n')[0].slice(0, 72)); // eslint-disable-line no-await-in-loop
+    if (!sha) {
+      const kept = nothing ? await nothing({ output, dir, p, repo, start }) : null; // eslint-disable-line no-await-in-loop
+      if (!kept) throw new Error(t('code.nothing'));
+      return kept;
+    }
     await git.push(dir, sha, p.head, start); // eslint-disable-line no-await-in-loop
     log(t('code.pushed', { branch: p.head }));
     const entry = { ...p, head_sha: sha };
     recordRepo(entry);
+    written.add(p.depot);
     return entry;
   });
+  return { r, summary, written };
+}
+/* The last head this run pushed for the repository of `p`, or the perimeter's. */
+function lastHead(p) {
+  const known = ((current().run.depots || []).find((d) => d.nom === p.depot) || {}).commit || p.head_sha;
+  return /^[0-9a-f]{40,64}$/.test(String(known || '')) ? known : null;
+}
+
+async function followUp({ perimeter, prompt }) {
+  const { step } = current();
+  const basePrompt = withPreamble([rules('retours.md'), String(prompt || '').trim()].filter(Boolean).join('\n\n'));
+  const { r, summary } = await workOnBranches({ perimeter, basePrompt, message: t('code.followup-commit', { key: step.key }) });
   return outcome(r, summary);
 }
 
-module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf };
+module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf, workOnBranches, lastHead, eachRepo, outcome, rules, cap };

@@ -2,10 +2,11 @@
 /* THE RUN, AS pipeline.js SEES IT: `start`, `step`, `decide`, `finish`, `fail`.
    — `start` reads the command line, checks the .env and the machine, takes the lock, creates or reloads the
      state, reads the tickets of the form, and returns `{ inputs, outputs }`.
-   — `step(key, fn, { round, onFailure })` runs one node: a node already `fait` on resume is skipped and its
-     outputs read back (inside a loop the round is part of the state key). It records start, end, outcome and
-     outputs, and logs. A `echec` outcome stops the run (status `erreur`, exit code 1) unless the graph has an
-     arrow for it (`onFailure`), in which case the caller branches on `outputs.<key>.statut`.
+   — `step(key, fn, { round, outcomes })` runs one node: a node already finished on one of `outcomes` is skipped
+     on resume and its outputs read back (inside a loop the round is part of the state key). It records start,
+     end, outcome and outputs, and logs. `outcomes` lists what the caller handles (default `['fait']`): an outcome
+     outside it (`echec`, a red verification with no arrow…) stops the run (status `erreur`, exit code 1); one in
+     it lets the caller branch on `outputs.<key>.statut`.
    — `decide(key, value)` records the outcome of a condition (`oui` / `non`) and returns it.
    — `finish(status)` publishes the last review report when REVIEW_PUBLIER=fin, notifies, releases the lock
      and exits: `fini` → 0, `seuil` → 2. `fail(error)`: questions waiting → 3, anything else → 1.
@@ -22,6 +23,7 @@ const git = require('./git');
 const forge = require('./forge');
 const jira = require('./jira');
 const agent = require('./agent');
+const commandes = require('./commandes');
 const { sendWebhook } = require('./notif');
 const { t } = require('./textes');
 
@@ -43,15 +45,17 @@ const runPath = (...p) => path.join(etat.runDir(ctx.run.id), ...p);
 
 /* ---------- Asking a person: the terminal, or the page ---------- */
 
+// Text shown in the terminal: no control character from a question (an agent's, a report's) reaches it.
+const plain = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ' ');
 function prompt(question) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => rl.question(`${question} `, (a) => { rl.close(); resolve(a.trim()); }));
+  return new Promise((resolve) => rl.question(`${plain(question)} `, (a) => { rl.close(); resolve(a.trim()); }));
 }
 async function askInTerminal(questions) {
   const answers = {};
   for (const q of questions) {
-    process.stdout.write(`\n${q.question}\n${q.context ? `  ${q.context}\n` : ''}`);
-    (q.options || []).forEach((o, i) => process.stdout.write(`  ${i + 1}. ${o.label}\n`));
+    process.stdout.write(`\n${plain(q.question)}\n${q.context ? `  ${plain(q.context)}\n` : ''}`);
+    (q.options || []).forEach((o, i) => process.stdout.write(`  ${i + 1}. ${plain(o.label)}\n`));
     const a = await prompt(q.options ? t('ask.choose') : t('ask.free')); // eslint-disable-line no-await-in-loop
     const k = Number(a);
     answers[q.id] = q.options && Number.isInteger(k) && q.options[k - 1] ? q.options[k - 1].value : a;
@@ -76,20 +80,27 @@ function takeAnswers() {
   try { fs.unlinkSync(runPath('questions.json')); } catch { /* gone */ }
   return v;
 }
-/* Questions of the agent (or missing fields of the form): `questions.json`, status `a_toi`, then the terminal,
-   the page, or — with neither — exit code 3. */
-async function ask(questions, { node = null } = {}) {
+/* Questions of the agent, an approval, or missing fields of the form: `questions.json`, status `a_toi`, then the
+   terminal, the page, or — with neither — exit code 3. `valid(answers)`: answers that fail it are not taken — the
+   terminal asks again, the page's file is waited for again, a file dropped by hand makes the run stop again (3).
+   `approval`: written in `questions.json`, so the page only accepts a yes or a no. */
+async function ask(questions, { node = null, valid = () => true, approval = false } = {}) {
   const ready = takeAnswers();
-  if (ready) return ready;
-  etat.writeJsonAtomic(runPath('questions.json'), { noeud: node, questions });
+  if (ready && valid(ready)) return ready;
+  if (ready) log(t('ask.invalid'));
+  etat.writeJsonAtomic(runPath('questions.json'), { noeud: node, questions, ...(approval ? { approbation: true } : {}) });
   ctx.run.statut = 'a_toi';
   save();
   log(t('ask.waiting', { n: questions.length }));
-  let answers;
-  if (ctx.ui) answers = await waitForFile(runPath('reponses.json'));
-  else if (process.stdin.isTTY) answers = await askInTerminal(questions);
-  else throw new Pause(t('ask.no-terminal', { id: ctx.run.id }));
-  takeAnswers();
+  let answers = null;
+  for (;;) {
+    if (ctx.ui) answers = await waitForFile(runPath('reponses.json')); // eslint-disable-line no-await-in-loop
+    else if (process.stdin.isTTY) answers = await askInTerminal(questions); // eslint-disable-line no-await-in-loop
+    else throw new Pause(t('ask.no-terminal', { id: ctx.run.id }));
+    if (ctx.ui) { try { fs.unlinkSync(runPath('reponses.json')); } catch { /* gone */ } }
+    if (valid(answers)) break;
+    log(t('ask.invalid'));
+  }
   try { fs.unlinkSync(runPath('questions.json')); } catch { /* gone */ }
   ctx.run.statut = 'en_cours';
   save();
@@ -131,6 +142,7 @@ async function readTickets(form, inputs) {
 
 function onSignal(sig) {
   agent.stopCurrent('SIGTERM');
+  commandes.stopCurrent('SIGTERM');
   if (ctx.run && !ctx.ended) {
     ctx.run.statut = 'erreur';
     ctx.run.erreur = t('run.interrupted', { signal: sig });
@@ -208,11 +220,13 @@ function common(node, round) {
   return { statut: node.issue, lien: node.lien || '', duree: node.duree || 0, tour: round == null ? 1 : round + 1 };
 }
 
-async function step(key, fn, { round = null, onFailure = false } = {}) {
+async function step(key, fn, { round = null, outcomes = null, onFailure = false } = {}) {
   const run = ctx.run;
   const sk = stateKey(key, round);
+  // What the caller branches on; `onFailure` (a hand-written pipeline.js of the first version) adds `echec`.
+  const accepted = outcomes || (onFailure ? ['fait', 'echec'] : ['fait']);
   const done = run.noeuds[sk];
-  if (done && (done.etat === 'fait' || (done.etat === 'echec' && onFailure))) {
+  if (done && done.etat !== 'en_cours' && done.issue && accepted.includes(done.issue)) {
     log(t('step.skipped', { key: sk }));
     return { ...(done.sorties || {}), ...common(done, round) };
   }
@@ -231,20 +245,23 @@ async function step(key, fn, { round = null, onFailure = false } = {}) {
   } finally {
     ctx.step = null;
   }
-  const issue = result && result.issue === 'fait' ? 'fait' : 'echec';
-  node.etat = issue;
+  const issue = result && typeof result.issue === 'string' && /^[a-z_]+$/.test(result.issue) ? result.issue : 'echec';
+  const goesOn = accepted.includes(issue);
+  node.etat = goesOn && issue !== 'echec' ? 'fait' : 'echec';
   node.issue = issue;
   node.fin = new Date().toISOString();
   node.duree = Math.round((Date.parse(node.fin) - Date.parse(node.debut)) / 1000);
   node.lien = (result && result.link) || node.lien || '';
   node.sorties = (result && result.outputs) || {};
-  node.raison = issue === 'echec' ? journal.mask((result && result.reason) || '') : null;
+  node.raison = issue === 'fait' || (goesOn && !(result && result.reason)) ? null : journal.mask((result && result.reason) || issue);
   delete node.attente;
   delete node.reprise;
   save();
   trace(`${key} ${issue}`);
-  log(issue === 'fait' ? t('step.done', { key: sk }) : t('step.failed', { key: sk, reason: node.raison }));
-  if (issue === 'echec' && !onFailure) throw new StepFailed(t('run.step-failed', { key, reason: node.raison }));
+  if (issue === 'fait') log(t('step.done', { key: sk }));
+  else if (goesOn && !node.raison) log(t('step.outcome', { key: sk, issue }));
+  else log(t('step.failed', { key: sk, reason: node.raison }));
+  if (!goesOn) throw new StepFailed(t('run.step-failed', { key, reason: node.raison }));
   return { ...node.sorties, ...common(node, round) };
 }
 
