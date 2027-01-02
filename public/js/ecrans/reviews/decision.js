@@ -235,6 +235,14 @@ function pastilleDecision(m) {
   return `<span class="tag rd-pastille ${v.cls}" data-decision="${dec.verdict}" title="${esc(titre)}">${svgIco(v.ico)} ${esc(tr(v.key))}</span>`;
 }
 
+/** La règle de review que l'IA a citée pour ce constat ; rien quand elle n'en a cité aucune. */
+function constatRegleHtml(r) {
+  if (!r) return '';
+  if (r.gone) return `<span class="tag f-regle" title="${esc(tr('review.rule.gone-title'))}">${esc(tr('review.rule.gone'))}</span>`;
+  const nom = r.label || (r.content.length > 40 ? `${r.content.slice(0, 40)}…` : r.content);
+  return `<span class="tag f-regle" title="${esc(tr('review.rule.chip-title', { content: r.content }))}">${esc(tr('review.rule.chip', { name: nom }))}</span>`;
+}
+
 /** L'état d'un constat, en toutes lettres. */
 function etatConstatHtml(f) {
   const e = DECISION_ETAT[f.etat];

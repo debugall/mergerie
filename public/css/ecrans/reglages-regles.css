@@ -1,0 +1,6 @@
+/* ============ Réglages → Règles de review : l'essai d'une règle ============ */
+.regles-essai-texte { max-height: 140px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); }
+.regles-essai-cours { display: flex; align-items: center; gap: 8px; }
+.regles-essai-liste { list-style: none; margin: 8px 0; padding: 0; }
+.regles-essai-constat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 4px 0; font-size: var(--fs-sm); }
+.regles-essai-constat code { overflow-wrap: anywhere; }

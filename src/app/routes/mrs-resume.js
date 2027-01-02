@@ -12,6 +12,7 @@ const notes = require('../../notes/notes');
 const chantiers = require('../../notes/chantiers');
 const decisionsChantier = require('../../notes/chantiers-decisions');
 const rejets = require('../../review/rejets');
+const mesureRegles = require('../../review/mesure-regles');
 const decision = require('../../review/decision');
 const jobs = require('../../jobs');
 const reviewer = require('../../review/reviewer');
@@ -98,7 +99,7 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   // Les rejets en cours : un constat rejeté porte « Rejeté — Annuler » au lieu de « Rejeter ».
   const rj = rejets.lister(id).map((r) => ({ uid: r.uid, fingerprint: r.fingerprint, file: r.file, title: r.title, reason: r.reason, author: r.author, created_at: r.created_at }));
   if (!version) return res.json({ version: null, findings: [], chantiers: ch, rejets: rj });
-  const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status, recheck
+  const rows = db.prepare(`SELECT fingerprint, file, line, severity, title, status, recheck, rule_uid
     FROM finding WHERE mr_id = ? AND version = ?
     ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'persistent' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,
              CASE severity WHEN 'blocker' THEN 0 WHEN 'major' THEN 1 WHEN 'minor' THEN 2 ELSE 3 END,
@@ -118,11 +119,12 @@ app.get('/api/mrs/:id/findings', wrap((req, res) => {
   const etats = new Map(c.findings.map((f) => [`${f.fingerprint}\u0001${f.file || ''}`, f]));
   const cle = (r) => `${r.fingerprint}\u0001${r.file || ''}`;
   const suivis = new Set(rows.map(cle));
+  const regleDe = mesureRegles.decrire();
   res.json({
     version,
     findings: [
-      ...rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version, etat: (etats.get(cle(r)) || {}).etat || 'open', raison: (etats.get(cle(r)) || {}).raison || '' })),
-      ...c.findings.filter((f) => f.etat === 'refuted' && !suivis.has(cle(f))).map((f) => ({ ...f, since: version, hors_suivi: true })),
+      ...rows.map((r) => ({ ...r, since: depuis[r.fingerprint] || version, etat: (etats.get(cle(r)) || {}).etat || 'open', raison: (etats.get(cle(r)) || {}).raison || '', rule: regleDe(r.rule_uid) })),
+      ...c.findings.filter((f) => f.etat === 'refuted' && !suivis.has(cle(f))).map((f) => ({ ...f, since: version, hors_suivi: true, rule: regleDe(f.rule_uid) })),
     ],
     chantiers: ch,
     rejets: rj,

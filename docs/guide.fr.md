@@ -3878,7 +3878,14 @@ ton gabarit s'en écarte : ce que tu perdrais en le vidant, ou en le gardant) ·
 deviner un `path_match` que seul ce dépôt satisferait ; critères ajoutés au prompt quand le nom de
 branche contient un fragment donné **ou quand le diff touche un chemin** — glob type `**/migrations/**`,
 `*.sql` —, plus précis ; une règle par chemin peut porter un **badge « risque »** affiché sur les MR
-concernées, calculé **sans IA** juste sur les chemins du diff, pour voir d'un coup d'œil laquelle reviewer en premier) ·
+concernées, calculé **sans IA** juste sur les chemins du diff, pour voir d'un coup d'œil laquelle reviewer en premier ;
+chaque règle dit **ce qu'elle a donné** : les reviews qui l'ont reçue, les constats que l'IA lui a rattachés, et parmi eux
+les écartés — réfutés par le contrôle, ou rejetés à la main. Le rapport nomme la règle sur le constat. C'est l'IA qui la
+cite : un constat sans règle n'en porte pas, et les reviews d'avant ce suivi ne sont pas comptées. **`Essayer`** lance
+**un appel IA** sur une merge request au choix, **ouverte ou déjà mergée**, avec cette seule règle telle qu'elle est à
+l'écran, même pas enregistrée : tu vois ce qu'elle signalerait et si elle s'appliquerait à cette merge request. Rien
+n'est écrit dans ses reviews ni sur la forge. Une review regarde aussi tout le reste et contrôle ses constats : elle
+peut en retenir moins. Une merge request mergée que Mergerie ne connaît pas encore s'ajoute par Reviews → Période) ·
 **Vérificateurs** (tes commandes de tests, et les dépôts que chacun sait tester — voir *Vérification
 objective* plus bas ; en tête de page, le **dépôt de tests** commun à tous — là où l'agent écrit les tests qui ne
 vivent pas dans le projet ; vide, les tests vont dans les dépôts de la session ; liste filtrable, que chaque vérificateur peut surcharger dans son **Avancé** ; la page montre d'abord **la liste**, et le formulaire s'ouvre sur *Ajouter un

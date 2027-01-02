@@ -2485,6 +2485,24 @@ db.prepare(`UPDATE mr SET ticket_jira_key = 'PROJ-1408', ticket_jira_status = 'E
 
 }
 
+// ---------- le lien règle → constat : ce que chaque règle a reçu de reviews, et un constat qu'elle a motivé ----------
+{
+  const { declencheurs } = require('../src/data/groupes');
+  const { matchingPaths } = require('../src/core/glob');
+  const regles = db.prepare('SELECT * FROM review_rule').all();
+  for (const v of db.prepare(`SELECT v.id, v.mr_id, v.version, mr.repo_id, mr.source_branch, mr.changed_paths FROM review_version v JOIN mr ON mr.id = v.mr_id`).all()) {
+    const chemins = String(v.changed_paths || '').split('\n').filter(Boolean);
+    const recues = regles.filter((r) => declencheurs(r, { repoId: v.repo_id, branche: v.source_branch, chemins }));
+    if (!recues.length) continue;
+    db.prepare('UPDATE review_version SET rules_json = ? WHERE id = ?').run(JSON.stringify(recues.map((r) => r.uid)), v.id);
+    for (const r of recues) {
+      const f = db.prepare('SELECT fingerprint, file FROM finding WHERE mr_id = ? AND version = ? ORDER BY id').all(v.mr_id, v.version)
+        .find((x) => !r.path_match || matchingPaths(r.path_match, [x.file || '']).length);
+      if (f) db.prepare('UPDATE finding SET rule_uid = ? WHERE mr_id = ? AND fingerprint = ? AND rule_uid IS NULL').run(r.uid, v.mr_id, f.fingerprint);
+    }
+  }
+}
+
 const counts = {
   repos: db.prepare('SELECT COUNT(*) c FROM repo').get().c,
   agents: db.prepare('SELECT COUNT(*) c FROM agent').get().c,

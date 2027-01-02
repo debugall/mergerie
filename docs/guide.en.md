@@ -3690,7 +3690,14 @@ by emptying it, or by keeping it) ·
 `path_match` only that repository would satisfy; criteria added to the prompt when the branch name contains a given
 fragment **or when the diff touches a path** — a glob such as `**/migrations/**`, `*.sql`, which is more
 precise; a rule on a path can carry a **“risk” badge** shown on the merge requests concerned, computed
-**without AI** just from the diff's paths, to see at a glance which one to review first) ·
+**without AI** just from the diff's paths, to see at a glance which one to review first; each rule says **what it has
+given**: the reviews that received it, the findings the AI linked to it, and among them those dismissed — refuted by
+the check, or rejected by hand. The report names the rule on the finding. The AI is the one citing it: a finding
+without a rule carries none, and reviews made before this tracking are not counted. **`Try it`** makes **one AI call**
+on a merge request of your choice, **open or already merged**, with that rule only, as it is on screen, even unsaved:
+you see what it would report and whether it would apply to that merge request. Nothing is written in its reviews or on
+the forge. A review also looks at everything else and checks its findings: it may keep fewer. A merged merge request
+Mergerie does not know yet is brought in by Reviews → Period) ·
 **Verifiers** (your test commands, and the repositories each of them can test — see *Objective verification*
 below; at the top, the **test repository** shared by all of them — where the agent writes the tests that do not live in the project; empty, the tests go into the session's repositories; a searchable list, which each verifier can override under its **Advanced**; the page shows **the list** first, and the form opens on *Add a verifier*, *Edit* or
 **`Duplicate`** — the latter reopens it **prefilled** with no id, so saving **creates** instead of

@@ -115,12 +115,12 @@ describe('store — la base prévient, le store écrit', () => {
       .run(repoId, now).lastInsertRowid;
     const md = path.join(process.env.MERGERIE_DATA_DIR, 'rapport.md');
     fs.writeFileSync(md, '# Revue\n\nDeux constats.');
-    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, duration_ms)
-      VALUES (?, 1, ?, 0.74, 'abc123', 'review', ?, 245000)`).run(mrId, md, now);
+    db.prepare(`INSERT INTO review_version (mr_id, version, md_path, note_value, reviewed_sha, kind, created_at, duration_ms, rules_json)
+      VALUES (?, 1, ?, 0.74, 'abc123', 'review', ?, 245000, '["regle-1"]')`).run(mrId, md, now);
     db.prepare(`INSERT INTO review (mr_id, md_path, note_value, created_at, updated_at)
       VALUES (?, ?, 0.74, ?, ?)`).run(mrId, md, now, now);
-    db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, created_at)
-      VALUES (?, 1, 'f1', 'src/pay.js', 42, 'major', 'Cas manquant', 'new', ?)`).run(mrId, now);
+    db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, rule_uid, created_at)
+      VALUES (?, 1, 'f1', 'src/pay.js', 42, 'major', 'Cas manquant', 'new', 'regle-1', ?)`).run(mrId, now);
     store.ecouler();
 
     const mr = JSON.parse(store.lireFichier('mrs/gitlab/acme/web/218.json'));
@@ -196,6 +196,8 @@ describe('store — la base prévient, le store écrit', () => {
     assert.equal(db.prepare('SELECT duration_ms FROM review_version WHERE mr_id = ?').get(m.id).duration_ms, 245000,
       'la durée revient avec la version');
     assert.equal(db.prepare('SELECT COUNT(*) n FROM finding WHERE mr_id = ? AND version = 1').get(m.id).n, 1);
+    assert.deepEqual([db.prepare('SELECT rules_json r FROM review_version WHERE mr_id = ?').get(m.id).r, db.prepare('SELECT rule_uid r FROM finding WHERE mr_id = ?').get(m.id).r],
+      ['["regle-1"]', 'regle-1'], 'les règles reçues et celle du constat reviennent aussi');
     // Le rapport a été REPOSÉ sur le disque local, là où l'application le lit.
     const v = db.prepare('SELECT md_path FROM review_version WHERE mr_id = ?').get(m.id);
     assert.match(fs.readFileSync(v.md_path, 'utf8'), /Deux constats/);

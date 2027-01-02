@@ -24,6 +24,7 @@ const groupes = require('../data/groupes');
 const prompts = require('../core/prompts');
 const decisionsChantier = require('../notes/chantiers-decisions');
 const rejets = require('./rejets');
+const mesureRegles = require('./mesure-regles');   // quelle règle a motivé quel constat
 const retouchesIntention = require('./retouches-intention');
 const intentionSession = require('./intention-session');   // la demande et les critères de la session d'origine
 const anciensMod = require('./anciens');   // les constats d'avant que la passe ne signale plus, relus dans le code
@@ -120,7 +121,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
        peut être vide, si tout a été réfuté — mais fermé), ou note stricte perdue alors que le brouillon l'avait. Ouvert
        sans fermeture, il se lisait « tout réfuté » : les constats confirmés sortaient du suivi. */
     const { markdown, block } = resolution.splitFindings(rawFinal, nonceFindings);
-    const finaux = resolution.parseFindings(block, { lies: true });
+    const finaux = mesureRegles.heriter(resolution.parseFindings(block, { lies: true, regles: ctx.regles }), findings);
     const draftMd = resolution.splitFindings(rawReview, nonceFindings).markdown;
     if (!blocDeConstatsComplet(rawFinal, nonceFindings) || (extractNoteStricte(draftMd) && !extractNoteStricte(markdown))) {
       throw new Error(t('review.check.bad-revision'));
@@ -137,6 +138,7 @@ async function controlerEtReviser({ ctx, rawReview, findings, nonceFindings, onL
         fingerprint: v.fingerprint, file: v.file || null, line: v.line || null, severity: v.severity, title: v.title,
         verdict: v.verdict, source: v.source, raison: v.raison || '', repris: repris.has(v.fingerprint),
         ...(v.horsDiff ? { hors_diff: true } : {}),
+        ...(v.rule_uid ? { rule: v.rule_uid } : {}),
       })),
     };
     /* Un constat hors diff reste dans le RAPPORT, à titre d'information ; il sort de la liste SUIVIE — ni
@@ -163,6 +165,7 @@ function reviewDirFor(repo, mr) {
 // Prépare le contexte commun (clone/fetch, diff, ticket) et expose une fonction
 // generate() qui fait écrire la sortie de l'IA DANS un fichier du clone puis la lit.
 // Utilisé aussi bien par la review que par la modification (même comportement).
+// `opts.essai` (`essai-regle.js`) : rien n'est gardé de ce passage — ni diff rangé, ni chemins, ni projets liés montés.
 async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   onLog(t('log.review.prepare', { project: repo.project }));
   // Un seul nonce pour tout le run : la review ET son explication partagent le même contexte,
@@ -271,7 +274,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   const diffName = `${workRel}/diff.patch`;
   ecrireSousRacine(cwd, diffName, { contenu: diff });
   const diffStorePath = path.join(outDir, 'diff.patch');
-  fs.writeFileSync(diffStorePath, diffComplet, 'utf8');
+  if (!opts.essai) fs.writeFileSync(diffStorePath, diffComplet, 'utf8');
 
   /* LE MÊME DIFF, NUMÉROTÉ. Un patch ne porte ses numéros que dans les en-têtes `@@` : citer
      « ligne 137 » demande à l'IA de compter à la main, ce qu'elle réussit souvent et rate
@@ -339,7 +342,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   // Chemins réellement modifiés, extraits du diff (source la plus fiable). On en
   // profite pour les persister : le badge « risque » de la liste s'en sert.
   const changedPaths = [...new Set([...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1]).filter((p) => p !== '/dev/null'))];
-  try { db.prepare('UPDATE mr SET changed_paths = ? WHERE id = ?').run(changedPaths.join('\n'), mr.id); } catch { /* non bloquant */ }
+  if (!opts.essai) try { db.prepare('UPDATE mr SET changed_paths = ? WHERE id = ?').run(changedPaths.join('\n'), mr.id); } catch { /* non bloquant */ }
 
   /* Règles de review : une règle s'applique si son fragment de BRANCHE est présent
      dans le nom de branche, OU si son motif de CHEMIN matche un fichier du diff.
@@ -353,7 +356,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     for (const r of rules) {
       const why = r.par.chemin
         ? t('review.prompt.regle-chemin', { motif: r.path_match }) : t('review.prompt.regle-branche', { motif: r.branch_match });
-      rulesBlock += `\n- ${t('review.prompt.regle', { why })} ${r.content}`;
+      rulesBlock += `\n- ${mesureRegles.repere(r)} ${t('review.prompt.regle', { why })} ${r.content}`;
     }
     onLog(t('log.review.rules', { n: rules.length, count: rules.length }));
   }
@@ -399,7 +402,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
      comme l'exploration. Best-effort : un projet lié en échec n'interrompt pas la review. */
   let linkedBlock = '';
   const linkedDirs = []; // { cwd } des clones liés, à remettre à zéro après
-  const links = db.prepare('SELECT * FROM mr_link WHERE mr_id = ?').all(mr.id);
+  const links = opts.essai ? [] : db.prepare('SELECT * FROM mr_link WHERE mr_id = ?').all(mr.id);
   if (links.length) {
     retirerSousRacine(cwd, `${workRel}/linked`);
     dossierSousRacine(cwd, `${workRel}/linked`);
@@ -486,7 +489,8 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
       ? `\n\n${t('review.prompt.sortie-stdout', { outRel })}`
       : `\n\n${t('review.prompt.sortie-fichier', { outRel })}`;
     const rb = (kind === 'review') ? rulesBlock : ''; // règles = prompt de review uniquement
-    const fi = (kind === 'review') ? findingsInstruction(nonceFindings) : ''; // constats = review uniquement
+    // constats = review uniquement ; avec des règles, le repère de celle qui motive chacun (`mesure-regles.js`)
+    const fi = (kind === 'review') ? findingsInstruction(nonceFindings) + (rules.length ? ` ${t('review.prompt.regle-repere')}` : '') : '';
     /* Ajoutée à l'EXÉCUTION, comme les constats : le gabarit de l'utilisateur n'a pas à
        connaître ce fichier, et un gabarit personnalisé doit en profiter aussi. */
     const li = (kind === 'review') ? `\n\n${t('review.lines-instruction', { file: lignesName })}` : '';
@@ -622,7 +626,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
   };
   /* LA BASE DE TOUTE LA MR (passe sécurité) : celle d'une MR mergée, sinon la cible — jamais le dernier SHA relu. */
   const baseMr = refMergee ? refMergee.base : (bornes && bornes.cible) || (!usedIncremental && bornes && bornes.base) || `origin/${mr.target_branch}`;
-  return { refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
+  return { regles: mesureRegles.index(rules), diff, diffRel: diffName, linesRel: lignesName, refMergee, cwd, outDir, diffStorePath, generate, cleanupLinked, incremental: usedIncremental, nonceFindings, releve, derive, entites, baseMr,
     controler, poserBrouillon, lireTete: enDemo ? null : lireTete, racines: linkedDirs.map((d) => d.cwd), workRel,
     // Les fichiers de TOUTE la MR, même en delta : c'est contre eux qu'un constat est « hors diff ».
     fichiersMr: diffEstComplet ? controle.fichiersDuDiff(diffComplet) : null };
@@ -637,7 +641,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
    continue de pointer la dernière version DIGNE DE CONFIANCE, comme si celle-ci n'avait jamais eu
    lieu. */
 
-function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null, annexe = '' }) {
+function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStorePath, kind, noExplain, instruction, compromised, compromisedDetail, entites, findingsCheck, findingsCheckDetail, ecartesChantier = [], dureeMs = null, annexe = '', regles = null }) {
   reviewContent = neutraliserAnnexes(reviewContent) + annexe;   // `note.js` : seul le marqueur de Mergerie compte
   const now = new Date().toISOString();
   const last = db.prepare('SELECT MAX(version) v FROM review_version WHERE mr_id = ?').get(mr.id);
@@ -662,13 +666,13 @@ function saveReviewVersion(mr, outDir, { reviewContent, explainContent, diffStor
   const noteValue = note ? note.value : null;
 
   const versionId = db.prepare(`INSERT INTO review_version
-    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail, workspace_dismissed_json, duration_ms)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    (mr_id, version, md_path, explanation_path, note_value, reviewed_sha, kind, created_at, instruction, compromised, compromised_detail, findings_check, findings_check_detail, workspace_dismissed_json, duration_ms, rules_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(mr.id, version, mdPath, explPath, noteValue, mr.current_sha || null, kind || 'review', now,
       instruction ? String(instruction) : null, compromised ? 1 : 0, compromisedDetail || null, findingsCheck || null,
       findingsCheckDetail ? JSON.stringify(findingsCheckDetail) : null,
       ecartesChantier.length ? JSON.stringify(ecartesChantier) : null,
-      dureeMs == null ? null : Math.max(0, Math.round(dureeMs))).lastInsertRowid;
+      dureeMs == null ? null : Math.max(0, Math.round(dureeMs)), regles && regles.size ? JSON.stringify([...regles.values()]) : null).lastInsertRowid;
   // L'uid est posé par le déclencheur d'identité : c'est lui qui rattache le diff local à SA version.
   const versionUid = (db.prepare('SELECT uid FROM review_version WHERE id = ?').get(versionId) || {}).uid || null;
 
@@ -935,7 +939,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // On retire le bloc de constats du rapport affiché : il ne doit pas polluer la
     // lecture. Ce qui est enregistré et montré est le Markdown SANS le bloc.
     let { markdown: reviewContent, block } = resolution.splitFindings(rawReview, nonceFindings);
-    let findings = resolution.parseFindings(block, { lies: true });
+    let findings = resolution.parseFindings(block, { lies: true, regles: ctx.regles });
 
     /* LE CONTRÔLE DES CONSTATS AVANT LA NOTE : le rapport ci-dessus devient un brouillon, contrôlé
        constat par constat, puis réécrit par la review elle-même. Échec : le brouillon est gardé,
@@ -1027,7 +1031,7 @@ async function reviewMr(repo, mr, onLog = () => {}, opts = {}) {
     // Régénération : `noExplain` faux et pas d'explication produite → l'explication précédente est gardée.
     const { version, mdPath, explPath, now, noteValue } = saveReviewVersion(mr, outDir, {
       reviewContent, explainContent, diffStorePath, kind: demande ? 'modify' : 'review', noExplain: demande ? false : !explain,
-      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe,
+      instruction: demande || null, entites, findingsCheck, findingsCheckDetail, ecartesChantier, dureeMs: Date.now() - debut, annexe, regles: ctx.regles,
     });
     onLog(t('log.review.saved', { version }));
     if (!demande) { try { retouchesIntention.solder(mr.id, version, retouche, attente.lu); } catch { /* jamais au prix de la review */ } }
@@ -1129,9 +1133,9 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
         previous: anciensMod.suivis(mr.id, prevV.version),
         oldSha: prevV.reviewed_sha,
         newSha });
-      const copie = db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
-      db.transaction(() => { for (const f of repris) copie.run(mr.id, version, f.fingerprint, f.file, f.line, f.severity, f.title, f.status, f.recheck || null, f.recheck_reason || null, now); })();
+      const copie = db.prepare(`INSERT INTO finding (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, rule_uid, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
+      db.transaction(() => { for (const f of repris) copie.run(mr.id, version, f.fingerprint, f.file, f.line, f.severity, f.title, f.status, f.recheck || null, f.recheck_reason || null, f.rule_uid || null, now); })();
       return;
     }
     /* UN CONSTAT « RÉSOLU » (git-vérifié) NE REVIENT PLUS DANS LA BOUCLE. Sans ce filtre, il
@@ -1145,17 +1149,17 @@ async function trackResolution({ cwd, mr, version, findings, newSha, onLog, bloc
     previous = partage.previous;
 
     const { rows, counts } = await resolution.diffFindings({
-      cwd, current: findings, previous,
+      cwd, current: mesureRegles.heriter(findings, previous), previous,
       oldSha: prevV ? prevV.reviewed_sha : null, newSha, onLog, ajuster: (l) => anciensMod.appliquer(l, relus),
     });
 
     const now = new Date().toISOString();
     const ins = db.prepare(`INSERT INTO finding
-      (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+      (mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, rule_uid, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
     const tx = db.transaction(() => {
-      for (const r of rows) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, now);
-      for (const r of partage.reportes) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, now);
+      for (const r of rows) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, r.rule_uid || null, now);
+      for (const r of partage.reportes) ins.run(mr.id, version, r.fingerprint, r.file, r.line, r.severity, r.title, r.status, r.recheck || null, r.recheck_reason || null, r.rule_uid || null, now);
       // Les agrégats ne valent que dès la 2e passe (avant, tout est « nouveau »).
       if (prevV) {
         db.prepare('UPDATE review_version SET n_new=?, n_persistent=?, n_resolved=?, n_disappeared=? WHERE mr_id=? AND version=?')
@@ -1257,4 +1261,4 @@ async function explainMr(repo, mr, onLog = () => {}) {
   }
 }
 
-module.exports = { controlerEtReviser, reviewMr, modifyReview, askReview, explainMr, fillTemplate, publierRapport, publierLienRapport, messageLien, constatsParSeverite, lienDejaPublie, publicationAutoRequise };
+module.exports = { prepareContext, controlerEtReviser, reviewMr, modifyReview, askReview, explainMr, fillTemplate, publierRapport, publierLienRapport, messageLien, constatsParSeverite, lienDejaPublie, publicationAutoRequise };

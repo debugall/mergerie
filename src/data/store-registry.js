@@ -46,6 +46,7 @@
 const retouchesEtat = require('./retouches-etat');
 
 const shaOuNull = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/i.test(v) ? v : null);
+const uidDeRegle = (v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v);
 const TRANSITOIRES = ['todo_v2', 'service_url_v2', 'verification_new'];
 
 /* Ce qu'un nom de colonne ne doit jamais porter dans un fichier du dépôt. Le test unitaire du
@@ -588,6 +589,8 @@ const REGISTRE = [
         n_new: r.n_new, n_persistent: r.n_persistent, n_resolved: r.n_resolved, n_disappeared: r.n_disappeared,
         created_at: r.created_at,
         duration_ms: r.duration_ms == null ? null : r.duration_ms,
+        // Les règles reçues par la passe, par uid — absent sans règle : les fichiers d'avant ne changent pas.
+        ...(r.rules_json ? { rules: (() => { try { return JSON.parse(r.rules_json); } catch { return []; } })() } : {}),
         /* LES CONSTATS vivent dans le fichier de LEUR passe : ils la décrivent, ne changent
            jamais après elle, et un conflit sur eux serait un conflit sur la passe. */
         findings: ctx.enfants('finding', 'mr_id', r.mr_id)
@@ -597,6 +600,7 @@ const REGISTRE = [
             severity: f.severity, title: f.title, status: f.status, created_at: f.created_at,
             // Absent d'un constat non relu : les fichiers d'avant ne changent pas.
             ...(f.recheck ? { recheck: f.recheck, recheck_reason: f.recheck_reason || null } : {}),
+            ...(f.rule_uid ? { rule: f.rule_uid } : {}),
           })),
       };
     },
@@ -619,6 +623,7 @@ const REGISTRE = [
       instruction: doc.instruction || null,
       findings_check: doc.findings_check || null,
       duration_ms: Number.isFinite(Number(doc.duration_ms)) && doc.duration_ms != null ? Math.max(0, Math.round(Number(doc.duration_ms))) : null,
+      rules_json: (() => { const l = (Array.isArray(doc.rules) ? doc.rules : []).filter(uidDeRegle).slice(0, 500); return l.length ? JSON.stringify(l) : null; })(),
       /* Un objet venu d'ailleurs : rangé tel quel en JSON, LU avec méfiance (`controle.statistiques`
          ne garde que les verdicts, sources et sévérités de ses listes). */
       findings_check_detail: (() => {
@@ -643,15 +648,15 @@ const REGISTRE = [
          toucher à ceux des autres passes de la même merge request. */
       remplace: (db2, parent, items) => {
         db2.prepare('DELETE FROM finding WHERE mr_id = ? AND version = ?').run(parent.mr_id, parent.version);
-        const ins = db2.prepare(`INSERT INTO finding (uid, mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, created_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        const ins = db2.prepare(`INSERT INTO finding (uid, mr_id, version, fingerprint, file, line, severity, title, status, recheck, recheck_reason, rule_uid, created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT (uid) DO UPDATE SET version = excluded.version, status = excluded.status,
             recheck = excluded.recheck, recheck_reason = excluded.recheck_reason`);
         for (const f of items) {
           if (!f || !f.uid) continue;
           ins.run(f.uid, parent.mr_id, parent.version, f.fingerprint, f.file, f.line,
             f.severity, f.title, f.status, ['fixed', 'present', 'unsure'].includes(f.recheck) ? f.recheck : null,
-            f.recheck && f.recheck_reason ? String(f.recheck_reason).replace(/\s+/g, ' ').slice(0, 400) : null, f.created_at);
+            f.recheck && f.recheck_reason ? String(f.recheck_reason).replace(/\s+/g, ' ').slice(0, 400) : null, uidDeRegle(f.rule) ? f.rule : null, f.created_at);
         }
       },
     }],
@@ -2027,6 +2032,7 @@ const REGISTRE = [
      seul a à vider. */
   { table: 'periode', famille: 'L', note: 'une fenêtre de dates rattrapée depuis CE poste' },
   { table: 'periode_item', famille: 'L', note: 'les lignes d’une période, et ce que CE poste a marqué vu' },
+  { table: 'rule_trial', famille: 'L', note: 'le dernier essai à blanc d’une règle de review : il se refait d’un clic, la règle, elle, voyage' },
   { table: 'habitude_run', famille: 'L', note: 'la dernière recherche d’habitudes dans les constats : elle se refait d’un clic ; la règle qu’on en tire voyage' },
   { table: 'verif_plan', famille: 'L', note: 'les préparations de vérification (Git → Vérificateur) : personnelles, elles restent sur CE poste' },
   { table: 'verif_plan_run', famille: 'L', note: 'les lancements d’une préparation de CE poste ; les rapports de vérification, eux, voyagent' },

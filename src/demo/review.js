@@ -156,6 +156,12 @@ function constatSecurite(mr, diff) {
   return c ? { file: c.file, line: c.line, severity: 'major', title: t('demo.review.finding.security.title') } : null;
 }
 
+/** L'essai à blanc d'une règle : un constat, sur une ligne qui existe dans le diff affiché. */
+function essaiRegle(mr, diff, { START, END }) {
+  const c = ciblesDuDiff(diff)[0];
+  return [START, ...(c ? [`major | ${c.file} | ${c.line} | ${t('review.trial.demo')}`] : []), END].join('\n');
+}
+
 /** L'explication pédagogique — l'onglet « Explication » du rapport. */
 function explication(mr, diff) {
   const cibles = ciblesDuDiff(diff);
@@ -265,4 +271,4 @@ function entites(mr, diff) {
   };
 }
 
-module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion, entites, constatSecurite };
+module.exports = { isDemo, dossierTravail, rapport, explication, reponseQuestion, entites, constatSecurite, essaiRegle };

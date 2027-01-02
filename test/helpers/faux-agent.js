@@ -63,6 +63,8 @@ function creerFauxAgent(dir) {
     repondreConstats(lignes) { fs.writeFileSync(path.join(dir, 'constats-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les groupes de « Chercher les habitudes » (`numéros | titre | règle`). */
     repondreHabitudes(lignes) { fs.writeFileSync(path.join(dir, 'habitudes-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
+    /** Les constats de l'essai d'une règle (`sévérité | fichier | ligne | titre`) ; vide : aucun. */
+    repondreEssai(lignes) { fs.writeFileSync(path.join(dir, 'essai-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les constats que la passe sécurité rendra (`sévérité | fichier | ligne | titre`) ; vide : celui du mode. */
     repondreSecurite(lignes) { fs.writeFileSync(path.join(dir, 'securite-reponse'), [].concat(lignes).join('\n'), 'utf8'); },
     /** Les questions (un tableau) que rend le mode `question` d'une passe qui peut en poser ; `null` : celle par défaut. */

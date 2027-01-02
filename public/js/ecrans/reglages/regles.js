@@ -17,6 +17,16 @@ function filtrerRegles() {
 }
 onEl($('#ruleSearch'), 'input', debounce(filtrerRegles, 120));
 
+/* CE QUE LA RÈGLE A DONNÉ : envoyée à combien de reviews, citée par combien de constats, dont combien écartés. Une règle
+   jamais citée ou souvent démentie se voit ici ; le compte part de la première review faite avec le repère. */
+function mesureRegle(r) {
+  const m = r.measure;
+  if (!m || !m.reviews) return `<p class="field-note" data-rule-measure>${esc(tr('settings.rule.measure-none'))}</p>`;
+  const texte = [tr('settings.rule.measure-sent', { n: m.reviews, count: m.reviews }), tr('settings.rule.measure-findings', { n: m.findings, count: m.findings }),
+    m.findings ? tr('settings.rule.measure-dismissed', { n: m.dismissed, count: m.dismissed }) : ''].filter(Boolean).join(' · ');
+  return `<p class="field-note" data-rule-measure title="${esc(tr('settings.rule.measure-title'))}">${esc(texte)}</p>`;
+}
+
 async function loadRules() {
   /* A/Réglages 2 — le dépôt se CHOISIT, avec recherche : `npm run check` refuse une liste de
      dépôts sans champ de recherche, et pour cause — un parc en compte quarante. Vide = tous. */
@@ -46,6 +56,7 @@ async function loadRules() {
         <div class="spacer"></div>
         <label title="${esc(tr('settings.rule.enabled-title'))}" class="muted"><input type="checkbox" data-rtoggle="${r.id}" ${r.enabled ? 'checked' : ''}/> ${tr('settings.rule.enabled')}</label>
         <button class="btn btn-primary" data-rsave="${r.id}" title="${tr('settings.rule.save-title')}">${tr('ui.save')}</button>
+        <button class="btn btn-sm" data-rtry="${r.id}" title="${esc(tr('settings.rule.try-title'))}">${svgIco('bot')}${esc(tr('settings.rule.try'))}</button>
         ${/* A39 — DUPLIQUER : une règle proche d'une autre s'écrivait en recopiant quatre
               champs à la main. Les vérificateurs le proposent déjà, à deux écrans d'ici. */''}
         <button class="btn btn-icon btn-sm" data-rcopy="${r.id}" title="${esc(tr('settings.rule.duplicate-title'))}">${svgIco('copy')}</button>
@@ -61,6 +72,7 @@ async function loadRules() {
       <p class="field-note${r.open_mrs ? '' : ' rule-vide'}">${esc(r.open_mrs
     ? tr('settings.rule.reach', { n: r.open_mrs, count: r.open_mrs })
     : tr('settings.rule.reach-none'))}</p>
+      ${mesureRegle(r)}
     </div>`).join('') : emptyState({ icon: 'sliders', title: tr('settings.rule.empty.title'), text: tr('settings.rule.empty.text') });
 
   filtrerRegles();
@@ -84,6 +96,10 @@ async function loadRules() {
     row.querySelectorAll('[data-f]').forEach((i) => { body[i.dataset.f] = i.value; });
     return body;
   };
+  $$('#ruleList [data-rtry]').forEach((b) => b.addEventListener('click', () => {
+    const r = rows.find((x) => x.id === Number(b.dataset.rtry));
+    ouvrirEssaiRegle(r.id, { repo_id: r.repo_id, group_id: r.group_id, ...gather(r.id) });
+  }));
   $$('#ruleList [data-rsave]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try { await api(`/rules/${b.dataset.rsave}`, { method: 'PUT', body: gather(b.dataset.rsave) }); toast(tr('toast.regle-enregistree')); loadRules(); }
@@ -103,15 +119,21 @@ async function loadRules() {
     });
   }));
 }
+/* Le formulaire d'ajout, tel qu'il est saisi : ce qu'on enregistre, et ce qu'on essaie avant d'enregistrer. */
+function corpsNouvelleRegle() {
+  const f = $('#ruleForm');
+  return {
+    branch_match: f.branch_match.value, path_match: f.path_match.value, label: f.label.value, content: f.content.value,
+    repo_id: Number(($('#ruleRepoBox .rule-repo') || {}).value || 0) || null,
+    group_id: Number(($('#ruleGroupBox') || {}).value || 0) || null,
+  };
+}
+$('#ruleTry').addEventListener('click', () => ouvrirEssaiRegle(null, corpsNouvelleRegle()));
 $('#ruleForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
-    await api('/rules', { method: 'POST', body: {
-      branch_match: f.branch_match.value, path_match: f.path_match.value, label: f.label.value, content: f.content.value,
-      repo_id: Number(($('#ruleRepoBox .rule-repo') || {}).value || 0) || null,
-      group_id: Number(($('#ruleGroupBox') || {}).value || 0) || null,
-    } });
+    await api('/rules', { method: 'POST', body: corpsNouvelleRegle() });
     f.branch_match.value = ''; f.path_match.value = ''; f.label.value = ''; f.content.value = ''; delete f.dataset.depot; loadRules(); toast(tr('toast.regle-ajoutee'));
   } catch (err) { toast(err.message, true); }
 });

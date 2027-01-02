@@ -249,6 +249,12 @@ function mockReport(prompt, cwd, meta = {}) {
     }
     return [`<<<HABITUDES ${nonce}`, ...[...parDossier].map(([dossier, n]) => `${n.join(',')} | ${t('agents.dryrun.habits.titre', { dossier })} | ${t('agents.dryrun.habits.regle', { dossier })}`), `HABITUDES ${nonce}>>>`].join('\n');
   }
+  /* ESSAI D'UNE RÈGLE (dry-run) : un constat sur le premier fichier du diff. */
+  if (kind === 'rule-trial') {
+    const nonce = (String(prompt || '').match(/<<<ESSAI (\S+)/) || [])[1] || 'dry-run';
+    const fichier = (String(meta.extraInput || '').match(/^\+\+\+ b\/(.+)$/m) || [])[1];
+    return [`<<<ESSAI ${nonce}`, ...(fichier ? [`minor | ${fichier} | 1 | ${t('agents.dryrun.rule-trial')}`] : []), `ESSAI ${nonce}>>>`].join('\n');
+  }
   /* ÉPREUVE DU VÉRIFICATEUR (dry-run) : une cassure bien formée par ligne candidate citée dans le prompt
      (`fichier:ligne`), dans le bloc à nonce demandé — `>=` → `>` si la ligne en porte un, sinon `true` → `false`,
      sinon la ligne commentée n'est pas une cassure : on inverse le premier `===`. Le contrôle mécanique décide ensuite. */

@@ -158,7 +158,7 @@ function constatsDe(mrId, version = null) {
   const controle = new Map(items.map((i) => [i.fingerprint, i]));
   const rejets = db.prepare('SELECT fingerprint, file FROM finding_rejection WHERE mr_id = ?').all(id);
   const rejete = (f) => rejets.some((x) => x.fingerprint === f.fingerprint && (!x.file || !f.file || x.file === f.file));
-  const rows = db.prepare('SELECT fingerprint, file, line, severity, title, status, recheck, recheck_reason FROM finding WHERE mr_id = ? AND version = ?').all(id, v);
+  const rows = db.prepare('SELECT fingerprint, file, line, severity, title, status, recheck, recheck_reason, rule_uid FROM finding WHERE mr_id = ? AND version = ?').all(id, v);
   const vus = new Set(rows.map((r) => r.fingerprint));
   const findings = rows.map((r) => {
     const c = controle.get(r.fingerprint);
@@ -166,7 +166,7 @@ function constatsDe(mrId, version = null) {
   });
   for (const i of items) {
     if (i.verdict !== 'refuted' || vus.has(i.fingerprint)) continue;
-    findings.push({ fingerprint: i.fingerprint, file: i.file || null, line: i.line || null, severity: i.severity || 'minor', title: i.title || '', status: null, etat: 'refuted', raison: i.raison || '' });
+    findings.push({ fingerprint: i.fingerprint, file: i.file || null, line: i.line || null, severity: i.severity || 'minor', title: i.title || '', status: null, etat: 'refuted', raison: i.raison || '', rule_uid: typeof i.rule === 'string' ? i.rule : null });
   }
   const outside = items.filter((i) => i.hors_diff && i.verdict !== 'refuted')
     .map((i) => ({ fingerprint: i.fingerprint, file: i.file || null, line: i.line || null, severity: i.severity || 'minor', title: i.title || '' }));

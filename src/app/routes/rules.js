@@ -7,6 +7,9 @@ const store = require('../../data/store');
 const i18n = require('../../core/i18n');
 const { t } = i18n;
 const groupes = require('../../data/groupes');
+const jobs = require('../../jobs');
+const mesureRegles = require('../../review/mesure-regles');
+const essaiRegle = require('../../review/essai-regle');
 const { wrap } = require('../http');
 const { auteurs } = require('../lib/partage');
 
@@ -33,7 +36,32 @@ app.get('/api/rules', wrap((req, res) => {
      légitimement, et on ne la soumet à aucune porte — mais on DIT qui l'a posée, pour qu'une
      consigne inattendue ait un nom à côté d'elle. De l'information, pas une barrière. */
   const parQui = auteurs('review_rule', regles);
-  res.json(regles.map((r) => ({ ...r, author: parQui.get(r.id) || null })));
+  const mesures = mesureRegles.mesures();
+  res.json(regles.map((r) => ({ ...r, author: parQui.get(r.id) || null, measure: mesures.get(r.uid) || null })));
+}));
+/* ---------- L'essai à blanc d'une règle sur une merge request ---------- */
+/* `rule` : l'id de la règle ; absent, le formulaire d'ajout. */
+function uidDe(ruleId) {
+  if (!ruleId) return '';
+  const r = db.prepare('SELECT uid FROM review_rule WHERE id = ?').get(Number(ruleId));
+  if (!r) throw new Error(t('err.regle-introuvable'));
+  return r.uid;
+}
+const dernierJob = (uid) => db.prepare(`SELECT j.id, j.status, j.message FROM job j JOIN rule_trial x ON x.id = j.target_id
+  WHERE j.kind = 'rule-trial' AND j.target_kind = 'rule-trial' AND x.rule_uid = ? ORDER BY j.id DESC LIMIT 1`).get(uid) || null;
+const enCours = (job) => !!job && ['queued', 'running'].includes(job.status);
+app.get('/api/rules/trial', wrap((req, res) => {
+  const uid = uidDe(req.query.rule);
+  const job = dernierJob(uid);
+  res.json({ trial: essaiRegle.dernier(uid), job, running: enCours(job) });
+}));
+app.get('/api/rules/trial/mrs', wrap((req, res) => res.json(essaiRegle.choix())));
+app.post('/api/rules/trial', wrap((req, res) => {
+  const b = req.body || {};
+  const uid = uidDe(b.rule_id);
+  const job = dernierJob(uid);
+  if (enCours(job)) { res.json({ job }); return; }   // un second clic, un second onglet : un seul appel payé
+  res.json({ job: jobs.startEssaiRegleJob(essaiRegle.creer(uid, b.mr_id, essaiRegle.lireRegle(b))) });
 }));
 app.post('/api/rules', wrap((req, res) => {
   const branch_match = (req.body && req.body.branch_match || '').trim();
@@ -69,6 +97,8 @@ app.put('/api/rules/:id', wrap((req, res) => {
   }));
 }));
 app.delete('/api/rules/:id', wrap((req, res) => {
+  const r = db.prepare('SELECT uid FROM review_rule WHERE id = ?').get(Number(req.params.id));
   store.supprimer('review_rule', Number(req.params.id));
+  if (r && r.uid) db.prepare('DELETE FROM rule_trial WHERE rule_uid = ?').run(r.uid);
   res.json({ ok: true });
 }));

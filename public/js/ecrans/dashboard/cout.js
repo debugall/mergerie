@@ -9,9 +9,9 @@ function dashCoutHtml(s) {
   /* TOUTES les familles d'appel ont leur couleur et leur nom. `ask` (une question libre) et
      `question` (une question posée sur une revue) tombaient à côté des deux tables : le donut
      les affichait en gris, sous leur nom technique, à côté de familles nommées en clair. */
-  const KIND_COLOR = { review: '#4f8cff', explain: '#35c07f', task: '#b47ce6', explore: '#e0a838', modify: '#e0863a', ask: '#3aa0e0', question: '#5ec8c0', habits: '#d9709a' };
+  const KIND_COLOR = { review: '#4f8cff', explain: '#35c07f', task: '#b47ce6', explore: '#e0a838', modify: '#e0863a', ask: '#3aa0e0', question: '#5ec8c0', habits: '#d9709a', 'rule-trial': '#8fa3b8' };
   // Clés littérales (et non tr('stats.kind.'+k)) pour rester greppables — cf. i18n-check.
-  const KIND_KEY = { review: 'stats.kind.review', explain: 'stats.kind.explain', modify: 'stats.kind.modify', task: 'stats.kind.task', explore: 'stats.kind.explore', ask: 'stats.kind.ask', question: 'stats.kind.question', habits: 'stats.kind.habits' };
+  const KIND_KEY = { review: 'stats.kind.review', explain: 'stats.kind.explain', modify: 'stats.kind.modify', task: 'stats.kind.task', explore: 'stats.kind.explore', ask: 'stats.kind.ask', question: 'stats.kind.question', habits: 'stats.kind.habits', 'rule-trial': 'stats.kind.rule-trial' };
   const kindLabel = (k) => (KIND_KEY[k] ? tr(KIND_KEY[k]) : k);
   const tk = s.tokens || { total: 0, byKind: [] };
   let accP = 0;
@@ -63,7 +63,7 @@ function dashCoutHtml(s) {
 
   /* Les familles d'appels que le tableau sait nommer. */
   // Les familles qu'on sait nommer ; une inconnue s'affiche telle quelle (cf. plus bas).
-  const STATS_KIND = ['review', 'task', 'explore', 'ask', 'explain', 'modify', 'question', 'habits'];
+  const STATS_KIND = ['review', 'task', 'explore', 'ask', 'explain', 'modify', 'question', 'habits', 'rule-trial'];
 
   /* A/Stats 2 — CE QU'ON ENVOIE CONTRE CE QU'ON REÇOIT. Deux colonnes écrites depuis toujours,
      lues par personne : un ratio qui s'envole désigne un gabarit ou un dépôt lié, pas une

@@ -18,6 +18,11 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Each review rule shows what it gives.** A finding raised because of a review rule now names it in the report, and
+  Settings → Review rules counts, for each rule, the reviews that received it, the findings linked to it and those
+  dismissed. Counting starts with the next review.
+- **Try a review rule before saving it.** `Try it`, on a rule or on the add form, runs one AI call on a merge request
+  you choose, open or merged, with that rule only, and lists what it would report. Nothing is saved or published.
 - **Habits: the same mistake under different titles.** Statistics → Quality: on request, one AI call groups the findings
   by meaning and suggests a review rule for each mistake seen on at least three merge requests. The prompt is
   shown, and can be adjusted, before it is sent; nothing becomes a rule until you save it.

@@ -34,7 +34,7 @@ function sansEcartes(findings, ecartes) {
 
 /** Les constats encore suivis à la fin de la passe `version`, tels qu'enregistrés. */
 function suivis(mrId, version) {
-  return db.prepare(`SELECT fingerprint, file, line, severity, title, status, recheck, recheck_reason
+  return db.prepare(`SELECT fingerprint, file, line, severity, title, status, recheck, recheck_reason, rule_uid
     FROM finding WHERE mr_id = ? AND version = ? AND status != 'resolved'`).all(mrId, version);
 }
 

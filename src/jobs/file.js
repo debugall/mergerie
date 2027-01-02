@@ -152,6 +152,12 @@ function jobKeys(entry) {
       repo(mr && mr.repo_id);
       return keys;
     }
+    // L'essai d'une règle : un worktree dans le clone de la merge request, comme une review.
+    case 'rule-trial': {
+      const x = db.prepare('SELECT mr.repo_id FROM rule_trial e JOIN mr ON mr.id = e.mr_id WHERE e.id = ?').get(entry.trialId);
+      repo(x && x.repo_id);
+      return keys;
+    }
     case 'periode-resume':                            // un appel IA sur la base : aucun clone, aucun dossier
     case 'habitudes':
       return keys;

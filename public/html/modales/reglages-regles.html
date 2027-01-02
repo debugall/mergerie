@@ -1,0 +1,19 @@
+<!-- L'essai à blanc d'une règle de review sur une merge request, ouverte ou mergée. -->
+<div id="ruleTrialModal" class="modal" hidden>
+    <div class="modal-box modal-wide" role="dialog" aria-modal="true" aria-labelledby="ruleTrialTitle">
+        <h3 id="ruleTrialTitle" data-i18n="settings.trial.title">Essayer la règle sur une merge request</h3>
+        <p class="muted" data-i18n="settings.trial.intro">Un appel IA relit la merge request avec cette seule règle. Rien n'est enregistré dans ses reviews ni envoyé sur la forge.</p>
+        <div class="modal-fields">
+            <label><span data-i18n="settings.trial.mr">Merge request, ouverte ou mergée</span>
+                <div id="ruleTrialMrBox"></div></label>
+            <div><span class="muted" data-i18n="settings.trial.rule">Règle essayée, telle qu'elle est à l'écran</span>
+                <pre id="ruleTrialRule" class="regles-essai-texte" tabindex="0"></pre></div>
+            <div id="ruleTrialResult" aria-live="polite"></div>
+        </div>
+        <div class="modal-actions">
+            <span class="spacer"></span>
+            <button id="ruleTrialClose" type="button" class="btn" data-i18n="ui.close">Fermer</button>
+            <button id="ruleTrialGo" type="button" class="btn btn-primary"><svg class="ico"><use href="#i-bot"/></svg><span data-i18n="settings.trial.go">Essayer (1 appel IA)</span></button>
+        </div>
+    </div>
+</div>

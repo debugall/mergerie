@@ -76,10 +76,13 @@ function lireLigne(brut) {
    vaut moins de constats qu'un plantage sur une sortie IA imparfaite.
    `lies` : la passe de review monte les PROJETS LIÉS sous `ai-dev-tools-internal/linked/<projet>/` ; un constat qui
    y pointe est gardé (hors diff, il reste dans le rapport sans être suivi). Sans l'option, le dossier d'échange
-   interne ne désigne jamais un constat. */
+   interne ne désigne jamais un constat.
+   `regles` (id → uid) : les règles de review envoyées ; un titre qui finit par `[R12]` désigne la sienne. Le repère est
+   ôté DANS TOUS LES CAS, l'empreinte étant faite du titre ; une règle qui n'a pas été envoyée n'est pas crue. */
+const REPERES = /(?:\s*\|?\s*[[(]R\d+[\])],?)+\s*$/i;
 const DOSSIER_LIES = 'ai-dev-tools-internal/linked/';
 const estCoteLie = (f) => normFile(f).startsWith(DOSSIER_LIES) && normFile(f).split('/').length > 3;
-function parseFindings(block, { lies = false } = {}) {
+function parseFindings(block, { lies = false, regles = null } = {}) {
   const out = [];
   const seen = new Set();
   for (const raw of String(block || '').split('\n')) {
@@ -88,7 +91,10 @@ function parseFindings(block, { lies = false } = {}) {
     const parts = line.split('|').map((x) => x.trim());
     if (parts.length < 4) continue;
     let [sev, file, ln, ...rest] = parts;
-    const title = rest.join(' | ').trim();
+    const brut = rest.join(' | ').trim();
+    const title = brut.replace(REPERES, '');
+    const cites = brut.slice(title.length).match(/\d+/g) || [];
+    const regle = regles ? cites.map((n) => regles.get(Number(n))).find(Boolean) : null;
     sev = sev.toLowerCase();
     // Ligne d'en-tête (« severity | file | line | title ») : la colonne ligne n'est
     // pas un nombre. C'est le signal le plus fiable pour l'écarter.
@@ -101,7 +107,7 @@ function parseFindings(block, { lies = false } = {}) {
     const fp = fingerprint(file, title);
     if (seen.has(fp)) continue;                          // doublon dans la même passe
     seen.add(fp);
-    out.push({ fingerprint: fp, file: normFile(file), line: numero, severity: sev, title });
+    out.push({ fingerprint: fp, file: normFile(file), line: numero, severity: sev, title, ...(regle ? { rule_uid: regle } : {}) });
   }
   return out;
 }

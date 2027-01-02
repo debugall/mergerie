@@ -1,6 +1,7 @@
 'use strict';
 /* La carte d'une merge request : sa taille, ses notes, l'édition d'un commentaire, le suivi de résolution, les constats ; les boutons contextuels. */
 // @expose noteBadge
+// @expose SEV
 /* ---------- La taille d'une merge request, sur sa carte ----------
    « Par laquelle commencer ? » se répondait en ouvrant trois cartes. Le nombre de fichiers, le
    volume de lignes et la date de dernière activité tiennent sur une ligne — et ce sont
@@ -274,6 +275,7 @@ async function renderResolution(id, versions) {
         ${etatConstatHtml(f)}
         ${f.file ? `<code>${esc(f.file)}${f.line ? ':' + esc(f.line) : ''}</code>` : ''}
         <span class="f-title">${esc(f.title || '')}</span>
+        ${constatRegleHtml(f.rule)}
       </div>`;
     }
     return `<div class="finding f-${st.cls}" data-sev="${esc(f.severity || 'minor')}" data-status="${esc(f.status || '')}" data-etat="${esc(f.etat || '')}">
@@ -282,6 +284,7 @@ async function renderResolution(id, versions) {
         ${etatConstatHtml(f)}
         ${loc}
         <span class="f-title">${esc(f.title || '')}</span>
+        ${constatRegleHtml(f.rule)}
         ${/* A6 — UN CONSTAT MÈNE À UNE QUESTION OU À UNE CORRECTION CIBLÉE. Il ne menait qu'au
               code : pour demander « pourquoi celui-là ? », il fallait descendre au champ de
               questions et retaper le constat ; pour le faire corriger, on envoyait le rapport

@@ -341,6 +341,7 @@
                     <textarea name="content" rows="3" placeholder="ex. Vérifier que la migration SQL est réversible et que les index sont créés." data-i18n-placeholder="settings.rule.ph.ex-verifier-que-la-migration" required></textarea>
                 </label>
                 <button class="btn btn-primary" type="submit" title="Ajouter cette règle de review spécifique" data-i18n-title="settings.rule.title.ajouter-cette-regle-de-review"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="settings.rule.btn.ajouter-la-regle">Ajouter la règle</span></button>
+                <button id="ruleTry" class="btn" type="button" data-i18n-title="settings.rule.try-title" title="Voir ce que cette règle signalerait sur une merge request, sans rien enregistrer"><svg class="ico"><use href="#i-bot"/></svg><span data-i18n="settings.rule.try">Essayer</span></button>
             </form>
             <!-- A39 — une liste de règles se cherche, comme celle des vérificateurs juste à
                  côté : au-delà de dix, on faisait défiler pour retrouver « celle sur les

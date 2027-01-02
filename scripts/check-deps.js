@@ -75,7 +75,9 @@ const IMPORTEURS = {
     'review/reviewer.js', 'verify/verifyrun.js', 'git/gitops.js', 'session/taskrunner.js',
     // L'épreuve du vérificateur : en démo, ses cassures sont simulées (`epreuveSimulee`), aucune commande ne part.
     'verify/epreuve.js',
-  ], motif: 'le mode démo se branche depuis app/ et cinq modules nommés' },
+    // L'essai à blanc d'une règle : en démo, son constat est simulé, aucun agent ne part.
+    'review/essai-regle.js',
+  ], motif: 'le mode démo se branche depuis app/ et six modules nommés' },
 };
 
 /* LES ARÊTES TOLÉRÉES, une par une, avec leur motif — et le commit qui les fera disparaître. */
