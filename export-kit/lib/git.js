@@ -4,6 +4,7 @@
    environment, and GIT_TERMINAL_PROMPT=0 forbids any interactive prompt. Commit identity: `-c user.name=…
    -c user.email=…` when GIT_AUTEUR_* are set, the machine's git configuration otherwise. */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const cfgModule = require('./config');
@@ -24,13 +25,35 @@ function prepareAskpass(dir, gitUser) {
   process.env.KIT_GIT_USER = gitUser;
 }
 
-function gitEnv() {
-  return { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(askpass ? { GIT_ASKPASS: askpass } : {}) };
+/* The agent writes in the clone: it could plant a hook, an fsmonitor, a credential helper or a rewrite of the
+   remote URL in `.git/config`, that our next git command would run or follow. So:
+   — every command runs with hooks, fsmonitor, the `ext::` transport and signing programs turned off;
+   — git gets a whitelisted environment (never JIRA_TOKEN); FORGE_TOKEN and the askpass only reach the network
+     commands (clone, fetch, push), which also reset credential helpers;
+   — before each network command, the clone's own `.git/config` is rewritten to what a fresh clone holds (origin
+     at the configured URL, a few neutral `core.*` keys): an `url.*.insteadOf` or a changed `remote.origin.url`
+     cannot send the token elsewhere. */
+const SAFE = ['-c', `core.hooksPath=${os.devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never',
+  '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false'];
+const NETWORK = new Set(['clone', 'fetch', 'push', 'ls-remote']);
+const ENV_KEEP = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA',
+  'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_SSL_CAINFO', 'SSL_CERT_FILE', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'KIT_GIT_USER'];
+
+function gitEnv(network, source = process.env) {
+  const env = { GIT_TERMINAL_PROMPT: '0' };
+  for (const [k, v] of Object.entries(source)) if (ENV_KEEP.includes(k) || k.startsWith('LC_')) env[k] = v;
+  if (network) {
+    if (source.FORGE_TOKEN) env.FORGE_TOKEN = source.FORGE_TOKEN;
+    if (askpass) env.GIT_ASKPASS = askpass;
+  }
+  return env;
 }
+const argsFor = (args) => [...SAFE, ...(NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '') ? ['-c', 'credential.helper='] : []), ...args];
 
 function run(args, { cwd, allowFail = false } = {}) {
+  const network = NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '');
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('git', argsFor(args), { cwd, env: gitEnv(network), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -41,6 +64,23 @@ function run(args, { cwd, allowFail = false } = {}) {
       else reject(Object.assign(new Error(mask(t('git.failed', { args: args.slice(0, 2).join(' '), detail: (err || out).trim().slice(-500) }))), { code: 'GIT', exitCode: code }));
     });
   });
+}
+
+const CORE_KEEP = ['repositoryformatversion', 'filemode', 'bare', 'logallrefupdates', 'ignorecase', 'precomposeunicode', 'symlinks', 'autocrlf'];
+/* Rewrite `.git/config` to the neutral one of a fresh clone of `url`. Reading it with `--list` runs nothing. */
+async function resetConfig(dir, url) {
+  const file = path.join(dir, '.git', 'config');
+  const listed = (await run(['config', '--file', file, '--list'], { cwd: dir, allowFail: true })).out.split('\n');
+  const core = [];
+  const ext = [];
+  for (const l of listed) {
+    const m = l.match(/^(core|extensions)\.([a-z]+)=(.*)$/i);
+    if (!m || /[\r\n]/.test(m[3])) continue;
+    if (m[1].toLowerCase() === 'core' && CORE_KEEP.includes(m[2].toLowerCase())) core.push(`\t${m[2]} = ${m[3]}`);
+    if (m[1].toLowerCase() === 'extensions' && /^(objectformat|worktreeconfig)$/i.test(m[2])) ext.push(`\t${m[2]} = ${m[3]}`);
+  }
+  const quoted = String(url).replace(/["\\\r\n]/g, '');
+  fs.writeFileSync(file, `[core]\n${core.join('\n')}\n${ext.length ? `[extensions]\n${ext.join('\n')}\n` : ''}[remote "origin"]\n\turl = ${quoted}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
 }
 
 /* A git killed while writing its config leaves `config.lock`: retry a few times (kept from the tested original). */
@@ -59,6 +99,7 @@ const absDir = (repo) => path.join(cfgModule.ROOT, repo.dir);
 async function ensureClone(repo) {
   const dir = absDir(repo);
   if (fs.existsSync(path.join(dir, '.git'))) {
+    await resetConfig(dir, repo.url);
     await run(['fetch', 'origin', '--prune'], { cwd: dir });
     return dir;
   }
@@ -89,8 +130,12 @@ async function commitAll(dir, message) {
 }
 async function head(dir) { return (await run(['rev-parse', 'HEAD'], { cwd: dir })).out.trim(); }
 // Never --force: a branch that moved on the forge is a refusal, said as such.
-async function push(dir, branch) { await run(['push', '-u', 'origin', branch], { cwd: dir }); }
+async function push(dir, branch) {
+  const repo = cfgModule.config.repos.find((r) => path.resolve(absDir(r)) === path.resolve(dir));
+  if (repo) await resetConfig(dir, repo.url);
+  await run(['push', 'origin', `${branch}:refs/heads/${branch}`], { cwd: dir });
+}
 async function diff(dir, base, branch) { return (await run(['diff', `origin/${base}...${branch}`], { cwd: dir })).out; }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, run, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, SAFE, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

@@ -63,7 +63,7 @@ async function review({ perimeter }) {
   const results = [];
   for (const p of withMr) results.push(await reviewOne(step, p)); // eslint-disable-line no-await-in-loop
   const round = step.round == null ? 1 : step.round + 1;
-  const rapport = cap(results.map((r) => (results.length > 1 ? `## ${r.p.projet}\n\n${r.v.report}` : r.v.report)).join('\n\n'), REPORT_MAX);
+  const rapport = mask(cap(results.map((r) => (results.length > 1 ? `## ${r.p.projet}\n\n${r.v.report}` : r.v.report)).join('\n\n'), REPORT_MAX));
   const totals = results.reduce((a, r) => { const c = verdict.counts(r.v.findings); return { bloquants: a.bloquants + c.bloquants, majeurs: a.majeurs + c.majeurs, mineurs: a.mineurs + c.mineurs }; }, { bloquants: 0, majeurs: 0, mineurs: 0 });
   const note = Math.min(...results.map((r) => r.v.note));
   fs.writeFileSync(path.join(etat.runDir(run.id), 'rapports', `${step.key}-${round}.md`), mask(rapport));

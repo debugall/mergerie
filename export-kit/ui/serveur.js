@@ -1,7 +1,9 @@
 'use strict';
 /* THE LOCAL PAGE (`--ui`). Listens on 127.0.0.1, on a free port. Refuses any request whose Host header is not
-   `127.0.0.1:<port>` or `localhost:<port>` (a web page elsewhere cannot reach it through a DNS trick). Every POST
-   needs the token drawn at start, given in the opened URL (`#<token>`) and sent back as the `X-Jeton` header.
+   `127.0.0.1:<port>` or `localhost:<port>` (a web page elsewhere cannot reach it through a DNS trick). Every API
+   call — GET /api/etat too: it shows the run and its log — needs the token drawn at start, given in the opened
+   URL (`#<token>`) and sent back as the `X-Jeton` header, compared in constant time. The page and the graph carry
+   nothing of the run and are served without it.
      GET  /              the page            GET /graphe.svg    the graph
      GET  /api/etat      etat.json, the waiting questions, the last twenty lines of the log
      POST /api/lancer    { entrees }: starts the run
@@ -16,6 +18,12 @@ const journal = require('../lib/journal');
 const { t } = require('../lib/textes');
 
 const DIR = __dirname;
+/* Constant-time comparison of the X-Jeton header with the token. */
+function tokenOk(given, token) {
+  const a = Buffer.from(String(given || ''));
+  const b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 const MAX_BODY = 100000;
 
 function openBrowser(url) {
@@ -47,7 +55,7 @@ function startUi({ form = [] } = {}) {
     const port = server.address().port;
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(String(req.headers.host || ''))) { send(res, 403, { error: 'host' }); return; }
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
-    if (req.method === 'POST' && req.headers['x-jeton'] !== token) { send(res, 403, { error: t('ui.token') }); return; }
+    if (url.pathname.startsWith('/api/') && !tokenOk(req.headers['x-jeton'], token)) { send(res, 403, { error: t('ui.token') }); return; }
     try {
       if (req.method === 'GET' && url.pathname === '/') { send(res, 200, fs.readFileSync(path.join(DIR, 'index.html')), 'text/html; charset=utf-8'); return; }
       if (req.method === 'GET' && url.pathname === '/graphe.svg') { send(res, 200, fs.readFileSync(path.join(DIR, 'graphe.svg')), 'image/svg+xml'); return; }

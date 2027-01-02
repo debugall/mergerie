@@ -203,6 +203,7 @@
       "pl.atoi.variable-sans-valeur": "Sans valeur au moment de démarrer : {variables}",
       // Refus
       "pl.err.introuvable": "Pipeline introuvable.",
+      "pl.err.nom-controle": "Le nom tient sur une ligne : ni retour à la ligne ni caractère de contrôle.",
       "pl.err.type-inconnu": "Type de nœud inconnu : {type}.",
       "pl.err.modele-introuvable": "Modèle de pipeline introuvable.",
       "pl.err.lancement-introuvable": "Lancement introuvable.",
@@ -755,6 +756,7 @@
       "pl.code.refus.operateur": "L'opérateur « {op} » ne s'exporte pas.",
       "pl.code.refus.condition-sortie": "La condition lit « {gauche} », que le livrable ne produit pas.",
       "pl.code.refus.boucle": "Des boucles emmêlées (deux retours sur un même nœud, ou qui se chevauchent) ne s'exportent pas.",
+      "pl.code.refus.nombre": "« {valeur} » n'est pas un nombre utilisable (une borne de boucle est un entier).",
       "pl.code.refus.parallele": "Plusieurs flèches partent de l'issue « {issue} » : les branches parallèles ne s'exportent pas.",
       "pl.code.retire.traverse": "retiré, le graphe passe par son issue « {issue} »",
       "pl.code.retire.inatteignable": "retiré : plus atteignable une fois les autres retirés",
@@ -972,6 +974,7 @@
       "pl.atoi.variable-sans-valeur": "No value at start time: {variables}",
       // Refus
       "pl.err.introuvable": "Pipeline not found.",
+      "pl.err.nom-controle": "The name fits on one line: no line break nor control character.",
       "pl.err.type-inconnu": "Unknown node type: {type}.",
       "pl.err.modele-introuvable": "Pipeline template not found.",
       "pl.err.lancement-introuvable": "Run not found.",
@@ -1524,6 +1527,7 @@
       "pl.code.refus.operateur": "Operator “{op}” cannot be exported.",
       "pl.code.refus.condition-sortie": "The condition reads “{gauche}”, which the deliverable does not produce.",
       "pl.code.refus.boucle": "Tangled loops (two returns to one node, or overlapping loops) cannot be exported.",
+      "pl.code.refus.nombre": "“{valeur}” is not a usable number (a loop bound is a whole number).",
       "pl.code.refus.parallele": "Several arrows leave outcome “{issue}”: parallel branches cannot be exported.",
       "pl.code.retire.traverse": "removed, the graph goes through its outcome “{issue}”",
       "pl.code.retire.inatteignable": "removed: no longer reachable once the others are removed",

@@ -40,6 +40,16 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   `--disallowedTools`, `--permission-mode`) and `copilot` 1.0.129 (`-p`, `--allow-tool`, `--deny-tool`,
   `shell(git push*)` patterns): kept as specified. Only fakes prove them here; a real binary is not exercised.
 
+- **Hardening beyond the spec** (security review): git runs with `core.hooksPath=<null device>`,
+  `core.fsmonitor=false`, `protocol.ext.allow=never`, no signing program, a whitelisted environment; FORGE_TOKEN
+  and the askpass reach only clone/fetch/push (with `credential.helper=` reset), JIRA_TOKEN never; the clone's
+  `.git/config` is rewritten to a neutral one before each network command, and push names `refs/heads/<branch>`
+  without `-u`. Claude gets `Read/Edit/Write(//<root>/.env)` and `(//<root>/etat/**)` denied; copilot has no
+  per-path rule (said in the delivered README). Every outgoing HTTP body is masked in `lib/http.js`, and
+  `rapport` / `resume` are masked when produced. `GET /api/etat` needs the page token (constant-time compare).
+- **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
+
 ## What the tests do not prove
 
-A real agent binary, a real GitLab / GitHub / Jira. Try an export on a test repository before the first delivery.
+A real agent binary, a real GitLab / GitHub / Jira; that claude's path rules actually stop a read (only the
+command line is checked). Try an export on a test repository before the first delivery.

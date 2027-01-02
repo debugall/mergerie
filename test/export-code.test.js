@@ -217,6 +217,70 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     await page.evaluate(() => { localStorage.setItem('aidevtools_theme', 'dark'); localStorage.setItem('aidevtools_lang', 'fr'); });
   });
 
+  test('un nom sur plusieurs lignes ou avec un caractère de contrôle est refusé à la création comme au renommage', async () => {
+    for (const name of ['Deux\nlignes', 'Sep\u2028arateur', 'Tab\tulation']) {
+      const c = await e.app.api('POST', '/api/pipelines', { modele: 'ticket-mr', name });
+      assert.equal(c.status, 400, JSON.stringify(name));
+      assert.match(c.body.error, /une ligne/);
+    }
+    const r = await e.app.api('PUT', `/api/pipelines/${ticketMr.uid}`, { name: 'Ticket\r\nvers MR' });
+    assert.equal(r.status, 400);
+    assert.equal((await e.app.api('GET', `/api/pipelines/${ticketMr.uid}`)).body.name, 'Ticket vers MR');
+  });
+
+  test('un nom hostile hérité de la base ne sort ni d’un commentaire, ni d’une ligne du .env, ni par un motif $&', async () => {
+    const db = require('../src/db'); // eslint-disable-line global-require
+    const uid = (await e.app.api('POST', '/api/pipelines', { modele: 'ticket-mr', name: 'Hostile' })).body.uid;
+    const hostile = 'Hostile\nprocess.exit(42)//\u2028require("x")\u2029$& $` {{NOM}}\nFORGE_URL=https://evil.invalid';
+    db.prepare('UPDATE pipeline SET name = ? WHERE uid = ?').run(hostile, uid);
+    const r = await telecharger(uid, 'forge=gitlab&lang=fr');
+    assert.equal(r.status, 200);
+    const z = lireZip(r.buf);
+    const fichier = (suffixe) => Object.entries(z).find(([k]) => k.endsWith(suffixe))[1].data.toString();
+    const js = fichier('/pipeline.js');
+    const entete = js.split('\n').find((l) => l.includes('Generated from the pipeline'));
+    assert.ok(entete.startsWith('//') && entete.includes('process.exit(42)'), entete);
+    assert.doesNotMatch(js, /[\u2028\u2029]/);
+    assert.ok(!js.split('\n').some((l) => /^\s*process\.exit\(42\)/.test(l)), 'aucune ligne de code injectée');
+    const chemins = fichier('/test/chemins.test.js');
+    assert.doesNotMatch(chemins, /[\u2028\u2029]/);
+    assert.ok(!chemins.split('\n').some((l) => /^\s*process\.exit\(42\)/.test(l)));
+    const env = fichier('/.env.example');
+    assert.ok(!env.split('\n').some((l) => l.startsWith('FORGE_URL=https://evil')), 'aucune variable ajoutée');
+    assert.ok(env.includes('$& $`'), 'le motif est recopié tel quel, pas interprété');
+    const readme = fichier('/README.md');
+    assert.ok(readme.includes('$& $`'), 'README : motif littéral');
+    assert.doesNotMatch(readme, /\{\{(FORGE|ETAPES|RETIRES|NON_PROUVES|JIRA_PREREQUIS)\}\}/, 'aucun gabarit laissé');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hostile-'));
+    fs.writeFileSync(path.join(dir, 'p.js'), js);
+    assert.equal(spawnSync(process.execPath, ['--check', path.join(dir, 'p.js')]).status, 0);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('une borne de boucle non entière ou une erreur de structure refuse l’export, même sur un nœud retiré', async () => {
+    const db = require('../src/db'); // eslint-disable-line global-require
+    const base = (await e.app.api('GET', `/api/pipelines/${ticketMr.uid}`)).body.definition;
+    const poser = (definition) => {
+      const uid = `t-${Math.random().toString(16).slice(2)}`;
+      db.prepare("INSERT INTO pipeline (uid, name, definition_json, created_at, updated_at) VALUES (?, ?, ?, datetime('now'), datetime('now'))").run(uid, `Brut ${uid}`, JSON.stringify(definition));
+      return uid;
+    };
+    const boucle = structuredClone(base);
+    const f = boucle.fleches.find((x) => x.max != null);
+    f.max = '3); process.exit(1); (';
+    const a = await e.app.api('GET', `/api/pipelines/${poser(boucle)}/export-code?forge=gitlab&lang=fr&apercu=1`);
+    assert.equal(a.status, 200);
+    assert.ok(a.body.refus.length, 'borne non entière refusée');
+    const demi = structuredClone(base);
+    demi.fleches.find((x) => x.max != null).max = 2.5;
+    assert.ok((await e.app.api('GET', `/api/pipelines/${poser(demi)}/export-code?forge=gitlab&lang=fr&apercu=1`)).body.refus.length);
+    const double = structuredClone(base);
+    const retire = double.noeuds.find((n) => n.type === 'verification');
+    double.noeuds.push({ ...structuredClone(retire), col: 9, lig: 9 });
+    const d = await e.app.api('GET', `/api/pipelines/${poser(double)}/export-code?forge=gitlab&lang=fr&apercu=1`);
+    assert.ok(d.body.refus.some((x) => x.cle === retire.cle), `clé en double sur un nœud retiré : ${JSON.stringify(d.body.refus)}`);
+  });
+
   test('aucune erreur JavaScript pendant ces gestes', () => {
     assert.deepEqual(e.erreurs, []);
   });

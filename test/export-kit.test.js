@@ -99,6 +99,10 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     assert.equal(r.code, 0, r.out.slice(-3000));
     assert.equal(r.skipped, 0, 'aucun test sauté');
     assert.ok(r.pass >= PATHS.length + 10, `chaque chemin a tourné (${r.pass} réussis pour ${PATHS.length} chemins)`);
+    // Les garde-fous de sécurité ont bien tourné, pas seulement compté : l'agent qui fuit, git sans hooks, la page.
+    for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'git: a hook planted in the clone never runs', 'page: the state needs the token']) {
+      assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);
+    }
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dossier, 'test', 'non-prouve.json'), 'utf8')), [], 'rien de non prouvé');
   });
   const rapide = (cas, forge, langue) => test(`${cas}, ${forge}/${langue} : la couverture et les tests unitaires du livrable passent`, { timeout: 5 * 60 * 1000 }, async () => {

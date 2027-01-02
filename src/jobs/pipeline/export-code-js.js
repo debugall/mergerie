@@ -23,6 +23,17 @@ const OPS_NOMBRE = ['=', '!=', '<', '<=', '>', '>='];
 const OPS_TEXTE = ['contient', 'ne_contient_pas', 'est_vide', 'pas_vide'];
 const VARIABLE = /\{\{\s*([A-Za-z0-9_-]+)((?:\.[A-Za-z0-9_-]+)+)\s*\}\}/g;
 
+/* Un texte de l'utilisateur posé sur UNE ligne d'un fichier généré (commentaire, `.env`, titre) : les caractères de
+   contrôle et les fins de ligne JavaScript (U+2028, U+2029) deviennent des espaces — un nom de pipeline ne
+   sort jamais d'un commentaire `//` ni n'ajoute une variable au `.env`. */
+const uneLigne = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+/* Un nombre écrit dans le code généré : vérifié ici, jamais recopié tel quel (une valeur du document n'est pas
+   forcément un nombre). `entier` : une borne de boucle. */
+function nombreSur(v, { entier = false } = {}) {
+  const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.'));
+  if (entier ? !Number.isInteger(n) : !Number.isFinite(n)) throw new Error(`export: not a ${entier ? 'whole ' : ''}number: ${uneLigne(v).slice(0, 40)}`);
+  return String(n);
+}
 const ident = (k) => /^[A-Za-z_$][\w$]*$/.test(k);
 const acces = (obj, k, opt = false) => (ident(k) ? `${obj}${opt ? '?.' : '.'}${k}` : `${obj}${opt ? '?.' : ''}[${JSON.stringify(k)}]`);
 const chaine = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
@@ -43,9 +54,9 @@ function constantesDe(graphe) {
   for (const n of graphe.noeuds.filter((x) => x.type === 'condition')) {
     const r = (n.params || {}).regle || {};
     const lignes = (Array.isArray(r.un) && r.un.length ? r.un : r.tous) || [];
-    lignes.forEach((l, i) => { if (OPS_NOMBRE.includes(l.op)) out.push({ nom: nom(`${nomCle(n.cle)}_SEUIL`), valeur: Number(String(l.droite).replace(',', '.')), cle: n.cle, ligne: i }); });
+    lignes.forEach((l, i) => { if (OPS_NOMBRE.includes(l.op)) out.push({ nom: nom(`${nomCle(n.cle)}_SEUIL`), valeur: Number(String(l.droite).replace(',', '.')), entier: false, cle: n.cle, ligne: i }); });
   }
-  for (const f of graphe.fleches.filter((x) => x.max != null)) out.push({ nom: nom(`${nomCle(f.de)}_TOURS_MAX`), valeur: f.max, fleche: f.id, cle: f.de });
+  for (const f of graphe.fleches.filter((x) => x.max != null)) out.push({ nom: nom(`${nomCle(f.de)}_TOURS_MAX`), valeur: f.max, entier: true, fleche: f.id, cle: f.de });
   return out;
 }
 constantesDe.nomCle = nomCle;
@@ -200,6 +211,9 @@ function verifier(g, definition) {
     }
   }
   erreurs.push(...analyser(graphe).erreurs);
+  for (const c of constantesDe(graphe)) {
+    try { nombreSur(c.valeur, { entier: c.entier }); } catch { erreurs.push({ cle: c.cle, raison: t('pl.code.refus.nombre', { valeur: uneLigne(c.valeur).slice(0, 40) }) }); }
+  }
   return erreurs;
 }
 
@@ -364,14 +378,14 @@ function genererPipelineJs(graphe) {
 
   const tete = [
     "'use strict';",
-    `// Generated from the pipeline ${JSON.stringify(graphe.nom)}. Edit freely: this file is yours.`,
+    `// Generated from the pipeline ${JSON.stringify(uneLigne(graphe.nom))}. Edit freely: this file is yours.`,
     `const { ${['start', 'step', usages.has('decide') ? 'decide' : null, 'finish', 'fail'].filter(Boolean).join(', ')} } = ${requis('lib/deroule')};`,
     ...(usages.has('untrusted') ? [`const { untrusted } = ${requis('lib/donnees')};`] : []),
     ...((usages.has('config') || constantes.length) ? [`const { ${[usages.has('config') ? 'config' : null, constantes.length ? 'number' : null].filter(Boolean).join(', ')} } = ${requis('lib/config')};`] : []),
     ...(usages.has('cond') ? [`const cond = ${requis('lib/conditions')};`] : []),
     ...Object.keys(MODULES).filter((m) => modules.has(m)).map((m) => `const ${m} = ${MODULES[m]};`),
   ];
-  const cst = constantes.length ? ['', '// Tunable values, taken from the graph. Override them in .env.', ...constantes.map((c) => `const ${c.nom} = number(${chaine(c.nom)}, ${c.valeur});`)] : [];
+  const cst = constantes.length ? ['', '// Tunable values, taken from the graph. Override them in .env.', ...constantes.map((c) => `const ${c.nom} = number(${chaine(c.nom)}, ${nombreSur(c.valeur, { entier: c.entier })});`)] : [];
   const lignes = [
     ...tete,
     ...cst,
@@ -394,4 +408,4 @@ function genererPipelineJs(graphe) {
 
 const traduireGabarit = { expressionDe, texteJs, verifier };
 
-module.exports = { genererPipelineJs, traduireGabarit, constantesDe, analyser, SORTIES_KIT, CAS_SORTIES, COMMUNES, nomCle, camel };
+module.exports = { genererPipelineJs, traduireGabarit, constantesDe, analyser, SORTIES_KIT, CAS_SORTIES, COMMUNES, nomCle, camel, uneLigne, nombreSur };

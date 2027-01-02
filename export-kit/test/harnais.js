@@ -85,7 +85,7 @@ async function uiOf(run) {
   const m = await until(() => run.out.match(/http:\/\/127\.0\.0\.1:(\d+)\/#([0-9a-f]+)/), 'the address of the page');
   const base = `http://127.0.0.1:${m[1]}`;
   const post = (p, body, token = m[2]) => fetch(`${base}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Jeton': token } : {}) }, body: JSON.stringify(body) });
-  const state = async () => (await fetch(`${base}/api/etat`)).json();
+  const state = async () => (await fetch(`${base}/api/etat`, { headers: { 'X-Jeton': m[2] } })).json();
   return { base, token: m[2], post, state };
 }
 
@@ -105,6 +105,7 @@ async function runPath(p, { statutFin = '' } = {}) {
   const wrapper = path.join(root, 'agent.sh');
   fs.writeFileSync(wrapper, `#!/bin/sh\nFAUX_AGENT_DIR='${agentDir}' FAUX_AGENT_SCENARIO='${scenario}' exec '${process.execPath}' '${path.join(dir, 'test', 'faux-agent.js')}' "$@"\n`, { mode: 0o755 });
   const traceFile = path.join(root, 'trace.txt');
+  fs.writeFileSync(path.join(agentDir, 'fuite.txt'), `${FORGE_TOKEN} ${JIRA_TOKEN}`); // what a leaking agent echoes
   const base = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, '.gitconfig'), PIPELINE_TRACE: traceFile };
   if (process.env.SYSTEMROOT) base.SYSTEMROOT = process.env.SYSTEMROOT;
   const env = {
@@ -166,6 +167,8 @@ async function runPath(p, { statutFin = '' } = {}) {
       assert.match(page, /<html/i);
       const refused = await ui.post('/api/lancer', { entrees: { ticket: KEY } }, null);
       assert.equal(refused.status, 403, 'a POST without the token is refused');
+      assert.equal((await ui.post('/api/lancer', { entrees: { ticket: KEY } }, `${ui.token.slice(0, -1)}0`)).status, 403, 'a wrong token is refused');
+      assert.equal((await fetch(`${ui.base}/api/etat`)).status, 403, 'reading the state needs the token too');
       if (pilote === 'ui') {
         assert.equal((await ui.post('/api/lancer', { entrees: { ticket: KEY } })).status, 200);
       } else {
@@ -218,6 +221,8 @@ async function runPath(p, { statutFin = '' } = {}) {
       assert.ok(!out.includes(tok), 'no token in the output');
       for (const [f, text] of allText(dir)) assert.ok(!text.includes(tok), `no token in ${path.relative(dir, f)}`);
       assert.ok(!jira.state.webhooks.some((w) => String(w).includes(tok)), 'no token in the notifications');
+      for (const m of forge.state.mrs) assert.ok(![m.title, m.description, ...m.notes.map((x) => x.body)].some((x) => String(x).includes(tok)), 'no token sent to the forge');
+      assert.ok(!jira.state.comments.some((c) => JSON.stringify(c).includes(tok)), 'no token sent to Jira');
       for (const c of cs) assert.ok(!c.prompt.includes(tok) && !JSON.stringify(c.env).includes(tok), 'no token given to the agent');
     }
   } finally {

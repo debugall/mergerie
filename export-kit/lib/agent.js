@@ -25,9 +25,22 @@ const COPILOT_READ = ['--deny-tool', 'write', '--deny-tool', 'shell(*)'];
 const COPILOT_WRITE = ['--allow-tool', 'write', '--allow-tool', 'shell(*)', '--deny-tool', 'shell(git push*)', '--deny-tool', 'shell(git remote*)',
   '--deny-tool', 'shell(git config*)', '--deny-tool', 'shell(curl*)', '--deny-tool', 'shell(wget*)'];
 
-function buildArgs({ agent, flavor, prompt, extra = [] }) {
-  const table = agent === 'copilot' ? { read: COPILOT_READ, write: COPILOT_WRITE } : { read: CLAUDE_READ, write: CLAUDE_WRITE };
-  return ['-p', prompt, ...(flavor === 'read' ? table.read : table.write), ...extra];
+/* The program's own secrets and state — `.env`, `etat/` — are denied to claude by path (`//` = an absolute path
+   in its permission rules), in both flavors. Copilot CLI has no per-path read rule: there, the agent can read what
+   its user can read, unless AGENT_ARGS or an OS sandbox narrows it (README). */
+function protectedPaths(root = cfgModule.ROOT) {
+  const r = `/${path.resolve(root).replace(/\\/g, '/').replace(/^\/+/, '')}`;
+  return [`${r}/.env`, `${r}/etat/**`];
+}
+// One argument per rule (the option takes several values): a folder name with a space stays one rule.
+const claudeDeny = (root) => protectedPaths(root).flatMap((p) => [`Read(/${p})`, `Edit(/${p})`, `Write(/${p})`]);
+
+function buildArgs({ agent, flavor, prompt, extra = [], root = cfgModule.ROOT }) {
+  if (agent === 'copilot') return ['-p', prompt, ...(flavor === 'read' ? COPILOT_READ : COPILOT_WRITE), ...extra];
+  const base = flavor === 'read' ? CLAUDE_READ : CLAUDE_WRITE;
+  const i = base.indexOf('--disallowedTools');
+  const table = [...base.slice(0, i + 2), ...claudeDeny(root), ...base.slice(i + 2)];
+  return ['-p', prompt, ...table, ...extra];
 }
 
 function agentEnv(agent, source = process.env) {
@@ -102,4 +115,4 @@ function version() {
   });
 }
 
-module.exports = { runAgent, buildArgs, agentEnv, version, stopCurrent, PROMPT_MAX_ARG };
+module.exports = { runAgent, buildArgs, agentEnv, version, stopCurrent, protectedPaths, PROMPT_MAX_ARG };

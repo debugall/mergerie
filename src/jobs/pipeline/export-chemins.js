@@ -11,7 +11,7 @@
    4. les transverses : reprise après arrêt, verrou, claude et copilot, questions, --ui, contrôles du .env…
    Une issue qu'aucune doublure ne sait provoquer n'empêche rien : elle part dans `nonProuves` (README,
    `test/non-prouve.json`, aperçu). Même graphe → mêmes tests, dans le même ordre. */
-const { analyser, SORTIES_KIT, COMMUNES } = require('./export-code-js');
+const { analyser, SORTIES_KIT, COMMUNES, uneLigne } = require('./export-code-js');
 
 const NOTE = [9, 5, 10, 8, 7, 6, 4, 3, 2, 1, 0, 8.5, 7.5, 6.5, 5.5, 4.5, 3.5, 2.5, 1.5, 0.5, 9.5];
 const COMPTE = [0, 1, 2, 3, 5, 10, 4, 6, 7, 8, 9, 20];
@@ -447,6 +447,10 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
       const s = simuler({ choix: (i) => h.decisions[i], variante: { statutVide: true } });
       test('empty JIRA_STATUT_FIN: step skipped', s, { env: { JIRA_STATUT_FIN: '' }, extra: ['journal=statut-saute'] });
     }
+    // Un agent qui recopie les jetons dans sa sortie : masqués dans les fichiers, les commentaires, Jira, le webhook.
+    test('leaking agent: the tokens it echoes are masked everywhere', h, {
+      agent: { code: modes(h, 'code').map((m) => `fuite+${m}`), review: modes(h, 'review').map((m) => `fuite+${m}`) },
+    });
     test('webhook down: logged, same exit code', h, { jira: 'webhook-500', extra: ['journal=webhook'] });
   }
 
@@ -481,7 +485,7 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
 function fichierChemins(chemins, graphe) {
   const donnees = JSON.stringify(chemins.tests, null, 2);
   return `'use strict';
-// Generated at export from the graph of ${JSON.stringify(graphe.nom)}: one test per path. See README.md, "The tests".
+// Generated at export from the graph of ${JSON.stringify(uneLigne(graphe.nom))}: one test per path. See README.md, "The tests".
 // Each test plays the real program against the fakes of this folder and checks the outcome of every step.
 const PATHS = ${donnees};
 const STATUT_FIN = ${JSON.stringify(chemins.statutFin)};

@@ -79,6 +79,8 @@ function exigerNom(nom, saufUid = null) {
   const n = String(nom || '').trim();
   if (!n) throw refus(t('pl.val.nom-vide'));
   if (n.length > 120) throw refus(t('pl.err.nom-trop-long'));
+  // Un nom tient sur une ligne : il est recopié dans des titres, des journaux, et le code d'un export.
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(n)) throw refus(t('pl.err.nom-controle'));
   if (!nomLibre(n, saufUid)) throw refus(t('pl.err.nom-pris', { nom: n }));
   return n;
 }

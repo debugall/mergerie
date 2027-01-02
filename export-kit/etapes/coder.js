@@ -130,7 +130,7 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
     perimetre.push(entry);
     step.node.sorties = { perimetre }; // partial progress, visible on the page
   }
-  return { issue: 'fait', outputs: { perimetre, resume: cap(summary, SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+  return { issue: 'fait', outputs: { perimetre, resume: mask(cap(summary, SUMMARY_MAX)) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
 }
 
 async function followUp({ perimeter, prompt }) {
@@ -155,7 +155,7 @@ async function followUp({ perimeter, prompt }) {
     perimetre.push(entry);
   }
   if (!perimetre.length) throw new Error(t('code.no-perimeter'));
-  return { issue: 'fait', outputs: { perimetre, resume: cap(summary, SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+  return { issue: 'fait', outputs: { perimetre, resume: mask(cap(summary, SUMMARY_MAX)) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
 }
 
 module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf };

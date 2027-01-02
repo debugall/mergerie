@@ -1,5 +1,6 @@
 'use strict';
-/* Calls to the forge and to Jira (Node's own fetch). An error quotes the body of the answer (300 characters at
+/* Calls to the forge and to Jira (Node's own fetch). The serialized body is masked (FORGE_TOKEN, JIRA_TOKEN →
+   ***) before it is sent. An error quotes the body of the answer (300 characters at
    most, masked); 401/403 get a dedicated message naming the variables to fix. */
 const { mask } = require('./journal');
 const { t } = require('./textes');
@@ -10,7 +11,8 @@ async function request(url, { method = 'GET', headers = {}, body, service, authV
     res = await fetch(url, {
       method,
       headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Every body that leaves — a comment, a title, a Jira text — is masked here, in one place.
+      body: body !== undefined ? mask(JSON.stringify(body)) : undefined,
     });
   } catch (e) {
     throw Object.assign(new Error(mask(t('http.unreachable', { service, url: url.split('?')[0], detail: e.cause ? e.cause.message || e.cause.code : e.message }))), { code: 'NETWORK' });

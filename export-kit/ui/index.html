@@ -100,7 +100,7 @@ function mergeRequests(run) {
 }
 async function refresh() {
   try {
-    const r = await fetch('/api/etat');
+    const r = await fetch('/api/etat', { headers: { 'X-Jeton': token } });
     const d = await r.json();
     texts = d.textes || {};
     for (const n of document.querySelectorAll('[data-t]')) n.textContent = tr(n.dataset.t, n.textContent);

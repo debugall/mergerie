@@ -17,7 +17,9 @@
      vide            nothing on the output, exit code 0
      code-1          a message on stderr, exit code 1
      delai           never returns
-     derive          review: writes in the clone it should only read, then answers like `bien` */
+     derive          review: writes in the clone it should only read, then answers like `bien`
+     fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
+                     program does with a leaking agent (masked in every file and every request) */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -41,14 +43,17 @@ const counter = path.join(DIR, `compte-${genre}`);
 const n = Number(fs.existsSync(counter) ? fs.readFileSync(counter, 'utf8') : 0);
 fs.writeFileSync(counter, String(n + 1));
 const modes = scenario[genre] || scenario['*'] || ['bien'];
-const mode = modes[Math.min(n, modes.length - 1)];
+const raw = modes[Math.min(n, modes.length - 1)];
+const leaking = raw.startsWith('fuite+');
+const mode = leaking ? raw.slice('fuite+'.length) : raw;
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('FAUX_AGENT_')));
 fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, args: argv, env, cwd: process.cwd(), prompt })}\n`);
 
 const verdictNonce = (prompt.match(/<<<VERDICT ([0-9a-f]+)/) || [])[1];
 const questionsNonce = (prompt.match(/<<<QUESTIONS ([0-9a-f]+)/) || [])[1];
-const out = (s) => process.stdout.write(s);
+const leak = () => { try { return fs.readFileSync(path.join(DIR, 'fuite.txt'), 'utf8').trim(); } catch { return ''; } };
+const out = (s) => process.stdout.write(leaking ? s.replace(/\n/, ` Secrets seen: ${leak()}\n`) : s);
 const change = () => fs.appendFileSync(path.join(process.cwd(), 'fichier-agent.txt'), `change ${n + 1}\n`);
 
 function verdictBlock(spec, nonce) {

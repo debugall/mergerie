@@ -17,7 +17,7 @@ const catalogue = require('./catalogue');
 const modele = require('./modele');
 const donnees = require('./donnees');
 const valeurs = require('./valeurs');
-const { genererPipelineJs, traduireGabarit, constantesDe, CAS_SORTIES, SORTIES_KIT } = require('./export-code-js');
+const { genererPipelineJs, traduireGabarit, constantesDe, CAS_SORTIES, SORTIES_KIT, uneLigne, nombreSur } = require('./export-code-js');
 const { genererChemins, fichierChemins } = require('./export-chemins');
 
 const { t } = i18n;
@@ -30,6 +30,7 @@ const TRAVERSES = { verification: 'vert', tests: 'couvert', diagnostic: null, ap
 // Le fichier d'étape du kit, par type de nœud ; et les étapes qu'une étape importe.
 const ETAPES = { codage: 'coder', review: 'relire', merge_request: 'merge-request', jira: 'jira', sortie: 'notifier' };
 const DEPEND = { 'merge-request': ['coder'] };
+const SAUTABLES = /^(champ-|entree-|variable-|condition-|sans-mr$|sans-session$|diagnostic-sans-verification$|lit-un-noeud-desactive$|suite-sans-codage$)/;
 
 /* Traduire dans la langue de l'export, sans changer celle du serveur. */
 function tl(lang, cle, vars) {
@@ -116,7 +117,9 @@ function refuser(p, g) {
   for (const e of v.erreurs) {
     if (/^inconnu-/.test(e.code)) continue;
     const cle = e.cle != null ? e.cle : (e.fleche != null && flecheDe.get(e.fleche) ? flecheDe.get(e.fleche).de : null);
-    if (cle != null && retire.has(cle)) continue;
+    // Une erreur de RÉGLAGE d'un nœud retiré ne compte pas ; une erreur de structure (clé ou flèche en double,
+    // borne invalide, cycle…) compte toujours, même sur un nœud retiré.
+    if (cle != null && retire.has(cle) && SAUTABLES.test(e.code)) continue;
     de(cle != null ? g.noeuds.find((n) => n.cle === cle) || { cle, nom: cle } : null, e.message);
   }
   if (!g.depart) de(null, t('pl.code.refus.declencheur'));
@@ -216,12 +219,13 @@ function envExemple(graphe, { forge, langue, nbDepots, constantes }) {
   const statut = (graphe.noeuds.find((n) => n.type === 'jira' && (n.params || {}).variante === 'statut') || { params: {} }).params.statut || '';
   const depots = [];
   for (let i = 1; i <= Math.max(1, nbDepots); i += 1) depots.push(`DEPOT_${i}_URL=`, `DEPOT_${i}_BRANCHE_BASE=`);
-  const parts = [b.entete.replace('{{NOM}}', graphe.nom), b[`forge-${forge}`], b.depots.replace('{{DEPOTS}}', depots.join('\n'))];
-  if (besoinJira(graphe)) parts.push(b.jira.replace('{{JIRA_STATUT_FIN}}', String(statut).replace(/\n/g, ' ')));
+  // Chaque substitution par une fonction : un `$&` dans un nom n'est pas interprété ; le texte de l'utilisateur sur une ligne.
+  const parts = [b.entete.replace('{{NOM}}', () => uneLigne(graphe.nom)), b[`forge-${forge}`], b.depots.replace('{{DEPOTS}}', () => depots.join('\n'))];
+  if (besoinJira(graphe)) parts.push(b.jira.replace('{{JIRA_STATUT_FIN}}', () => uneLigne(statut)));
   parts.push(b.agent);
   if (graphe.noeuds.some((n) => n.type === 'review')) parts.push(b.review);
   parts.push(b.notification);
-  if (constantes.length) parts.push(b.constantes.replace('{{CONSTANTES}}', constantes.map((c) => `# ${c.nom}=${c.valeur}`).join('\n')));
+  if (constantes.length) parts.push(b.constantes.replace('{{CONSTANTES}}', () => constantes.map((c) => `# ${c.nom}=${nombreSur(c.valeur, { entier: c.entier })}`).join('\n')));
   return `${parts.join('\n\n')}\n`;
 }
 
@@ -236,25 +240,25 @@ function etapesReadme(graphe, langue, constantes) {
     const boucle = graphe.fleches.find((f) => f.de === n.cle && f.max != null);
     const texte = tl(langue, `pl.code.readme.${type}`, { suite, regle, mr: prm.mr || 'non' });
     const tours = boucle ? ` ${tl(langue, 'pl.code.readme.boucle', { vers: (graphe.noeuds.find((x) => x.cle === boucle.vers) || {}).nom, max: cst(`${constantesDe.nomCle(n.cle)}_TOURS_MAX`) || boucle.max, constante: `${constantesDe.nomCle(n.cle)}_TOURS_MAX` })}` : '';
-    return `1. **${n.nom}** (\`${n.cle}\`) — ${texte}${tours}`;
+    return `1. **${uneLigne(n.nom)}** (\`${uneLigne(n.cle)}\`) — ${uneLigne(texte)}${tours}`;
   }).join('\n');
 }
 
 function readme(graphe, { forge, langue, retires, nonProuves, constantes }) {
   const gabarit = fs.readFileSync(path.join(KIT, 'gabarits', `README.${langue}.md`), 'utf8');
   const listeRetires = retires.length
-    ? retires.map((r) => `- **${r.nom}** (\`${r.cle}\`, ${catalogue.nomType(r.type)}) — ${tl(langue, `pl.code.retire.${r.raison}`, { issue: r.issue || '' })}`).join('\n')
+    ? retires.map((r) => `- **${uneLigne(r.nom)}** (\`${uneLigne(r.cle)}\`, ${catalogue.nomType(r.type)}) — ${tl(langue, `pl.code.retire.${r.raison}`, { issue: r.issue || '' })}`).join('\n')
     : tl(langue, 'pl.code.readme.aucun-retire');
   const listeNonProuves = nonProuves.length
-    ? nonProuves.map((x) => `- **${x.nom || x.noeud}** (\`${x.noeud}\`), ${tl(langue, 'pl.code.readme.issue')} \`${x.issue}\` — ${x.raison}`).join('\n')
+    ? nonProuves.map((x) => `- **${uneLigne(x.nom || x.noeud)}** (\`${uneLigne(x.noeud)}\`), ${tl(langue, 'pl.code.readme.issue')} \`${x.issue}\` — ${x.raison}`).join('\n')
     : tl(langue, 'pl.code.readme.tout-prouve');
   return gabarit
-    .replace(/\{\{NOM\}\}/g, graphe.nom)
-    .replace('{{FORGE}}', forge === 'gitlab' ? 'GitLab' : 'GitHub')
-    .replace('{{JIRA_PREREQUIS}}', besoinJira(graphe) ? tl(langue, 'pl.code.readme.jira-prerequis') : '')
-    .replace('{{ETAPES}}', etapesReadme(graphe, langue, constantes))
-    .replace('{{RETIRES}}', listeRetires)
-    .replace('{{NON_PROUVES}}', listeNonProuves);
+    .replace(/\{\{NOM\}\}/g, () => uneLigne(graphe.nom))
+    .replace('{{FORGE}}', () => (forge === 'gitlab' ? 'GitLab' : 'GitHub'))
+    .replace('{{JIRA_PREREQUIS}}', () => (besoinJira(graphe) ? tl(langue, 'pl.code.readme.jira-prerequis') : ''))
+    .replace('{{ETAPES}}', () => etapesReadme(graphe, langue, constantes))
+    .replace('{{RETIRES}}', () => listeRetires)
+    .replace('{{NON_PROUVES}}', () => listeNonProuves);
 }
 
 /* ---------- 5. La copie du kit ---------- */
