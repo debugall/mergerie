@@ -48,7 +48,7 @@ function saveOutput(step, repo, pass, text) {
 }
 
 /* One agent pass in a clone, with the question rounds when allowed (two at most). */
-async function agentPasses({ step, repo, dir, basePrompt, allowQuestions }) {
+async function agentPasses({ step, repo, dir, basePrompt, allowQuestions, start }) {
   const node = step.node;
   let extra = '';
   let pass = 0;
@@ -71,8 +71,8 @@ async function agentPasses({ step, repo, dir, basePrompt, allowQuestions }) {
       if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
       if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim()).slice(-300) }));
     } catch (e) {
-      // A failed pass leaves nothing behind in the clone (a nested repository included: `clean -ffd`).
-      await git.discardChanges(dir).catch(() => {});
+      // A failed pass leaves nothing behind: back to the head before the passes, commits of the agent included.
+      await git.resetTo(dir, start).catch((x) => log(t('code.cleanup-failed', { detail: mask(x.message) })));
       throw e;
     }
     const qs = allowQuestions ? questionsLib.parse(res.output, n) : null;
@@ -122,12 +122,13 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
     // Already pushed by an earlier run of the same ticket: carry on from it rather than rewrite it.
     const remote = (await git.run(['rev-parse', '--verify', '-q', `origin/${branch}`], { cwd: dir, allowFail: true })).code === 0; // eslint-disable-line no-await-in-loop
     await git.checkoutNew(dir, branch, remote ? branch : base); // eslint-disable-line no-await-in-loop
-    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions }); // eslint-disable-line no-await-in-loop
+    const start = await git.head(dir); // eslint-disable-line no-await-in-loop
+    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions, start }); // eslint-disable-line no-await-in-loop
     summary = summary || output.trim();
     const message = mask(commitMessage || titleOf(ticket, branch)).split('\n')[0].slice(0, 72);
-    const sha = await git.commitAll(dir, message); // eslint-disable-line no-await-in-loop
+    const sha = await git.commitAll(dir, message, start); // eslint-disable-line no-await-in-loop
     if (!sha) throw new Error(t('code.nothing'));
-    if (mustPush) { await git.push(dir, branch); log(t('code.pushed', { branch })); } // eslint-disable-line no-await-in-loop
+    if (mustPush) { await git.push(dir, branch, base); log(t('code.pushed', { branch })); } // eslint-disable-line no-await-in-loop
     const entry = { depot: repo.name, projet, dossier: repo.dir, base, head: branch, head_sha: sha };
     if (mr === 'brouillon' || mr === 'ouverte') {
       const m = await openMr({ entry, ticket, summary: output, draft: mr === 'brouillon' }); // eslint-disable-line no-await-in-loop
@@ -151,11 +152,16 @@ async function followUp({ perimeter, prompt }) {
     const dir = git.absDir(repo);
     if (!(await git.isClean(dir))) await git.discardChanges(dir); // eslint-disable-line no-await-in-loop
     await git.checkout(dir, p.head); // eslint-disable-line no-await-in-loop
-    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions: false }); // eslint-disable-line no-await-in-loop
+    // From the last head this run pushed (run.depots, updated at each pass; the perimeter may be older), never from
+    // whatever the branch holds locally.
+    const known = ((current().run.depots || []).find((d) => d.nom === p.depot) || {}).commit || p.head_sha;
+    if (known) await git.resetTo(dir, known); // eslint-disable-line no-await-in-loop
+    const start = await git.head(dir); // eslint-disable-line no-await-in-loop
+    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions: false, start }); // eslint-disable-line no-await-in-loop
     summary = summary || output.trim();
-    const sha = await git.commitAll(dir, t('code.followup-commit', { key: step.key }).slice(0, 72)); // eslint-disable-line no-await-in-loop
+    const sha = await git.commitAll(dir, t('code.followup-commit', { key: step.key }).slice(0, 72), start); // eslint-disable-line no-await-in-loop
     if (!sha) throw new Error(t('code.nothing'));
-    await git.push(dir, p.head); // eslint-disable-line no-await-in-loop
+    await git.push(dir, p.head, p.base); // eslint-disable-line no-await-in-loop
     log(t('code.pushed', { branch: p.head }));
     const entry = { ...p, head_sha: sha };
     recordRepo(entry);

@@ -269,13 +269,12 @@ test('git: a nested repository left by the agent is refused and named', () => wi
   assert.throws(() => git.refuseNested(repo), /vendor\/imbrique\/\.git/);
 }));
 
-test('git: a gitlink is refused whatever its name, and the clone is left clean', () => withRepo(async ({ repo, env }) => {
+test('git: a nested repository staged as a gitlink is refused, and the clone is left clean', () => withRepo(async ({ repo, env }) => {
   const sub = path.join(repo, 'vendor', 'x');
   execFileSync('git', ['init', '-q', sub], { env });
   fs.writeFileSync(path.join(sub, 'f.txt'), 'f\n');
   execFileSync('git', ['-C', sub, 'add', '-A'], { env });
   execFileSync('git', ['-C', sub, 'commit', '-q', '-m', 'sub'], { env });
-  fs.renameSync(path.join(sub, '.git'), path.join(sub, '.GIT'));
   await assert.rejects(git.commitAll(repo, 'with a gitlink'), /vendor\/x/);
   assert.ok(!fs.existsSync(sub), 'discarded: the nested repository is gone (clean -ffd)');
   assert.equal(await git.isClean(repo), true);
@@ -295,27 +294,65 @@ test('git: the review diff shows a gitlink change and the range holding one is r
   await assert.rejects(git.diff(repo, 'main', 'travail'), /vendored/);
 }));
 
-test('agent: nothing the agent started survives its pass', { skip: process.platform === 'win32' }, async () => {
+/* A fake agent binary that leaves a background child running. `inherit`: the child keeps the agent's stdout. */
+async function withStray(inherit, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groupe-'));
   const pidFile = path.join(dir, 'pid');
   const bin = path.join(dir, 'agent.sh');
-  // Starts a background child that outlives it, with its output detached, then exits at once.
-  fs.writeFileSync(bin, `#!/bin/sh\nsleep 300 </dev/null >/dev/null 2>&1 &\necho $! > '${pidFile}'\necho done\n`, { mode: 0o755 });
+  fs.writeFileSync(bin, `#!/bin/sh\nsleep 300 ${inherit ? '' : '</dev/null >/dev/null 2>&1'} &\necho $! > '${pidFile}'\necho done\n`, { mode: 0o755 });
   cfg.reload({ ...process.env, AGENT: 'claude', AGENT_CMD: bin });
   try {
-    const r = await agent.runAgent({ flavor: 'read', cwd: dir, prompt: 'P', timeoutS: 30 });
-    assert.equal(r.code, 0);
+    const t0 = Date.now();
+    const r = await agent.runAgent({ flavor: 'read', cwd: dir, prompt: 'P', timeoutS: 60 });
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     let alive = true;
     for (let i = 0; i < 50 && alive; i += 1) {
       try { process.kill(pid, 0); await new Promise((res) => { setTimeout(res, 20); }); } catch { alive = false; } // eslint-disable-line no-await-in-loop
     }
-    assert.equal(alive, false, 'the background child was killed with the group');
+    await fn({ r, alive, ms: Date.now() - t0 });
   } finally {
     cfg.reload(process.env);
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
+}
+
+test('agent: a background child of the agent is killed with its process group when the agent ends', { skip: process.platform === 'win32' }, () => withStray(false, async ({ r, alive }) => {
+  assert.equal(r.code, 0);
+  assert.equal(alive, false);
+}));
+
+test('agent: a background child holding the agent\'s output does not hold the pass open', { skip: process.platform === 'win32' }, () => withStray(true, async ({ r, alive, ms }) => {
+  assert.equal(r.code, 0);
+  assert.equal(r.timedOut, false);
+  assert.ok(ms < 30000, `resolved when the agent ended, not at the time limit (${ms} ms)`);
+  assert.equal(alive, false);
+}));
+
+test('git: commits made by the agent are folded into the program\'s one commit, and pass the gitlink check', () => withRepo(async ({ repo, env }) => {
+  const start = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
+  fs.writeFileSync(path.join(repo, 'par-agent.txt'), 'x\n');
+  execFileSync('git', ['-C', repo, 'add', '-A'], { env });
+  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'agent 1'], { env });
+  const sha = await git.commitAll(repo, 'program', start);
+  assert.equal(execFileSync('git', ['-C', repo, 'rev-list', '--count', `${start}..${sha}`], { env }).toString().trim(), '1', 'one commit, the program\'s');
+  assert.equal(execFileSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { env }).toString().trim(), 'program');
+  // The same with a gitlink hidden in the agent's own commit (its folder present, empty): refused, back to the start.
+  fs.mkdirSync(path.join(repo, 'vendored'));
+  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${start},vendored`], { env });
+  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'agent 2'], { env });
+  await assert.rejects(git.commitAll(repo, 'program', sha), /vendored/);
+  await git.resetTo(repo, sha);
+  assert.equal(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim(), sha);
+}));
+
+test('git: push checks the whole range for gitlinks before any network', () => withRepo(async ({ repo, env }) => {
+  const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
+  execFileSync('git', ['-C', repo, 'update-ref', 'refs/remotes/origin/main', sha], { env });
+  execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'travail'], { env });
+  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${sha},vendored`], { env });
+  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'gitlink'], { env });
+  await assert.rejects(git.push(repo, 'travail', 'main'), /vendored/);
+}));
 
 test('mask before truncating: a token cut at the boundary never leaks in part', () => {
   // Masking a truncated text misses a token cut in two; the steps mask first, then truncate.

@@ -30,6 +30,7 @@ async function reviewOne(step, p) {
   const dir = git.absDir(repo);
   if (!(await git.isClean(dir))) await git.discardChanges(dir);
   await git.checkout(dir, p.head);
+  const start = await git.head(dir);
   let diff = await git.diff(dir, p.base, p.head);
   const cut = diff.length > DIFF_MAX;
   if (cut) diff = diff.slice(0, DIFF_MAX);
@@ -43,11 +44,13 @@ async function reviewOne(step, p) {
   const res = await runAgent({ flavor: 'read', cwd: dir, prompt, promptDir: path.join(etat.runDir(current().run.id), 'prompts') });
   const round = step.round == null ? 1 : step.round + 1;
   fs.writeFileSync(path.join(etat.runDir(current().run.id), 'agent', `${step.key}-${round}-${repo.name}.md`), mask(`${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`));
-  try { git.refuseNested(dir); } catch (e) { await git.discardChanges(dir).catch(() => {}); throw e; }
-  // Read-only: whatever the agent wrote in the clone is thrown away, never committed nor pushed.
-  if (!(await git.isClean(dir))) {
-    log(t('review.drift', { repo: repo.name }));
-    await git.discardChanges(dir);
+  // Read-only: whatever the agent wrote or committed in the clone is thrown away, never committed nor pushed.
+  let drift = false;
+  try { git.refuseNested(dir); } catch (e) { drift = e; }
+  if (drift || (await git.head(dir)) !== start || !(await git.isClean(dir))) {
+    if (!drift) log(t('review.drift', { repo: repo.name }));
+    await git.resetTo(dir, start).catch((x) => log(t('code.cleanup-failed', { detail: mask(x.message) })));
+    if (drift) throw drift;
   }
   if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
   if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim()).slice(-300) }));

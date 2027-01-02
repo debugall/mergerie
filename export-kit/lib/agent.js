@@ -55,9 +55,11 @@ function agentEnv(agent, source = process.env) {
 }
 
 let current = null;
-/* Stop the running agent (SIGTERM on the launcher, or a time limit): its whole process group. */
+/* Stop the running agent (SIGTERM on the launcher, or a time limit): its whole process group, for as long as the
+   run is unresolved — even when the leader has already exited and a background child still holds its output.
+   A process group is containment of the ordinary case, not a sandbox: a child that calls setsid leaves it. */
 function stopCurrent(signal = 'SIGTERM') {
-  if (!current || current.exitCode !== null) return;
+  if (!current) return;
   try { if (process.platform !== 'win32') process.kill(-current.pid, signal); else current.kill(signal); } catch { try { current.kill(signal); } catch { /* gone */ } }
 }
 
@@ -93,9 +95,12 @@ function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { err += e.message; });
+    const killGroup = () => { if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already empty */ } } };
+    // When the agent itself ends, what it left running in its process group is killed: a background child that
+    // inherited its output would otherwise keep 'close' from ever firing (and the time limit from applying).
+    child.on('exit', killGroup);
     child.on('close', (code) => {
-      // Nothing of the pass survives it: a child the agent left running (same process group) is killed too.
-      if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already empty */ } }
+      killGroup();
       clearTimeout(timer);
       if (killer) clearTimeout(killer);
       current = null;

@@ -64,7 +64,13 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   discards; `isClean` uses `--ignore-submodules=dirty`; a failed agent pass always discards the clone's changes;
   the nested scan matches `.git` case-insensitively, with trailing dots/spaces, and `GIT~1`; the askpass is written
   fresh (exclusive creation, lstat-checked) in a new temporary folder for each network command and deleted after;
-  the agent's whole process group is killed when its pass ends.
+  the agent's process group is signalled when its pass ends.
+- **Fifth review**: HEAD is recorded before the agent's passes; `commitAll` folds the agent's own commits back
+  (`reset --soft <start>`) so every change goes through the gitlink check, and `push` checks the whole
+  `origin/<base>...<branch>` range; a failed pass resets hard to the start then cleans (a `suite` codage first
+  resets to the run's known `head_sha`), and a cleanup failure is logged (`code.cleanup-failed`); a review that
+  moved HEAD is reset too. The group is killed on the agent's `exit`, so a background child holding its output
+  no longer holds the pass open past the time limit.
 
 ## Residual risks (known, not addressed by code)
 
@@ -74,6 +80,8 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
 - **git's own parsing of the clone.** The guard rewrites `.git/config` and refuses `commondir`, a non-directory
   `.git`, a symlinked config; it does not audit every file under `.git/` (packed refs, `info/`, object files):
   a git vulnerability reachable through crafted repository content stays a git issue.
+- **A process group is not a sandbox.** A child of the agent that calls `setsid` (or double-forks into a new
+  session) leaves the group and outlives the pass. Real containment is a separate account or a container.
 - **Windows.** The process-group kill, the askpass `.cmd` wrapper and the nested-name variants are proved on
   macOS/Linux only; the Windows paths are written but not exercised by the suite.
 - **A time-of-check gap** remains between the guard and git's own reads if another process writes the clone

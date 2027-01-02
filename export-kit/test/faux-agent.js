@@ -18,6 +18,7 @@
      code-1          a message on stderr, exit code 1
      delai           never returns
      derive          review: writes in the clone it should only read, then answers like `bien`
+     commit-gitlink  code: commits by itself a gitlink entry (mode 160000), then answers well
      imbrique        leaves a nested repository in the clone (a `.git` folder below the root), then answers well
      fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
                      program does with a leaking agent (masked in every file and every request) */
@@ -89,6 +90,15 @@ function code() {
   if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
   if (mode === 'vide') return;
   if (mode === 'imbrique') nest();
+  if (mode === 'commit-gitlink') {
+    const { execFileSync } = require('node:child_process'); // eslint-disable-line global-require
+    const g = (...a) => execFileSync('git', ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', '-c', `core.hooksPath=${require('node:os').devNull}`, ...a], { cwd: process.cwd() }).toString().trim(); // eslint-disable-line global-require
+    fs.mkdirSync(path.join(process.cwd(), 'vendored'), { recursive: true });
+    g('update-index', '--add', '--cacheinfo', `160000,${g('rev-parse', 'HEAD')},vendored`);
+    g('commit', '-q', '-m', 'the agent commits by itself');
+    out('Committed.\n');
+    return;
+  }
   if (mode === 'rien-modifie') { out("C'est fait.\n"); return; }
   if (mode === 'question') { out(`I need to know.\n<<<QUESTIONS ${questionsNonce}\n${JSON.stringify(QUESTIONS)}\nQUESTIONS ${questionsNonce}>>>\n`); return; }
   if (mode === 'json-invalide') { change(); out(`Done.\n<<<QUESTIONS ${questionsNonce}\n[{ "id": "q1", "question": \nQUESTIONS ${questionsNonce}>>>\n`); return; }

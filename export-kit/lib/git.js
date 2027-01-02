@@ -216,7 +216,15 @@ async function refuseGitlinks(dir, range = ['--cached']) {
   const links = raw.split('\n').filter((l) => /^:\d{6} 160000 /.test(l) || /^:160000 \d{6} /.test(l)).map((l) => l.split('\t').pop());
   if (links.length) throw Object.assign(new Error(t('git.nested', { dir: path.basename(dir), paths: links.slice(0, 5).join(', ') })), { code: 'GIT' });
 }
-async function commitAll(dir, message) {
+/* Back to `sha`, tracked and untracked changes dropped (a nested repository too). */
+async function resetTo(dir, sha) {
+  await run(['reset', '--hard', '-q', sha], { cwd: dir });
+  await run(['clean', '-ffdq'], { cwd: dir });
+}
+/* `start`: HEAD before the agent's passes. Commits the agent made itself are folded back (`reset --soft`), so the
+   program makes the only commit, and every change goes through the index check below. */
+async function commitAll(dir, message, start = null) {
+  if (start) await run(['reset', '--soft', '-q', start], { cwd: dir });
   await run(['add', '-A'], { cwd: dir });
   try { await refuseGitlinks(dir); } catch (e) { await discardChanges(dir); throw e; }
   const staged = await run(['diff', '--cached', '--quiet'], { cwd: dir, allowFail: true });
@@ -226,7 +234,9 @@ async function commitAll(dir, message) {
 }
 async function head(dir) { return (await run(['rev-parse', 'HEAD'], { cwd: dir })).out.trim(); }
 // Never --force: a branch that moved on the forge is a refusal, said as such.
-async function push(dir, branch) {
+/* `base`: the whole range pushed is checked for gitlinks, commits included (not only the index). */
+async function push(dir, branch, base = null) {
+  if (base) await refuseGitlinks(dir, [`origin/${base}...${branch}`]);
   await run(['push', 'origin', `${branch}:refs/heads/${branch}`], { cwd: dir });
 }
 /* The review diff shows a gitlink change (`--submodule=short`, overriding the global `diff.ignoreSubmodules=all`),
@@ -237,4 +247,4 @@ async function diff(dir, base, branch) {
 }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, run, gitEnv, argsFor, resetConfig, guardClone, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, resetTo, run, gitEnv, argsFor, resetConfig, guardClone, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

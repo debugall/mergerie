@@ -80,7 +80,9 @@ et `etat/`, c'est de lancer l'agent sous un autre compte ou dans un bac à sable
 la ligne de commande. Le programme, lui, lance git sans hooks ni fsmonitor, avec un environnement restreint, et
 remet la configuration du clone à neuf avant chaque commande git : un hook, un filtre ou une redirection d'URL
 plantés par l'agent ne s'exécutent pas et ne reçoivent pas le jeton ; un dépôt imbriqué (un `.git` sous le
-clone) laissé par une passe fait échouer le pas, nommé.
+clone) laissé par une passe fait échouer le pas, nommé. À la fin d'une passe, le programme tue le groupe de
+processus de l'agent ; ce n'est pas un bac à sable : un processus qui quitte ce groupe (`setsid`) lui survit. Le
+confinement réel, c'est un compte séparé ou un conteneur.
 
 Une review qui écrit dans le clone qu'elle devait seulement lire : ses modifications sont jetées, jamais
 commitées. Le texte venu de Jira ou de la forge (ticket, diff, rapport) entre dans le prompt **encadré comme une
