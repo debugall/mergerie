@@ -1292,7 +1292,7 @@ de chacune de ses issues. Il ne charge `src/` que derrière un `MERGERIE_DATA_DI
 | `pipeline-declencheurs.test.js` | horaire, événement, ticket ; plafonds, anti-emballement, écritures à cocher, Simuler, budget Jira |
 | `pipeline-demo.test.js` | le mode démo sème trois pipelines et un lancement dans chaque état, et rien ne s'y déclenche |
 | `export-code.test.js` | l'export en code autonome : archive, stabilité, aperçu, refus, politique, la modale dans les deux thèmes |
-| `export-kit.test.js` | le livrable extrait joue sa propre suite (chemins générés, couverture, unitaires), deux pipelines × deux forges |
+| `export-kit.test.js` | le livrable extrait joue sa propre suite (chemins générés, couverture, unitaires, validation), deux pipelines × deux forges |
 
 **Reportés** : les nœuds déclarés par un plugin, le codage hors dépôt (`local_task`), la review d'une
 branche sans merge request. Pas de partage d'équipe : export / import JSON.
@@ -1311,20 +1311,26 @@ d'abord) rend un `.zip` : un programme Node.js sans dépendance qui rejoue le pi
   n'importe que `node:*` et lui-même, ne nomme ni l'outil ni une licence : `scripts/check-export-kit.js`
   (dans `npm run check`) y veille, avec la parité des textes et des gabarits fr/en.
 - **Le générateur** (`src/jobs/pipeline/`) : `export-code.js` lit la dernière version enregistrée, **réduit** le
-  graphe (Vérification, Tests, Diagnostic, Approbation traversés par une issue, lot 1), rassemble **tous** les
+  graphe (seuls les nœuds désactivés, traversés par leur première issue, et ceux qu'on n'atteint plus partent ;
+  depuis le lot 2, Vérification, Diagnostic, Tests et Approbation sont des étapes), rassemble **tous** les
   refus (§ 6.1 de `export-pipeline.md`), puis assemble l'archive (README, `.env.example`, `pipeline.json`,
-  `ui/graphe.svg`, le kit, la forge choisie) ; `export-code-js.js` écrit `pipeline.js` — du code direct, une
+  `ui/graphe.svg`, `verificateurs.json` — les commandes des vérificateurs nommés, lues par
+  `depots.verificateurExporte` —, le kit, la forge choisie) ; `export-code-js.js` écrit `pipeline.js` — du code direct, une
   boucle `for (;;)` par flèche bornée avec sa borne testée avant le chemin droit qui y ramène, une fonction par
   nœud de jonction, les nombres du graphe en constantes surchargeables ; `export-chemins.js` **simule** ce même
   programme pour générer `test/chemins.test.js` : les chemins qui couvrent chaque (nœud, issue), les valeurs de
-  note et de constats qui orientent chaque Condition, un test par manière d'échouer, et les transverses (reprise,
-  verrou, claude / copilot, questions, page, `.env`). Sortie stable octet pour octet. `core/zip.js` porte un mode
+  note et de constats qui orientent chaque Condition, un nœud à plusieurs issues traitées énuméré comme une
+  Condition (le mode du faux agent, du faux vérificateur ou la réponse d'approbation qui provoque chacune), un test
+  par manière d'échouer, et les transverses (reprise, verrou, claude / copilot, questions, page, `.env`,
+  `verificateurs.json` absent, approbation depuis la page ou mal répondue). Sortie stable octet pour octet. `core/zip.js` porte un mode
   Unix par entrée (`lancer.sh` en 0755).
 - **Ce que l'agent peut toucher** : rien de git. Son dossier `travail/<dossier>` ne contient que des fichiers ;
   le dépôt du programme est dans `etat/depots/`, et chaque commande git le désigne (`--git-dir`, `--work-tree`).
   Le programme commite et pousse le sha exact qu'il vient de créer ; une passe ratée remet le dossier au sha noté
-  avant elle. Les risques qui restent (l'agent lit ce que lit son compte, un groupe de processus n'est pas un bac à
-  sable) sont écrits dans le README livré et dans `export-kit/README.md`.
+  avant elle. Les commandes des vérificateurs tournent dans ce dossier avec tout l'environnement (décidé par la
+  spec : jetons compris), le dossier remis à zéro et nettoyé après chaque essai, leur sortie masquée. Les risques
+  qui restent (l'agent lit ce que lit son compte, il peut écrire un test qui lit les jetons, un groupe de processus
+  n'est pas un bac à sable) sont écrits dans le README livré et dans `export-kit/README.md`.
 - **Les tests** : `export-code.test.js` (route, refus, politique, modale) et `export-kit.test.js` (l'archive
   extraite joue sa propre suite, deux pipelines, deux forges).
 

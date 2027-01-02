@@ -21,6 +21,8 @@ belongs in the guide (`docs/guide.*.md`).
 - **A pipeline exported as standalone code.** Pipelines → *Export as standalone code* downloads a readable Node.js
   program, for GitLab or GitHub, in French or English, that replays the pipeline without Mergerie and without any
   library; its tests, generated from the graph, take every outcome of every step against a fake forge, Jira and agent.
+  Verification, Diagnostic, Tests and Approval are exported too: the verifiers' commands leave in
+  `verificateurs.json`, listed in the window before the download, and run with the program's whole environment.
 - **Habits: the same mistake under different titles.** Statistics → Quality: on request, one AI call groups the findings
   by meaning and suggests a review rule for each mistake seen on at least three merge requests. The prompt is
   shown, and can be adjusted, before it is sent; nothing becomes a rule until you save it.

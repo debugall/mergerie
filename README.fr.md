@@ -52,7 +52,7 @@ les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**
 sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
 **Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
 un ticket, avec des approbations et des boucles bornées — et exporte-le en programme Node.js autonome, avec
-ses tests, qui tourne sans Mergerie. La **Supervision** est la salle de contrôle : ce qui
+ses tests et ses vérifications, qui tourne sans Mergerie. La **Supervision** est la salle de contrôle : ce qui
 t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
 **Lancer ma journée** ouvre une session par ticket qui t'est assigné.
 

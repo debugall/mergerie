@@ -48,7 +48,7 @@ verdict per criterion from an agent that did not code — also from any merge re
 write — and one session covers **N repositories or local folders**, each in its own pass, told which share is
 its own. When the line you need is not that one, **draw it** in **Pipelines**: nodes linked by arrows,
 started by hand, on a schedule, on an event or from a ticket, with approvals and bounded loops — and export one
-as a standalone Node.js program, with its tests, that runs without Mergerie.
+as a standalone Node.js program, with its tests and its verifications, that runs without Mergerie.
 **Supervision** is the control room: what waits for you (a plan, a question, a red verification, an error),
 what runs, what finished. **Start my day** opens one session per ticket assigned to you.
 

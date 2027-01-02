@@ -4890,13 +4890,21 @@ enregistrée** et ne contient **aucun jeton** : les secrets vivent dans le `.env
   et `copilot`, les questions, la page, les contrôles du `.env`. `test/couverture.test.js` échoue si une issue
   n'est prise par aucun test. Une issue qu'aucune doublure ne sait provoquer n'empêche pas l'export : elle est
   nommée dans la modale, dans le README et dans `test/non-prouve.json`.
-- **Ce qui est retiré.** Vérification, Tests, Diagnostic et Approbation ne s'exportent pas encore : le graphe
-  les traverse par une seule issue (« vert », « couvert » ; Diagnostic et Approbation disparaissent), et la
-  modale comme le README les listent.
+- **La validation.** Vérification, Diagnostic, Tests et Approbation s'exportent en étapes. Une Vérification lance
+  les commandes de `verificateurs.json` — écrit à l'export avec les commandes, sur ce poste, des vérificateurs que
+  les nœuds nomment — dans le dossier de chaque dépôt, sur la branche de base puis sur la branche, et dit vert,
+  base déjà cassée ou branche cassée ; sans le fichier, ou vide, elle est sautée et le journal le dit. **Ces
+  commandes tournent avec tout l'environnement du programme, jetons compris** (elles exécutent le code que l'agent
+  a écrit) : la modale liste les commandes qui partent avant le téléchargement, et le README dit comment mettre
+  les jetons hors de leur portée. Le Diagnostic donne à l'agent la sortie en échec et commite sa correction ; Tests
+  écrit les tests ou nomme ceux qui couvrent déjà ; l'Approbation s'arrête et demande oui ou non — au terminal, sur
+  la page, ou dans `etat/<id>/reponses.json` après le code de sortie `3`. Seul un nœud désactivé, ou qui n'est
+  plus atteignable, est retiré.
 - **Ce qui est refusé**, tous les refus à la fois : un déclencheur autre que manuel, un type de nœud hors
-  codage, review, condition, merge request (sauf Merger), Jira et sortie Notifier, un profil d'agent, des dépôts
-  de contexte, « Planifier d'abord », une variable que le programme ne produit pas, des branches parallèles ou
-  des boucles emmêlées. Le bouton `Exporter` reste grisé tant qu'un refus tient.
+  codage, review, condition, merge request (sauf Merger), Jira, sortie Notifier et les quatre nœuds de
+  validation, un profil d'agent, des dépôts de contexte, « Planifier d'abord », un Diagnostic par skill, un
+  vérificateur inconnu de ce poste ou sans commande, une variable que le programme ne produit pas, des branches
+  parallèles ou des boucles emmêlées. Le bouton `Exporter` reste grisé tant qu'un refus tient.
 - **Chez le destinataire** : Node 22.9 ou plus et git, un agent installé et authentifié (Claude Code ou GitHub
   Copilot CLI), un jeton de forge et, si le pipeline touche Jira, un jeton Jira. `./lancer.sh --verifier` dit
   précisément ce qui manque. Une politique de sécurité qui coupe les pipelines refuse aussi l'export.

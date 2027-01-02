@@ -4655,12 +4655,19 @@ version** and holds **no token**: secrets live in the recipient's `.env`.
   the page, the `.env` checks. `test/couverture.test.js` fails when an outcome is taken by no test. An outcome no
   fake can provoke does not prevent the export: it is named in the window, in the README and in
   `test/non-prouve.json`.
-- **What is removed.** Verification, Tests, Diagnostic and Approval are not exported yet: the graph goes through
-  them by a single outcome ("green", "covered"; Diagnostic and Approval disappear), and the window and the README
-  list them.
-- **What is refused**, all refusals at once: a trigger other than manual, a node type other than coding, review,
-  condition, merge request (except Merge), Jira and the Notify output, an agent profile, context repositories,
-  "Plan first", a variable the program does not produce, parallel branches or tangled loops. The `Export` button
+- **Validation.** Verification, Diagnostic, Tests and Approval are exported as steps. A Verification runs the
+  commands of `verificateurs.json` — written at export with the commands of the verifiers the nodes name, on this
+  machine — in each repository's folder, on the base branch then on the branch, and says green, base already
+  broken or branch broken; without the file, or with an empty one, it is skipped and the log says so. **Those
+  commands run with the whole environment of the program, tokens included** (they run the code the agent wrote):
+  the window lists the commands that leave before the download, and the README says how to keep the tokens out of
+  their reach. Diagnostic hands the agent the failing output and commits its fix; Tests writes the tests or names
+  those that already cover; Approval stops and asks yes or no — in the terminal, on the page, or in
+  `etat/<id>/reponses.json` after exit code `3`. Only a disabled node, or one no longer reachable, is removed.
+- **What is refused**, all refusals at once: a trigger other than manual, a node type outside coding, review,
+  condition, merge request (except Merge), Jira, the Notify output and the four validation nodes, an agent
+  profile, context repositories, "Plan first", a Diagnostic by skill, a verifier unknown to this machine or
+  without command, a variable the program does not produce, parallel branches or tangled loops. The `Export` button
   stays greyed out while a refusal holds.
 - **At the recipient's**: Node 22.9 or later and git, an agent installed and signed in (Claude Code or GitHub
   Copilot CLI), a forge token and, when the pipeline touches Jira, a Jira token. `./lancer.sh --verifier` says
