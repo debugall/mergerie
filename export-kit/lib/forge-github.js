@@ -5,6 +5,7 @@
    GitHub Enterprise (GraphQL then lives at https://host/api/graphql). */
 const cfgModule = require('./config');
 const { request } = require('./http');
+const { mask } = require('./journal');
 
 const kind = 'github';
 const gitUser = 'x-access-token';
@@ -19,7 +20,7 @@ function graphqlUrl() {
 }
 async function graphql(query, variables) {
   const d = await request(graphqlUrl(), { method: 'POST', body: { query, variables }, service: 'GitHub', authVars: 'FORGE_TOKEN', headers: headers() });
-  if (d && Array.isArray(d.errors) && d.errors.length) throw new Error(`GitHub GraphQL: ${d.errors.map((e) => e.message).join(' ; ').slice(0, 300)}`);
+  if (d && Array.isArray(d.errors) && d.errors.length) throw new Error(`GitHub GraphQL: ${mask(d.errors.map((e) => e.message).join(' ; ')).slice(0, 300)}`);
   return d && d.data;
 }
 

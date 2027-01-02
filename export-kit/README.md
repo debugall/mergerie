@@ -42,10 +42,14 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
 
 - **Hardening beyond the spec** (security review): git runs with `core.hooksPath=<null device>`,
   `core.fsmonitor=false`, `protocol.ext.allow=never`, no signing program, a whitelisted environment; FORGE_TOKEN
-  and the askpass reach only clone/fetch/push (with `credential.helper=` reset), JIRA_TOKEN never; the clone's
-  `.git/config` is rewritten to a neutral one before each network command, and push names `refs/heads/<branch>`
-  without `-u`. Claude gets `Read/Edit/Write(//<root>/.env)` and `(//<root>/etat/**)` denied; copilot has no
-  per-path rule (said in the delivered README). Every outgoing HTTP body is masked in `lib/http.js`, and
+  and the askpass reach only clone/fetch/push (with `credential.helper=` reset), JIRA_TOKEN never; before EVERY git command
+  in a clone, `guardClone` refuses a `.git` that is not a real directory, a non-regular `.git/config`, a
+  `commondir`, removes `config.worktree`, and rewrites `.git/config` to a neutral one (no filter, textconv, diff
+  driver, include, insteadOf, worktreeConfig); `git diff` runs `--no-ext-diff --no-textconv`; the askpass prints
+  the token only when git's prompt names the FORGE_URL host; push names `refs/heads/<branch>` without `-u`.
+  Claude's FILE tools get `Read/Edit/Write(//<root>/.env)` and `(//<root>/etat/**)` denied — this does not bound
+  Bash in coding, and copilot has no per-path rule: said plainly in the delivered README (separate account / OS
+  sandbox). Agent text is masked before it is truncated. Every outgoing HTTP body is masked in `lib/http.js`, and
   `rapport` / `resume` are masked when produced. `GET /api/etat` needs the page token (constant-time compare).
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
 

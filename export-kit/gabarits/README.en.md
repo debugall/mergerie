@@ -70,12 +70,14 @@ The program, never the agent, commits, pushes and opens the merge request.
 folder, an MCP server). What you put there applies to every pass, read and write alike; a refusal of the table
 stays a refusal unless `AGENT_ARGS` gives a mode that lifts them all.
 
-With `claude`, the line also denies, in both flavors, this folder's `.env` and `etat/`
-(`Read(//<folder>/.env)`, `Read(//<folder>/etat/**)`, and likewise `Edit` and `Write`). Beyond that, **the agent
-can read what the account running it can read** — `copilot` has no per-path rule, and coding has a shell: to
-narrow it further, an OS sandbox (container, dedicated account) or `AGENT_ARGS`. The program itself runs git
-without hooks nor fsmonitor, with a restricted environment, and rewrites the clone's configuration before each
-exchange with the forge: a hook or a URL rewrite planted by the agent does not receive the token.
+With `claude`, the line also denies this folder's `.env` and `etat/` to the file tools
+(`Read(//<folder>/.env)`, `Read(//<folder>/etat/**)`, and likewise `Edit` and `Write`). **These rules do not bound
+the shell**: in coding, `Bash` is allowed, and a `cat .env` goes through. `copilot` has no per-path rule at all.
+In other words, **the agent can read what the account running it can read**; what really protects the `.env` and
+`etat/` is running the agent under another account or in an OS sandbox (container, VM), not the command line. The
+program itself runs git without hooks nor fsmonitor, with a restricted environment, and resets the clone's
+configuration before every git command: a hook, a filter or a URL rewrite planted by the agent neither runs nor
+receives the token.
 
 A review that writes in the clone it should only read: its changes are thrown away, never committed. Text coming
 from Jira or the forge (ticket, diff, report) enters the prompt **framed as data**, never as an instruction; that

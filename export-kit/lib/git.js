@@ -12,27 +12,36 @@ const { mask } = require('./journal');
 const { t } = require('./textes');
 
 let askpass = null;
-/* Written once per run, in `etat/<id>/`: it holds no secret, only the name of the variable to print. */
+/* Written once per run, in `etat/<id>/`: it holds no secret, only the names of the variables to print. The token
+   is printed only when git's prompt names the configured forge host (KIT_GIT_HOST): a remote pointed elsewhere
+   gets an empty answer. */
 function prepareAskpass(dir, gitUser) {
   fs.mkdirSync(dir, { recursive: true });
+  // The host must END where git's prompt puts it (`…@host': ` or `…@host/path': `): `forge.x.evil` is not `forge.x`.
   if (process.platform === 'win32') {
     askpass = path.join(dir, 'askpass.cmd');
-    fs.writeFileSync(askpass, '@echo off\r\nset "q=%~1"\r\nif /i "%q:~0,8%"=="Username" (echo %KIT_GIT_USER%) else (echo %FORGE_TOKEN%)\r\n');
+    fs.writeFileSync(askpass, '@echo off\r\nset "q=%~1"\r\nif /i "%q:~0,8%"=="Username" (echo %KIT_GIT_USER%& exit /b 0)\r\n'
+      + 'if "%KIT_GIT_HOST%"=="" (echo.& exit /b 0)\r\n'
+      + 'echo %q%| findstr /i /c:"@%KIT_GIT_HOST%\'" /c:"//%KIT_GIT_HOST%\'" /c:"@%KIT_GIT_HOST%/" /c:"//%KIT_GIT_HOST%/" >nul && (echo %FORGE_TOKEN%) || (echo.)\r\n');
   } else {
     askpass = path.join(dir, 'askpass.sh');
-    fs.writeFileSync(askpass, '#!/bin/sh\ncase "$1" in\n  Username*) printf "%s\\n" "$KIT_GIT_USER" ;;\n  *) printf "%s\\n" "$FORGE_TOKEN" ;;\nesac\n', { mode: 0o700 });
+    fs.writeFileSync(askpass, '#!/bin/sh\ncase "$1" in Username*) printf "%s\\n" "$KIT_GIT_USER"; exit 0 ;; esac\n'
+      + 'if [ -n "$KIT_GIT_HOST" ]; then\n'
+      + '  case "$1" in *"@$KIT_GIT_HOST\'"*|*"//$KIT_GIT_HOST\'"*|*"@$KIT_GIT_HOST/"*|*"//$KIT_GIT_HOST/"*) printf "%s\\n" "$FORGE_TOKEN"; exit 0 ;; esac\n'
+      + 'fi\nprintf "\\n"\n', { mode: 0o700 });
   }
   process.env.KIT_GIT_USER = gitUser;
 }
+const hostOf = (url) => { try { return new URL(url).host; } catch { return ''; } };
 
 /* The agent writes in the clone: it could plant a hook, an fsmonitor, a credential helper or a rewrite of the
    remote URL in `.git/config`, that our next git command would run or follow. So:
    — every command runs with hooks, fsmonitor, the `ext::` transport and signing programs turned off;
    — git gets a whitelisted environment (never JIRA_TOKEN); FORGE_TOKEN and the askpass only reach the network
      commands (clone, fetch, push), which also reset credential helpers;
-   — before each network command, the clone's own `.git/config` is rewritten to what a fresh clone holds (origin
-     at the configured URL, a few neutral `core.*` keys): an `url.*.insteadOf` or a changed `remote.origin.url`
-     cannot send the token elsewhere. */
+   — before EVERY command in a clone, `guardClone` checks `.git` and rewrites its config to a neutral one: no
+     planted filter, textconv, diff driver, include or `url.*.insteadOf` survives to the next command;
+   — `git diff` runs with `--no-ext-diff --no-textconv`; the askpass answers only for the forge host. */
 const SAFE = ['-c', `core.hooksPath=${os.devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never',
   '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false'];
 const NETWORK = new Set(['clone', 'fetch', 'push', 'ls-remote']);
@@ -45,6 +54,7 @@ function gitEnv(network, source = process.env) {
   if (network) {
     if (source.FORGE_TOKEN) env.FORGE_TOKEN = source.FORGE_TOKEN;
     if (askpass) env.GIT_ASKPASS = askpass;
+    env.KIT_GIT_HOST = hostOf(cfgModule.config.forgeUrl);
   }
   return env;
 }
@@ -52,6 +62,7 @@ const argsFor = (args) => [...SAFE, ...(NETWORK.has(args.find((a) => !a.startsWi
 
 function run(args, { cwd, allowFail = false } = {}) {
   const network = NETWORK.has(args.find((a) => !a.startsWith('-') && !a.includes('=')) || '');
+  try { if (cwd && fs.existsSync(path.join(cwd, '.git'))) resetConfig(cwd); } catch (e) { return Promise.reject(e); }
   return new Promise((resolve, reject) => {
     const child = spawn('git', argsFor(args), { cwd, env: gitEnv(network), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -61,27 +72,48 @@ function run(args, { cwd, allowFail = false } = {}) {
     child.on('error', (e) => reject(new Error(mask(e.message))));
     child.on('close', (code) => {
       if (code === 0 || allowFail) resolve({ code, out, err });
-      else reject(Object.assign(new Error(mask(t('git.failed', { args: args.slice(0, 2).join(' '), detail: (err || out).trim().slice(-500) }))), { code: 'GIT', exitCode: code }));
+      else reject(Object.assign(new Error(mask(t('git.failed', { args: args.slice(0, 2).join(' '), detail: mask((err || out).trim()).slice(-500) }))), { code: 'GIT', exitCode: code }));
     });
   });
 }
 
 const CORE_KEEP = ['repositoryformatversion', 'filemode', 'bare', 'logallrefupdates', 'ignorecase', 'precomposeunicode', 'symlinks', 'autocrlf'];
-/* Rewrite `.git/config` to the neutral one of a fresh clone of `url`. Reading it with `--list` runs nothing. */
-async function resetConfig(dir, url) {
-  const file = path.join(dir, '.git', 'config');
-  const listed = (await run(['config', '--file', file, '--list'], { cwd: dir, allowFail: true })).out.split('\n');
+const refuse = (dir, why) => Object.assign(new Error(mask(t('git.failed', { args: 'guard', detail: `${dir}: ${why}` }))), { code: 'GIT' });
+/* Before EVERY git command in a clone (so right after each agent pass too), synchronously, without running git:
+   `.git` must be a real directory and `.git/config` a regular file (no symlink, no `gitdir:` pointer), no
+   `commondir`; `config.worktree` is removed; `.git/config` is rewritten to what a fresh clone holds — origin at
+   the configured URL and a few neutral `core.*` keys. Filters, textconv and diff drivers, `include`,
+   `url.*.insteadOf`, credential helpers, `core.attributesFile`, `extensions.worktreeConfig`: all come from config
+   and are gone. Only `extensions.objectFormat` is kept (a sha256 clone needs it). */
+function guardClone(dir, url) {
+  const gitDir = path.join(dir, '.git');
+  const st = fs.lstatSync(gitDir);
+  if (!st.isDirectory()) throw refuse(dir, '.git is not a directory');
+  if (fs.existsSync(path.join(gitDir, 'commondir'))) throw refuse(dir, '.git/commondir');
+  const file = path.join(gitDir, 'config');
+  const cst = fs.lstatSync(file);
+  if (!cst.isFile()) throw refuse(dir, '.git/config is not a regular file');
+  fs.rmSync(path.join(gitDir, 'config.worktree'), { force: true });
+  let section = '';
+  let origin = '';
   const core = [];
   const ext = [];
-  for (const l of listed) {
-    const m = l.match(/^(core|extensions)\.([a-z]+)=(.*)$/i);
-    if (!m || /[\r\n]/.test(m[3])) continue;
-    if (m[1].toLowerCase() === 'core' && CORE_KEEP.includes(m[2].toLowerCase())) core.push(`\t${m[2]} = ${m[3]}`);
-    if (m[1].toLowerCase() === 'extensions' && /^(objectformat|worktreeconfig)$/i.test(m[2])) ext.push(`\t${m[2]} = ${m[3]}`);
+  for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const l = raw.trim();
+    const sec = l.match(/^\[\s*([A-Za-z.-]+)(?:\s+"([^"]*)")?\s*\]/);
+    if (sec) { section = `${sec[1].toLowerCase()}${sec[2] != null ? `"${sec[2]}` : ''}`; continue; }
+    const kv = l.match(/^([A-Za-z][A-Za-z0-9-]*)\s*=\s*([A-Za-z0-9_./:@+-]*)\s*$/);
+    if (!kv) continue;
+    const key = kv[1].toLowerCase();
+    if (section === 'core' && CORE_KEEP.includes(key)) core.push(`\t${key} = ${kv[2]}`);
+    if (section === 'extensions' && key === 'objectformat' && /^sha(1|256)$/.test(kv[2])) ext.push(`\tobjectformat = ${kv[2]}`);
+    if (section === 'remote"origin' && key === 'url' && !origin) origin = kv[2];
   }
-  const quoted = String(url).replace(/["\\\r\n]/g, '');
-  fs.writeFileSync(file, `[core]\n${core.join('\n')}\n${ext.length ? `[extensions]\n${ext.join('\n')}\n` : ''}[remote "origin"]\n\turl = ${quoted}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+  const target = String(url || origin).replace(/["\\\r\n]/g, '');
+  fs.writeFileSync(file, `[core]\n${core.join('\n')}\n${ext.length ? `[extensions]\n${ext.join('\n')}\n` : ''}[remote "origin"]\n\turl = ${target}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
 }
+const urlFor = (dir) => (cfgModule.config.repos.find((r) => path.resolve(absDir(r)) === path.resolve(dir)) || {}).url;
+const resetConfig = (dir, url) => guardClone(dir, url || urlFor(dir));
 
 /* A git killed while writing its config leaves `config.lock`: retry a few times (kept from the tested original). */
 async function onConfigLock(fn) {
@@ -99,7 +131,6 @@ const absDir = (repo) => path.join(cfgModule.ROOT, repo.dir);
 async function ensureClone(repo) {
   const dir = absDir(repo);
   if (fs.existsSync(path.join(dir, '.git'))) {
-    await resetConfig(dir, repo.url);
     await run(['fetch', 'origin', '--prune'], { cwd: dir });
     return dir;
   }
@@ -131,11 +162,9 @@ async function commitAll(dir, message) {
 async function head(dir) { return (await run(['rev-parse', 'HEAD'], { cwd: dir })).out.trim(); }
 // Never --force: a branch that moved on the forge is a refusal, said as such.
 async function push(dir, branch) {
-  const repo = cfgModule.config.repos.find((r) => path.resolve(absDir(r)) === path.resolve(dir));
-  if (repo) await resetConfig(dir, repo.url);
   await run(['push', 'origin', `${branch}:refs/heads/${branch}`], { cwd: dir });
 }
-async function diff(dir, base, branch) { return (await run(['diff', `origin/${base}...${branch}`], { cwd: dir })).out; }
+async function diff(dir, base, branch) { return (await run(['diff', '--no-ext-diff', '--no-textconv', `origin/${base}...${branch}`], { cwd: dir })).out; }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, SAFE, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, run, gitEnv, argsFor, resetConfig, guardClone, SAFE, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

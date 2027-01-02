@@ -67,7 +67,7 @@ async function agentPasses({ step, repo, dir, basePrompt, allowQuestions }) {
     const res = await runAgent({ flavor: 'write', cwd: dir, prompt, promptDir: path.join(require('../lib/etat').runDir(current().run.id), 'prompts') }); // eslint-disable-line no-await-in-loop
     saveOutput(step, repo, pass, `${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`);
     if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
-    if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim().slice(-300)) }));
+    if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim()).slice(-300) }));
     const qs = allowQuestions ? questionsLib.parse(res.output, n) : null;
     if (!qs) { delete node.attente; return res.output; }
     rounds += 1;
@@ -87,7 +87,7 @@ function recordRepo(entry) {
 async function openMr({ entry, ticket, summary, draft }) {
   const existing = await forge.findMr(entry.projet, { source: entry.head });
   if (existing) { log(t('mr.reused', { url: existing.url })); return existing; }
-  const description = [ticket && ticket.url ? `${ticket.key} : ${ticket.url}` : '', cap(summary, 4000)].filter(Boolean).join('\n\n');
+  const description = [ticket && ticket.url ? `${ticket.key} : ${ticket.url}` : '', cap(mask(summary), 4000)].filter(Boolean).join('\n\n');
   const mr = await forge.createMr(entry.projet, { source: entry.head, target: entry.base, title: titleOf(ticket, entry.head), description, draft });
   log(t('mr.created', { url: mr.url }));
   return mr;
@@ -117,7 +117,7 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
     await git.checkoutNew(dir, branch, remote ? branch : base); // eslint-disable-line no-await-in-loop
     const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions }); // eslint-disable-line no-await-in-loop
     summary = summary || output.trim();
-    const message = (commitMessage || titleOf(ticket, branch)).split('\n')[0].slice(0, 72);
+    const message = mask(commitMessage || titleOf(ticket, branch)).split('\n')[0].slice(0, 72);
     const sha = await git.commitAll(dir, message); // eslint-disable-line no-await-in-loop
     if (!sha) throw new Error(t('code.nothing'));
     if (mustPush) { await git.push(dir, branch); log(t('code.pushed', { branch })); } // eslint-disable-line no-await-in-loop
@@ -130,7 +130,7 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
     perimetre.push(entry);
     step.node.sorties = { perimetre }; // partial progress, visible on the page
   }
-  return { issue: 'fait', outputs: { perimetre, resume: mask(cap(summary, SUMMARY_MAX)) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+  return { issue: 'fait', outputs: { perimetre, resume: cap(mask(summary), SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
 }
 
 async function followUp({ perimeter, prompt }) {
@@ -155,7 +155,7 @@ async function followUp({ perimeter, prompt }) {
     perimetre.push(entry);
   }
   if (!perimetre.length) throw new Error(t('code.no-perimeter'));
-  return { issue: 'fait', outputs: { perimetre, resume: mask(cap(summary, SUMMARY_MAX)) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+  return { issue: 'fait', outputs: { perimetre, resume: cap(mask(summary), SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
 }
 
 module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf };

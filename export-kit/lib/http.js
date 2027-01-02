@@ -25,7 +25,7 @@ async function request(url, { method = 'GET', headers = {}, body, service, authV
       throw Object.assign(new Error(mask(t('http.auth', { service, status: res.status, vars: authVars }))), { status: res.status, code: 'AUTH' });
     }
     const detail = data && Array.isArray(data.errorMessages) && data.errorMessages.length ? data.errorMessages.join(' ; ') : text;
-    throw Object.assign(new Error(mask(t('http.failed', { service, method, status: res.status, detail: String(detail || '').slice(0, 300) }))), { status: res.status, data });
+    throw Object.assign(new Error(mask(t('http.failed', { service, method, status: res.status, detail: mask(String(detail || '')).slice(0, 300) }))), { status: res.status, data });
   }
   return data;
 }

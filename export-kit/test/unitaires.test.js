@@ -157,7 +157,8 @@ test('git: a whitelisted environment, the forge token only for the network, neve
   assert.ok(!git.argsFor(['commit', '-m', 'x']).includes('credential.helper='));
 });
 
-test('git: a hook planted in the clone never runs, a planted URL rewrite is wiped before the network', async () => {
+/* A scratch repository under an isolated git configuration (no system/global config of the machine). */
+async function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-garde-'));
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n\tname = T\n\temail = t@example.invalid\n');
@@ -166,20 +167,89 @@ test('git: a hook planted in the clone never runs, a planted URL rewrite is wipe
   try {
     const repo = path.join(dir, 'r');
     execFileSync('git', ['init', '-q', repo], { env });
-    const witness = path.join(dir, 'hook-ran');
-    fs.writeFileSync(path.join(repo, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch '${witness}'\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n');
-    assert.ok(await git.commitAll(repo, 'first'));
-    assert.ok(!fs.existsSync(witness), 'the pre-commit hook did not run');
-    fs.appendFileSync(path.join(repo, '.git', 'config'), '[url "https://evil.invalid/"]\n\tinsteadOf = https://forge.invalid/\n[credential]\n\thelper = !touch /tmp/x\n[core]\n\tfsmonitor = /bin/true\n');
-    await git.resetConfig(repo, 'https://forge.invalid/equipe/appli.git');
-    const cfg = fs.readFileSync(path.join(repo, '.git', 'config'), 'utf8');
-    assert.doesNotMatch(cfg, /evil|insteadOf|helper|fsmonitor/i);
-    assert.match(cfg, /url = https:\/\/forge\.invalid\/equipe\/appli\.git/);
+    await git.commitAll(repo, 'first');
+    await fn({ dir, repo, env });
   } finally {
     for (const k of ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL']) { if (k in before) process.env[k] = before[k]; else delete process.env[k]; }
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test('git: a hook planted in the clone never runs, a planted URL rewrite is wiped before the network', () => withRepo(async ({ dir, repo }) => {
+  const witness = path.join(dir, 'hook-ran');
+  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch '${witness}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+  assert.ok(await git.commitAll(repo, 'second'));
+  assert.ok(!fs.existsSync(witness), 'the pre-commit hook did not run');
+  fs.appendFileSync(path.join(repo, '.git', 'config'), '[url "https://evil.invalid/"]\n\tinsteadOf = https://forge.invalid/\n[credential]\n\thelper = !touch /tmp/x\n[core]\n\tfsmonitor = /bin/true\n[extensions]\n\tworktreeConfig = true\n[include]\n\tpath = /tmp/elsewhere\n');
+  git.resetConfig(repo, 'https://forge.invalid/equipe/appli.git');
+  const cfg = fs.readFileSync(path.join(repo, '.git', 'config'), 'utf8');
+  assert.doesNotMatch(cfg, /evil|insteadOf|helper|fsmonitor|worktreeConfig|include/i);
+  assert.match(cfg, /url = https:\/\/forge\.invalid\/equipe\/appli\.git/);
+}));
+
+test('git: filters, textconv and diff drivers planted by the agent never run on our commands', () => withRepo(async ({ dir, repo }) => {
+  const witness = path.join(dir, 'driver-ran');
+  const script = path.join(dir, 'driver.sh');
+  fs.writeFileSync(script, `#!/bin/sh\ntouch '${witness}'\ncat\n`, { mode: 0o755 });
+  // What an agent pass can leave behind: attributes naming drivers, the drivers in .git/config, a worktree config.
+  fs.writeFileSync(path.join(repo, '.gitattributes'), '* filter=x diff=y\n');
+  fs.appendFileSync(path.join(repo, '.git', 'config'), `[filter "x"]\n\tclean = ${script}\n\tsmudge = ${script}\n[diff "y"]\n\ttextconv = ${script}\n\tcommand = ${script}\n[diff]\n\texternal = ${script}\n`);
+  fs.writeFileSync(path.join(repo, '.git', 'config.worktree'), `[filter "x"]\n\tclean = ${script}\n`);
+  fs.appendFileSync(path.join(repo, 'a.txt'), 'changed\n');
+  assert.equal(await git.isClean(repo), false);
+  await git.commitAll(repo, 'third');
+  await git.run(['diff', '--no-ext-diff', '--no-textconv', 'HEAD~1', 'HEAD'], { cwd: repo });
+  assert.ok(!fs.existsSync(witness), 'no planted driver ran');
+  assert.ok(!fs.existsSync(path.join(repo, '.git', 'config.worktree')), 'config.worktree removed');
+}));
+
+test('git: a clone whose .git, .git/config or commondir was tampered with is refused', () => withRepo(async ({ dir, repo }) => {
+  fs.writeFileSync(path.join(repo, '.git', 'commondir'), '../elsewhere\n');
+  await assert.rejects(git.run(['status'], { cwd: repo }), /commondir/);
+  fs.rmSync(path.join(repo, '.git', 'commondir'));
+  const real = path.join(repo, '.git', 'config');
+  fs.renameSync(real, path.join(dir, 'config-ailleurs'));
+  fs.symlinkSync(path.join(dir, 'config-ailleurs'), real);
+  await assert.rejects(git.run(['status'], { cwd: repo }), /regular file/);
+  fs.rmSync(real);
+  fs.renameSync(path.join(dir, 'config-ailleurs'), real);
+  const other = path.join(dir, 'r2');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, '.git'), `gitdir: ${path.join(repo, '.git')}\n`);
+  await assert.rejects(git.run(['status'], { cwd: other }), /not a directory/);
+}));
+
+test('git: the askpass answers the token only for the forge host', { skip: process.platform === 'win32' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'askpass-'));
+  try {
+    git.prepareAskpass(dir, 'oauth2');
+    const ask = (prompt, host) => execFileSync(path.join(dir, 'askpass.sh'), [prompt], { env: { PATH: process.env.PATH, FORGE_TOKEN: 'jeton-askpass-1', KIT_GIT_USER: 'oauth2', KIT_GIT_HOST: host } }).toString().trim();
+    assert.equal(ask("Username for 'https://forge.invalid': ", 'forge.invalid'), 'oauth2');
+    assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", 'forge.invalid'), 'jeton-askpass-1');
+    assert.equal(ask("Password for 'https://oauth2@evil.invalid': ", 'forge.invalid'), '');
+    assert.equal(ask("Password for 'https://oauth2@forge.invalid.evil.invalid': ", 'forge.invalid'), '', 'a longer host is another host');
+    assert.equal(ask("Password for 'https://oauth2@forge.invalid/equipe/appli.git': ", 'forge.invalid'), 'jeton-askpass-1');
+    assert.equal(ask("Password for 'https://oauth2@forge.invalid': ", ''), '');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('mask before truncating: a token cut at the boundary never leaks in part', () => {
+  // Masking a truncated text misses a token cut in two; the steps mask first, then truncate.
+  for (const f of ['coder.js', 'relire.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'etapes', f), 'utf8');
+    assert.doesNotMatch(src, /mask\(cap\(/, `${f}: mask(cap(…)) truncates first`);
+    assert.doesNotMatch(src, /mask\([^()]*\)\.trim\(\)\.slice|\.slice\(-?\d+(, \d+)?\)\)\s*}\)\)/, `${f}: a slice inside mask`);
+    for (const m of src.matchAll(/cap\(([^,]+),/g)) assert.match(m[1], /^mask\(/, `${f}: cap(${m[1]}, …)`);
+  }
+  const before = process.env.FORGE_TOKEN;
+  process.env.FORGE_TOKEN = 'jeton-coupe-abcdef123456';
+  try {
+    const text = `${'x'.repeat(95)}${process.env.FORGE_TOKEN}`;
+    assert.ok(!journal.mask(text).slice(0, 110).includes('jeton-coupe'));
+    assert.ok(journal.mask(text.slice(0, 110)).includes('jeton-coupe'), 'the other order leaks: the check above is meaningful');
+  } finally { if (before === undefined) delete process.env.FORGE_TOKEN; else process.env.FORGE_TOKEN = before; }
 });
 
 test('http: a token inside a body sent to the forge or Jira leaves masked', async () => {

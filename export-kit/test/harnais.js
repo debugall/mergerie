@@ -167,7 +167,7 @@ async function runPath(p, { statutFin = '' } = {}) {
       assert.match(page, /<html/i);
       const refused = await ui.post('/api/lancer', { entrees: { ticket: KEY } }, null);
       assert.equal(refused.status, 403, 'a POST without the token is refused');
-      assert.equal((await ui.post('/api/lancer', { entrees: { ticket: KEY } }, `${ui.token.slice(0, -1)}0`)).status, 403, 'a wrong token is refused');
+      assert.equal((await ui.post('/api/lancer', { entrees: { ticket: KEY } }, `${ui.token.slice(0, -1)}${ui.token.endsWith('0') ? '1' : '0'}`)).status, 403, 'a wrong token is refused');
       assert.equal((await fetch(`${ui.base}/api/etat`)).status, 403, 'reading the state needs the token too');
       if (pilote === 'ui') {
         assert.equal((await ui.post('/api/lancer', { entrees: { ticket: KEY } })).status, 200);

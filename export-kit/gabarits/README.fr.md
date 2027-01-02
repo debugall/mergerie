@@ -72,12 +72,14 @@ Le programme, jamais l'agent, commite, pousse et ouvre la merge request.
 dossier de plus, un serveur MCP). Ce qui y est mis s'applique à toutes les passes, lecture comme écriture ; un
 refus de la table reste un refus tant qu'`AGENT_ARGS` ne donne pas un mode qui les lève tous.
 
-Avec `claude`, la ligne refuse aussi, en lecture comme en écriture, le `.env` et `etat/` de ce dossier
-(`Read(//<dossier>/.env)`, `Read(//<dossier>/etat/**)`, et de même `Edit` et `Write`). Au-delà, **l'agent peut
-lire ce que peut lire le compte qui le lance** — `copilot` n'a pas de règle par chemin, et le codage a un shell :
-pour le borner davantage, un bac à sable du système (conteneur, compte dédié) ou `AGENT_ARGS`. Le programme, lui,
-lance git sans hooks ni fsmonitor, avec un environnement restreint, et réécrit la configuration du clone avant
-chaque échange avec la forge : un hook ou une redirection d'URL plantés par l'agent ne reçoivent pas le jeton.
+Avec `claude`, la ligne refuse aussi le `.env` et `etat/` de ce dossier aux outils de fichiers
+(`Read(//<dossier>/.env)`, `Read(//<dossier>/etat/**)`, et de même `Edit` et `Write`). **Ces règles ne bornent pas
+le shell** : en codage, `Bash` est permis, et un `cat .env` passe. `copilot` n'a pas de règle par chemin du tout.
+Autrement dit, **l'agent peut lire ce que peut lire le compte qui le lance** ; ce qui protège vraiment le `.env`
+et `etat/`, c'est de lancer l'agent sous un autre compte ou dans un bac à sable du système (conteneur, VM), pas
+la ligne de commande. Le programme, lui, lance git sans hooks ni fsmonitor, avec un environnement restreint, et
+remet la configuration du clone à neuf avant chaque commande git : un hook, un filtre ou une redirection d'URL
+plantés par l'agent ne s'exécutent pas et ne reçoivent pas le jeton.
 
 Une review qui écrit dans le clone qu'elle devait seulement lire : ses modifications sont jetées, jamais
 commitées. Le texte venu de Jira ou de la forge (ticket, diff, rapport) entre dans le prompt **encadré comme une
