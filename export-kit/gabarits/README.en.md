@@ -48,7 +48,8 @@ In the order of the graph (`pipeline.json`, drawn in `ui/graphe.svg`):
 Each run lives in `etat/<id>/`: `etat.json` (the state), `journal.log`, the review reports (`rapports/`) and the
 raw output of each agent pass (`agent/`). `./lancer.sh --reprendre <id or ticket>` resumes where the run
 stopped: finished steps are not played again, the current step starts over. A ticket designates its most
-recent unfinished run. One run at a time in this folder (`etat/verrou`). The clones are in `travail/`.
+recent unfinished run. One run at a time in this folder (`etat/verrou`). The agent's work folders are in `travail/`; their git
+repositories, apart, in `etat/depots/`.
 
 When the agent asks questions: in a terminal, they are asked one by one; with `--ui`, the page shows them; with
 neither, the program writes `etat/<id>/questions.json` and exits with code `3` — put your answers in
@@ -74,10 +75,12 @@ With `claude`, the line also denies this folder's `.env` and `etat/` to the file
 (`Read(//<folder>/.env)`, `Read(//<folder>/etat/**)`, and likewise `Edit` and `Write`). **These rules do not bound
 the shell**: in coding, `Bash` is allowed, and a `cat .env` goes through. `copilot` has no per-path rule at all.
 In other words, **the agent can read what the account running it can read**; what really protects the `.env` and
-`etat/` is running the agent under another account or in an OS sandbox (container, VM), not the command line. The
-program itself runs git without hooks nor fsmonitor, with a restricted environment, and resets the clone's
-configuration before every git command: a hook, a filter or a URL rewrite planted by the agent neither runs nor
-receives the token; a nested repository (a `.git` below the clone) left by a pass fails the step, named. When a pass ends, the program kills the agent's process group; that is not
+`etat/` is running the agent under another account or in an OS sandbox (container, VM), not the command line.
+**The agent never sees a repository**: its folder `travail/<folder>` holds files only; the git repository the
+program uses is in `etat/depots/`, and every git command names it explicitly. A `.git` the agent would create in
+its folder (hooks, config, branches, its own commits) is ignored then deleted; a nested repository further down
+fails the step, named. The program commits and pushes the exact commit it just made. When a pass ends,
+the program kills the agent's process group; that is not
 a sandbox: a process that leaves the group (`setsid`) outlives it. Real containment is a separate account or a
 container.
 

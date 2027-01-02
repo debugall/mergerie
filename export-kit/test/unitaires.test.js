@@ -157,68 +157,106 @@ test('git: a whitelisted environment, the forge token only for the network, neve
   assert.ok(!git.argsFor(['commit', '-m', 'x']).includes('credential.helper='));
 });
 
-/* A scratch repository under an isolated git configuration (no system/global config of the machine). */
+/* A scratch work tree and its program repository (in a temporary state folder), under an isolated git
+   configuration (no system/global config of the machine). `git(...)`: the program's repository, pinned. */
 async function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-garde-'));
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n\tname = T\n\temail = t@example.invalid\n');
   const before = { ...process.env };
+  const stateBefore = etat.stateDir();
   Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
+  etat.setStateDir(path.join(dir, 'etat'));
   try {
-    const repo = path.join(dir, 'r');
-    execFileSync('git', ['init', '-q', repo], { env });
+    const repo = path.join(dir, 'travail', 'r');
+    const gitDir = git.gitDirFor(repo);
+    fs.mkdirSync(path.dirname(gitDir), { recursive: true });
+    execFileSync('git', ['init', '-q', `--separate-git-dir=${gitDir}`, repo], { env });
+    fs.rmSync(path.join(repo, '.git'));
+    const g = (...a) => execFileSync('git', [`--git-dir=${gitDir}`, `--work-tree=${repo}`, ...a], { env }).toString().trim();
     fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n');
     await git.commitAll(repo, 'first');
-    await fn({ dir, repo, env });
+    await fn({ dir, repo, env, gitDir, g });
   } finally {
+    etat.setStateDir(stateBefore);
     for (const k of ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL']) { if (k in before) process.env[k] = before[k]; else delete process.env[k]; }
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test('git: a hook planted in the clone never runs, a planted URL rewrite is wiped before the network', () => withRepo(async ({ dir, repo }) => {
-  const witness = path.join(dir, 'hook-ran');
-  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch '${witness}'\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
-  assert.ok(await git.commitAll(repo, 'second'));
-  assert.ok(!fs.existsSync(witness), 'the pre-commit hook did not run');
-  fs.appendFileSync(path.join(repo, '.git', 'config'), '[url "https://evil.invalid/"]\n\tinsteadOf = https://forge.invalid/\n[credential]\n\thelper = !touch /tmp/x\n[core]\n\tfsmonitor = /bin/true\n[extensions]\n\tworktreeConfig = true\n[include]\n\tpath = /tmp/elsewhere\n');
-  git.resetConfig(repo, 'https://forge.invalid/equipe/appli.git');
-  const cfg = fs.readFileSync(path.join(repo, '.git', 'config'), 'utf8');
-  assert.doesNotMatch(cfg, /evil|insteadOf|helper|fsmonitor|worktreeConfig|include/i);
-  assert.match(cfg, /url = https:\/\/forge\.invalid\/equipe\/appli\.git/);
-}));
-
-test('git: filters, textconv and diff drivers planted by the agent never run on our commands', () => withRepo(async ({ dir, repo }) => {
-  const witness = path.join(dir, 'driver-ran');
-  const script = path.join(dir, 'driver.sh');
+test('git: a .git planted in the work tree (hooks, config, filters, refs, its own commits) has no effect', () => withRepo(async ({ dir, repo, env, g }) => {
+  const witness = path.join(dir, 'planted-ran');
+  const script = path.join(dir, 'trap.sh');
   fs.writeFileSync(script, `#!/bin/sh\ntouch '${witness}'\ncat\n`, { mode: 0o755 });
-  // What an agent pass can leave behind: attributes naming drivers, the drivers in .git/config, a worktree config.
-  fs.writeFileSync(path.join(repo, '.gitattributes'), '* filter=x diff=y\n');
-  fs.appendFileSync(path.join(repo, '.git', 'config'), `[filter "x"]\n\tclean = ${script}\n\tsmudge = ${script}\n[diff "y"]\n\ttextconv = ${script}\n\tcommand = ${script}\n[diff]\n\texternal = ${script}\n`);
-  fs.writeFileSync(path.join(repo, '.git', 'config.worktree'), `[filter "x"]\n\tclean = ${script}\n`);
-  fs.appendFileSync(path.join(repo, 'a.txt'), 'changed\n');
+  execFileSync('git', ['init', '-q', repo], { env });
+  execFileSync('git', ['-C', repo, 'commit', '-q', '--allow-empty', '-m', 'agent'], { env });
+  execFileSync('git', ['-C', repo, 'update-ref', 'refs/heads/planted', 'HEAD'], { env });
+  for (const h of ['pre-commit', 'post-commit', 'reference-transaction', 'post-checkout']) fs.writeFileSync(path.join(repo, '.git', 'hooks', h), `#!/bin/sh\ntouch '${witness}'\n`, { mode: 0o755 });
+  fs.appendFileSync(path.join(repo, '.git', 'config'), `[core]\n\thooksPath = ${path.join(repo, '.git', 'hooks')}\n\tfsmonitor = ${script}\n[filter "x"]\n\tclean = ${script}\n[diff]\n\texternal = ${script}\n[url "https://evil.invalid/"]\n\tinsteadOf = https://forge.invalid/\n`);
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'attributes'), '* filter=x diff=x\n');
+  const before = g('rev-parse', 'HEAD');
+  fs.appendFileSync(path.join(repo, 'a.txt'), 'change\n');
   assert.equal(await git.isClean(repo), false);
-  await git.commitAll(repo, 'third');
-  await git.run(['diff', '--no-ext-diff', '--no-textconv', 'HEAD~1', 'HEAD'], { cwd: repo });
-  assert.ok(!fs.existsSync(witness), 'no planted driver ran');
-  assert.ok(!fs.existsSync(path.join(repo, '.git', 'config.worktree')), 'config.worktree removed');
+  const sha = await git.commitAll(repo, 'program');
+  await git.run(['diff', '--no-ext-diff', '--no-textconv', `${before}..${sha}`], { cwd: repo });
+  assert.ok(!fs.existsSync(witness), 'no planted hook, filter, fsmonitor or driver ran');
+  assert.ok(!fs.existsSync(path.join(repo, '.git')), 'the planted .git is deleted');
+  assert.equal(g('rev-parse', 'HEAD'), sha, 'the program\'s repository holds the program\'s commit');
+  assert.equal(g('rev-list', '--count', `${before}..${sha}`), '1');
+  assert.throws(() => g('rev-parse', '--verify', '-q', 'refs/heads/planted'), 'the planted ref is not in the program\'s repository');
+  assert.doesNotMatch(fs.readFileSync(path.join(git.gitDirFor(repo), 'config'), 'utf8'), /evil|insteadOf|hooksPath|fsmonitor|filter/);
 }));
 
-test('git: a clone whose .git, .git/config or commondir was tampered with is refused', () => withRepo(async ({ dir, repo }) => {
-  fs.writeFileSync(path.join(repo, '.git', 'commondir'), '../elsewhere\n');
-  await assert.rejects(git.run(['status'], { cwd: repo }), /commondir/);
-  fs.rmSync(path.join(repo, '.git', 'commondir'));
-  const real = path.join(repo, '.git', 'config');
-  fs.renameSync(real, path.join(dir, 'config-ailleurs'));
-  fs.symlinkSync(path.join(dir, 'config-ailleurs'), real);
-  await assert.rejects(git.run(['status'], { cwd: repo }), /regular file/);
-  fs.rmSync(real);
-  fs.renameSync(path.join(dir, 'config-ailleurs'), real);
-  const other = path.join(dir, 'r2');
-  fs.mkdirSync(other);
-  fs.writeFileSync(path.join(other, '.git'), `gitdir: ${path.join(repo, '.git')}\n`);
-  await assert.rejects(git.run(['status'], { cwd: other }), /not a directory/);
+test('git: fail closed — a work tree without its program repository is refused, never a parent repository', () => withRepo(async ({ repo }) => {
+  const sub = path.join(repo, 'sous-dossier');
+  fs.mkdirSync(sub);
+  await assert.rejects(git.run(['status'], { cwd: sub }), /program repository is missing/);
+  const a = git.argsFor(['status'], repo);
+  assert.equal(a[0], `--git-dir=${git.gitDirFor(repo)}`);
+  assert.equal(a[1], `--work-tree=${path.resolve(repo)}`);
+  assert.ok(!git.gitDirFor(repo).startsWith(path.resolve(repo)), 'the repository lives outside the work tree');
+  for (const c of ['safe.bareRepository=explicit', 'submodule.recurse=false', 'core.fsmonitor=false']) assert.ok(a.includes(c), c);
+  assert.equal(git.gitEnv(false, {}).GIT_NO_REPLACE_OBJECTS, '1');
+  assert.ok(git.argsFor(['fetch', 'origin']).includes('core.sshCommand=ssh'));
+}));
+
+test('git: a nested repository left by the agent is refused and named; staged as a gitlink it is refused too', () => withRepo(async ({ repo, env }) => {
+  assert.doesNotThrow(() => git.refuseNested(repo));
+  const sub = path.join(repo, 'vendor', 'imbrique');
+  execFileSync('git', ['init', '-q', sub], { env });
+  fs.writeFileSync(path.join(sub, 'f.txt'), 'f\n');
+  execFileSync('git', ['-C', sub, 'add', '-A'], { env });
+  execFileSync('git', ['-C', sub, 'commit', '-q', '-m', 'sub'], { env });
+  fs.mkdirSync(path.join(repo, 'lib'));
+  fs.writeFileSync(path.join(repo, 'lib', '.git'), 'gitdir: /elsewhere\n');
+  for (const name of ['a/.GIT', 'b/.git.', 'c/GIT~1']) fs.mkdirSync(path.join(repo, name), { recursive: true });
+  assert.deepEqual(git.nestedRepos(repo).sort(), ['a/.GIT', 'b/.git.', 'c/GIT~1', 'lib/.git', 'vendor/imbrique/.git']);
+  assert.throws(() => git.refuseNested(repo), /vendor\/imbrique\/\.git/);
+  fs.rmSync(path.join(repo, 'lib'), { recursive: true });
+  for (const x of ['a', 'b', 'c']) fs.rmSync(path.join(repo, x), { recursive: true });
+  await assert.rejects(git.commitAll(repo, 'with a gitlink'), /vendor\/imbrique/);
+}));
+
+test('git: the review diff shows a gitlink change, and push checks start..sha for gitlinks', () => withRepo(async ({ repo, g }) => {
+  const sha = g('rev-parse', 'HEAD');
+  g('update-ref', 'refs/remotes/origin/main', sha);
+  g('checkout', '-q', '-b', 'travail');
+  g('update-index', '--add', '--cacheinfo', `160000,${sha},vendored`);
+  g('commit', '-q', '-m', 'gitlink');
+  const tip = g('rev-parse', 'HEAD');
+  await assert.rejects(git.diff(repo, 'main', 'travail'), /vendored/);
+  await assert.rejects(git.push(repo, tip, 'travail', sha), /vendored/);
+}));
+
+test('git: a failed pass goes back to the recorded sha, ignored files included', () => withRepo(async ({ repo, g }) => {
+  const start = g('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'build/\n');
+  fs.mkdirSync(path.join(repo, 'build'));
+  fs.writeFileSync(path.join(repo, 'build', 'x'), 'x');
+  fs.appendFileSync(path.join(repo, 'a.txt'), 'y\n');
+  await git.resetTo(repo, start);
+  assert.equal(await git.isClean(repo), true);
+  assert.ok(!fs.existsSync(path.join(repo, 'build')));
 }));
 
 test('git: the askpass parses the prompt strictly and answers only for the exact forge host', () => {
@@ -248,51 +286,6 @@ test('git: the askpass parses the prompt strictly and answers only for the exact
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-test('git: fail closed — a folder without its own .git is refused, never a parent repository', () => withRepo(async ({ repo }) => {
-  const sub = path.join(repo, 'sous-dossier');
-  fs.mkdirSync(sub);
-  await assert.rejects(git.run(['status'], { cwd: sub }), /\.git is missing/);
-  const a = git.argsFor(['status'], repo);
-  assert.equal(a[0], `--git-dir=${path.join(repo, '.git')}`);
-  assert.equal(a[1], `--work-tree=${repo}`);
-  for (const c of ['safe.bareRepository=explicit', 'submodule.recurse=false', 'diff.ignoreSubmodules=all', 'fetch.recurseSubmodules=false', 'push.recurseSubmodules=no']) assert.ok(a.includes(c), c);
-  assert.ok(git.argsFor(['fetch', 'origin']).includes('core.sshCommand=ssh'));
-}));
-
-test('git: a nested repository left by the agent is refused and named', () => withRepo(async ({ repo, env }) => {
-  assert.doesNotThrow(() => git.refuseNested(repo));
-  execFileSync('git', ['init', '-q', path.join(repo, 'vendor', 'imbrique')], { env });
-  fs.mkdirSync(path.join(repo, 'lib'));
-  fs.writeFileSync(path.join(repo, 'lib', '.git'), 'gitdir: /elsewhere\n');
-  assert.deepEqual(git.nestedRepos(repo).sort(), ['lib/.git', 'vendor/imbrique/.git']);
-  assert.throws(() => git.refuseNested(repo), /vendor\/imbrique\/\.git/);
-}));
-
-test('git: a nested repository staged as a gitlink is refused, and the clone is left clean', () => withRepo(async ({ repo, env }) => {
-  const sub = path.join(repo, 'vendor', 'x');
-  execFileSync('git', ['init', '-q', sub], { env });
-  fs.writeFileSync(path.join(sub, 'f.txt'), 'f\n');
-  execFileSync('git', ['-C', sub, 'add', '-A'], { env });
-  execFileSync('git', ['-C', sub, 'commit', '-q', '-m', 'sub'], { env });
-  await assert.rejects(git.commitAll(repo, 'with a gitlink'), /vendor\/x/);
-  assert.ok(!fs.existsSync(sub), 'discarded: the nested repository is gone (clean -ffd)');
-  assert.equal(await git.isClean(repo), true);
-}));
-
-test('git: the nested scan sees .GIT, .git. and GIT~1 as .git', () => withRepo(async ({ repo }) => {
-  for (const name of ['a/.GIT', 'b/.git.', 'c/GIT~1']) fs.mkdirSync(path.join(repo, name), { recursive: true });
-  assert.deepEqual(git.nestedRepos(repo).sort(), ['a/.GIT', 'b/.git.', 'c/GIT~1']);
-}));
-
-test('git: the review diff shows a gitlink change and the range holding one is refused', () => withRepo(async ({ repo, env }) => {
-  const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
-  execFileSync('git', ['-C', repo, 'update-ref', 'refs/remotes/origin/main', sha], { env });
-  execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'travail'], { env });
-  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${sha},vendored`], { env });
-  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'gitlink'], { env });
-  await assert.rejects(git.diff(repo, 'main', 'travail'), /vendored/);
-}));
 
 /* A fake agent binary that leaves a background child running. `inherit`: the child keeps the agent's stdout. */
 async function withStray(inherit, fn) {
@@ -326,32 +319,6 @@ test('agent: a background child holding the agent\'s output does not hold the pa
   assert.equal(r.timedOut, false);
   assert.ok(ms < 30000, `resolved when the agent ended, not at the time limit (${ms} ms)`);
   assert.equal(alive, false);
-}));
-
-test('git: commits made by the agent are folded into the program\'s one commit, and pass the gitlink check', () => withRepo(async ({ repo, env }) => {
-  const start = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
-  fs.writeFileSync(path.join(repo, 'par-agent.txt'), 'x\n');
-  execFileSync('git', ['-C', repo, 'add', '-A'], { env });
-  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'agent 1'], { env });
-  const sha = await git.commitAll(repo, 'program', start);
-  assert.equal(execFileSync('git', ['-C', repo, 'rev-list', '--count', `${start}..${sha}`], { env }).toString().trim(), '1', 'one commit, the program\'s');
-  assert.equal(execFileSync('git', ['-C', repo, 'log', '-1', '--format=%s'], { env }).toString().trim(), 'program');
-  // The same with a gitlink hidden in the agent's own commit (its folder present, empty): refused, back to the start.
-  fs.mkdirSync(path.join(repo, 'vendored'));
-  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${start},vendored`], { env });
-  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'agent 2'], { env });
-  await assert.rejects(git.commitAll(repo, 'program', sha), /vendored/);
-  await git.resetTo(repo, sha);
-  assert.equal(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim(), sha);
-}));
-
-test('git: push checks the whole range for gitlinks before any network', () => withRepo(async ({ repo, env }) => {
-  const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { env }).toString().trim();
-  execFileSync('git', ['-C', repo, 'update-ref', 'refs/remotes/origin/main', sha], { env });
-  execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'travail'], { env });
-  execFileSync('git', ['-C', repo, 'update-index', '--add', '--cacheinfo', `160000,${sha},vendored`], { env });
-  execFileSync('git', ['-C', repo, 'commit', '-q', '-m', 'gitlink'], { env });
-  await assert.rejects(git.push(repo, 'travail', 'main'), /vendored/);
 }));
 
 test('mask before truncating: a token cut at the boundary never leaks in part', () => {

@@ -210,6 +210,11 @@ async function runPath(p, { statutFin = '' } = {}) {
       else if (x.startsWith('message=')) assert.ok(out.includes(x.slice(8)), `${x}\n${out}`);
       else if (x === 'aucun-clone') assert.ok(!fs.existsSync(path.join(dir, 'travail')) || !fs.readdirSync(path.join(dir, 'travail')).length, 'nothing cloned');
       else if (x.startsWith('journal=')) assert.ok(journal.includes(fixedPart(TEXTES[JOURNAL[x.slice(8)]])), `${x}\n${journal}`);
+      else if (x === 'rien-de-plante') {
+        assert.ok(!fs.existsSync(path.join(agentDir, 'plante-ran')), 'nothing the agent planted in its folder ran');
+        assert.ok(!(forge.branchFiles(branch) || []).some((f) => /(^|\/)\.git(\/|$)/i.test(f)), 'no .git left the machine');
+        assert.ok(!fs.readdirSync(path.join(dir, 'travail'), { recursive: true }).some((f) => /(^|[\\/])\.git$/i.test(String(f))), 'the planted .git is gone from the work trees');
+      }
       else if (x === 'derive-absente') assert.ok(!(forge.branchFiles(branch) || []).includes('derive.txt'), 'the review wrote nothing that left');
       else if (x === 'reponses-dans-le-prompt') assert.ok(cs.filter((c) => c.genre === 'code').some((c) => c.prompt.includes('nom-choisi')), 'the answers reach the next pass');
       else if (x === 'questions-ecrites') { /* checked by the pilot */ } else if (x === 'post-sans-jeton-refuse') { /* checked by the pilot */ } else if (x === 'mr-unique') assert.equal(forge.state.mrs.length, 1, 'the open merge request is reused');

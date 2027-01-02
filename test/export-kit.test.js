@@ -100,10 +100,9 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     assert.equal(r.skipped, 0, 'aucun test sauté');
     assert.ok(r.pass >= PATHS.length + 10, `chaque chemin a tourné (${r.pass} réussis pour ${PATHS.length} chemins)`);
     // Les garde-fous de sécurité ont bien tourné, pas seulement compté : l'agent qui fuit, git sans hooks, la page.
-    for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'git: a hook planted in the clone never runs', 'git: filters, textconv and diff drivers planted', 'git: a clone whose .git', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the askpass parses the prompt strictly', 'git: a nested repository staged as a gitlink', 'git: the nested scan sees', 'git: the review diff shows a gitlink', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'git: commits made by the agent are folded', 'git: push checks the whole range', 'mask before truncating', 'page: the state needs the token']) {
+    for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'planted .git in the work tree: no effect on the program', 'git: a .git planted in the work tree', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the review diff shows a gitlink', 'git: a failed pass goes back', 'git: the askpass parses the prompt strictly', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'mask before truncating', 'page: the state needs the token']) {
       assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);
     }
-    assert.match(r.out, /^\s*ok \d+ - \S+ gitlink committed by the agent → /m, 'un gitlink commité par l’agent lui-même : refusé');
     assert.match(r.out, /^\s*ok \d+ - \S+ nested repository left → /m, 'un dépôt imbriqué laissé par l’agent : le pas échoue, nommé');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dossier, 'test', 'non-prouve.json'), 'utf8')), [], 'rien de non prouvé');
   });

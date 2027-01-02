@@ -451,6 +451,11 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
     test('leaking agent: the tokens it echoes are masked everywhere', h, {
       agent: { code: modes(h, 'code').map((m) => `fuite+${m}`), review: modes(h, 'review').map((m) => `fuite+${m}`) },
     });
+    // Un agent qui plante un dépôt dans son dossier (hooks, filtre, fsmonitor, commit, ref) : aucun effet.
+    test('planted .git in the work tree: no effect on the program', h, {
+      agent: { code: modes(h, 'code').map((m) => `plante+${m}`), review: modes(h, 'review').map((m) => `plante+${m}`) },
+      extra: ['rien-de-plante'],
+    });
     test('webhook down: logged, same exit code', h, { jira: 'webhook-500', extra: ['journal=webhook'] });
   }
 

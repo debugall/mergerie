@@ -18,7 +18,9 @@
      code-1          a message on stderr, exit code 1
      delai           never returns
      derive          review: writes in the clone it should only read, then answers like `bien`
-     commit-gitlink  code: commits by itself a gitlink entry (mode 160000), then answers well
+     plante+<mode>   <mode>, after planting a repository in its folder: `.git` with hooks, a filter, an fsmonitor
+                     and a hooksPath that would touch `plante-ran` (FAUX_AGENT_DIR), its own commit and a ref —
+                     none of it may have any effect on the program's commands
      imbrique        leaves a nested repository in the clone (a `.git` folder below the root), then answers well
      fuite+<mode>    <mode>, and the output also echoes the secrets of `fuite.txt` (FAUX_AGENT_DIR): what the
                      program does with a leaking agent (masked in every file and every request) */
@@ -45,9 +47,11 @@ const counter = path.join(DIR, `compte-${genre}`);
 const n = Number(fs.existsSync(counter) ? fs.readFileSync(counter, 'utf8') : 0);
 fs.writeFileSync(counter, String(n + 1));
 const modes = scenario[genre] || scenario['*'] || ['bien'];
-const raw = modes[Math.min(n, modes.length - 1)];
-const leaking = raw.startsWith('fuite+');
-const mode = leaking ? raw.slice('fuite+'.length) : raw;
+let raw = modes[Math.min(n, modes.length - 1)];
+const prefixes = new Set();
+for (let m = /^(fuite|plante)\+/.exec(raw); m; m = /^(fuite|plante)\+/.exec(raw)) { prefixes.add(m[1]); raw = raw.slice(m[0].length); }
+const leaking = prefixes.has('fuite');
+const mode = raw;
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('FAUX_AGENT_')));
 fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, args: argv, env, cwd: process.cwd(), prompt })}\n`);
@@ -70,6 +74,22 @@ function verdictBlock(spec, nonce) {
 }
 const QUESTIONS = [{ id: 'q1', question: 'Which storage?', context: 'Two are possible.', options: [{ value: 'fichier', label: 'A file' }, { value: 'memoire', label: 'Memory' }] }, { id: 'q2', question: 'Which name?', context: '' }];
 
+function plant() {
+  const { execFileSync } = require('node:child_process'); // eslint-disable-line global-require
+  const cwd = process.cwd();
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', '-c', `core.hooksPath=${require('node:os').devNull}`, ...a], { cwd, stdio: 'pipe' }).toString().trim(); // eslint-disable-line global-require
+  if (!fs.existsSync(path.join(cwd, '.git'))) g('init', '-q');
+  g('add', '-A');
+  g('commit', '-q', '--allow-empty', '-m', 'the agent commits in its own repository');
+  g('update-ref', 'refs/heads/agent-ref', 'HEAD');
+  const witness = path.join(DIR, 'plante-ran');
+  const script = path.join(cwd, '.git', 'trap.sh');
+  fs.writeFileSync(script, `#!/bin/sh\ntouch '${witness}'\ncat\n`, { mode: 0o755 });
+  for (const h of ['pre-commit', 'post-commit', 'pre-push', 'reference-transaction', 'post-checkout']) fs.writeFileSync(path.join(cwd, '.git', 'hooks', h), `#!/bin/sh\ntouch '${witness}'\n`, { mode: 0o755 });
+  fs.appendFileSync(path.join(cwd, '.git', 'config'), `[core]\n\thooksPath = ${path.join(cwd, '.git', 'hooks')}\n\tfsmonitor = ${script}\n[filter "x"]\n\tclean = ${script}\n[diff]\n\texternal = ${script}\n`);
+  fs.writeFileSync(path.join(cwd, '.git', 'info', 'attributes'), '* filter=x\n');
+}
+if (prefixes.has('plante')) plant();
 const nest = () => { fs.mkdirSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git'), { recursive: true }); fs.writeFileSync(path.join(process.cwd(), 'vendor', 'imbrique', '.git', 'HEAD'), 'ref: refs/heads/main\n'); };
 function review() {
   if (mode === 'imbrique') nest();
@@ -90,15 +110,6 @@ function code() {
   if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
   if (mode === 'vide') return;
   if (mode === 'imbrique') nest();
-  if (mode === 'commit-gitlink') {
-    const { execFileSync } = require('node:child_process'); // eslint-disable-line global-require
-    const g = (...a) => execFileSync('git', ['-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', '-c', `core.hooksPath=${require('node:os').devNull}`, ...a], { cwd: process.cwd() }).toString().trim(); // eslint-disable-line global-require
-    fs.mkdirSync(path.join(process.cwd(), 'vendored'), { recursive: true });
-    g('update-index', '--add', '--cacheinfo', `160000,${g('rev-parse', 'HEAD')},vendored`);
-    g('commit', '-q', '-m', 'the agent commits by itself');
-    out('Committed.\n');
-    return;
-  }
   if (mode === 'rien-modifie') { out("C'est fait.\n"); return; }
   if (mode === 'question') { out(`I need to know.\n<<<QUESTIONS ${questionsNonce}\n${JSON.stringify(QUESTIONS)}\nQUESTIONS ${questionsNonce}>>>\n`); return; }
   if (mode === 'json-invalide') { change(); out(`Done.\n<<<QUESTIONS ${questionsNonce}\n[{ "id": "q1", "question": \nQUESTIONS ${questionsNonce}>>>\n`); return; }

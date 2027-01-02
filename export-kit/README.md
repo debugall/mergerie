@@ -40,46 +40,32 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   `--disallowedTools`, `--permission-mode`) and `copilot` 1.0.129 (`-p`, `--allow-tool`, `--deny-tool`,
   `shell(git push*)` patterns): kept as specified. Only fakes prove them here; a real binary is not exercised.
 
-- **Hardening beyond the spec** (security review): git runs with `core.hooksPath=<null device>`,
-  `core.fsmonitor=false`, `protocol.ext.allow=never`, no signing program, a whitelisted environment; FORGE_TOKEN
-  and the askpass reach only clone/fetch/push (with `credential.helper=` reset), JIRA_TOKEN never; before EVERY git command
-  in a clone, `guardClone` refuses a `.git` that is not a real directory, a non-regular `.git/config`, a
-  `commondir`, removes `config.worktree`, and rewrites `.git/config` to a neutral one (no filter, textconv, diff
-  driver, include, insteadOf, worktreeConfig); `git diff` runs `--no-ext-diff --no-textconv`; the askpass prints
-  the token only when git's prompt names the FORGE_URL host; push names `refs/heads/<branch>` without `-u`.
-  Claude's FILE tools get `Read/Edit/Write(//<root>/.env)` and `(//<root>/etat/**)` denied — this does not bound
-  Bash in coding, and copilot has no per-path rule: said plainly in the delivered README (separate account / OS
-  sandbox). Agent text is masked before it is truncated.
-- **Fail closed** (third review): every git command with a folder is pinned (`--git-dir=<clone>/.git
-  --work-tree=<clone>`, `safe.bareRepository=explicit`) and refused when `.git` is missing — git never discovers
-  a parent repository. Submodules are never entered (`submodule.recurse=false`, `diff.ignoreSubmodules=all`,
-  `fetch/push` recursion off, `--ignore-submodules=all`); a nested `.git` left by an agent pass fails the step,
-  named (`git.nested`), and `git clean -ffd` removes it at the next start. The askpass is a Node script
-  (`askpass.js`) parsing git's prompt strictly: http(s) only, one `@` at most, host equal to FORGE_URL's. Every outgoing HTTP body is masked in `lib/http.js`, and
-  `rapport` / `resume` are masked when produced. `GET /api/etat` needs the page token (constant-time compare).
+- **Repository layout (beyond the spec, from six security reviews).** The agent never works in a repository: the
+  work tree `travail/<dir>` holds files only, and its git metadata is a program-owned repository in
+  `etat/depots/<name>-<hash>.git` (cloned with `--separate-git-dir`, the pointer file deleted). Every git command
+  runs `--git-dir=<that> --work-tree=<dir>`; a `.git` at the work tree's root is deleted before each command, a
+  nested one fails the step (`git.nested`). This closes the whole class the earlier patches chased one by one
+  (planted hooks, config, filters, refs, index flags, `info/*`, replace objects, the agent's own commits). What
+  stays as defence in depth: hooks/fsmonitor/`ext::`/signing/submodule recursion off, `GIT_NO_REPLACE_OBJECTS=1`,
+  a neutral config rewritten on the program repo, whitelisted env (FORGE_TOKEN only for clone/fetch/push, never
+  JIRA_TOKEN), an askpass written fresh per network command (exclusive creation, strict prompt parsing, exact
+  FORGE_URL host), gitlink (160000) checks on the index and on `start..sha`, push of the exact sha
+  (`<sha>:refs/heads/<branch>`), `diff --no-ext-diff --no-textconv --submodule=short`. A failed pass resets the
+  work tree to the recorded sha and `clean -ffdx`; a cleanup failure is raised with the error, never swallowed (a
+  `suite` codage starts from the last head the run pushed, `run.depots`). The agent's pass settles on its `exit`
+  (group SIGKILL, 500 ms grace, pipes destroyed), so a background child holding its output cannot hold it open.
+  Claude's file tools are denied `//<root>/.env` and `//<root>/etat/**` (does not bound Bash). Outgoing HTTP bodies
+  are masked in `lib/http.js`; agent text is masked before truncation; `GET /api/etat` needs the page token.
 - **`test/unitaires.test.js` runs in an export**, not in this folder: `lib/textes.json` is generated at export.
-
-- **Fourth review**: the review diff shows gitlinks (`--submodule=short --ignore-submodules=dirty`) and a range
-  holding one is refused; `commitAll` refuses any staged mode-160000 entry (naming-independent backstop) and
-  discards; `isClean` uses `--ignore-submodules=dirty`; a failed agent pass always discards the clone's changes;
-  the nested scan matches `.git` case-insensitively, with trailing dots/spaces, and `GIT~1`; the askpass is written
-  fresh (exclusive creation, lstat-checked) in a new temporary folder for each network command and deleted after;
-  the agent's process group is signalled when its pass ends.
-- **Fifth review**: HEAD is recorded before the agent's passes; `commitAll` folds the agent's own commits back
-  (`reset --soft <start>`) so every change goes through the gitlink check, and `push` checks the whole
-  `origin/<base>...<branch>` range; a failed pass resets hard to the start then cleans (a `suite` codage first
-  resets to the run's known `head_sha`), and a cleanup failure is logged (`code.cleanup-failed`); a review that
-  moved HEAD is reset too. The group is killed on the agent's `exit`, so a background child holding its output
-  no longer holds the pass open past the time limit.
 
 ## Residual risks (known, not addressed by code)
 
 - **The agent runs as the user.** The file-tool deny rules do not bound Bash in coding; copilot has no per-path
   rule. The `.env`, `etat/`, the user's home and other clones are readable by the agent. Only a separate account or
   an OS sandbox closes this (said in the delivered README).
-- **git's own parsing of the clone.** The guard rewrites `.git/config` and refuses `commondir`, a non-directory
-  `.git`, a symlinked config; it does not audit every file under `.git/` (packed refs, `info/`, object files):
-  a git vulnerability reachable through crafted repository content stays a git issue.
+- **The program repository is reachable by the agent's user.** It is in `etat/depots/`, never pointed at, denied
+  to claude's file tools, but a shell running as the same user can write it. Only a separate account closes this.
+- **git itself.** A git vulnerability reachable through crafted work-tree content stays a git issue.
 - **A process group is not a sandbox.** A child of the agent that calls `setsid` (or double-forks into a new
   session) leaves the group and outlives the pass. Real containment is a separate account or a container.
 - **Windows.** The process-group kill, the askpass `.cmd` wrapper and the nested-name variants are proved on

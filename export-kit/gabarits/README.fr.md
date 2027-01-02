@@ -50,7 +50,8 @@ Chaque lancement vit dans `etat/<id>/` : `etat.json` (l'état), `journal.log`, l
 (`rapports/`) et la sortie brute de chaque passe d'agent (`agent/`). `./lancer.sh --reprendre <id ou ticket>`
 reprend là où le lancement s'est arrêté : les étapes faites ne sont pas rejouées, l'étape en cours repart du
 début. Un ticket désigne son lancement le plus récent non terminé. Un seul lancement à la fois dans ce dossier
-(`etat/verrou`). Les clones sont dans `travail/`.
+(`etat/verrou`). Les dossiers de travail de l'agent sont dans `travail/` ; leurs dépôts git, à part, dans
+`etat/depots/`.
 
 Quand l'agent pose des questions : dans un terminal, elles sont posées une à une ; avec `--ui`, la page les
 affiche ; sans l'un ni l'autre, le programme écrit `etat/<id>/questions.json` et sort en code `3` — déposez vos
@@ -77,10 +78,11 @@ Avec `claude`, la ligne refuse aussi le `.env` et `etat/` de ce dossier aux outi
 le shell** : en codage, `Bash` est permis, et un `cat .env` passe. `copilot` n'a pas de règle par chemin du tout.
 Autrement dit, **l'agent peut lire ce que peut lire le compte qui le lance** ; ce qui protège vraiment le `.env`
 et `etat/`, c'est de lancer l'agent sous un autre compte ou dans un bac à sable du système (conteneur, VM), pas
-la ligne de commande. Le programme, lui, lance git sans hooks ni fsmonitor, avec un environnement restreint, et
-remet la configuration du clone à neuf avant chaque commande git : un hook, un filtre ou une redirection d'URL
-plantés par l'agent ne s'exécutent pas et ne reçoivent pas le jeton ; un dépôt imbriqué (un `.git` sous le
-clone) laissé par une passe fait échouer le pas, nommé. À la fin d'une passe, le programme tue le groupe de
+la ligne de commande. **L'agent ne voit jamais de dépôt** : son dossier `travail/<dossier>` ne contient que des
+fichiers ; le dépôt git que le programme utilise est dans `etat/depots/`, et chaque commande git le désigne
+explicitement. Un `.git` que l'agent créerait dans son dossier (hooks, configuration, branches, ses propres
+commits) est ignoré puis supprimé ; un dépôt imbriqué plus bas fait échouer le pas, nommé. Le programme commite et
+pousse lui-même le commit exact qu'il vient de créer. À la fin d'une passe, le programme tue le groupe de
 processus de l'agent ; ce n'est pas un bac à sable : un processus qui quitte ce groupe (`setsid`) lui survit. Le
 confinement réel, c'est un compte séparé ou un conteneur.
 

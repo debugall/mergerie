@@ -11,7 +11,6 @@ module.exports = {
     { nom: 'success', issue: 'fait' },
     { nom: 'agent exit 1', issue: 'echec', agent: 'code-1' },
     { nom: 'nested repository left', issue: 'echec', agent: 'imbrique', attendu: ['journal=imbrique'] },
-    { nom: 'gitlink committed by the agent', issue: 'echec', agent: 'commit-gitlink', attendu: ['journal=imbrique'] },
     { nom: 'agent time limit', issue: 'echec', agent: 'delai', env: { AGENT_DELAI_S: '2' } },
     { nom: 'nothing changed', issue: 'echec', agent: 'rien-modifie' },
     { nom: 'push refused', issue: 'echec', forge: 'push-refuse', op: 'push', si: 'push' },

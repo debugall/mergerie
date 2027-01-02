@@ -44,13 +44,16 @@ async function reviewOne(step, p) {
   const res = await runAgent({ flavor: 'read', cwd: dir, prompt, promptDir: path.join(etat.runDir(current().run.id), 'prompts') });
   const round = step.round == null ? 1 : step.round + 1;
   fs.writeFileSync(path.join(etat.runDir(current().run.id), 'agent', `${step.key}-${round}-${repo.name}.md`), mask(`${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`));
-  // Read-only: whatever the agent wrote or committed in the clone is thrown away, never committed nor pushed.
-  let drift = false;
+  // Read-only: whatever the agent wrote in its folder is thrown away, never committed nor pushed. A nested
+  // repository is refused first; a cleanup that fails is an error of its own, never swallowed.
+  let drift = null;
   try { git.refuseNested(dir); } catch (e) { drift = e; }
-  if (drift || (await git.head(dir)) !== start || !(await git.isClean(dir))) {
+  if (drift || !(await git.isClean(dir))) {
     if (!drift) log(t('review.drift', { repo: repo.name }));
-    await git.resetTo(dir, start).catch((x) => log(t('code.cleanup-failed', { detail: mask(x.message) })));
+    let cleanup = null;
+    try { await git.resetTo(dir, start); } catch (x) { cleanup = new Error(t('code.cleanup-failed', { detail: mask(x.message) })); }
     if (drift) throw drift;
+    if (cleanup) throw cleanup;
   }
   if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
   if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim()).slice(-300) }));

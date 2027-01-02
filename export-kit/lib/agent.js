@@ -13,6 +13,7 @@ const cfgModule = require('./config');
 const { t } = require('./textes');
 
 const PROMPT_MAX_ARG = 100000;
+const EXIT_GRACE_MS = 500;
 const COMMON_ENV = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SHELL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA'];
 const PREFIXES = { claude: ['ANTHROPIC_', 'CLAUDE_', 'AWS_', 'VERTEX_'], copilot: ['COPILOT_', 'GH_', 'GITHUB_'] };
 const NEVER = new Set(['FORGE_TOKEN', 'JIRA_TOKEN']);
@@ -96,16 +97,24 @@ function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { err += e.message; });
     const killGroup = () => { if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already empty */ } } };
-    // When the agent itself ends, what it left running in its process group is killed: a background child that
-    // inherited its output would otherwise keep 'close' from ever firing (and the time limit from applying).
-    child.on('exit', killGroup);
-    child.on('close', (code) => {
+    let settled = false;
+    const settle = (code) => {
+      if (settled) return;
+      settled = true;
       killGroup();
       clearTimeout(timer);
       if (killer) clearTimeout(killer);
       current = null;
       resolve({ code: timedOut ? 124 : (code == null ? 1 : code), output: out, error: err, timedOut });
+    };
+    // The pass settles on the agent's own exit, not on 'close': a background child that inherited its output
+    // would keep 'close' from firing. After exit: its group is signalled, a short grace lets the output drain,
+    // then the pipes are destroyed and the run resolves, once.
+    child.on('exit', (code) => {
+      killGroup();
+      setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); settle(code); }, EXIT_GRACE_MS);
     });
+    child.on('close', (code) => settle(code));
   });
 }
 
