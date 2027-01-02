@@ -33,7 +33,9 @@ function crc32(buf) {
   return (c ^ -1) >>> 0;
 }
 
-/* Écrit un ZIP à partir de [{ nom, data }]. Pas d'horodatage réel : une date fixe rend
+/* Écrit un ZIP à partir de [{ nom, data, mode? }]. `mode` (ex. 0o755) : les droits Unix de l'entrée, portés
+   dans les attributs externes avec le type « fichier ordinaire » (unzip et les outils d'archives les
+   appliquent à l'extraction) ; sans `mode`, l'entrée est écrite comme avant, octet pour octet. Pas d'horodatage réel : une date fixe rend
    l'export REPRODUCTIBLE (deux exports du même contenu donnent le même fichier), ce qui
    se teste — et Word ne regarde pas ces dates. */
 function zipper(entrees) {
@@ -41,7 +43,7 @@ function zipper(entrees) {
   const centraux = [];
   let offset = 0;
 
-  for (const { nom, data } of entrees) {
+  for (const { nom, data, mode } of entrees) {
     const nomBuf = Buffer.from(nom, 'utf8');
     const compresse = zlib.deflateRawSync(data);
     const crc = crc32(data);
@@ -62,7 +64,7 @@ function zipper(entrees) {
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);          // version d'écriture
+    central.writeUInt16LE(mode == null ? 20 : (3 << 8) | 20, 4); // version d'écriture (3 : Unix, quand un mode est donné)
     central.writeUInt16LE(20, 6);          // version minimale
     central.writeUInt16LE(0, 8);
     central.writeUInt16LE(8, 10);
@@ -76,7 +78,7 @@ function zipper(entrees) {
     central.writeUInt16LE(0, 32);          // commentaire
     central.writeUInt16LE(0, 34);          // disque
     central.writeUInt16LE(0, 36);          // attributs internes
-    central.writeUInt32LE(0, 38);          // attributs externes
+    central.writeUInt32LE(mode == null ? 0 : (0o100000 | (mode & 0o7777)) * 0x10000, 38); // attributs externes
     central.writeUInt32LE(offset, 42);
     centraux.push(central, nomBuf);
 
