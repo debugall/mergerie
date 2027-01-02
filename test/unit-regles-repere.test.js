@@ -29,6 +29,16 @@ test('le repère est ôté du titre avant l’empreinte, sous toutes ses écritu
   assert.equal(resolution.parseFindings('major | a.js | 3 | Valeur nulle [R12]')[0].title, 'Valeur nulle', 'ôté même sans règle connue');
 });
 
+test('une ligne démesurée d’espaces, de barres ou de repères ne bloque pas la lecture', () => {
+  for (const motif of [' ', ' | ', '[R1', ' [R1]']) {
+    const t0 = process.hrtime.bigint();
+    resolution.parseFindings(`major | a.js | 3 | Titre${motif.repeat(20000)}x`, { regles: new Map([[1, 'u']]) });
+    resolution.parseFindings(`major | a.js | 3 | Titre${motif.repeat(20000)}`, { regles: new Map([[1, 'u']]) });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 3000, `${JSON.stringify(motif)} : ${Math.round(ms)} ms`);
+  }
+});
+
 test('une réécriture sans repère reprend la règle du même constat, jamais celle d’un autre', () => {
   const avant = [{ fingerprint: 'x', rule_uid: 'u1' }, { fingerprint: 'y' }];
   assert.deepEqual(mesure.heriter([{ fingerprint: 'x' }, { fingerprint: 'y' }, { fingerprint: 'x', rule_uid: 'u2' }], avant).map((f) => f.rule_uid), ['u1', undefined, 'u2']);

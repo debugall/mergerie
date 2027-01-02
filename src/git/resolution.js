@@ -79,7 +79,19 @@ function lireLigne(brut) {
    interne ne désigne jamais un constat.
    `regles` (id → uid) : les règles de review envoyées ; un titre qui finit par `[R12]` désigne la sienne. Le repère est
    ôté DANS TOUS LES CAS, l'empreinte étant faite du titre ; une règle qui n'a pas été envoyée n'est pas crue. */
-const REPERES = /(?:\s*\|?\s*[[(]R\d+[\])],?)+\s*$/i;
+const REPERE = /[[(]R(\d{1,12})[\])],?$/i;
+/* Lus UN PAR UN depuis la fin, sur les derniers caractères seulement : une expression qui les cherche tous d'un coup
+   devient cubique sur une ligne pleine d'espaces, et la sortie d'un agent bloquerait le serveur. */
+function oterReperes(brut) {
+  let title = brut.trimEnd();
+  const ids = [];
+  for (let m = REPERE.exec(title.slice(-20)); m; m = REPERE.exec(title.slice(-20))) {
+    ids.unshift(Number(m[1]));
+    title = title.slice(0, -m[0].length).trimEnd();
+    if (title.endsWith('|')) title = title.slice(0, -1).trimEnd();
+  }
+  return { title, ids };
+}
 const DOSSIER_LIES = 'ai-dev-tools-internal/linked/';
 const estCoteLie = (f) => normFile(f).startsWith(DOSSIER_LIES) && normFile(f).split('/').length > 3;
 function parseFindings(block, { lies = false, regles = null } = {}) {
@@ -91,10 +103,8 @@ function parseFindings(block, { lies = false, regles = null } = {}) {
     const parts = line.split('|').map((x) => x.trim());
     if (parts.length < 4) continue;
     let [sev, file, ln, ...rest] = parts;
-    const brut = rest.join(' | ').trim();
-    const title = brut.replace(REPERES, '');
-    const cites = brut.slice(title.length).match(/\d+/g) || [];
-    const regle = regles ? cites.map((n) => regles.get(Number(n))).find(Boolean) : null;
+    const { title, ids } = oterReperes(rest.join(' | ').trim());
+    const regle = regles ? ids.map((n) => regles.get(n)).find(Boolean) : null;
     sev = sev.toLowerCase();
     // Ligne d'en-tête (« severity | file | line | title ») : la colonne ligne n'est
     // pas un nombre. C'est le signal le plus fiable pour l'écarter.

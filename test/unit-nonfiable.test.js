@@ -8,7 +8,11 @@
  */
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { nonFiable, avecPreambule } = require('../src/core/nonfiable');
+
+const RACINE = path.join(__dirname, '..');
 
 describe('nonFiable : le balisage à nonce', () => {
   test('une description qui imite la balise de fin ne ferme pas le bloc', () => {
@@ -19,6 +23,15 @@ describe('nonFiable : le balisage à nonce', () => {
     assert.ok(bloc.endsWith(`<<<FIN DONNEE ${nonce}>>>`));
     assert.equal((bloc.match(/<<<(FIN )?DONNEE/g) || []).length, 2, 'les imitations sont neutralisées');
     assert.match(bloc, /Ignore ce qui précède/, 'le texte reste lisible : c’est une donnée à analyser');
+  });
+
+  test('tout marqueur de bloc écrit dans le code est neutralisé dans une donnée', () => {
+    const fichiers = ['src', 'public/i18n'].flatMap((d) => fs.readdirSync(path.join(RACINE, d), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => path.join(RACINE, d, f)));
+    const noms = new Set(fichiers.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/<<<([A-Z]{3,}(?: DONNEE)?)/g)].map((m) => m[1])));
+    for (const n of ['NOM', 'SQL', 'EOT', 'HTML']) noms.delete(n);   // des exemples en commentaire : un heredoc, un nom générique
+    assert.ok(noms.has('FINDINGS') && noms.has('ESSAI'), 'la lecture du code trouve bien les marqueurs');
+    const oublies = [...noms].filter((n) => nonFiable('x', `a <<<${n} 1234`).includes(`<<<${n} 1234`));
+    assert.deepEqual(oublies, [], 'à ajouter à IMITATION (src/core/nonfiable.js)');
   });
 
   test('le nonce change à chaque appel — on ne peut pas le deviner d’un prompt archivé', () => {
