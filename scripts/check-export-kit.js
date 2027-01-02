@@ -8,14 +8,36 @@
    — les textes fr et en ont les mêmes clés, et chaque `t('clé')` écrit en dur dans le kit en est une ;
    — les consignes, les gabarits de `.env` (leurs blocs `#@bloc`) et de README (leurs `{{…}}`) vont par paire fr/en ;
    — aucun fichier ne nomme l'outil d'où il vient ni une licence (le livrable appartient à qui l'exporte) ;
-   — chaque type d'étape exportable a son `test/scenarios/<type>.js`, qui déclare ses deux issues (fait, echec),
-     et chaque étape du kit a son fichier. */
+   — chaque type d'étape exportable a son `test/scenarios/<type>.js`, qui déclare un cas pour CHAQUE issue du
+     catalogue (un cas qui la provoque, ou `impossible` avec sa raison), chaque cas hors de l'issue par défaut
+     provoquant quelque chose (l'agent, la forge, Jira, le vérificateur, la réponse) ; et chaque étape du kit a son
+     fichier. Le catalogue se lit derrière un MERGERIE_DATA_DIR jetable. */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const KIT = path.join(ROOT, 'export-kit');
-const TYPES = { codage: 'coder', review: 'relire', merge_request: 'merge-request', jira: 'jira', sortie: 'notifier' };
+const TYPES = {
+  codage: 'coder', review: 'relire', merge_request: 'merge-request', jira: 'jira', sortie: 'notifier',
+  verification: 'verifier', diagnostic: 'diagnostic', tests: 'tests', approbation: 'approbation',
+};
+/* Les issues de chaque type, dans l'ordre du catalogue (la première est celle par défaut). */
+function issuesDuCatalogue() {
+  const avant = process.env.MERGERIE_DATA_DIR;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-kit-'));
+  process.env.MERGERIE_DATA_DIR = dataDir;
+  const log = console.log;
+  try {
+    console.log = () => {};   // les migrations d'une base neuve s'annoncent : pas dans la sortie d'un contrôle
+    const catalogue = require('../src/jobs/pipeline/catalogue'); // eslint-disable-line global-require
+    return Object.fromEntries(Object.keys(TYPES).map((type) => [type, (catalogue.issuesDe(type) || []).map((i) => i.cle)]));
+  } finally {
+    console.log = log;
+    if (avant === undefined) delete process.env.MERGERIE_DATA_DIR; else process.env.MERGERIE_DATA_DIR = avant;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
 const INTERDITS = [/mergerie/i, /licen[cs]e/i, /\bAGPL\b/];
 const soucis = [];
 const rel = (f) => path.relative(ROOT, f);
@@ -86,15 +108,21 @@ for (const f of fichiers) {
   for (const re of INTERDITS) if (re.test(texte)) soucis.push(`${rel(f)}  contient « ${texte.match(re)[0]} »`);
 }
 
-// 5. Une étape et un scénario par type exportable.
+// 5. Une étape et un scénario par type exportable, un cas par issue du catalogue.
+const ISSUES = issuesDuCatalogue();
 for (const [type, etape] of Object.entries(TYPES)) {
   if (!fs.existsSync(path.join(KIT, 'etapes', `${etape}.js`))) soucis.push(`export-kit/etapes/${etape}.js  absent (type ${type})`);
   const sc = path.join(KIT, 'test', 'scenarios', `${type}.js`);
   if (!fs.existsSync(sc)) { soucis.push(`export-kit/test/scenarios/${type}.js  absent`); continue; }
   const s = require(sc); // eslint-disable-line global-require, import/no-dynamic-require
   if (s.type !== type) soucis.push(`${rel(sc)}  type « ${s.type} » au lieu de « ${type} »`);
-  for (const issue of ['fait', 'echec']) if (!(s.cas || []).some((c) => c.issue === issue)) soucis.push(`${rel(sc)}  aucun cas pour l'issue ${issue} (un cas « impossible » dit pourquoi)`);
-  for (const c of s.cas || []) if (c.issue === 'echec' && !c.impossible && !c.agent && !c.forge && !c.jira) soucis.push(`${rel(sc)}  le cas « ${c.nom} » ne provoque rien`);
+  const issues = ISSUES[type] || [];
+  if (!issues.length) soucis.push(`src/jobs/pipeline/catalogue.js  le type ${type} n'a pas d'issue`);
+  for (const issue of issues) if (!(s.cas || []).some((c) => c.issue === issue)) soucis.push(`${rel(sc)}  aucun cas pour l'issue ${issue} (un cas « impossible » dit pourquoi)`);
+  for (const c of s.cas || []) {
+    if (!issues.includes(c.issue)) soucis.push(`${rel(sc)}  le cas « ${c.nom} » vise l'issue ${c.issue}, inconnue du catalogue`);
+    if (c.issue !== issues[0] && !c.impossible && !c.agent && !c.forge && !c.jira && !c.verif && !c.reponse) soucis.push(`${rel(sc)}  le cas « ${c.nom} » ne provoque rien`);
+  }
 }
 
 if (avertis.length) {

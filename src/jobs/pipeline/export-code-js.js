@@ -8,16 +8,24 @@
    branches parallèles, boucles emmêlées) : ce sont des refus de l'export. */
 const { t } = require('../../core/i18n');
 const valeurs = require('./valeurs');
+const catalogue = require('./catalogue');
 
 // Ce que chaque étape du kit rend, par type de nœud (les sorties communes en plus), et leur genre.
 const SORTIES_KIT = {
   codage: { resume: 'texte' },
   review: { rapport: 'texte', note: 'nombre', bloquants: 'nombre', majeurs: 'nombre', mineurs: 'nombre' },
   merge_request: {}, jira: {}, sortie: {}, condition: {},
+  verification: { extrait_log: 'texte' },
+  diagnostic: { cause: 'texte', preuve: 'texte' },
+  tests: { couvert_par: 'texte' },
+  approbation: { commentaire: 'texte' },
 };
+// Les types dont l'étape rend un périmètre (le sien, ou celui qu'elle a reçu).
+const AVEC_PERIMETRE = ['codage', 'review', 'merge_request', 'verification', 'diagnostic', 'tests', 'approbation'];
 const COMMUNES = { statut: 'texte', lien: 'texte', duree: 'nombre', tour: 'nombre' };
 // Une valeur écrite par d'autres (Jira, la forge, l'agent) : encadrée comme donnée dans un prompt.
-const NON_FIABLES = new Set(['rapport', 'resume', 'summary', 'context']);
+const NON_FIABLES = new Set(['rapport', 'resume', 'summary', 'context', 'extrait_log', 'cause', 'preuve', 'couvert_par', 'commentaire']);
+const ETIQUETTES = { rapport: 'report', resume: 'summary', extrait_log: 'verifier output', couvert_par: 'covering tests' };
 const CAS_SORTIES = Object.keys(SORTIES_KIT.review).filter((k) => SORTIES_KIT.review[k] === 'nombre');
 const OPS_NOMBRE = ['=', '!=', '<', '<=', '>', '>='];
 const OPS_TEXTE = ['contient', 'ne_contient_pas', 'est_vide', 'pas_vide'];
@@ -80,7 +88,7 @@ function expressionDe(graphe, v) {
   const n = graphe.noeuds.find((x) => x.cle === v.noeud);
   if (!n || v.chemin.length !== 1 || !typeSortie(n, v.chemin[0])) return refus;
   const expr = acces(acces('outputs', n.cle), v.chemin[0]);
-  return { expr, label: NON_FIABLES.has(v.chemin[0]) ? chaine(`${n.cle} ${v.chemin[0] === 'rapport' ? 'report' : 'summary'}`) : null };
+  return { expr, label: NON_FIABLES.has(v.chemin[0]) ? chaine(`${n.cle} ${ETIQUETTES[v.chemin[0]] || v.chemin[0]}`) : null };
 }
 
 /* Un texte de nœud → une expression JavaScript. `prompt` : les valeurs non fiables passent par `untrusted()`. */
@@ -144,6 +152,20 @@ function conditionJs(graphe, n, constantes, usages) {
   return parts.length === 1 ? parts[0] : parts.map((p) => `(${p})`).join(ou ? ' || ' : ' && ');
 }
 
+/* ---------- Les issues d'un nœud ---------- */
+
+/* L'issue par défaut d'un type (la première du catalogue : fait, vert, corrige, ecrits, continuer), et celles que le
+   code généré traite en plus : une issue qui a une flèche, ou qui finit bien le lancement sans flèche (`sansFleche:
+   'fin'` : refuser une approbation, « couvert » sans suite). Toute autre issue arrête le lancement en erreur. */
+const defautDe = (n) => catalogue.premiereIssue(n.type) || 'fait';
+const finitBien = (n, issue) => ((catalogue.issuesDe(n.type) || []).find((i) => i.cle === issue) || {}).sansFleche === 'fin';
+function issuesGerees(graphe, n) {
+  const d = defautDe(n);
+  const autres = (catalogue.issuesDe(n.type) || []).map((i) => i.cle)
+    .filter((i) => i !== d && (graphe.fleches.some((f) => f.de === n.cle && f.issue === i) || finitBien(n, i)));
+  return [d, ...autres];
+}
+
 /* ---------- La forme du graphe : boucles, jonctions ---------- */
 
 function analyser(graphe) {
@@ -194,7 +216,7 @@ function analyser(graphe) {
 function verifier(g, definition) {
   const graphe = { nom: '', formulaire: definition.formulaire || [], noeuds: g.noeuds, fleches: g.fleches };
   const erreurs = [];
-  const champsTexte = { codage: ['prompt', 'message_commit'], merge_request: ['titre', 'texte'], jira: ['cle_ticket', 'texte'], sortie: ['texte'] };
+  const champsTexte = { codage: ['prompt', 'message_commit'], merge_request: ['titre', 'texte'], jira: ['cle_ticket', 'texte'], sortie: ['texte'], tests: ['attendu'], approbation: ['texte', 'a_relire'] };
   for (const n of g.noeuds) {
     for (const champ of champsTexte[n.type] || []) {
       for (const v of valeurs.variablesDe((n.params || {})[champ])) {
@@ -221,8 +243,11 @@ function verifier(g, definition) {
 
 // Un `require` du fichier généré, écrit sans en avoir la forme ici : scripts/check-deps.js ne le prend pas pour un des nôtres.
 const requis = (m) => `require(${chaine(`./${m}`)})`;
-const MODULES = { coder: requis('etapes/coder'), relire: requis('etapes/relire'), mergeRequest: requis('etapes/merge-request'), jira: requis('etapes/jira'), notifier: requis('etapes/notifier') };
-const MODULE_DE = { codage: 'coder', review: 'relire', merge_request: 'mergeRequest', jira: 'jira', sortie: 'notifier' };
+const MODULES = {
+  coder: requis('etapes/coder'), relire: requis('etapes/relire'), verifier: requis('etapes/verifier'), diagnostic: requis('etapes/diagnostic'),
+  tests: requis('etapes/tests'), approbation: requis('etapes/approbation'), mergeRequest: requis('etapes/merge-request'), jira: requis('etapes/jira'), notifier: requis('etapes/notifier'),
+};
+const MODULE_DE = { codage: 'coder', review: 'relire', verification: 'verifier', diagnostic: 'diagnostic', tests: 'tests', approbation: 'approbation', merge_request: 'mergeRequest', jira: 'jira', sortie: 'notifier' };
 
 function genererPipelineJs(graphe) {
   const usages = new Set();
@@ -243,16 +268,28 @@ function genererPipelineJs(graphe) {
   const compteur = (b) => `${camel(b.source).replace(/^./, (c) => c.toLowerCase())}Rounds`;
   const maxDe = (b) => constante((c) => c.fleche === b.fleche.id);
 
+  /* Une entrée câblée sur la sortie d'un nœud : `outputs.<de>?.<sortie>` (un nœud en amont qui n'a pas tourné sur ce
+     chemin donne undefined, que l'étape lit comme vide). */
+  const lienJs = (lien) => acces(acces('outputs', lien.de, true), String(lien.sortie || 'perimetre').replace(/[^A-Za-z0-9_]/g, '') || 'perimetre', true);
   /* Le périmètre d'un nœud : son entrée câblée, sinon le nœud le plus proche en amont qui en rend un. */
   function perimetreDe(n) {
     const prm = n.params || {};
     if (n.type === 'codage' && prm.mode === 'suite') return acces(acces('outputs', prm.suite_de), 'perimetre');
     const lien = (n.entrees || {}).perimetre;
-    if (lien && lien.de != null && !estDepart(graphe, lien.de)) return acces(acces('outputs', lien.de), 'perimetre');
+    if (lien && lien.de != null && !estDepart(graphe, lien.de) && parCle.has(lien.de)) return lienJs(lien);
     const a = amont(n.cle);
-    const c = graphe.noeuds.filter((x) => a.has(x.cle) && ['codage', 'review', 'merge_request'].includes(x.type))
+    const c = graphe.noeuds.filter((x) => a.has(x.cle) && AVEC_PERIMETRE.includes(x.type))
       .sort((x, y) => amont(y.cle).size - amont(x.cle).size)[0];
     return c ? acces(acces('outputs', c.cle), 'perimetre') : 'null';
+  }
+  /* Les vérifications dont la sortie rouge est lue ici : celle que le nœud cite (`params.verification`), sinon celles
+     dont une flèche autre que « vert » mène à ce nœud. */
+  function echecsDe(n) {
+    const prm = n.params || {};
+    const cles = prm.verification && parCle.has(prm.verification)
+      ? [prm.verification]
+      : [...new Set(graphe.fleches.filter((f) => f.vers === n.cle && f.issue !== 'vert' && (parCle.get(f.de) || {}).type === 'verification').map((f) => f.de))].sort();
+    return `[${cles.map((c) => acces('outputs', c)).join(', ')}]`;
   }
   function ticketDe(n) {
     const lien = (n.entrees || {}).ticket;
@@ -274,6 +311,18 @@ function genererPipelineJs(graphe) {
       })})`;
     }
     if (n.type === 'review') return `relire(${args({ perimeter: perimetreDe(n) })})`;
+    if (n.type === 'verification') {
+      const lienTests = (n.entrees || {}).perimetre_tests;
+      const noms = (prm.verificateurs || []).map((x) => uneLigne(x).trim()).filter(Boolean);
+      return `verifier(${args({
+        perimeter: perimetreDe(n), testsPerimeter: lienTests && lienTests.de != null && parCle.has(lienTests.de) ? lienJs(lienTests) : null,
+        verifiers: `[${noms.map(chaine).join(', ')}]`, sides: chaine(prm.cotes === 'branche' ? 'branche' : 'base_puis_branche'), allSteps: prm.tout_derouler ? 'true' : null,
+        isolatedHome: prm.home_jetable ? 'true' : null,
+      })})`;
+    }
+    if (n.type === 'diagnostic') return `diagnostic(${args({ perimeter: perimetreDe(n), failures: echecsDe(n) })})`;
+    if (n.type === 'tests') return `tests(${args({ perimeter: perimetreDe(n), expected: prm.attendu ? texteJs(graphe, prm.attendu, { prompt: true, usages }) : null, failures: echecsDe(n) })})`;
+    if (n.type === 'approbation') return `approbation(${args({ text: texteJs(graphe, prm.texte, { usages }), review: prm.a_relire ? texteJs(graphe, prm.a_relire, { usages }) : null, perimeter: perimetreDe(n) })})`;
     if (n.type === 'merge_request') {
       if (prm.variante === 'ouvrir') return `mergeRequest.open(${args({ perimeter: perimetreDe(n), title: prm.titre ? texteJs(graphe, prm.titre, { usages }) : null, draft: prm.brouillon ? 'true' : 'false', ticket: ticketDe(n) })})`;
       if (prm.variante === 'commenter') return `mergeRequest.comment(${args({ perimeter: perimetreDe(n), text: texteJs(graphe, prm.texte, { usages }) })})`;
@@ -306,8 +355,8 @@ function genererPipelineJs(graphe) {
   function toutDroit(cle, b) {
     for (let k = cle, i = 0; i < 50; i += 1) {
       const n = parCle.get(k);
-      if (!n || n.type === 'condition' || sortantes(k, 'echec').length || boucleDeTete.has(k)) return false;
-      const f = sortantes(k, 'fait');
+      if (!n || n.type === 'condition' || issuesGerees(graphe, n).length > 1 || boucleDeTete.has(k)) return false;
+      const f = sortantes(k, defautDe(n));
       if (f.length !== 1) return false;
       if (f[0] === b.fleche) return true;
       if (f[0].max != null || !b.membres.has(f[0].vers)) return false;
@@ -327,6 +376,7 @@ function genererPipelineJs(graphe) {
     if (quittees.length) {
       const externe = quittees[0];
       if (f.vers === externe.sortie) return [`break${externe.etiquette ? ` ${externe.etiquette}` : ''};`];
+      if (jonctions.has(f.vers)) return [`return at${camel(f.vers)}();`];
       return chaine_(f.vers, { ...c, boucles: c.boucles.filter((b) => !quittees.includes(b)) });
     }
     if (jonctions.has(f.vers)) return [`return at${camel(f.vers)}();`];
@@ -360,14 +410,14 @@ function genererPipelineJs(graphe) {
       const si = oui.length === 1 ? [`if (${decide}) ${oui[0]}`] : [`if (${decide}) {`, ...ind(oui), '}'];
       return [...si, ...non];
     }
-    const echec = sortantes(cle, 'echec').length > 0;
-    const opts = [tour ? `round: ${tour}` : null, echec ? 'onFailure: true' : null].filter(Boolean);
+    const issues = issuesGerees(graphe, n);
+    const opts = [tour ? `round: ${tour}` : null, issues.length > 1 || issues[0] !== 'fait' ? `outcomes: [${issues.map(chaine).join(', ')}]` : null].filter(Boolean);
     const lignes = [`${acces('outputs', cle)} = await step(${chaine(cle)}, () => ${appel(n)}${opts.length ? `, { ${opts.join(', ')} }` : ''});`];
-    if (echec) {
-      const s = saut(cle, 'echec', c);
-      lignes.push(`if (${acces(acces('outputs', cle), 'statut')} === 'echec') {`, ...ind(s), '}');
+    for (const issue of issues.slice(1)) {
+      const s = sortantes(cle, issue).length ? saut(cle, issue, c) : ["return finish('fini');"];
+      lignes.push(`if (${acces(acces('outputs', cle), 'statut')} === ${chaine(issue)}) {`, ...ind(s), '}');
     }
-    return [...lignes, ...saut(cle, 'fait', c)];
+    return [...lignes, ...saut(cle, issues[0], c)];
   }
 
   const ctx0 = { boucles: [], verifiees: new Set() };
@@ -408,4 +458,4 @@ function genererPipelineJs(graphe) {
 
 const traduireGabarit = { expressionDe, texteJs, verifier };
 
-module.exports = { genererPipelineJs, traduireGabarit, constantesDe, analyser, SORTIES_KIT, CAS_SORTIES, COMMUNES, nomCle, camel, uneLigne, nombreSur };
+module.exports = { genererPipelineJs, traduireGabarit, constantesDe, analyser, issuesGerees, defautDe, finitBien, SORTIES_KIT, CAS_SORTIES, COMMUNES, AVEC_PERIMETRE, nomCle, camel, uneLigne, nombreSur };

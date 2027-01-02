@@ -1,7 +1,8 @@
 'use strict';
 /* Pipelines : « Exporter en code » (export-pipeline.md § 7.2). La modale choisit la forge et la langue du
    livrable, montre d'abord ce que le serveur en dit (`apercu=1`) — les nœuds retirés et pourquoi, les chemins
-   qu'aucun test ne prouve, et les refus qui empêchent l'export — puis télécharge l'archive. Rien ne change sur le
+   qu'aucun test ne prouve, les commandes de vérification qui partent telles quelles, et les refus qui empêchent
+   l'export — puis télécharge l'archive. Rien ne change sur le
    pipeline : l'export lit sa dernière version enregistrée. */
 
 const PL_CODE = { uid: null, forge: 'gitlab', langue: 'fr', apercu: null, seq: 0 };
@@ -24,6 +25,7 @@ function plCodeRendre() {
     plCodeListe(tr('plui.code.refus', { n: a.refus.length, count: a.refus.length }), a.refus, (x) => `${x.cle ? `${nomNoeud(x)} — ` : ''}${esc(x.raison)}`, 'pl-code-refus'),
     plCodeListe(tr('plui.code.retires', { n: a.retires.length, count: a.retires.length }), a.retires, (x) => `${nomNoeud(x)} — ${esc(x.raison)}`, 'pl-code-retires'),
     plCodeListe(tr('plui.code.non-prouves', { n: a.non_prouvees.length, count: a.non_prouvees.length }), a.non_prouvees, (x) => `${nomNoeud(x)} · ${esc(x.issue)} — ${esc(x.raison)}`, 'pl-code-non-prouves'),
+    plCodeListe(tr('plui.code.verificateurs', { n: (a.verificateurs || []).length, count: (a.verificateurs || []).length }), a.verificateurs || [], (x) => `${nomNoeud(x)} — ${x.commandes.map((c) => `<code>${esc(c)}</code>`).join(' ')}`, 'pl-code-verificateurs'),
     !a.refus.length && !a.non_prouvees.length ? `<p class="pl-code-ok">${esc(tr('plui.code.tout-prouve'))}</p>` : '',
   ].join('');
   bouton.disabled = a.refus.length > 0;

@@ -3,9 +3,11 @@
    vraie route, extraite (droits compris) dans un dossier jetable, puis SA suite tourne comme chez celui qui l'a
    exportée : `node --test "test/*.test.js"`, sans Mergerie ni réseau — fausse forge, faux Jira, faux agent, et
    chaque issue de chaque étape prise par un chemin généré (`test/couverture.test.js` échoue sinon).
-   Deux pipelines : le modèle « Ticket → MR prête » (boucle bornée, nœuds retirés à l'export) et un pipeline qui
-   prend le reste (questions de l'agent, champ texte, Jira lire et commenter, MR ouverte puis commentée, condition
-   OU sur les constats, flèche d'échec, nœud de jonction). Chacun joue sa suite complète sur les deux forges (en
+   Deux pipelines : le modèle « Ticket → MR prête » (boucles bornées de review, de diagnostic et de tests, base
+   rouge soumise à approbation — exporté sans rien retirer) et un pipeline qui prend le reste (questions de l'agent,
+   champ texte, Jira lire et commenter, MR ouverte puis commentée, condition OU sur les constats, flèche d'échec,
+   nœud de jonction, vérification nommant deux vérificateurs de ce poste et déroulée jusqu'au bout, approbation aux
+   deux issues fléchées, tests dont « couvert » finit le lancement, une base rouge sans flèche qui l'arrête). Chacun joue sa suite complète sur les deux forges (en
    français sur l'une, en anglais sur l'autre) ; une troisième combinaison joue la couverture et les unitaires. */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,8 +33,11 @@ const RICHE = {
     { cle: 'grave', type: 'condition', nom: 'Constats graves ?', col: 5, lig: 0, params: { regle: { un: [{ gauche: 'review.bloquants', op: '>', droite: 0 }, { gauche: 'review.majeurs', op: '>=', droite: 2 }] } } },
     { cle: 'corriger', type: 'codage', nom: 'Corriger', col: 5, lig: 1, params: { mode: 'suite', suite_de: 'codage', prompt: 'Corrige :\n{{review.rapport}}' } },
     { cle: 'commenter', type: 'merge_request', nom: 'Commenter la MR', col: 6, lig: 0, params: { variante: 'commenter', texte: 'Note : {{review.note}}/10' } },
-    { cle: 'jira_com', type: 'jira', nom: 'Commenter le ticket', col: 7, lig: 0, params: { variante: 'commenter', cle_ticket: '{{depart.ticket.key}}', texte: 'MR : {{ouvrir.lien}}' } },
-    { cle: 'fin', type: 'sortie', nom: 'Prévenir', col: 8, lig: 0, params: { variante: 'notifier', texte: 'Fin pour {{depart.ticket.key}} ({{codage.statut}})' } },
+    { cle: 'verifier', type: 'verification', nom: 'Vérifier', col: 7, lig: 0, params: { verificateurs: ['unitaires', 'lint'], tout_derouler: true } },
+    { cle: 'accord', type: 'approbation', nom: 'Continuer rouge ?', col: 7, lig: 1, params: { texte: 'La branche est rouge ({{verifier.statut}}) : continuer ?', a_relire: '{{verifier.extrait_log}}' } },
+    { cle: 'tests_r', type: 'tests', nom: 'Tests', col: 8, lig: 0, params: { attendu: 'Le comportement de {{depart.ticket.key}} : {{depart.ticket.summary}}' }, entrees: { perimetre: { de: 'codage', sortie: 'perimetre' } } },
+    { cle: 'jira_com', type: 'jira', nom: 'Commenter le ticket', col: 9, lig: 0, params: { variante: 'commenter', cle_ticket: '{{depart.ticket.key}}', texte: 'MR : {{ouvrir.lien}}' } },
+    { cle: 'fin', type: 'sortie', nom: 'Prévenir', col: 10, lig: 0, params: { variante: 'notifier', texte: 'Fin pour {{depart.ticket.key}} ({{codage.statut}})' } },
   ],
   fleches: [
     { id: 'f1', de: 'depart', issue: 'fait', vers: 'lire_ticket' },
@@ -44,8 +49,14 @@ const RICHE = {
     { id: 'f7', de: 'grave', issue: 'oui', vers: 'corriger' },
     { id: 'f8', de: 'corriger', issue: 'fait', vers: 'review', max: 2 },
     { id: 'f9', de: 'grave', issue: 'non', vers: 'commenter' },
-    { id: 'f10', de: 'commenter', issue: 'fait', vers: 'jira_com' },
+    { id: 'f10', de: 'commenter', issue: 'fait', vers: 'verifier' },
     { id: 'f11', de: 'jira_com', issue: 'fait', vers: 'fin' },
+    { id: 'f12', de: 'verifier', issue: 'vert', vers: 'tests_r' },
+    { id: 'f13', de: 'verifier', issue: 'branche_cassee', vers: 'accord' },
+    { id: 'f14', de: 'verifier', issue: 'echec', vers: 'fin' },
+    { id: 'f15', de: 'accord', issue: 'continuer', vers: 'tests_r' },
+    { id: 'f16', de: 'accord', issue: 'refuser', vers: 'fin' },
+    { id: 'f17', de: 'tests_r', issue: 'ecrits', vers: 'jira_com' },
   ],
 };
 
@@ -81,12 +92,19 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
   before(async () => {
     app = await startApp();
     racine = fs.mkdtempSync(path.join(os.tmpdir(), 'export-kit-'));
+    // Les vérificateurs que le pipeline riche nomme : leurs commandes partent dans verificateurs.json.
+    for (const [name, commande, base] of [['unitaires', 'npm test', 1], ['lint', 'npm run lint -- --quiet', 0]]) {
+      const v = await app.api('POST', '/api/verifiers', { name, kind: 'commands', commands: [commande], timeout_s: 300, run_base: base });
+      assert.equal(v.status, 200, JSON.stringify(v.body));
+    }
     const a = (await app.api('POST', '/api/pipelines', { modele: 'ticket-mr', name: 'Ticket vers MR' })).body;
     const b = (await app.api('POST', '/api/pipelines', { name: 'Ticket riche', definition: RICHE })).body;
     uids = { ticketMr: a.uid, riche: b.uid };
     assert.ok(a.uid && b.uid);
     const apercu = (await app.api('GET', `/api/pipelines/${b.uid}/export-code?forge=github&lang=en&apercu=1`)).body;
     assert.deepEqual(apercu.refus, [], 'le pipeline riche s’exporte');
+    assert.deepEqual(apercu.retires, [], 'rien n’est retiré');
+    assert.deepEqual(apercu.verificateurs, [{ nom: 'unitaires', commandes: ['npm test'] }, { nom: 'lint', commandes: ['npm run lint -- --quiet'] }], 'l’aperçu montre les commandes qui partent');
   });
   after(async () => { if (racine) fs.rmSync(racine, { recursive: true, force: true }); if (app) await app.stop(); });
 
@@ -94,16 +112,29 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     const dossier = await exporter(uids[cas], forge, langue);
     assert.equal(fs.statSync(path.join(dossier, 'lancer.sh')).mode & 0o777, 0o755, 'lancer.sh sort exécutable de l’archive');
     const { PATHS } = require(path.join(dossier, 'test', 'chemins.test.js')); // eslint-disable-line global-require, import/no-dynamic-require
+    const verifs = JSON.parse(fs.readFileSync(path.join(dossier, 'verificateurs.json'), 'utf8'));
+    if (cas === 'riche') {
+      assert.deepEqual(verifs, { verificateurs: [
+        { nom: 'unitaires', depots: ['*'], commandes: ['npm test'], delai_s: 300, rejouer_sur_base: true },
+        { nom: 'lint', depots: ['*'], commandes: ['npm run lint -- --quiet'], delai_s: 300, rejouer_sur_base: false },
+      ], essais: 2 }, 'les vérificateurs de ce poste, avec leurs commandes');
+    } else assert.deepEqual(verifs, { verificateurs: [], essais: 2 });
     const r = await suite(dossier, ['test/*.test.js']);
     assert.equal(r.fail, 0, r.echecs.slice(0, 12000) || r.out.slice(-6000));
     assert.equal(r.code, 0, r.out.slice(-3000));
     assert.equal(r.skipped, 0, 'aucun test sauté');
     assert.ok(r.pass >= PATHS.length + 10, `chaque chemin a tourné (${r.pass} réussis pour ${PATHS.length} chemins)`);
     // Les garde-fous de sécurité ont bien tourné, pas seulement compté : l'agent qui fuit, git sans hooks, la page.
-    for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'planted .git in the work tree: no effect on the program', 'git: a .git planted in the work tree', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the review diff shows a gitlink', 'git: a failed pass goes back', 'git: commondir, alternates', 'git: a work tree that is a symlink', 'agent: git run from the agent folder never discovers', 'git: the askpass parses the prompt strictly', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'mask before truncating', 'page: the state needs the token']) {
+    for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'planted .git in the work tree: no effect on the program', 'git: a .git planted in the work tree', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the review diff shows a gitlink', 'git: a failed pass goes back', 'git: commondir, alternates', 'git: a work tree that is a symlink', 'agent: git run from the agent folder never discovers', 'git: the askpass parses the prompt strictly', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'mask before truncating', 'page: the state needs the token',
+      'verifier command: the whole environment plus VERIF_COTE', 'verifier command: stopped at its time limit', 'verifiers: verificateurs.json absent or empty skips',
+      'approval: a yes or a no, nothing else', 'tests: a COUVERT block at the nonce', 'no verificateurs.json: every verification skipped, logged',
+      '--ui: the approval answered from the page', 'an approval answered neither yes nor no is asked again']) {
       assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);
     }
     assert.match(r.out, /^\s*ok \d+ - \S+ nested repository left → /m, 'un dépôt imbriqué laissé par l’agent : le pas échoue, nommé');
+    if (cas === 'ticketMr') assert.match(r.out, /^\s*ok \d+ - diagnostic: the cause of the block at the nonce/m);
+    assert.match(r.out, /^\s*ok \d+ - \S+ a command removes its work tree → /m, 'une commande qui supprime son dossier : la vérification échoue');
+    assert.match(r.out, /^\s*ok \d+ - \S+ command time limit → /m, 'une commande au-delà de son délai : côté rouge');
     assert.match(r.out, /^\s*ok \d+ - \S+ two repositories, the first fails: the second is coded and pushed → /m, 'un dépôt en échec n’arrête pas les autres');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dossier, 'test', 'non-prouve.json'), 'utf8')), [], 'rien de non prouvé');
   });

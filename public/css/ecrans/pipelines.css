@@ -246,3 +246,4 @@ button.pl-finis-bascule[aria-expanded="true"] { border-color: var(--accent); col
 .pl-code-refus h4, .pl-code-erreur { color: var(--danger-text, var(--danger)); }
 .pl-code-retires li, .pl-code-non-prouves li { color: var(--muted-text); }
 .pl-code-ok { color: var(--ok-text, var(--ok)); margin: 8px 0 0; }
+.pl-code-verificateurs code { overflow-wrap: anywhere; }

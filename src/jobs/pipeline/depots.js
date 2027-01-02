@@ -24,6 +24,17 @@ const verificateurParNom = (nom) => (typeof nom === 'number' || /^\d+$/.test(Str
   ? db.prepare('SELECT * FROM verifier WHERE id = ?').get(Number(nom))
   : db.prepare('SELECT * FROM verifier WHERE name = ?').get(String(nom))) || null;
 
+/* Un vérificateur tel que l'export le livre (`verificateurs.json`, export-pipeline.md § 10) : son nom, ses
+   commandes dans l'ordre, son délai, s'il rejoue la base. Les dépôts : `*` — il tourne sur tout le périmètre, comme
+   ici ; une commande « globale » devient une commande comme les autres. `null` : inconnu de ce poste. */
+function verificateurExporte(nom) {
+  const v = verificateurParNom(nom);
+  if (!v) return null;
+  const commandes = db.prepare('SELECT command FROM verifier_command WHERE verifier_id = ? ORDER BY position').all(v.id).map((c) => String(c.command || '').trim()).filter(Boolean);
+  if (!commandes.length && String(v.command || '').trim()) commandes.push(String(v.command).trim());
+  return { nom: v.name, depots: ['*'], commandes, delai_s: Number(v.timeout_s) > 0 ? Number(v.timeout_s) : 900, rejouer_sur_base: !!v.run_base };
+}
+
 /* Une saisie de dépôts — [{ depot | repo_id, base, head }] — devient un périmètre :
    [{ repo_id, base, head, head_sha: null }]. Un dépôt inconnu, deux fois le même, une ref douteuse : refus. */
 function perimetreDepuis(saisie, { exigerHead = false } = {}) {
@@ -84,4 +95,4 @@ function projetsDuPoste() {
 }
 const dossierConnu = (chemin) => typeof chemin === 'string' && !!chemin.trim() && projetsDuPoste().has(path.resolve(chemin.trim()));
 
-module.exports = { cleDepot, depotParCle, verificateurParNom, perimetreDepuis, perimetreDeMr, mrDe, depot, branchesDuDepot, projetsDuPoste, dossierConnu };
+module.exports = { cleDepot, depotParCle, verificateurParNom, verificateurExporte, perimetreDepuis, perimetreDeMr, mrDe, depot, branchesDuDepot, projetsDuPoste, dossierConnu };

@@ -1,11 +1,12 @@
 'use strict';
-/* L'EXPORT D'UN PIPELINE EN CODE AUTONOME (export-pipeline.md, lot 1). Le livrable est un dossier de code lisible,
-   sans Mergerie ni dépendance : `pipeline.js` généré depuis le graphe, et ce que le kit (`export-kit/`) apporte —
-   étapes, bibliothèque, page locale, tests, textes, consignes, gabarits.
+/* L'EXPORT D'UN PIPELINE EN CODE AUTONOME (export-pipeline.md, lots 1 et 2). Le livrable est un dossier de code
+   lisible, sans Mergerie ni dépendance : `pipeline.js` généré depuis le graphe, et ce que le kit (`export-kit/`)
+   apporte — étapes, bibliothèque, page locale, tests, textes, consignes, gabarits.
 
-   Étapes : 1) le pipeline (dernière version enregistrée) et sa validation ; 2) la RÉDUCTION du graphe — les nœuds
-   de validation (lot 2) sont traversés par une seule de leurs issues ; 3) les REFUS, tous collectés ; 4) la
-   génération (`export-code-js.js` pour `pipeline.js`, `export-chemins.js` pour les tests) ; 5) la copie du kit.
+   Étapes : 1) le pipeline (dernière version enregistrée) et sa validation ; 2) la RÉDUCTION du graphe — seuls les
+   nœuds désactivés (traversés par leur première issue, comme le moteur) et ceux qu'on n'atteint pas partent ;
+   3) les REFUS, tous collectés ; 4) la génération (`export-code-js.js` pour `pipeline.js`, `export-chemins.js`
+   pour les tests, `verificateurs.json` depuis les vérificateurs de ce poste) ; 5) la copie du kit.
 
    Le kit est lu par un chemin relatif à `__dirname` : `node scripts/move-module.js` ne le corrige pas — déplacer ce
    fichier, c'est aussi corriger `KIT`. */
@@ -14,6 +15,7 @@ const path = require('node:path');
 const i18n = require('../../core/i18n');
 const { zipper } = require('../../core/zip');
 const catalogue = require('./catalogue');
+const depots = require('./depots');
 const modele = require('./modele');
 const donnees = require('./donnees');
 const valeurs = require('./valeurs');
@@ -24,12 +26,17 @@ const { t } = i18n;
 const KIT = path.join(__dirname, '..', '..', '..', 'export-kit');
 const FORGES = ['gitlab', 'github'];
 const LANGUES = ['fr', 'en'];
-const EXPORTES = new Set(['declencheur.manuel', 'codage', 'review', 'condition', 'merge_request', 'jira', 'sortie']);
-// Lot 1 : ces types ne sont pas exportés ; le graphe les traverse par une seule issue (null : le nœud disparaît).
-const TRAVERSES = { verification: 'vert', tests: 'couvert', diagnostic: null, approbation: null };
+const EXPORTES = new Set(['declencheur.manuel', 'codage', 'review', 'condition', 'merge_request', 'jira', 'sortie', 'verification', 'diagnostic', 'tests', 'approbation']);
+// Lot 1 traversait les nœuds de validation par une seule issue ; le lot 2 les exporte : plus aucun type n'est traversé.
+const TRAVERSES = {};
 // Le fichier d'étape du kit, par type de nœud ; et les étapes qu'une étape importe.
-const ETAPES = { codage: 'coder', review: 'relire', merge_request: 'merge-request', jira: 'jira', sortie: 'notifier' };
-const DEPEND = { 'merge-request': ['coder'] };
+const ETAPES = {
+  codage: 'coder', review: 'relire', merge_request: 'merge-request', jira: 'jira', sortie: 'notifier',
+  verification: 'verifier', diagnostic: 'diagnostic', tests: 'tests', approbation: 'approbation',
+};
+const DEPEND = { 'merge-request': ['coder'], diagnostic: ['coder'], tests: ['coder'] };
+// Les essais d'un côté rouge, à défaut d'une vérification qui en dit plus (verificateurs.json, `essais`).
+const ESSAIS = 2;
 const SAUTABLES = /^(champ-|entree-|variable-|condition-|sans-mr$|sans-session$|diagnostic-sans-verification$|lit-un-noeud-desactive$|suite-sans-codage$)/;
 
 /* Traduire dans la langue de l'export, sans changer celle du serveur. */
@@ -120,6 +127,8 @@ function refuser(p, g) {
     // Une erreur de RÉGLAGE d'un nœud retiré ne compte pas ; une erreur de structure (clé ou flèche en double,
     // borne invalide, cycle…) compte toujours, même sur un nœud retiré.
     if (cle != null && retire.has(cle) && SAUTABLES.test(e.code)) continue;
+    // Une vérification sans vérificateur nommé joue tous ceux de verificateurs.json (vide : elle est sautée).
+    if (e.code === 'champ-obligatoire' && e.champ === 'verificateurs' && ((g.noeuds.find((n) => n.cle === cle) || {}).type === 'verification')) continue;
     de(cle != null ? g.noeuds.find((n) => n.cle === cle) || { cle, nom: cle } : null, e.message);
   }
   if (!g.depart) de(null, t('pl.code.refus.declencheur'));
@@ -137,6 +146,14 @@ function refuser(p, g) {
       if (prm.plan_d_abord === true) de(n, t('pl.code.refus.plan'));
     }
     if (n.type === 'merge_request' && prm.variante === 'merger') de(n, t('pl.code.refus.merger'));
+    if (n.type === 'diagnostic' && prm.methode === 'skill') de(n, t('pl.code.refus.skill'));
+    if (n.type === 'verification') {
+      for (const nom of prm.verificateurs || []) {
+        const v = depots.verificateurExporte(nom);
+        if (!v) de(n, t('pl.code.refus.verificateur-inconnu', { nom: uneLigne(nom) }));
+        else if (!v.commandes.length) de(n, t('pl.code.refus.verificateur', { nom: v.nom }));
+      }
+    }
     if (n.type === 'sortie' && ['page', 'todo'].includes(prm.variante)) de(n, t('pl.code.refus.sortie-objet', { variante: prm.variante }));
     // Les entrées câblées sur un nœud retiré : recâblées sur le codage `nouvelle` le plus proche en amont.
     for (const [cleE, lien] of Object.entries(n.entrees || {})) {
@@ -174,6 +191,18 @@ function grapheExporte(p, g) {
 }
 
 /* ---------- 4. Les fichiers générés ---------- */
+
+/* `verificateurs.json` : les vérificateurs que les vérifications nomment, avec leurs commandes de ce poste. Une
+   vérification qui n'en nomme aucun joue tous ceux du fichier ; aucun nommé nulle part : le fichier est vide, et les
+   vérifications sont sautées tant qu'on ne l'a pas rempli (README). `null` : le graphe n'a pas de vérification. */
+function verificateursExportes(graphe) {
+  const verifs = graphe.noeuds.filter((n) => n.type === 'verification');
+  if (!verifs.length) return null;
+  const noms = [...new Set(verifs.flatMap((n) => (n.params || {}).verificateurs || []).map(String))];
+  const liste = noms.map((nom) => depots.verificateurExporte(nom)).filter(Boolean);
+  const essais = Math.max(...verifs.map((n) => Number((n.params || {}).essais) || ESSAIS));
+  return { verificateurs: liste, essais: Math.min(5, essais) };
+}
 
 const echapSvg = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function grapheSvg(graphe) {
@@ -244,7 +273,13 @@ function etapesReadme(graphe, langue, constantes) {
   }).join('\n');
 }
 
-function readme(graphe, { forge, langue, retires, nonProuves, constantes }) {
+function listeVerificateurs(fichier, langue) {
+  if (!fichier) return tl(langue, 'pl.code.readme.sans-verification');
+  if (!fichier.verificateurs.length) return tl(langue, 'pl.code.readme.verificateurs-vide');
+  return fichier.verificateurs.map((v) => `- **${uneLigne(v.nom)}** — ${v.commandes.map((c) => `\`${uneLigne(c).replace(/`/g, "'")}\``).join(', ')} (${tl(langue, 'pl.code.readme.verificateur-delai', { s: v.delai_s })}${v.rejouer_sur_base ? `, ${tl(langue, 'pl.code.readme.verificateur-base')}` : ''})`).join('\n');
+}
+
+function readme(graphe, { forge, langue, retires, nonProuves, constantes, verificateurs = null }) {
   const gabarit = fs.readFileSync(path.join(KIT, 'gabarits', `README.${langue}.md`), 'utf8');
   const listeRetires = retires.length
     ? retires.map((r) => `- **${uneLigne(r.nom)}** (\`${uneLigne(r.cle)}\`, ${catalogue.nomType(r.type)}) — ${tl(langue, `pl.code.retire.${r.raison}`, { issue: r.issue || '' })}`).join('\n')
@@ -258,6 +293,7 @@ function readme(graphe, { forge, langue, retires, nonProuves, constantes }) {
     .replace('{{JIRA_PREREQUIS}}', () => (besoinJira(graphe) ? tl(langue, 'pl.code.readme.jira-prerequis') : ''))
     .replace('{{ETAPES}}', () => etapesReadme(graphe, langue, constantes))
     .replace('{{RETIRES}}', () => listeRetires)
+    .replace('{{VERIFICATEURS}}', () => listeVerificateurs(verificateurs, langue))
     .replace('{{NON_PROUVES}}', () => listeNonProuves);
 }
 
@@ -330,6 +366,8 @@ function apercu(uid, opts) {
     nom: r.nom,
     retires: r.retires.map((x) => ({ cle: x.cle, nom: x.nom, type: x.type, raison: t(`pl.code.retire.${x.raison}`, { issue: x.issue || '' }) })),
     non_prouvees: r.nonProuves.map((x) => ({ noeud: x.noeud, nom: x.nom, issue: x.issue, raison: x.raison })),
+    // Les commandes qui partent dans verificateurs.json, telles quelles : à relire avant de les partager.
+    verificateurs: r.graphe ? ((verificateursExportes(r.graphe) || {}).verificateurs || []).map((v) => ({ nom: v.nom, commandes: v.commandes })) : [],
     refus: r.refus,
   };
 }
@@ -342,8 +380,10 @@ function exporterCode(uid, { forge, langue }) {
   const constantes = constantesDe(graphe);
   const nonProuves = r.nonProuves.map((x) => ({ ...x, raison: tl(langue, x.cleRaison, x.vars) }));
   const nbDepots = Math.max(1, ...graphe.noeuds.filter((n) => n.type === 'codage').map((n) => ((r.p.definition.noeuds.find((x) => x.cle === n.cle) || {}).params || {}).depots || []).map((d) => d.length));
+  const verificateurs = verificateursExportes(graphe);
   const fichiers = [
-    { chemin: 'README.md', contenu: readme(graphe, { forge, langue, retires: r.retires, nonProuves, constantes }) },
+    { chemin: 'README.md', contenu: readme(graphe, { forge, langue, retires: r.retires, nonProuves, constantes, verificateurs }) },
+    ...(verificateurs ? [{ chemin: 'verificateurs.json', contenu: `${JSON.stringify(verificateurs, null, 2)}\n` }] : []),
     { chemin: '.env.example', contenu: envExemple(graphe, { forge, langue, nbDepots, constantes }) },
     { chemin: 'pipeline.js', contenu: genererPipelineJs(graphe) },
     { chemin: 'pipeline.json', contenu: `${JSON.stringify(graphe, null, 2)}\n` },

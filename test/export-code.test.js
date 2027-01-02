@@ -64,7 +64,10 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.ok(noms.every((n) => n.startsWith('ticket-vers-mr/')), 'un seul dossier racine');
     for (const f of ['README.md', '.env.example', '.gitignore', 'pipeline.js', 'pipeline.json', 'lancer.sh', 'lancer.cmd', 'lib/forge.js', 'lib/forge-gitlab.js', 'lib/textes.json',
       'etapes/coder.js', 'etapes/relire.js', 'etapes/merge-request.js', 'etapes/jira.js', 'etapes/notifier.js', 'regles/codage.md', 'ui/index.html', 'ui/graphe.svg',
-      'test/chemins.test.js', 'test/couverture.test.js', 'test/harnais.js', 'test/faux-agent.js', 'test/non-prouve.json', 'test/scenarios/review.js']) {
+      'test/chemins.test.js', 'test/couverture.test.js', 'test/harnais.js', 'test/faux-agent.js', 'test/non-prouve.json', 'test/scenarios/review.js',
+      'etapes/verifier.js', 'etapes/diagnostic.js', 'etapes/tests.js', 'etapes/approbation.js', 'lib/commandes.js', 'regles/diagnostic.md', 'regles/tests.md',
+      'verificateurs.json', 'test/faux-verificateur.js', 'test/validation.test.js', 'test/scenarios/verification.js', 'test/scenarios/diagnostic.js',
+      'test/scenarios/tests.js', 'test/scenarios/approbation.js']) {
       assert.ok(z[`ticket-vers-mr/${f}`], `${f} présent`);
     }
     assert.ok(!z['ticket-vers-mr/lib/forge-github.js'], 'seule la forge choisie');
@@ -89,13 +92,77 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.match(js, /coder\.fresh\(/);
     assert.match(js, /const ASSEZ_SEUIL = number\('ASSEZ_SEUIL', 8\);/);
     assert.match(js, /const RETOURS_TOURS_MAX = number\('RETOURS_TOURS_MAX', 3\);/);
-    assert.doesNotMatch(js, /verif|diag|base_rouge/, 'les nœuds traversés ne sont pas dans le code');
+    // Lot 2 : les nœuds de validation sont des étapes, et chaque entrée lit sa vraie source.
+    for (const [cle, appel] of [['verif', 'verifier('], ['diag', 'diagnostic('], ['tests', 'tests('], ['verif_tests', 'verifier('], ['base_rouge', 'approbation('], ['mr_tests', 'mergeRequest.ready(']]) {
+      assert.ok(js.includes(`step('${cle}', () => ${appel}`), `${cle} est une étape`);
+    }
+    assert.match(js, /step\('verif', [^\n]*outcomes: \['vert', 'branche_cassee', 'base_cassee'\]/);
+    assert.match(js, /step\('mr_tests', \(\) => mergeRequest\.ready\(\{ perimeter: outputs\?\.tests\?\.perimetre_tests \}\)\)/, 'mr_tests lit tests.perimetre_tests, plus le codage');
+    assert.match(js, /step\('verif_tests', \(\) => verifier\(\{ [^\n]*testsPerimeter: outputs\?\.tests\?\.perimetre_tests[^\n]*sides: 'branche'/);
     const readme = z['ticket-vers-mr/README.md'].data.toString();
     assert.match(readme, /## Mise en route/);
-    for (const cle of ['verif', 'diag', 'base_rouge', 'tests', 'verif_tests', 'mr_tests']) assert.ok(readme.includes(`\`${cle}\``), `README : ${cle} retiré`);
+    assert.match(readme, /## Retiré à l'export\n\nAucun : le graphe est exporté tel quel\./, 'aucun nœud retiré');
+    for (const cle of ['verif', 'diag', 'base_rouge', 'tests', 'verif_tests', 'mr_tests']) assert.ok(readme.includes(`(\`${cle}\`)`), `README : l'étape ${cle} est décrite`);
+    assert.match(readme, /tout l'environnement du programme/, 'le README dit que les commandes voient tout l’environnement');
+    assert.deepEqual(JSON.parse(z['ticket-vers-mr/verificateurs.json'].data.toString()), { verificateurs: [], essais: 2 }, 'aucun vérificateur nommé : un fichier vide, vérifications sautées');
+    assert.deepEqual(JSON.parse(z['ticket-vers-mr/test/non-prouve.json'].data.toString()), []);
     assert.match(z['ticket-vers-mr/lib/forge.js'].data.toString(), /forge-gitlab/);
     assert.match(z['ticket-vers-mr/.env.example'].data.toString(), /^FORGE_TOKEN=$/m, 'aucune valeur de secret');
     assert.match(z['ticket-vers-mr/ui/graphe.svg'].data.toString(), /<g id="n-codage" class="a-venir">/);
+  });
+
+  /* La table de référence des chemins du modèle, écrite depuis ce que le pipeline veut dire (export-pipeline.md § 10),
+     pas recopiée de ce que le générateur imprime : chaque ligne est une histoire que le modèle doit savoir raconter,
+     et le livrable doit avoir un test qui la joue. `suite` : des lignes de trace, dans cet ordre (d'autres peuvent
+     s'intercaler) ; `puis` : la ligne qui suit immédiatement une autre. */
+  test('le modèle « Ticket → MR prête » : la table de référence de ses chemins', async () => {
+    const z = lireZip((await telecharger(ticketMr.uid, 'forge=gitlab&lang=fr')).buf);
+    const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'export-chemins-'));
+    let PATHS;
+    try {
+      fs.writeFileSync(path.join(dossier, 'chemins.js'), z['ticket-vers-mr/test/chemins.test.js'].data);
+      ({ PATHS } = require(path.join(dossier, 'chemins.js'))); // eslint-disable-line global-require, import/no-dynamic-require
+    } finally { fs.rmSync(dossier, { recursive: true, force: true }); }
+    const dans = (trace, suite) => { let i = 0; for (const l of trace) if (l === suite[i]) i += 1; return i === suite.length; };
+    const fois = (n, l) => Array(n).fill(l);
+    const REFERENCE = [
+      { quoi: 'le chemin heureux, du ticket à la MR prête', exit: 0, exacte: ['depart fait', 'codage fait', 'review fait', 'assez oui', 'verif vert', 'tests ecrits', 'verif_tests vert', 'mr_tests fait', 'mr_prete fait', 'jira fait', 'notifier fait', '#fin fini'] },
+      { quoi: 'une review sous le seuil, corrigée puis relue', suite: ['assez non', 'retours fait', 'review fait', 'assez oui'] },
+      { quoi: 'une review jamais au seuil : la borne (3 retours)', exit: 2, suite: ['assez non', 'retours fait', 'assez non', 'retours fait', 'assez non', 'retours fait', 'assez non', '#fin seuil'] },
+      { quoi: 'une branche rouge corrigée par le diagnostic, puis revérifiée', suite: ['verif branche_cassee', 'diag corrige'], puis: ['diag corrige', /^verif /] },
+      { quoi: 'une branche qui reste rouge : la borne du diagnostic (2)', exit: 2, suite: ['verif branche_cassee', 'diag corrige', 'verif branche_cassee', 'diag corrige', 'verif branche_cassee', '#fin seuil'] },
+      { quoi: 'une base déjà rouge : l’approbation, acceptée', exit: 0, suite: ['verif base_cassee', '#fin a_toi', 'base_rouge continuer', '#fin fini'], approbations: ['oui'] },
+      { quoi: 'une base déjà rouge : l’approbation, refusée', exit: 0, suite: ['verif base_cassee', '#fin a_toi', 'base_rouge refuser', '#fin fini'], approbations: ['non'] },
+      { quoi: 'des tests qui couvrent déjà : la MR prête sans nouvelle vérification', exit: 0, suite: ['tests couvert', 'mr_prete fait', 'jira fait', 'notifier fait', '#fin fini'] },
+      { quoi: 'des tests écrits mais rouges : réécrits', suite: ['tests ecrits', 'verif_tests branche_cassee'], puis: ['verif_tests branche_cassee', /^tests /] },
+      { quoi: 'des tests toujours rouges : la borne (2)', exit: 2, suite: [...fois(3, 'verif_tests branche_cassee'), '#fin seuil'] },
+      { quoi: 'une vérification en échec arrête le lancement', exit: 1, suite: ['verif echec', '#fin erreur'] },
+      { quoi: 'la vérification des tests en échec aussi', exit: 1, suite: ['verif_tests echec', '#fin erreur'] },
+      { quoi: 'un diagnostic en échec', exit: 1, suite: ['verif branche_cassee', 'diag echec', '#fin erreur'] },
+      { quoi: 'des tests en échec', exit: 1, suite: ['tests echec', '#fin erreur'] },
+      { quoi: 'une approbation répondue ni oui ni non est redemandée', exit: 0, suite: ['#fin a_toi', '#fin a_toi', 'base_rouge continuer'] },
+      { quoi: 'sans verificateurs.json, les vérifications sont sautées (vertes)', exit: 0, suite: ['verif vert', 'verif_tests vert', '#fin fini'], sans: true },
+    ];
+    for (const r of REFERENCE) {
+      const ok = PATHS.filter((p) => (r.exacte ? JSON.stringify(p.attendu.trace) === JSON.stringify(r.exacte) : dans(p.attendu.trace, r.suite))
+        && (r.exit == null || p.attendu.exit === r.exit)
+        && (!r.approbations || JSON.stringify(p.approbations) === JSON.stringify(r.approbations))
+        && (!r.sans || (p.verificateur && p.verificateur.fichier === 'absent'))
+        && (!r.puis || p.attendu.trace.some((l, i) => l === r.puis[0] && r.puis[1].test(p.attendu.trace[i + 1] || ''))));
+      assert.ok(ok.length, `${r.quoi} : aucun chemin du livrable ne le joue`);
+    }
+    // Chaque issue du modèle est prise, sauf celles que l'étape exportée ne rend pas (déclarées, avec leur raison).
+    const prises = new Set(PATHS.flatMap((p) => p.attendu.trace));
+    const attendues = ['codage fait', 'codage echec', 'review fait', 'review echec', 'assez oui', 'assez non', 'retours fait', 'retours echec',
+      'verif vert', 'verif base_cassee', 'verif branche_cassee', 'verif echec', 'diag corrige', 'diag echec', 'base_rouge continuer', 'base_rouge refuser',
+      'tests ecrits', 'tests couvert', 'tests echec', 'verif_tests vert', 'verif_tests branche_cassee', 'verif_tests echec', 'mr_tests fait', 'mr_tests echec',
+      'mr_prete fait', 'mr_prete echec', 'jira fait', 'jira echec', 'notifier fait'];
+    for (const l of attendues) assert.ok(prises.has(l), `issue prise : ${l}`);
+    for (const l of ['verif_tests base_cassee', 'diag branche', 'diag base', 'diag environnement', 'diag instable', 'diag inconnu', 'tests rien']) assert.ok(!prises.has(l), `${l} : l'étape exportée ne la rend pas`);
+    // Une vérification rouge se croit au bout de deux essais : le faux vérificateur est appelé deux fois du côté rouge.
+    const rouge = PATHS.find((p) => dans(p.attendu.trace, ['verif base_cassee', 'base_rouge refuser']));
+    assert.deepEqual(rouge.verificateur.base, ['ko', 'ko']);
+    assert.equal(rouge.attendu.verifs['verifs-base'], 2);
   });
 
   test('deux exports du même pipeline sont identiques, octet pour octet', async () => {
@@ -115,14 +182,14 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.match(z['ticket-vers-mr/.env.example'].data.toString(), /GitHub/);
   });
 
-  test('l’aperçu : les nœuds retirés et pourquoi, aucun refus, aucun chemin non prouvé', async () => {
+  test('l’aperçu : aucun nœud retiré, aucun refus, aucun chemin non prouvé', async () => {
     const r = await e.app.api('GET', `/api/pipelines/${ticketMr.uid}/export-code?forge=gitlab&lang=fr&apercu=1`);
     assert.equal(r.status, 200);
     assert.equal(r.body.nom, 'ticket-vers-mr');
     assert.deepEqual(r.body.refus, []);
     assert.deepEqual(r.body.non_prouvees, []);
-    assert.deepEqual(r.body.retires.map((x) => x.cle).sort(), ['base_rouge', 'diag', 'mr_tests', 'tests', 'verif', 'verif_tests']);
-    assert.ok(r.body.retires.every((x) => x.raison && !/^pl\./.test(x.raison)), 'des raisons traduites');
+    assert.deepEqual(r.body.retires, []);
+    assert.deepEqual(r.body.verificateurs, [], 'aucun vérificateur nommé par le modèle');
   });
 
   test('les refus : tous listés à la fois, par l’aperçu comme par l’archive', async () => {
@@ -169,8 +236,8 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     await bouton.click();
     const modale = page.locator('#plCodeModal');
     await modale.waitFor({ state: 'visible' });
-    await modale.locator('.pl-code-retires li').first().waitFor();
-    assert.equal(await modale.locator('.pl-code-retires li').count(), 6);
+    await modale.locator('.pl-code-ok').waitFor();
+    assert.equal(await modale.locator('.pl-code-retires li').count(), 0, 'plus aucun nœud retiré');
     assert.equal(await modale.locator('.pl-code-refus').count(), 0);
     assert.equal(await modale.locator('input[name="plCodeLangue"][value="fr"]').isChecked(), true, 'la langue de l’application, cochée');
     assert.equal(await modale.locator('input[name="plCodeForge"][value="gitlab"]').isChecked(), true);
@@ -257,7 +324,7 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  test('une borne de boucle non entière ou une erreur de structure refuse l’export, même sur un nœud retiré', async () => {
+  test('une borne de boucle non entière ou une erreur de structure refuse l’export, même sur un nœud retiré (désactivé)', async () => {
     const db = require('../src/db'); // eslint-disable-line global-require
     const base = (await e.app.api('GET', `/api/pipelines/${ticketMr.uid}`)).body.definition;
     const poser = (definition) => {
@@ -276,6 +343,7 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     assert.ok((await e.app.api('GET', `/api/pipelines/${poser(demi)}/export-code?forge=gitlab&lang=fr&apercu=1`)).body.refus.length);
     const double = structuredClone(base);
     const retire = double.noeuds.find((n) => n.type === 'verification');
+    retire.inactif = true;      // désactivé : retiré à l'export, traversé par sa première issue
     double.noeuds.push({ ...structuredClone(retire), col: 9, lig: 9 });
     const d = await e.app.api('GET', `/api/pipelines/${poser(double)}/export-code?forge=gitlab&lang=fr&apercu=1`);
     assert.ok(d.body.refus.some((x) => x.cle === retire.cle), `clé en double sur un nœud retiré : ${JSON.stringify(d.body.refus)}`);
