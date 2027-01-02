@@ -228,7 +228,7 @@ describe('Formulaires — deuxième revue design', { skip: dispo ? false : MSG_N
     const ordre = await page.$$eval('#sub-mr > .form > *',
       (els) => els.map((e) => (e.tagName === 'H3' ? `# ${e.textContent}` : ((e.querySelector('input, select, textarea') || {}).name || e.tagName))));
     assert.deepEqual(ordre, [
-      '# Review', 'review_explain', 'review_check_findings', 'review_session_context', 'review_security',
+      '# Review', 'review_explain', 'review_check_findings', 'review_severity_notes', 'review_session_context', 'review_security',
       // La signature des reviews publiées : la case (décochée par défaut), puis son texte.
       'review_signature', 'review_signature_text',
       // La carte des entités (sem) : l'interrupteur, puis le chemin du binaire et son bouton Tester, puis

@@ -143,6 +143,6 @@
 .mesures-table .mesure-lente { color: var(--amber); font-weight: 550; }
 /* Le texte par défaut sous chaque gabarit de prompt : replié, lisible en entier une fois ouvert. */
 .reglages-prompt-defaut { margin: -4px 0 10px; font-size: .85em; }
-.reglages-prompt-defaut summary { cursor: pointer; color: var(--muted); }
+.reglages-prompt-defaut summary, .reglages-gravites summary { cursor: pointer; color: var(--muted); }
 .reglages-prompt-defaut-texte { white-space: pre-wrap; max-height: 320px; overflow: auto; margin: 6px 0 0; padding: 8px 10px;
   background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); font-size: .95em; }

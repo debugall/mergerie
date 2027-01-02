@@ -112,6 +112,18 @@ describe('Faux agent scénarisé — review et session face à un agent qui se c
       });
     }
 
+    test('les précisions de l’équipe sur les gravités partent à la review, au contrôle et à la réécriture ; vides, rien', async () => {
+      const texte = 'Un test manquant est majeur, $& {list}.';
+      const prompts = async () => { faux.oublier(); await reviewer('bien'); return faux.appels().map((x) => `${x.prompt}${x.fin || ''}`); };
+      assert.ok((await prompts()).every((p) => !p.includes('Précisions de l’équipe')));
+      assert.equal((await app.api('PUT', '/api/config', { review_severity_notes: `  ${texte}\n` })).status, 200);
+      assert.equal((await app.api('GET', '/api/config')).body.review_severity_notes, texte);
+      const avec = await prompts();
+      assert.equal(avec.length, 3, 'review, contrôle, réécriture');
+      assert.ok(avec.every((p) => p.includes(texte)), 'le texte tel qu’il est écrit, dans les trois');
+      await app.api('PUT', '/api/config', { review_severity_notes: '' });
+    });
+
     test('un agent bavard : le bloc au bon nonce est lu, pas celui d’un autre run, et les constats persistent', async () => {
       await reviewer('review=bavard,*=bien');
       const apres = constats(versionCourante());

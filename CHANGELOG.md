@@ -18,6 +18,8 @@ belongs in the guide (`docs/guide.*.md`).
 ## [Unreleased]
 
 ### Added
+- **Your team's own notes on severities.** Settings → Merge Request: say what you call blocker, major or minor. The notes
+  complete the built-in definition and take precedence over it, for the review and for the findings check.
 - **Each review rule shows what it gives.** A finding raised because of a review rule now names it in the report, and
   Settings → Review rules counts, for each rule, the reviews that received it, the findings linked to it and those
   dismissed. Counting starts with the next review.

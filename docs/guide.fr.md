@@ -718,7 +718,9 @@ Mergerie la lit, il ne la remplace pas.
   principe que chaque constat est faux et rend *confirmé*, *réfuté* ou *incertain*, avec sa raison. Il peut
   aussi **baisser une gravité** trop haute, jamais la relever : *bloquant* et *majeur* demandent une situation
   réelle et un résultat faux ; un test faible est *mineur*, une faille qu'on sait exploiter ne l'est
-  jamais. La
+  jamais. **Précisions sur les gravités** (Réglages → Merge Request, partagé avec l'équipe) complète cette
+  définition et passe avant elle, pour la review comme pour le contrôle : « un test manquant sur un calcul de prix
+  est majeur ». Une règle de review, elle, n'est pas donnée au contrôleur : c'est ici qu'on fixe une gravité. La
   review reprend ensuite sa session et **réécrit son rapport** — même gabarit, mêmes ancres de note — en
   retirant les réfutés et en refaisant la note sur ce qui reste : c'est ce rapport-là qui est enregistré,
   publié, et lu par la convergence. Une section **🔎 Contrôle des constats** en fin de rapport dit ce qui

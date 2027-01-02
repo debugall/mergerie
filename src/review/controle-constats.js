@@ -24,6 +24,13 @@ const VERDICTS = ['confirmed', 'refuted', 'uncertain'];
 const START = (nonce) => `<<<VERDICTS ${nonce}`;
 const END = (nonce) => `VERDICTS ${nonce}>>>`;
 
+/* CE QUE VAUT CHAQUE GRAVITÉ : la définition livrée, puis les précisions de l'équipe, qui priment. Le MÊME texte à la review
+   et au contrôleur — sinon l'un rabaisserait ce que l'équipe a demandé à l'autre. */
+function gravites(precisions) {
+  const p = String(precisions || '').trim();
+  return p ? `${t('review.severites')}\n\n${t('review.severites.equipe')}\n${p}` : t('review.severites');
+}
+
 /* LE CONTRÔLE MÉCANIQUE : ce qu'on sait sans IA. Un constat qui cite un fichier absent, ou une
    ligne au-delà de sa fin, parle d'un code qui n'existe pas — la forme la plus nette
    d'hallucination. Il est réfuté d'office et n'est pas soumis au contrôleur. Un constat sans
@@ -123,12 +130,12 @@ function blocHorsDiff(detail) {
    position d'avocat de la défense : chaque constat est une hypothèse à réfuter, et seul ce qu'il
    voit dans le code compte. Il répond directement, sans écrire de fichier (il est en lecture
    seule), dans un bloc à nonce. */
-function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel, vieux = '' }) {
+function promptControle({ nonce, aControler, brouillonRel, diffRel, linesRel, vieux = '', precisions = '' }) {
   if (!aControler.length) return vieux;
   const liste = aControler.map((f, i) => `${i + 1}. [${f.severity}] ${f.file || '—'}${f.line ? `:${f.line}` : ''} — ${f.title}`).join('\n');
   const base = t('review.check.prompt', {
     list: liste, draft: brouillonRel, diff: diffRel, lines: linesRel,
-    start: START(nonce), end: END(nonce), n: aControler.length, severites: t('review.severites'),
+    start: START(nonce), end: END(nonce), n: aControler.length, severites: gravites(precisions),
   });
   return vieux ? `${base}\n\n${vieux}` : base;
 }
@@ -349,4 +356,4 @@ function dementis(lignes, rejets = [], max = 40) {
   })).sort((a, b) => (b.count - a.count) || (b.rejected - a.rejected) || String(b.at).localeCompare(String(a.at))).slice(0, max);
 }
 
-module.exports = { sansLigneFausse, statistiques, dementis, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };
+module.exports = { gravites, sansLigneFausse, statistiques, dementis, marquerHorsDiff, blocHorsDiff, cheminNet, fichiersDuDiff, VERDICTS, START, END, controleMecanique, promptControle, lireVerdicts, assembler, promptRevision, gardeFous, section, sansSection };

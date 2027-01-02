@@ -694,7 +694,9 @@ overridden at launch**. A
   **second agent, read-only and outside the review session**, which assumes each finding is wrong and
   returns *confirmed*, *refuted* or *uncertain*, with its reason. It can also **lower a severity** set too
   high, never raise it: *blocker* and *major* need a real situation and a wrong result; a weak test is
-  *minor*, an exploitable flaw never is. The review then resumes its session and
+  *minor*, an exploitable flaw never is. **Notes on severities** (Settings → Merge Request, shared with the team)
+  completes this definition and takes precedence over it, for the review and the check alike: “a missing test on a
+  price calculation is major”. A review rule is not given to the checker: this is where a severity is set. The review then resumes its session and
   **rewrites its report** — same template, same score anchors — dropping the refuted findings and redoing
   the score on what remains: that report is the one saved, posted, and read by convergence. A **🔎 Findings
   check** section at the end of the report says what was dropped and why, and flags a refuted finding the

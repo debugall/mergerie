@@ -98,10 +98,10 @@ function promptReview(cfg, { brouillon = false } = {}) {
    rapport est un brouillon ; chaque constat est contrôlé, mécaniquement puis par un agent séparé qui le tient pour
    FAUX jusqu'à preuve dans le code — la consigne de l'application, mot pour mot —, et le rapport est réécrit, sa note
    refaite sur ce qui reste. Dans un skill, l'agent séparé est un sous-agent en lecture seule. */
-function etapeControle() {
+function etapeControle(cfg) {
   const consigne = t('review.check.prompt', {
     list: t('settings.skill.check.list'), n: t('settings.skill.check.n'),
-    diff: FICHIERS.diff, lines: FICHIERS.diff, draft: FICHIERS.brouillon, severites: t('review.severites'),
+    diff: FICHIERS.diff, lines: FICHIERS.diff, draft: FICHIERS.brouillon, severites: require('./controle-constats').gravites(cfg.review_severity_notes),
     start: '<<<VERDICTS', end: 'VERDICTS>>>',
   })
     /* La consigne de l'application cite deux fichiers, le diff et sa version numérotée ; le skill n'a que le diff :
@@ -200,7 +200,7 @@ function skillMd(cfg, { lang = 'fr' } = {}) {
     `- ${controle ? t('settings.skill.output.draft', { draft: FICHIERS.brouillon }) : t('settings.skill.output', { file: FICHIERS.rapport, dossier: DOSSIER, diff: FICHIERS.diff })}`,
     '',
   ];
-  if (controle) sections.push(...etapeControle());
+  if (controle) sections.push(...etapeControle(cfg));
   if (securite) sections.push(...etapeSecurite(etape++));
   if (explication) {
     sections.push(

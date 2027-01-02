@@ -23,7 +23,7 @@ const CONFIG_FIELDS = ['gitlab_url', 'jira_url', 'jira_email', 'jira_token', 'ac
   'mr_files_enabled', 'mr_files_max', 'mr_files_cross_targets',
   'tests_touched_enabled', 'tests_touched_min_code', 'test_patterns', 'neutral_patterns',
   'deps_enabled', 'manifest_patterns',
-  'review_signature', 'review_signature_text',
+  'review_signature', 'review_signature_text', 'review_severity_notes',
   'mr_commits_enabled',
   'fix_links_enabled', 'fix_window_days', 'fix_min_lines', 'fix_links_max',
   'registry_enabled', 'registry_recent_days', 'registry_max', 'private_patterns', 'registry_urls',

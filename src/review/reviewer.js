@@ -54,8 +54,8 @@ const { SHARED_DIR } = require('../core/paths');
 /* À NONCE PAR RUN (plan_secure.md, lot D, point 1) : le nonce est tiré une fois par review
    (`prepareContext`) et redemandé ici à l'agent, en clair — ce n'est pas un secret, c'est ce qui
    empêche une donnée de fabriquer un bloc que le parseur prendrait pour celui de CE run. */
-const findingsInstruction = (nonce) =>
-  `\n\n${t('review.prompt.findings', { debut: resolution.START(nonce), fin: resolution.END(nonce), nonce })} ${t('review.severites')}`;
+const findingsInstruction = (nonce, precisions) =>
+  `\n\n${t('review.prompt.findings', { debut: resolution.START(nonce), fin: resolution.END(nonce), nonce })} ${controle.gravites(precisions)}`;
 
 /* L'AGENT QUI A ÉCRIT LA REVIEW, tel que Statistiques le compare : le nom donné à l'écran au binaire
    par défaut, sinon son backend reconnu (claude, copilot, codex…), sinon le nom du binaire. */
@@ -493,7 +493,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
       : `\n\n${t('review.prompt.sortie-fichier', { outRel })}`;
     const rb = (kind === 'review') ? rulesBlock : ''; // règles = prompt de review uniquement
     // constats = review uniquement ; avec des règles, le repère de celle qui motive chacun (`mesure-regles.js`)
-    const fi = (kind === 'review') ? findingsInstruction(nonceFindings) + (rules.length ? ` ${t('review.prompt.regle-repere')}` : '') : '';
+    const fi = (kind === 'review') ? findingsInstruction(nonceFindings, cfg.review_severity_notes) + (rules.length ? ` ${t('review.prompt.regle-repere')}` : '') : '';
     /* Ajoutée à l'EXÉCUTION, comme les constats : le gabarit de l'utilisateur n'a pas à
        connaître ce fichier, et un gabarit personnalisé doit en profiter aussi. */
     const li = (kind === 'review') ? `\n\n${t('review.lines-instruction', { file: lignesName })}` : '';
@@ -605,7 +605,7 @@ async function prepareContext(cfg, repo, mr, onLog, opts = {}) {
     }
     const chemins = { nonce, diffRel: diffName, linesRel: lignesName };
     const vieux = anciens.length ? anciensMod.prompt({ ...chemins, anciens, seuls: !aControler.length }) : '';
-    const prompt = controle.promptControle({ ...chemins, aControler, brouillonRel, vieux });
+    const prompt = controle.promptControle({ ...chemins, aControler, brouillonRel, vieux, precisions: cfg.review_severity_notes });
     const texte = await copilot.runPrompt(prompt, cwd, { ...baseVars, kind: 'check', extraInput: diff, owner: { kind: 'mr', id: mr.id }, addDirs: linkedDirs.map((d) => d.cwd) }, onLog);
     return { nonce, texte };
   }

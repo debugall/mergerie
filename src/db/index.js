@@ -64,6 +64,7 @@ const TRANCHES = [
   '54-relecture-constats',
   '55-habitudes',
   '56-regles-mesure',
+  '57-gravites-equipe',
 ];
 for (const nom of TRANCHES) require(`./schema/${nom}`);
 require('./schema/17-store').poserDeclencheursTardifs();

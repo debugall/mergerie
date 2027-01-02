@@ -43,6 +43,7 @@ function groupes(app) {
     ] },
     { sub: 'mr', details: true, champs: [
       ['review_explain', false],
+      ['review_severity_notes', 'Un test manquant est majeur.'],
       ['auto_post_review', true],
       ['auto_post_blocking_only', true],
       ['auto_refresh_minutes', '30'],
