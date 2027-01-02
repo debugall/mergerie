@@ -126,7 +126,7 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     assert.ok(r.pass >= PATHS.length + 10, `chaque chemin a tourné (${r.pass} réussis pour ${PATHS.length} chemins)`);
     // Les garde-fous de sécurité ont bien tourné, pas seulement compté : l'agent qui fuit, git sans hooks, la page.
     for (const nom of ['leaking agent: the tokens it echoes are masked everywhere', 'planted .git in the work tree: no effect on the program', 'git: a .git planted in the work tree', 'git: fail closed', 'git: a nested repository left by the agent', 'git: the review diff shows a gitlink', 'git: a failed pass goes back', 'git: commondir, alternates', 'git: a work tree that is a symlink', 'agent: git run from the agent folder never discovers', 'git: the askpass parses the prompt strictly', 'agent: a background child of the agent is killed', 'agent: a background child holding', 'mask before truncating', 'page: the state needs the token',
-      'verifier command: the whole environment plus VERIF_COTE', 'verifier command: stopped at its time limit', 'verifiers: verificateurs.json absent or empty skips',
+      'verifier command: the whole environment plus VERIF_COTE', 'verifier command: its output is masked before it is cut', 'verifier command: stopped at its time limit', 'verifiers: verificateurs.json absent or empty skips',
       'approval: a yes or a no, nothing else', 'tests: a COUVERT block at the nonce', 'no verificateurs.json: every verification skipped, logged',
       '--ui: the approval answered from the page', 'an approval answered neither yes nor no is asked again']) {
       assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);

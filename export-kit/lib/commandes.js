@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { mask } = require('./journal');
 
 const OUTPUT_MAX = 200000;
 const KILL_GRACE_MS = 5000;
@@ -22,7 +23,7 @@ function stopCurrent(signal = 'SIGTERM') {
 
 /* One command, through the shell, in `cwd`, with the whole environment plus VERIF_COTE. Past `timeoutS` its whole
    process group gets SIGTERM, then SIGKILL. It settles on the command's exit (a background child that kept its
-   output is killed with its group, as for the agent). → { code, output, timedOut } (the output's last 200 000 characters) */
+   output is killed with its group, as for the agent). → { code, output, timedOut } (the output masked, then its last 200 000 characters) */
 function runCommand(command, { cwd, timeoutS, side, env: extra = {} }) {
   let ceiling = path.dirname(path.resolve(cwd));
   try { ceiling = fs.realpathSync(ceiling); } catch { /* as is */ }
@@ -31,7 +32,8 @@ function runCommand(command, { cwd, timeoutS, side, env: extra = {} }) {
     let out = '';
     let timedOut = false;
     let child;
-    const keep = (d) => { out += d; if (out.length > OUTPUT_MAX * 2) out = out.slice(-OUTPUT_MAX); };
+    // Masked BEFORE it is cut: a token cut at the boundary would otherwise leave its end in clear.
+    const keep = (d) => { out += d; if (out.length > OUTPUT_MAX * 2) out = mask(out).slice(-OUTPUT_MAX); };
     try {
       child = spawn(command, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     } catch (e) { resolve({ code: 127, output: e.message, timedOut: false }); return; }
@@ -54,7 +56,7 @@ function runCommand(command, { cwd, timeoutS, side, env: extra = {} }) {
       clearTimeout(timer);
       if (killer) clearTimeout(killer);
       running = null;
-      resolve({ code: timedOut ? 124 : (code == null ? 1 : code), output: out.slice(-OUTPUT_MAX), timedOut });
+      resolve({ code: timedOut ? 124 : (code == null ? 1 : code), output: mask(out).slice(-OUTPUT_MAX), timedOut });
     };
     child.on('exit', (code) => {
       killGroup();

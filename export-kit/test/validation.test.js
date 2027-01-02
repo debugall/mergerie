@@ -53,6 +53,27 @@ if (has('verifier')) {
     }
   });
 
+  test('verifier command: its output is masked before it is cut, a token at the boundary never leaks in part', { skip: process.platform === 'win32' }, async () => {
+    const dir = tmp('verif-mask-');
+    const before = process.env.FORGE_TOKEN;
+    process.env.FORGE_TOKEN = 'unit-forge-secret-0123456789abcdef';
+    try {
+      const { OUTPUT_MAX } = require('../lib/commandes'); // eslint-disable-line global-require
+      // The token ends 5 characters into the kept window: a raw cut would keep its last 5 characters alone.
+      const pad = OUTPUT_MAX * 3 - process.env.FORGE_TOKEN.length + 5;
+      const r = await runCommand(`"${process.execPath}" -e "process.stdout.write('x'.repeat(${pad}) + process.env.FORGE_TOKEN + 'y'.repeat(${OUTPUT_MAX} - 5))"`, { cwd: dir, timeoutS: 60, side: 'branche' });
+      assert.equal(r.code, 0);
+      assert.ok(!r.output.includes(process.env.FORGE_TOKEN.slice(-5)), 'no end of the token');
+      assert.ok(r.output.endsWith('y'.repeat(OUTPUT_MAX - 5)), 'the end of the output is kept');
+      const r2 = await runCommand(`"${process.execPath}" -e "console.log(process.env.FORGE_TOKEN)"`, { cwd: dir, timeoutS: 60, side: 'branche' });
+      assert.match(r2.output, /\*\*\*/);
+      assert.ok(!r2.output.includes('unit-forge-secret'));
+    } finally {
+      if (before === undefined) delete process.env.FORGE_TOKEN; else process.env.FORGE_TOKEN = before;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('verifier command: stopped at its time limit, its background children killed with its group', { skip: process.platform === 'win32' }, async () => {
     const dir = tmp('verif-kill-');
     const pidFile = path.join(dir, 'pid');
