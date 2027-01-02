@@ -281,7 +281,8 @@ function fichiersDuKit(graphe, { forge, langue }) {
   const typesScenario = [...types].filter((x) => ETAPES[x]).sort();
   for (const x of typesScenario) out.push({ chemin: `test/scenarios/${x}.js`, contenu: lireKit(`test/scenarios/${x}.js`) });
   out.push({ chemin: 'lancer.sh', contenu: lireKit('gabarits/lancer.sh'), mode: 0o755 });
-  out.push({ chemin: 'lancer.cmd', contenu: lireKit('gabarits/lancer.cmd') });
+  // cmd.exe veut des fins de ligne CRLF ; le dépôt, lui, peut les normaliser en LF (.gitattributes) : posées ici.
+  out.push({ chemin: 'lancer.cmd', contenu: lireKit('gabarits/lancer.cmd').toString().replace(/\r?\n/g, '\r\n') });
   out.push({ chemin: '.gitignore', contenu: lireKit('gabarits/gitignore.txt') });
   return out;
 }

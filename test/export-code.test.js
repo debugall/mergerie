@@ -69,6 +69,8 @@ describe('Export en code autonome — la route et la modale', { skip: SAUT }, ()
     }
     assert.ok(!z['ticket-vers-mr/lib/forge-github.js'], 'seule la forge choisie');
     assert.equal(z['ticket-vers-mr/lancer.sh'].mode & 0o777, 0o755);
+    assert.match(z['ticket-vers-mr/lancer.cmd'].data.toString(), /\r\n/, 'lancer.cmd en CRLF');
+    assert.doesNotMatch(z['ticket-vers-mr/lancer.cmd'].data.toString(), /[^\r]\n/);
     assert.equal(z['ticket-vers-mr/README.md'].mode & 0o111, 0);
     const poste = [e.app.localToken, e.app.dataDir, e.app.base, new URL(e.app.base).host];
     for (const [n, { data }] of Object.entries(z)) {
