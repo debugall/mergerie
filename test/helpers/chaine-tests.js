@@ -538,7 +538,9 @@ function suiteChaineTests(voulue) {
       assert.match(main.body.error, /déjà en file pour ce dépôt/);
       fs.unlinkSync(path.join(bin, 'bloque-tests-e2e'));
       const [c1, c2] = [await finie(s1), await finie(s2)];
-      assert.equal(c1.status, 'validated', JSON.stringify(c1.scenario)); assert.equal(c2.status, 'validated', JSON.stringify(c2.scenario));
+      // L'étape fautive avec le scénario : arrêtée avant l'étape tests, la chaîne n'a pas de scénario et l'échec ne disait rien.
+      const dit = (c) => JSON.stringify({ steps: c.steps, scenario: c.scenario });
+      assert.equal(c1.status, 'validated', dit(c1)); assert.equal(c2.status, 'validated', dit(c2));
       await waitForJobs(app.api);
       // Chacune sa branche et sa MR ; aucune branche ne porte le test de l'autre.
       assert.ok(mrDe('ai/ct-s1') && mrDe('ai/ct-s2') && mrDe('ai/ct-s1').iid !== mrDe('ai/ct-s2').iid);
