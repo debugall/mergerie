@@ -124,19 +124,25 @@ const refuse = (dir, why) => Object.assign(new Error(mask(t('git.failed', { args
 /* Before every command on a work tree, synchronously: the program's repository must exist (a real directory —
    otherwise refused, never guessed), its config is rewritten to a neutral one (origin at the configured URL), and
    a `.git` the agent created at the root of its folder is deleted. */
-let workRoot = null;
-/* Tests point the work root elsewhere; the program's is `<ROOT>/travail`. */
-const setWorkRoot = (dir) => { workRoot = dir; };
+/* The program's own folder, resolved ONCE when this module loads — at program start, before any agent runs — so
+   a `travail` later replaced by a symlink cannot move the anchor. Tests set another one. */
+let programRoot = null;
+let programReal = null;
+function setProgramRoot(dir) { programRoot = dir ? path.resolve(dir) : null; programReal = dir ? fs.realpathSync(dir) : null; }
+setProgramRoot(cfgModule.ROOT);
 const lexists = (f) => { try { fs.lstatSync(f); return true; } catch { return false; } };
 /* The work tree must be where the program put it: a real directory (no symlink) whose real path is its expected
-   path under the real `travail/`. Checked before anything is deleted or any git runs. `mustExist`: false while
-   it is being created (its parent is then checked). */
+   path under `<program>/travail`, itself a real directory at `realpath(<program>)/travail`. Checked before anything
+   is deleted or any git runs. `mustExist`: false while it is being created (its parent is then checked). */
 function checkWorkTree(workTree, { mustExist = true } = {}) {
-  const root = path.resolve(workRoot || path.join(cfgModule.ROOT, 'travail'));
+  const root = path.join(programRoot, 'travail');
+  fs.mkdirSync(root, { recursive: true });
+  const rs = fs.lstatSync(root);
+  if (!rs.isDirectory() || rs.isSymbolicLink()) throw refuse(workTree, 'travail/ is not a real directory');
+  if (fs.realpathSync(root) !== path.join(programReal, 'travail')) throw refuse(workTree, 'travail/ resolves elsewhere');
   const rel = path.relative(root, path.resolve(workTree));
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw refuse(workTree, 'not under travail/');
-  fs.mkdirSync(root, { recursive: true });
-  const realRoot = fs.realpathSync(root);
+  const realRoot = path.join(programReal, 'travail');
   let target = path.resolve(workTree);
   let expected = path.join(realRoot, rel);
   if (!lexists(target)) {
@@ -284,4 +290,4 @@ async function diff(dir, base, branch) {
 }
 async function version() { try { return (await run(['--version'])).out.trim(); } catch { return null; } }
 
-module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, resetTo, run, gitEnv, argsFor, gitDirFor, guardWorkTree, checkWorkTree, setWorkRoot, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };
+module.exports = { prepareAskpass, writeAskpass, refuseGitlinks, resetTo, run, gitEnv, argsFor, gitDirFor, guardWorkTree, checkWorkTree, setProgramRoot, nestedRepos, refuseNested, SAFE, ASKPASS_JS, ensureClone, isClean, discardChanges, checkoutNew, checkout, commitAll, head, push, diff, version, absDir, onConfigLock };

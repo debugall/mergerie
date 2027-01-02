@@ -56,7 +56,8 @@ makes one test per `cas` on the shortest path to each node of that type. An outc
   (group SIGKILL, 500 ms grace, pipes destroyed), so a background child holding its output cannot hold it open.
   The program repo refuses a `commondir` (dangling link included) and `objects/info/alternates`, and drops
   `config.worktree` and `info/attributes`; the work tree must be a real directory whose realpath is its expected
-  place under realpath(`travail/`), checked before anything is deleted or run (in `ensureClone` too). The agent
+  place under `realpath(<program folder>)/travail` (the program folder resolved once at start; a `travail` that
+  is a symlink is refused), checked before anything is deleted or run (in `ensureClone` too). The agent
   runs with `GIT_CEILING_DIRECTORIES` = the real parent of its folder: its own git never reaches an enclosing
   repository.
   Claude's file tools are denied `//<root>/.env` and `//<root>/etat/**` (does not bound Bash). Outgoing HTTP bodies

@@ -167,7 +167,7 @@ async function withRepo(fn) {
   const stateBefore = etat.stateDir();
   Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
   etat.setStateDir(path.join(dir, 'etat'));
-  git.setWorkRoot(path.join(dir, 'travail'));
+  git.setProgramRoot(dir);
   try {
     const repo = path.join(dir, 'travail', 'r');
     const gitDir = git.gitDirFor(repo);
@@ -179,7 +179,7 @@ async function withRepo(fn) {
     await git.commitAll(repo, 'first');
     await fn({ dir, repo, env, gitDir, g });
   } finally {
-    git.setWorkRoot(null);
+    git.setProgramRoot(cfg.ROOT);
     etat.setStateDir(stateBefore);
     for (const k of ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL']) { if (k in before) process.env[k] = before[k]; else delete process.env[k]; }
     fs.rmSync(dir, { recursive: true, force: true });
@@ -289,6 +289,14 @@ test('git: a work tree that is a symlink, or outside travail/, is refused before
   fs.symlinkSync(elsewhere, repo);
   await assert.rejects(git.run(['status'], { cwd: repo }), /not a real directory/);
   assert.ok(fs.existsSync(path.join(elsewhere, 'keep.txt')));
+  fs.rmSync(repo);
+  fs.renameSync(`${repo}-vrai`, repo);
+  assert.equal(await git.isClean(repo), true);
+  // `travail/` itself replaced by a symlink to a look-alike: refused, the anchor is the program's folder.
+  const copie = path.join(dir, 'copie-travail');
+  fs.renameSync(path.join(dir, 'travail'), copie);
+  fs.symlinkSync(copie, path.join(dir, 'travail'));
+  await assert.rejects(git.run(['status'], { cwd: repo }), /travail\/ is not a real directory/);
 }));
 
 test('agent: git run from the agent folder never discovers an enclosing repository', { skip: process.platform === 'win32' }, async () => {
