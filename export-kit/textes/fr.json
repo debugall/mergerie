@@ -96,5 +96,6 @@
   "ui.still-open": "La page reste ouverte ({url}) : Ctrl-C pour quitter.",
   "ui.token": "Jeton de la page absent ou faux.",
   "git.nested": "Dépôt imbriqué laissé par l'agent dans {dir} ({paths}) : refusé, rien n'est commité.",
-  "code.cleanup-failed": "Remise à zéro du clone impossible après l'échec : {detail}"
+  "code.cleanup-failed": "Remise à zéro du clone impossible après l'échec : {detail}",
+  "code.repo-failed": "Dépôt en échec, les autres continuent : {repo} — {reason}"
 }

@@ -96,5 +96,6 @@
   "ui.still-open": "The page stays open ({url}): Ctrl-C to quit.",
   "ui.token": "Page token missing or wrong.",
   "git.nested": "Nested repository left by the agent in {dir} ({paths}): refused, nothing is committed.",
-  "code.cleanup-failed": "Could not reset the clone after the failure: {detail}"
+  "code.cleanup-failed": "Could not reset the clone after the failure: {detail}",
+  "code.repo-failed": "Repository failed, the others go on: {repo} — {reason}"
 }

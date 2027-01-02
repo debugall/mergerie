@@ -104,6 +104,7 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
       assert.match(r.out, new RegExp(`^\\s*ok \\d+ - ${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'), nom);
     }
     assert.match(r.out, /^\s*ok \d+ - \S+ nested repository left → /m, 'un dépôt imbriqué laissé par l’agent : le pas échoue, nommé');
+    assert.match(r.out, /^\s*ok \d+ - \S+ two repositories, the first fails: the second is coded and pushed → /m, 'un dépôt en échec n’arrête pas les autres');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dossier, 'test', 'non-prouve.json'), 'utf8')), [], 'rien de non prouvé');
   });
   const rapide = (cas, forge, langue) => test(`${cas}, ${forge}/${langue} : la couverture et les tests unitaires du livrable passent`, { timeout: 5 * 60 * 1000 }, async () => {

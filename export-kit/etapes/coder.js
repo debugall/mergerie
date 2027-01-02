@@ -4,7 +4,9 @@
    prompt, then — the program, never the agent — `git add -A`, commit, push, and open the merge request.
    `followUp` (the review's feedback): same repositories and branches as the node it follows, a new agent call
    in the same clone with `regles/retours.md`, then commit and push; the merge request already exists.
-   Outcomes: `fait`, or `echec` (non-zero exit code, time limit, nothing changed, push refused). */
+   Outcomes: `fait`, or `echec` (non-zero exit code, time limit, nothing changed, push refused).
+   ONE REPOSITORY FAILING DOES NOT STOP THE OTHERS: each is tried, its failure logged with its name; the step then ends
+   `echec` with the repositories that made it as its perimeter, so an arrow on `echec` carries on with them. */
 const fs = require('node:fs');
 const path = require('node:path');
 const cfgModule = require('../lib/config');
@@ -14,7 +16,7 @@ const { runAgent } = require('../lib/agent');
 const { untrusted, withPreamble } = require('../lib/donnees');
 const questionsLib = require('../lib/questions');
 const { nonce } = require('../lib/blocs');
-const { current, ask } = require('../lib/deroule');
+const { current, ask, Pause } = require('../lib/deroule');
 const { log, mask } = require('../lib/journal');
 const { t } = require('../lib/textes');
 
@@ -90,6 +92,30 @@ async function agentPasses({ step, repo, dir, basePrompt, allowQuestions, start 
   }
 }
 
+/* The outcome of a step over several repositories: `fait` when all made it, `echec` otherwise — with the perimeter
+   of those that did, and every failure named. Waiting for answers (`Pause`) is never a failure: it goes up as is. */
+async function eachRepo(repos, fn) {
+  const perimetre = [];
+  const failures = [];
+  for (const repo of repos) {
+    try {
+      perimetre.push(await fn(repo)); // eslint-disable-line no-await-in-loop
+    } catch (e) {
+      if (e instanceof Pause) throw e;
+      const reason = mask(e.message);
+      log(t('code.repo-failed', { repo: repo.name, reason }));
+      failures.push(`${repo.name}: ${reason}`);
+    }
+  }
+  return { perimetre, failures };
+}
+const outcome = ({ perimetre, failures }, summary) => ({
+  issue: failures.length ? 'echec' : 'fait',
+  ...(failures.length ? { reason: failures.join(' · ') } : {}),
+  outputs: { perimetre, resume: cap(mask(summary), SUMMARY_MAX) },
+  link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '',
+});
+
 function recordRepo(entry) {
   const { run } = current();
   run.depots = (run.depots || []).filter((d) => d.nom !== entry.depot);
@@ -113,9 +139,9 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
   const basePrompt = freshPrompt(prompt, ticket);
   const allowQuestions = !!questions && cfg.agentQuestions;
   const mustPush = push || mr !== 'non';
-  const perimetre = [];
+  const done = [];
   let summary = '';
-  for (const repo of cfg.repos) {
+  const r = await eachRepo(cfg.repos, async (repo) => {
     const projet = forge.projectFromUrl(repo.url);
     log(t('code.repo', { repo: repo.name, project: projet }));
     const dir = await git.ensureClone(repo); // eslint-disable-line no-await-in-loop
@@ -140,20 +166,22 @@ async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions
       Object.assign(entry, { mr_iid: m.iid, mr_url: m.url, brouillon: m.draft, titre: m.title });
     }
     recordRepo(entry);
-    perimetre.push(entry);
-    step.node.sorties = { perimetre }; // partial progress, visible on the page
-  }
-  return { issue: 'fait', outputs: { perimetre, resume: cap(mask(summary), SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+    done.push(entry);
+    step.node.sorties = { perimetre: done }; // partial progress, visible on the page
+    return entry;
+  });
+  return outcome(r, summary);
 }
 
 async function followUp({ perimeter, prompt }) {
   const { step } = current();
   const cfg = cfgModule.config;
   const basePrompt = withPreamble([rules('retours.md'), String(prompt || '').trim()].filter(Boolean).join('\n\n'));
-  const perimetre = [];
   let summary = '';
-  for (const p of perimeter || []) {
-    const repo = cfg.repos.find((r) => r.name === p.depot) || { name: p.depot, dir: p.dossier };
+  if (!(perimeter || []).length) throw new Error(t('code.no-perimeter'));
+  const repoOf = (p) => cfg.repos.find((x) => x.name === p.depot) || { name: p.depot, dir: p.dossier };
+  const r = await eachRepo((perimeter || []).map((p) => ({ ...repoOf(p), p })), async (repo) => {
+    const { p } = repo;
     const dir = git.absDir(repo);
     if (!(await git.isClean(dir))) await git.discardChanges(dir); // eslint-disable-line no-await-in-loop
     await git.checkout(dir, p.head); // eslint-disable-line no-await-in-loop
@@ -170,10 +198,9 @@ async function followUp({ perimeter, prompt }) {
     log(t('code.pushed', { branch: p.head }));
     const entry = { ...p, head_sha: sha };
     recordRepo(entry);
-    perimetre.push(entry);
-  }
-  if (!perimetre.length) throw new Error(t('code.no-perimeter'));
-  return { issue: 'fait', outputs: { perimetre, resume: cap(mask(summary), SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+    return entry;
+  });
+  return outcome(r, summary);
 }
 
 module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf };

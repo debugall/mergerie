@@ -456,6 +456,26 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
       agent: { code: modes(h, 'code').map((m) => `plante+${m}`), review: modes(h, 'review').map((m) => `plante+${m}`) },
       extra: ['rien-de-plante'],
     });
+    /* DEUX DÉPÔTS, LE PREMIER EN ÉCHEC : le second est quand même codé et poussé, l'étape finit `echec` avec lui pour
+       périmètre. Le second dépôt est un clone du même projet (`DEPOT_2_URL=@DEPOT_1_URL`). Seulement quand la suite de
+       l'échec ne lit pas de merge request : la simulation, elle, ne connaît qu'un dépôt. */
+    const premierCodage = graphe.noeuds.find((n) => n.type === 'codage' && ((n.params || {}).mode || 'nouvelle') === 'nouvelle' && h.atteints.includes(n.cle));
+    if (premierCodage) {
+      const prm = premierCodage.params || {};
+      const s = simuler({ choix: (i) => (i < h.atteints.indexOf(premierCodage.cle) + 1 ? h.decisions[i] : null), echec: { cle: premierCodage.cle, cas: { nom: 'agent exit 1', issue: 'echec', agent: 'code-1' } } });
+      const apres = s.atteints.slice(s.atteints.indexOf(premierCodage.cle) + 1).map((k) => (parCle.get(k) || {}).type);
+      if (s.fin && !s.bloque && !apres.some((x) => x === 'review' || x === 'merge_request')) {
+        const code = modes(s, 'code');
+        const rang = s.appels.code.findIndex((pi) => s.passes[pi].cle === premierCodage.cle);
+        code.splice(rang + 1, 0, 'bien');
+        const pousse = prm.push !== false || (prm.mr || 'non') !== 'non';
+        const mr = ['brouillon', 'ouverte'].includes(prm.mr) ? (prm.mr === 'brouillon' ? 'brouillon' : 'prete') : null;
+        test(`${premierCodage.cle} two repositories, the first fails: the second is coded and pushed → ${s.fin}`, s, {
+          env: { DEPOT_2_URL: '@DEPOT_1_URL' }, agent: { code, review: modes(s, 'review') }, extra: ['journal=depot-echoue', 'message=DEPOT_1'],
+          verifs: (v) => ({ ...v, 'appels-code': v['appels-code'] + 1, commits: v.commits + (pousse ? 1 : 0), ...(mr ? { mr } : {}) }),
+        });
+      }
+    }
     test('webhook down: logged, same exit code', h, { jira: 'webhook-500', extra: ['journal=webhook'] });
   }
 

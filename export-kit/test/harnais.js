@@ -26,7 +26,7 @@ const KEY = 'PROJ-1';
 const SKIP = new Set(['etat', 'travail', 'node_modules', '.env', '.git']);
 const TEXTES = JSON.parse(fs.readFileSync(path.join(PROGRAM, 'lib', 'textes.json'), 'utf8'));
 // `journal=<name>`: the log holds the fixed part of this text.
-const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested' };
+const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested', 'depot-echoue': 'code.repo-failed' };
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /* Wait for an effect, not for a duration: `probe` is polled until it answers something, within a bound. */
@@ -116,6 +116,8 @@ async function runPath(p, { statutFin = '' } = {}) {
     NOTIF_WEBHOOK: jira.webhook, REVIEW_PUBLIER: 'fin',
     ...p.env,
   };
+  // `@NAME` : the value of another variable (a second repository cloned from the same project).
+  for (const [k, v] of Object.entries(env)) if (typeof v === 'string' && v.startsWith('@')) env[k] = env[v.slice(1)];
   const outputs = [];
   let last;
   let checkedTrace = traceFile;
