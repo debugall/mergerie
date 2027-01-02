@@ -565,6 +565,8 @@ function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
     if (graphe.noeuds.some((n) => n.type === 'verification' && h.atteints.includes(n.cle))) {
       const s = simuler({ variante: { sansVerifs: true } });
       if (s.fin && !s.bloque) test(`no verificateurs.json: the verification fails, named → ${s.fin}`, s, { verificateur: { fichier: 'absent' }, extra: ['journal=verifs-absentes'] });
+      // Des vérificateurs qui ne couvrent aucun dépôt du lancement : échec, jamais un « vert » sans rien avoir joué.
+      if (s.fin && !s.bloque) test(`verifiers covering no repository of the run: the verification fails → ${s.fin}`, s, { verificateur: { depots: ['DEPOT_9'] }, extra: ['journal=verifs-hors-depots'] });
       // verificateurs.json changé entre un arrêt et la reprise : la reprise est refusée, rien ne tourne de plus.
       if (second) {
         const rang = h.appels[second.genre].indexOf(second.i);

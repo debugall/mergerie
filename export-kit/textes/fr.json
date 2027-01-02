@@ -136,5 +136,6 @@
   "verify.none": "Rien à vérifier : {file} est absent ou ne liste aucun vérificateur — remplissez-le (README, « La vérification »).",
   "verify.not-loaded": "{file} n'a pas été lu au démarrage : pipeline.js doit appeler start({ verifiers: true }).",
   "verify.nothing-ran": "Aucun vérificateur de {file} ne couvre un dépôt de ce lancement : rien n'a été vérifié.",
-  "verify.changed": "Lancement {id} : {file} a changé depuis son démarrage ; une reprise vérifierait avec d'autres commandes. Remettez-le, ou démarrez un nouveau lancement."
+  "verify.changed": "Lancement {id} : {file} a changé depuis son démarrage ; une reprise vérifierait avec d'autres commandes. Remettez-le, ou démarrez un nouveau lancement.",
+  "verify.uncovered": "Aucun vérificateur de {file} ne couvre {repos} : la vérification n'est pas complète."
 }

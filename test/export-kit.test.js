@@ -139,6 +139,7 @@ describe('Export en code : le livrable tourne seul, et prouve chaque issue', () 
     assert.match(r.out, /^\s*ok \d+ - \S+ a command removes its work tree → /m, 'une commande qui supprime son dossier : la vérification échoue');
     assert.match(r.out, /^\s*ok \d+ - \S+ command time limit → /m, 'une commande au-delà de son délai : côté rouge');
     assert.match(r.out, /^\s*ok \d+ - \S+ two repositories, the first fails: the second is coded and pushed → /m, 'un dépôt en échec n’arrête pas les autres');
+    assert.match(r.out, /^\s*ok \d+ - verifiers covering no repository of the run: the verification fails → /m, 'des vérificateurs hors des dépôts du lancement : échec, jamais vert');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dossier, 'test', 'non-prouve.json'), 'utf8')), [], 'rien de non prouvé');
   });
   const rapide = (cas, forge, langue) => test(`${cas}, ${forge}/${langue} : la couverture et les tests unitaires du livrable passent`, { timeout: 5 * 60 * 1000 }, async () => {

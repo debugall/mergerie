@@ -121,7 +121,11 @@ async function verify({ perimeter = [], testsPerimeter = [], verifiers = [], sid
   fs.mkdirSync(dir, { recursive: true });
   const round = step.round == null ? 1 : step.round + 1;
   const home = isolatedHome ? path.join(dir, 'home') : null;
-  if (!chosen.some((v) => targets.some((p) => v.depots.includes('*') || v.depots.includes(p.depot)))) throw new Error(t('verify.nothing-ran', { file: FILE }));
+  // Every repository of the run is verified by at least one verifier, or the step fails naming those left out: a
+  // repository nobody covers is never counted green.
+  const uncovered = targets.filter((p) => !chosen.some((v) => v.depots.includes('*') || v.depots.includes(p.depot)));
+  if (uncovered.length === targets.length) throw new Error(t('verify.nothing-ran', { file: FILE }));
+  if (uncovered.length) throw new Error(t('verify.uncovered', { repos: uncovered.map((p) => p.depot).join(', '), file: FILE }));
   const results = [];
   try {
     for (const v of chosen) {

@@ -136,5 +136,6 @@
   "verify.none": "Nothing to verify: {file} is absent or lists no verifier — fill it (README, « Verification »).",
   "verify.not-loaded": "{file} was not read at start: pipeline.js must call start({ verifiers: true }).",
   "verify.nothing-ran": "No verifier of {file} covers a repository of this run: nothing verified.",
-  "verify.changed": "Run {id}: {file} changed since the run started; a resume would verify with other commands. Put it back, or start a new run."
+  "verify.changed": "Run {id}: {file} changed since the run started; a resume would verify with other commands. Put it back, or start a new run.",
+  "verify.uncovered": "No verifier of {file} covers {repos}: the verification is not complete."
 }

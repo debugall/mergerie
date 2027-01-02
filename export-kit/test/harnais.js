@@ -29,7 +29,7 @@ const KEY = 'PROJ-1';
 const SKIP = new Set(['etat', 'travail', 'node_modules', '.env', '.git']);
 const TEXTES = JSON.parse(fs.readFileSync(path.join(PROGRAM, 'lib', 'textes.json'), 'utf8'));
 // `journal=<name>`: the log holds the fixed part of this text.
-const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested', 'depot-echoue': 'code.repo-failed', 'verifs-absentes': 'verify.none' };
+const JOURNAL = { 'note-du-texte': 'review.note-from-text', 'statut-saute': 'jira.status-skipped', webhook: 'notif.webhook-failed', imbrique: 'git.nested', 'depot-echoue': 'code.repo-failed', 'verifs-absentes': 'verify.none', 'verifs-hors-depots': 'verify.nothing-ran' };
 const GENRES = ['code', 'review', 'tests', 'diag'];
 const ESSAIS = 2;
 
@@ -88,7 +88,7 @@ function writeVerifiers(dir, p) {
   const v = p.verificateur || {};
   if (!names || v.fichier === 'absent') { fs.rmSync(file, { force: true }); return; }
   const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(dir, 'test', 'faux-verificateur.js'))}`;
-  fs.writeFileSync(file, `${JSON.stringify({ verificateurs: names.map((nom) => ({ nom, depots: ['*'], commandes: [command], delai_s: v.delai || 120, rejouer_sur_base: true })), essais: ESSAIS }, null, 2)}\n`);
+  fs.writeFileSync(file, `${JSON.stringify({ verificateurs: names.map((nom) => ({ nom, depots: v.depots || ['*'], commandes: [command], delai_s: v.delai || 120, rejouer_sur_base: true })), essais: ESSAIS }, null, 2)}\n`);
 }
 const count = (agentDir, genre) => Number(fs.existsSync(path.join(agentDir, `compte-${genre}`)) ? fs.readFileSync(path.join(agentDir, `compte-${genre}`), 'utf8') : 0);
 
