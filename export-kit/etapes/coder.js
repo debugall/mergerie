@@ -1,0 +1,161 @@
+'use strict';
+/* CODING. `fresh` (a new change): for each repository of the .env, clone or fetch, create the work branch
+   `ai/<ticket key>` from `origin/<base>`, run the agent with the rules of `regles/codage.md` and the node's
+   prompt, then — the program, never the agent — `git add -A`, commit, push, and open the merge request.
+   `followUp` (the review's feedback): same repositories and branches as the node it follows, a new agent call
+   in the same clone with `regles/retours.md`, then commit and push; the merge request already exists.
+   Outcomes: `fait`, or `echec` (non-zero exit code, time limit, nothing changed, push refused). */
+const fs = require('node:fs');
+const path = require('node:path');
+const cfgModule = require('../lib/config');
+const git = require('../lib/git');
+const forge = require('../lib/forge');
+const { runAgent } = require('../lib/agent');
+const { untrusted, withPreamble } = require('../lib/donnees');
+const questionsLib = require('../lib/questions');
+const { nonce } = require('../lib/blocs');
+const { current, ask } = require('../lib/deroule');
+const { log, mask } = require('../lib/journal');
+const { t } = require('../lib/textes');
+
+const SUMMARY_MAX = 8000;
+const rules = (name) => { try { return fs.readFileSync(path.join(cfgModule.ROOT, 'regles', name), 'utf8').trim(); } catch { return ''; } };
+const cap = (s, n) => (String(s).length > n ? `${String(s).slice(0, n)}\n[…]` : String(s));
+
+function branchName(ticket, runId, suffix = '') {
+  const base = String((ticket && ticket.key) || runId).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  return `ai/${base}${suffix}`;
+}
+const titleOf = (ticket, branch) => (ticket && ticket.key ? `${ticket.key} ${ticket.summary || ''}`.trim() : branch);
+
+/* The prompt of a new change, in this order: the general rules, the node's prompt, the ticket (its key in
+   clear, its summary and context framed as data) when the prompt does not already cite the key. */
+function freshPrompt(nodePrompt, ticket) {
+  const parts = [rules('codage.md'), String(nodePrompt || '').trim()];
+  if (ticket && ticket.key && !String(nodePrompt || '').includes(ticket.key)) {
+    const said = [...new Set([ticket.summary, ticket.context].map((x) => String(x || '').trim()))].filter(Boolean);
+    parts.push(`${ticket.key}${said.length ? `\n\n${untrusted(`ticket ${ticket.key}`, said.join('\n\n'))}` : ''}`);
+  }
+  return withPreamble(parts.filter(Boolean).join('\n\n'));
+}
+
+function saveOutput(step, repo, pass, text) {
+  const { run } = current();
+  const dir = path.join(require('../lib/etat').runDir(run.id), 'agent');
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `${step.key}-${step.round == null ? 1 : step.round + 1}-${repo.name}${pass > 1 ? `-${pass}` : ''}.md`;
+  fs.writeFileSync(path.join(dir, name), mask(text));
+}
+
+/* One agent pass in a clone, with the question rounds when allowed (two at most). */
+async function agentPasses({ step, repo, dir, basePrompt, allowQuestions }) {
+  const node = step.node;
+  let extra = '';
+  let pass = 0;
+  let rounds = 0;
+  const pending = node.attente && node.attente.depot === repo.name ? node.attente : null;
+  if (pending) {
+    // Resumed while questions were waiting: their answers come first (reponses.json, the terminal or the page).
+    rounds = pending.rounds;
+    const answers = await ask(pending.questions, { node: step.key });
+    extra = `\n\n${questionsLib.answersInstruction(pending.questions, answers)}`;
+  }
+  for (;;) {
+    pass += 1;
+    const n = nonce();
+    const prompt = `${basePrompt}${allowQuestions ? questionsLib.instruction(n) : ''}${extra}`;
+    const res = await runAgent({ flavor: 'write', cwd: dir, prompt, promptDir: path.join(require('../lib/etat').runDir(current().run.id), 'prompts') }); // eslint-disable-line no-await-in-loop
+    saveOutput(step, repo, pass, `${res.output}${res.error ? `\n\n--- stderr ---\n${res.error}` : ''}`);
+    if (res.timedOut) throw new Error(t('agent.timeout', { seconds: cfgModule.config.agentTimeoutS }));
+    if (res.code !== 0) throw new Error(t('agent.exit', { code: res.code, detail: mask(String(res.error || res.output).trim().slice(-300)) }));
+    const qs = allowQuestions ? questionsLib.parse(res.output, n) : null;
+    if (!qs) { delete node.attente; return res.output; }
+    rounds += 1;
+    if (rounds > 2) throw new Error(t('code.too-many-questions'));
+    node.attente = { depot: repo.name, questions: qs, rounds };
+    const answers = await ask(qs, { node: step.key }); // eslint-disable-line no-await-in-loop
+    extra = `\n\n${questionsLib.answersInstruction(qs, answers)}`;
+  }
+}
+
+function recordRepo(entry) {
+  const { run } = current();
+  run.depots = (run.depots || []).filter((d) => d.nom !== entry.depot);
+  run.depots.push({ nom: entry.depot, dossier: entry.dossier, base: entry.base, branche: entry.head, commit: entry.head_sha, mr: entry.mr_iid ? { iid: entry.mr_iid, url: entry.mr_url, brouillon: entry.brouillon } : null });
+}
+
+async function openMr({ entry, ticket, summary, draft }) {
+  const existing = await forge.findMr(entry.projet, { source: entry.head });
+  if (existing) { log(t('mr.reused', { url: existing.url })); return existing; }
+  const description = [ticket && ticket.url ? `${ticket.key} : ${ticket.url}` : '', cap(summary, 4000)].filter(Boolean).join('\n\n');
+  const mr = await forge.createMr(entry.projet, { source: entry.head, target: entry.base, title: titleOf(ticket, entry.head), description, draft });
+  log(t('mr.created', { url: mr.url }));
+  return mr;
+}
+
+async function fresh({ prompt, ticket = null, push = true, mr = 'non', questions = false, commitMessage = '', branchSuffix = '' }) {
+  const { step, run } = current();
+  const cfg = cfgModule.config;
+  const resumed = !!step.node.reprise;
+  const branch = branchName(ticket, run.id, branchSuffix);
+  const basePrompt = freshPrompt(prompt, ticket);
+  const allowQuestions = !!questions && cfg.agentQuestions;
+  const mustPush = push || mr !== 'non';
+  const perimetre = [];
+  let summary = '';
+  for (const repo of cfg.repos) {
+    const projet = forge.projectFromUrl(repo.url);
+    log(t('code.repo', { repo: repo.name, project: projet }));
+    const dir = await git.ensureClone(repo); // eslint-disable-line no-await-in-loop
+    const base = repo.base || await forge.defaultBranch(projet); // eslint-disable-line no-await-in-loop
+    if (!(await git.isClean(dir))) { // eslint-disable-line no-await-in-loop
+      if (!resumed) throw new Error(t('code.not-clean', { dir: repo.dir }));
+      await git.discardChanges(dir); // eslint-disable-line no-await-in-loop
+    }
+    // Already pushed by an earlier run of the same ticket: carry on from it rather than rewrite it.
+    const remote = (await git.run(['rev-parse', '--verify', '-q', `origin/${branch}`], { cwd: dir, allowFail: true })).code === 0; // eslint-disable-line no-await-in-loop
+    await git.checkoutNew(dir, branch, remote ? branch : base); // eslint-disable-line no-await-in-loop
+    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions }); // eslint-disable-line no-await-in-loop
+    summary = summary || output.trim();
+    const message = (commitMessage || titleOf(ticket, branch)).split('\n')[0].slice(0, 72);
+    const sha = await git.commitAll(dir, message); // eslint-disable-line no-await-in-loop
+    if (!sha) throw new Error(t('code.nothing'));
+    if (mustPush) { await git.push(dir, branch); log(t('code.pushed', { branch })); } // eslint-disable-line no-await-in-loop
+    const entry = { depot: repo.name, projet, dossier: repo.dir, base, head: branch, head_sha: sha };
+    if (mr === 'brouillon' || mr === 'ouverte') {
+      const m = await openMr({ entry, ticket, summary: output, draft: mr === 'brouillon' }); // eslint-disable-line no-await-in-loop
+      Object.assign(entry, { mr_iid: m.iid, mr_url: m.url, brouillon: m.draft, titre: m.title });
+    }
+    recordRepo(entry);
+    perimetre.push(entry);
+    step.node.sorties = { perimetre }; // partial progress, visible on the page
+  }
+  return { issue: 'fait', outputs: { perimetre, resume: cap(summary, SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+}
+
+async function followUp({ perimeter, prompt }) {
+  const { step } = current();
+  const cfg = cfgModule.config;
+  const basePrompt = withPreamble([rules('retours.md'), String(prompt || '').trim()].filter(Boolean).join('\n\n'));
+  const perimetre = [];
+  let summary = '';
+  for (const p of perimeter || []) {
+    const repo = cfg.repos.find((r) => r.name === p.depot) || { name: p.depot, dir: p.dossier };
+    const dir = git.absDir(repo);
+    if (!(await git.isClean(dir))) await git.discardChanges(dir); // eslint-disable-line no-await-in-loop
+    await git.checkout(dir, p.head); // eslint-disable-line no-await-in-loop
+    const output = await agentPasses({ step, repo, dir, basePrompt, allowQuestions: false }); // eslint-disable-line no-await-in-loop
+    summary = summary || output.trim();
+    const sha = await git.commitAll(dir, t('code.followup-commit', { key: step.key }).slice(0, 72)); // eslint-disable-line no-await-in-loop
+    if (!sha) throw new Error(t('code.nothing'));
+    await git.push(dir, p.head); // eslint-disable-line no-await-in-loop
+    log(t('code.pushed', { branch: p.head }));
+    const entry = { ...p, head_sha: sha };
+    recordRepo(entry);
+    perimetre.push(entry);
+  }
+  if (!perimetre.length) throw new Error(t('code.no-perimeter'));
+  return { issue: 'fait', outputs: { perimetre, resume: cap(summary, SUMMARY_MAX) }, link: (perimetre.find((p) => p.mr_url) || {}).mr_url || '' };
+}
+
+module.exports = { fresh, followUp, freshPrompt, branchName, openMr, titleOf };

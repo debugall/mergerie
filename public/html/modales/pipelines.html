@@ -81,3 +81,29 @@
         </div>
     </div>
 </div>
+
+<!-- « Exporter en code » : la forge et la langue du livrable, l'aperçu du serveur (nœuds retirés, chemins non
+     prouvés, refus), puis l'archive. -->
+<div id="plCodeModal" class="modal" hidden>
+    <div class="modal-box pl-code-boite" role="dialog" aria-labelledby="plCodeTitre">
+        <h3 id="plCodeTitre" data-i18n="plui.code.titre-nu">Exporter en code</h3>
+        <p class="muted pl-code-intro" data-i18n="plui.code.intro">Un dossier de code autonome : le pipeline devient un programme Node.js lisible, avec ses tests. L'export porte sur la dernière version enregistrée, ne contient aucun jeton, et garde les textes des nœuds dans la langue où ils ont été écrits.</p>
+        <div class="pl-code-choix">
+            <fieldset class="pl-code-radios">
+                <legend data-i18n="plui.code.forge">Forge</legend>
+                <label><input type="radio" name="plCodeForge" value="gitlab" checked /> <span data-i18n="plui.code.forge.gitlab">GitLab</span></label>
+                <label><input type="radio" name="plCodeForge" value="github" /> <span data-i18n="plui.code.forge.github">GitHub</span></label>
+            </fieldset>
+            <fieldset class="pl-code-radios">
+                <legend data-i18n="plui.code.langue">Langue</legend>
+                <label><input type="radio" name="plCodeLangue" value="fr" checked /> <span data-i18n="plui.code.langue.fr">Français</span></label>
+                <label><input type="radio" name="plCodeLangue" value="en" /> <span data-i18n="plui.code.langue.en">English</span></label>
+            </fieldset>
+        </div>
+        <div id="plCodeApercu" class="pl-code-apercu" aria-live="polite"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn" id="plCodeFermer" data-action="pl-code-fermer" data-i18n="ui.close">Fermer</button>
+            <button type="button" class="btn btn-primary" id="plCodeTelecharger" data-action="pl-code-telecharger" disabled><svg class="ico ico-sm"><use href="#i-download"/></svg><span data-i18n="plui.code.telecharger">Exporter</span></button>
+        </div>
+    </div>
+</div>

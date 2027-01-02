@@ -1,0 +1,45 @@
+# export-kit — notes for the maintainer (never copied into an export)
+
+This folder is the fixed half of "Export as standalone code" (`export-pipeline.md`, lot 1): everything here is
+copied as is into the archive by `src/jobs/pipeline/export-code.js`, except this file. The generated half —
+`pipeline.js`, `pipeline.json`, `README.md`, `.env.example`, `ui/graphe.svg`, `lib/textes.json`,
+`test/chemins.test.js`, `test/non-prouve.json` — is written at export.
+
+Rules, checked by `scripts/check-export-kit.js` (part of `npm run check`): `'use strict';` first; `require` only
+`node:*` and files of the kit; same keys in `textes/fr.json` and `textes/en.json`, every literal `t('key')`
+among them; `regles/`, `gabarits/env.*.txt` blocks and `gabarits/README.*.md` placeholders paired fr/en; no word
+naming the tool nor a licence in any file but this one; one `etapes/<step>.js` and one `test/scenarios/<type>.js`
+per exported node type, the scenario declaring both outcomes (`fait`, `echec`).
+
+## Adding a way for a step to fail
+
+Add a `cas` to `test/scenarios/<type>.js`: `agent` (a mode of `test/faux-agent.js`), or `forge` / `jira` (a
+failure of the fakes, aimed at the n-th operation of kind `op`), `si` / `variantes` to restrict it. The generator
+makes one test per `cas` on the shortest path to each node of that type. An outcome no fake can provoke gets a
+`cas` with `impossible: '<reason>'`.
+
+## Where this differs from the spec, and why
+
+- **Drafts.** A duplicated "Ticket → MR" model is a draft (its Verification nodes have no verifier). The export
+  refuses a draft only for validation errors on nodes that survive the reduction of § 3.2; errors on removed nodes,
+  and unknown repositories / profiles of this machine, do not count.
+- **Parallel branches and tangled loops** (several arrows from one outcome, two back edges on one node, loops
+  that overlap without nesting) are refused: the generated code is sequential.
+- **Paths.** `test/chemins.test.js` runs its paths when it is the main module (`node --test`); required by
+  `test/couverture.test.js`, it only exports them. The net is static: the expected traces of the paths must cover
+  every (node, outcome) — and each path, when it runs, asserts its real trace is the expected one.
+  Questions are only proven for a coding node with `questions: true` (the "Ticket → MR" model has none).
+- **Resuming a coding step** whose branch already exists on the forge starts from `origin/<branch>` instead of
+  the base branch, so a resumed run does not push a diverging history.
+- **GitHub comment update** uses `PATCH /repos/:owner/:repo/issues/comments/:id` (the real API), where the spec's
+  table was imprecise.
+- **Tests command.** `node --test test/` does not take a folder on Node 22: the README says
+  `node --test "test/*.test.js"` (Node expands the pattern itself, on Windows too).
+- **Webhook.** One message per Notify step, plus one summary at the end of the run.
+- **Agent command lines** (§ 5.4.1) were checked against the installed `claude` 2.1.358 (`-p`, `--allowedTools`,
+  `--disallowedTools`, `--permission-mode`) and `copilot` 1.0.129 (`-p`, `--allow-tool`, `--deny-tool`,
+  `shell(git push*)` patterns): kept as specified. Only fakes prove them here; a real binary is not exercised.
+
+## What the tests do not prove
+
+A real agent binary, a real GitLab / GitHub / Jira. Try an export on a test repository before the first delivery.

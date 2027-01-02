@@ -1,0 +1,105 @@
+'use strict';
+/* Running the agent: one entry point, `runAgent({ flavor, cwd, prompt, timeoutS })` → `{ code, output, timedOut }`.
+   — `flavor`: `write` (coding) or `read` (review). The command line restricts the tools accordingly (table in
+     README.md); AGENT_ARGS is appended at the END, to widen what the agent may do.
+   — The prompt goes as an argument of `-p`, with `spawn` and no shell. Beyond 100 000 characters it is written
+     to a file of the run folder, and the argument becomes a one-line instruction to read it.
+   — The environment is a WHITE LIST: FORGE_TOKEN and JIRA_TOKEN are never handed to the agent.
+   — Past the time limit the process gets SIGTERM, then SIGKILL 5 s later; the pass is a failure. */
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const cfgModule = require('./config');
+const { t } = require('./textes');
+
+const PROMPT_MAX_ARG = 100000;
+const COMMON_ENV = ['PATH', 'HOME', 'USERPROFILE', 'LANG', 'TMPDIR', 'TEMP', 'TMP', 'SHELL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA'];
+const PREFIXES = { claude: ['ANTHROPIC_', 'CLAUDE_', 'AWS_', 'VERTEX_'], copilot: ['COPILOT_', 'GH_', 'GITHUB_'] };
+const NEVER = new Set(['FORGE_TOKEN', 'JIRA_TOKEN']);
+
+const CLAUDE_READ = ['--permission-mode', 'default', '--allowedTools', 'Read,Glob,Grep',
+  '--disallowedTools', 'Bash,Edit,Write,MultiEdit,WebFetch,WebSearch'];
+const CLAUDE_WRITE = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,Write,MultiEdit,Glob,Grep,Bash',
+  '--disallowedTools', 'WebFetch,WebSearch,Bash(git push:*),Bash(git remote:*),Bash(git config:*),Bash(curl:*),Bash(wget:*)'];
+const COPILOT_READ = ['--deny-tool', 'write', '--deny-tool', 'shell(*)'];
+const COPILOT_WRITE = ['--allow-tool', 'write', '--allow-tool', 'shell(*)', '--deny-tool', 'shell(git push*)', '--deny-tool', 'shell(git remote*)',
+  '--deny-tool', 'shell(git config*)', '--deny-tool', 'shell(curl*)', '--deny-tool', 'shell(wget*)'];
+
+function buildArgs({ agent, flavor, prompt, extra = [] }) {
+  const table = agent === 'copilot' ? { read: COPILOT_READ, write: COPILOT_WRITE } : { read: CLAUDE_READ, write: CLAUDE_WRITE };
+  return ['-p', prompt, ...(flavor === 'read' ? table.read : table.write), ...extra];
+}
+
+function agentEnv(agent, source = process.env) {
+  const prefixes = PREFIXES[agent] || [];
+  const env = {};
+  for (const [k, v] of Object.entries(source)) {
+    if (NEVER.has(k)) continue;
+    if (COMMON_ENV.includes(k) || k.startsWith('LC_') || prefixes.some((p) => k.startsWith(p))) env[k] = v;
+  }
+  return env;
+}
+
+let current = null;
+/* Stop the running agent (SIGTERM on the launcher, or a time limit): its whole process group. */
+function stopCurrent(signal = 'SIGTERM') {
+  if (!current || current.exitCode !== null) return;
+  try { if (process.platform !== 'win32') process.kill(-current.pid, signal); else current.kill(signal); } catch { try { current.kill(signal); } catch { /* gone */ } }
+}
+
+function runAgent({ flavor, cwd, prompt, timeoutS, promptDir }) {
+  const cfg = cfgModule.config;
+  let arg = String(prompt);
+  if (arg.length > PROMPT_MAX_ARG && promptDir) {
+    fs.mkdirSync(promptDir, { recursive: true });
+    const file = path.join(promptDir, `prompt-${Date.now()}.md`);
+    fs.writeFileSync(file, arg);
+    arg = t('prompt.read-file', { file });
+  }
+  const args = buildArgs({ agent: cfg.agent, flavor, prompt: arg, extra: cfg.agentArgs });
+  const limit = (timeoutS || cfg.agentTimeoutS) * 1000;
+  return new Promise((resolve) => {
+    let out = '';
+    let err = '';
+    let timedOut = false;
+    let child;
+    try {
+      child = spawn(cfg.agentCmd, args, { cwd, env: agentEnv(cfg.agent), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    } catch (e) {
+      resolve({ code: 127, output: '', error: e.message, timedOut: false });
+      return;
+    }
+    current = child;
+    let killer = null;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stopCurrent('SIGTERM');
+      killer = setTimeout(() => stopCurrent('SIGKILL'), 5000);
+    }, limit);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', (e) => { err += e.message; });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (killer) clearTimeout(killer);
+      current = null;
+      resolve({ code: timedOut ? 124 : (code == null ? 1 : code), output: out, error: err, timedOut });
+    });
+  });
+}
+
+/* `<AGENT_CMD> --version`: is the binary there at all? */
+function version() {
+  const cfg = cfgModule.config;
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try { child = spawn(cfg.agentCmd, ['--version'], { env: agentEnv(cfg.agent), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ ok: false, error: e.message }); return; }
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', (e) => resolve({ ok: false, error: e.code === 'ENOENT' ? 'ENOENT' : e.message }));
+    child.on('close', (code) => resolve({ ok: code === 0, output: out.trim(), code }));
+  });
+}
+
+module.exports = { runAgent, buildArgs, agentEnv, version, stopCurrent, PROMPT_MAX_ARG };

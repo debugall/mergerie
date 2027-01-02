@@ -1,0 +1,502 @@
+'use strict';
+/* LES TESTS D'UN EXPORT EN CODE AUTONOME (export-pipeline.md § 8.3, `genererChemins`). Chaque issue de chaque nœud
+   du graphe exporté doit être prise par au moins un test de bout en bout, joué avec le faux agent du kit. Ce module
+   SIMULE le `pipeline.js` généré (mêmes règles que `export-code-js.js` : boucles, bornes testées avant le chemin
+   droit qui mène à la flèche de retour, conditions fausses sur une sortie absente) et en tire :
+   1. des chemins du départ à une fin, jusqu'à couvrir chaque paire (nœud, issue) ; une boucle en donne deux —
+      sortie au deuxième tour, borne atteinte ;
+   2. l'orientation des conditions : une valeur qui rend chaque ligne vraie, une qui la rend fausse, produite par
+      l'étape en amont (`sorties` de `test/scenarios/<type>.js`) ;
+   3. les échecs : un test par `cas` d'échec du type de chaque nœud, sur le plus court chemin qui l'atteint ;
+   4. les transverses : reprise après arrêt, verrou, claude et copilot, questions, --ui, contrôles du .env…
+   Une issue qu'aucune doublure ne sait provoquer n'empêche rien : elle part dans `nonProuves` (README,
+   `test/non-prouve.json`, aperçu). Même graphe → mêmes tests, dans le même ordre. */
+const { analyser, SORTIES_KIT, COMMUNES } = require('./export-code-js');
+
+const NOTE = [9, 5, 10, 8, 7, 6, 4, 3, 2, 1, 0, 8.5, 7.5, 6.5, 5.5, 4.5, 3.5, 2.5, 1.5, 0.5, 9.5];
+const COMPTE = [0, 1, 2, 3, 5, 10, 4, 6, 7, 8, 9, 20];
+const MAX_CHEMINS = 400;
+const MAX_PAS = 400;
+
+const estDecl = (n) => /^declencheur\./.test(n.type);
+const agentDe = (n) => (n.type === 'codage' ? 'code' : n.type === 'review' ? 'review' : null);
+
+function tester(op, v, d) {
+  switch (op) {
+    case '>=': return v >= d;
+    case '>': return v > d;
+    case '<': return v < d;
+    case '<=': return v <= d;
+    case '=': return v === d;
+    case '!=': return v !== d;
+    default: return false;
+  }
+}
+
+function genererChemins(graphe, { scenarios = {}, forge = 'gitlab' } = {}) {
+  const parCle = new Map(graphe.noeuds.map((n) => [n.cle, n]));
+  const depart = graphe.noeuds.find(estDecl);
+  const { boucles } = analyser(graphe);
+  const sortantes = (cle, issue) => graphe.fleches.filter((f) => f.de === cle && f.issue === issue);
+  const boucleDeTete = new Map(boucles.map((b) => [b.tete, b]));
+  const ticket = (graphe.formulaire || []).find((c) => c.type === 'ticket');
+  const sortiesProvocables = (n) => (n && scenarios[n.type] && scenarios[n.type].sorties) || {};
+
+  function toutDroit(cle, b) {
+    for (let k = cle, i = 0; i < 50; i += 1) {
+      const n = parCle.get(k);
+      if (!n || n.type === 'condition' || sortantes(k, 'echec').length || boucleDeTete.has(k)) return false;
+      const f = sortantes(k, 'fait');
+      if (f.length !== 1) return false;
+      if (f[0] === b.fleche) return true;
+      if (f[0].max != null || !b.membres.has(f[0].vers)) return false;
+      k = f[0].vers;
+    }
+    return false;
+  }
+
+  /* La valeur d'une sortie d'une passe, sous ses contraintes : la première candidate qui les tient toutes. */
+  function resoudre(contraintes, sortie) {
+    const cands = sortie === 'note' ? NOTE : COMPTE;
+    const cs = contraintes.filter((c) => c.sortie === sortie);
+    return cands.find((v) => cs.every((c) => tester(c.op, v, c.droite) === c.veut));
+  }
+
+  /* UNE SIMULATION. `choix(i, options)` décide la i-ième condition : 'oui', 'non', ou null (défaut : ce que les
+     valeurs actuelles donnent). `echec` : { cle, cas } — le premier passage de ce nœud échoue. */
+  function simuler({ choix = () => null, echec = null, variante = {} } = {}) {
+    const st = {
+      trace: depart ? [`${depart.cle} fait`] : [], passes: [], derniere: new Map(), compteurs: new Map(), verifiees: new Set(),
+      decisions: [], fin: null, bloque: null, ops: { push: 0, creer: 0, prete: 0, commentaire: 0, transition: 0, jcommentaire: 0, lecture: ticket ? 1 : 0 },
+      mr: null, commits: 0, revues: new Set(), commentairesMr: new Set(), transitions: 0, jcommentaires: 0, notifs: 0, echecCas: null, appels: { code: [], review: [] },
+      boucleUnTour: new Set(), epuisee: new Set(), pas: 0, atteints: [],
+    };
+    const fin = (statut) => { st.fin = statut; };
+    const valeur = (pi, sortie) => {
+      const p = st.passes[pi];
+      const v = resoudre(p.contraintes, sortie);
+      return v;
+    };
+    function ligne(l, veut) {
+      // → { fixe: bool } (sortie absente : faux) ou { pi, sortie } (provocable) ou { bloque }
+      const [src, ...chemin] = String(l.gauche || '').split('.');
+      const n = parCle.get(src);
+      if (!n || estDecl(n)) return { bloque: 'depart' };
+      if (!st.derniere.has(src)) return { fixe: false };
+      const sortie = chemin[0];
+      if (!sortiesProvocables(n)[sortie]) return { bloque: sortie };
+      return { pi: st.derniere.get(src), sortie, op: l.op, droite: Number(String(l.droite).replace(',', '.')), veut };
+    }
+    function decider(n) {
+      const r = (n.params || {}).regle || {};
+      const ou = Array.isArray(r.un) && r.un.length;
+      const lignes = (ou ? r.un : r.tous) || [];
+      const infos = lignes.map((l) => ligne(l, null));
+      const bloquee = infos.find((x) => x.bloque);
+      if (bloquee) { st.bloque = { cle: n.cle, sortie: bloquee.bloque }; return null; }
+      const vraie = (x) => (x.fixe !== undefined ? x.fixe : tester(x.op, valeur(x.pi, x.sortie), x.droite));
+      const actuel = lignes.length ? (ou ? infos.some(vraie) : infos.every(vraie)) : false;
+      const i = st.decisions.length;
+      let voulu = choix(i, n);
+      if (voulu == null) voulu = actuel ? 'oui' : 'non';
+      const veut = voulu === 'oui';
+      // Les lignes à fixer pour obtenir `veut`.
+      const provoc = infos.filter((x) => x.pi !== undefined);
+      let pose = [];
+      if (ou ? veut : !veut) {
+        // Au moins une ligne vraie (OU) / fausse (ET) : la première provocable, ou une fixe qui le donne déjà.
+        if (infos.some((x) => x.fixe === veut)) pose = [];
+        else if (provoc.length) pose = [{ ...provoc[0], veut }];
+        else return null;
+      } else {
+        if (infos.some((x) => x.fixe !== undefined && x.fixe !== veut)) return null;
+        pose = provoc.map((x) => ({ ...x, veut }));
+      }
+      for (const c of pose) {
+        const p = st.passes[c.pi];
+        p.contraintes.push({ sortie: c.sortie, op: c.op, droite: c.droite, veut: c.veut });
+        if (resoudre(p.contraintes, c.sortie) === undefined) return null;
+      }
+      // Les autres lignes lues doivent garder la valeur qu'elles avaient : on les fige.
+      for (const x of provoc) {
+        if (pose.some((c) => c.pi === x.pi && c.sortie === x.sortie && c.op === x.op && c.droite === x.droite)) continue;
+        const v = valeur(x.pi, x.sortie);
+        st.passes[x.pi].contraintes.push({ sortie: x.sortie, op: '=', droite: v, veut: true });
+      }
+      st.decisions.push(voulu);
+      return voulu;
+    }
+    function appelAgent(n, genre) {
+      const pi = st.passes.length;
+      st.passes.push({ cle: n.cle, genre, contraintes: [], mode: null });
+      st.appels[genre].push(pi);
+      st.derniere.set(n.cle, pi);
+      return pi;
+    }
+
+    function pas(cle, ctx) {
+      for (let cur = { cle, ctx }; cur && !st.fin && !st.bloque;) {
+        st.pas += 1;
+        if (st.pas > MAX_PAS) { st.bloque = { cle: cur.cle, sortie: 'boucle' }; return; }
+        cur = noeud(cur.cle, cur.ctx);
+      }
+    }
+    function noeud(cle, ctx) {
+      const b = boucleDeTete.get(cle);
+      let c = ctx;
+      if (b && !ctx.boucles.includes(b)) { st.compteurs.set(b, 0); c = { ...ctx, boucles: [...ctx.boucles, b] }; }
+      const n = parCle.get(cle);
+      st.atteints.push(cle);
+      if (n.type === 'condition') {
+        const d = decider(n);
+        if (d == null) { if (!st.bloque) st.bloque = { cle, sortie: 'infaisable', infaisable: true }; return null; }
+        st.trace.push(`${cle} ${d}`);
+        return saut(cle, d, c);
+      }
+      const prm = n.params || {};
+      const genre = agentDe(n);
+      const rate = echec && echec.cle === cle && !st.echecCas;
+      if (genre) {
+        const pi = appelAgent(n, genre);
+        if (rate && echec.cas.agent) {
+          if (/\*$/.test(echec.cas.agent)) {
+            // Chaque passe de ce nœud : les tours de questions, puis l'échec au-delà de deux.
+            st.passes[pi].mode = echec.cas.agent.slice(0, -1);
+            for (let k = 0; k < 2; k += 1) { const x = appelAgent(n, genre); st.passes[x].mode = echec.cas.agent.slice(0, -1); }
+          } else st.passes[pi].mode = echec.cas.agent;
+        }
+        if (variante.cle === cle && variante.mode && !st.varianteFaite) { st.passes[pi].mode = variante.mode; st.varianteFaite = true; if (variante.passes) for (let k = 1; k < variante.passes; k += 1) { const x = appelAgent(n, genre); st.passes[x].mode = variante.suite || 'bien'; } }
+      }
+      // Les opérations sur la forge et Jira, comptées pour viser la n-ième.
+      const pousse = n.type === 'codage' && (prm.mode === 'suite' || prm.push !== false || (prm.mr || 'non') !== 'non');
+      let op = null;
+      if (pousse) op = 'push';
+      if (n.type === 'merge_request' && prm.variante === 'prete' && st.mr) op = 'prete';
+      if (n.type === 'merge_request' && prm.variante === 'ouvrir') op = 'creer';
+      if (n.type === 'merge_request' && prm.variante === 'commenter' && st.mr) op = 'commentaire';
+      if (n.type === 'jira' && prm.variante === 'statut' && variante.statutVide !== true) op = 'transition';
+      if (n.type === 'jira' && prm.variante === 'commenter') op = 'jcommentaire';
+      if (n.type === 'jira' && prm.variante === 'lire') op = 'lecture';
+      if (op) st.ops[op] += 1;
+      if (rate) {
+        const vise = echec.cas.op;
+        st.echecCas = { cas: echec.cas, occurrence: vise ? st.ops[vise] + (vise === op ? 0 : 1) : 0 };
+        if (echec.cas.agent && op === 'push') st.ops.push -= 1;
+        st.trace.push(`${cle} echec`);
+        if (echec.cas.apresPush) st.commits += 1;   // l'échec vient après le push : le commit est sur la forge
+        if (sortantes(cle, 'echec').length) return saut(cle, 'echec', c);
+        fin('erreur');
+        return null;
+      }
+      // Les effets d'une étape réussie.
+      if (n.type === 'codage') {
+        if (pousse) st.commits += 1;
+        if (prm.mode !== 'suite' && ['brouillon', 'ouverte'].includes(prm.mr)) {
+          if (!st.mr) { st.mr = { brouillon: variante.mrExiste ? true : prm.mr === 'brouillon' }; if (!variante.mrExiste) st.ops.creer += 1; }
+        }
+      }
+      if (n.type === 'review') {
+        if (!st.mr) { st.trace.push(`${cle} echec`); fin('erreur'); st.bloque = { cle, sortie: 'sans-mr', infaisable: true }; return null; }
+        st.revues.add(cle);
+      }
+      if (n.type === 'merge_request' && prm.variante === 'ouvrir' && !st.mr) st.mr = { brouillon: !!prm.brouillon };
+      if (n.type === 'merge_request' && prm.variante === 'prete' && st.mr) st.mr.brouillon = false;
+      if (n.type === 'merge_request' && prm.variante === 'commenter' && st.mr) st.commentairesMr.add(cle);
+      if (n.type === 'jira' && prm.variante === 'statut' && variante.statutVide !== true) st.transitions += 1;
+      if (n.type === 'jira' && prm.variante === 'commenter') st.jcommentaires += 1;
+      if (n.type === 'sortie') st.notifs += 1;
+      st.trace.push(`${cle} fait`);
+      return saut(cle, 'fait', c);
+    }
+    function borne(b, c) {
+      const k = st.compteurs.get(b) || 0;
+      if (k >= b.fleche.max) {
+        st.epuisee.add(b);
+        if (b.fleche.epuisee && parCle.has(b.fleche.epuisee)) return { cle: b.fleche.epuisee, ctx: { ...c, boucles: c.boucles.filter((x) => x !== b) } };
+        fin('seuil');
+        return null;
+      }
+      st.compteurs.set(b, k + 1);
+      if (k + 1 === 1) st.boucleUnTour.add(b);
+      return false;
+    }
+    function saut(cle, issue, c) {
+      const f = sortantes(cle, issue)[0];
+      if (!f) { fin('fini'); return null; }
+      if (f.max != null) {
+        const b = boucles.find((x) => x.fleche === f);
+        if (!c.verifiees.has(b)) { const r = borne(b, c); if (r !== false) return r; }
+        return { cle: b.tete, ctx: { ...c, verifiees: new Set([...c.verifiees].filter((x) => x !== b)) } };
+      }
+      const quittees = c.boucles.filter((b) => !b.membres.has(f.vers));
+      if (quittees.length) return { cle: f.vers, ctx: { ...c, boucles: c.boucles.filter((b) => !quittees.includes(b)) } };
+      const b = c.boucles[c.boucles.length - 1];
+      if (b && !c.verifiees.has(b) && toutDroit(f.vers, b)) {
+        const r = borne(b, c);
+        if (r !== false) return r;
+        return { cle: f.vers, ctx: { ...c, verifiees: new Set([...c.verifiees, b]) } };
+      }
+      return { cle: f.vers, ctx: c };
+    }
+
+    if (!depart) { fin('fini'); return st; }
+    const r = saut(depart.cle, 'fait', { boucles: [], verifiees: new Set() });
+    if (r) pas(r.cle, r.ctx);
+    if (st.fin) st.trace.push(`#fin ${st.fin}`);
+    return st;
+  }
+
+  /* ---------- 1. Énumérer les chemins ---------- */
+  const chemins = [];
+  const bloques = new Map();
+  const pile = [[]];
+  while (pile.length && chemins.length < MAX_CHEMINS) {
+    const prefixe = pile.pop();
+    let bifurque = null;
+    const st = simuler({
+      choix: (i, n) => {
+        if (i < prefixe.length) return prefixe[i];
+        if (bifurque) return null;
+        // Une boucle déjà passée deux fois n'en sort plus : les chemins intéressants sont 0, 1 tour, ou la borne.
+        bifurque = { i, n };
+        return 'oui';
+      },
+    });
+    if (bifurque && st.decisions.length > bifurque.i && !st.bloque) {
+      pile.push([...prefixe, 'non']);
+      const ouiPrefixe = [...prefixe, 'oui'];
+      // Le chemin du « oui » est repris tel quel : rejoué avec ce préfixe, il refera la même bifurcation plus loin.
+      pile.push(ouiPrefixe);
+      continue;
+    }
+    if (st.bloque && !st.bloque.infaisable) { if (!bloques.has(st.bloque.cle)) bloques.set(st.bloque.cle, st.bloque); continue; }
+    if (st.bloque || !st.fin) continue;
+    const cle = st.trace.join('|');
+    if (!chemins.some((c) => c.trace.join('|') === cle)) chemins.push({ ...st, prefixe });
+  }
+  // Élagage : pas plus de deux tours d'une même boucle avant la borne — le reste ne couvre rien de plus.
+  const utiles = chemins.filter((c) => boucles.every((b) => { const k = c.compteurs.get(b) || 0; return k <= 1 || c.epuisee.has(b); }));
+  utiles.sort((a, b) => a.trace.length - b.trace.length || a.trace.join('|').localeCompare(b.trace.join('|')));
+
+  /* ---------- 2. Choisir : le chemin heureux, puis ce qui couvre le reste ---------- */
+  const heureux = (() => { const s = simuler(); return s.fin === 'fini' && !s.bloque ? s : (utiles.find((c) => c.fin === 'fini') || utiles[0] || null); })();
+  const pris = [];
+  const couvre = new Set();
+  const ajouter = (c, nom) => { if (!c || pris.some((p) => p.c === c)) return; pris.push({ c, nom }); for (const l of c.trace) couvre.add(l); };
+  if (heureux) ajouter(utiles.find((c) => c.trace.join('|') === heureux.trace.join('|')) || heureux, 'happy');
+  for (const b of boucles) {
+    ajouter(utiles.find((c) => c.boucleUnTour.has(b) && (c.compteurs.get(b) || 0) === 1 && !c.epuisee.has(b) && c.fin !== 'erreur'), 'loop');
+    ajouter(utiles.find((c) => c.epuisee.has(b)), 'bound');
+  }
+  for (let change = true; change;) {
+    change = false;
+    let meilleur = null;
+    let gain = 0;
+    for (const c of utiles) {
+      const g = c.trace.filter((l) => !couvre.has(l)).length;
+      if (g > gain) { gain = g; meilleur = c; }
+    }
+    if (meilleur) { ajouter(meilleur, 'cover'); change = true; }
+  }
+
+  /* ---------- 3. Les tests ---------- */
+  const tests = [];
+  const ARGS = ticket ? ['PROJ-1'] : [];
+  const entrees = (graphe.formulaire || []).filter((c) => c.type === 'texte' && c.obligatoire).flatMap((c) => ['--entree', `${c.cle}=exemple`]);
+  const nomDe = (c) => c.trace.filter((l) => !l.startsWith('#') && !(depart && l === `${depart.cle} fait`)).map((l) => {
+    const [k, issue] = l.split(' ');
+    const n = parCle.get(k);
+    return n && n.type === 'condition' ? `${k} ${issue}` : `${k} ${issue}`;
+  }).join(' → ');
+  function modes(st, genre) {
+    return st.appels[genre].map((pi) => {
+      const p = st.passes[pi];
+      if (p.mode) return p.mode;
+      if (genre !== 'review') return 'bien';
+      const n = parCle.get(p.cle);
+      const outs = Object.keys(sortiesProvocables(n));
+      const parts = [];
+      for (const o of outs) {
+        if (!p.contraintes.some((x) => x.sortie === o)) continue;
+        const v = resoudre(p.contraintes, o);
+        parts.push(`${o}=${v}`);
+      }
+      if (!parts.length) return 'bien';
+      if (!parts.some((x) => x.startsWith('note='))) parts.unshift('note=9');
+      return parts.join('+');
+    });
+  }
+  function attendu(st, { exit, extra = [], trace = null } = {}) {
+    const code = { fini: 0, seuil: 2, erreur: 1, a_toi: 3 }[st.fin];
+    const publie = st.fin === 'fini' || st.fin === 'seuil';
+    return {
+      exit: exit != null ? exit : code,
+      trace: trace || st.trace,
+      verifs: {
+        'appels-code': st.appels.code.length,
+        'appels-review': st.appels.review.length,
+        mr: st.mr ? (st.mr.brouillon ? 'brouillon' : 'prete') : 'aucune',
+        commits: st.commits,
+        'commentaires-mr': st.mr ? new Set([...(publie ? st.revues : []), ...st.commentairesMr]).size : 0,
+        'transitions-jira': st.transitions,
+        'commentaires-jira': st.jcommentaires,
+        webhooks: st.notifs + 1,
+      },
+      extra,
+    };
+  }
+  function test(nom, st, { pilote = 'simple', agent = null, forge: panneForge = '', jira: panneJira = '', env = {}, args = ARGS, exit, extra = [], trace, verifs = null } = {}) {
+    const a = attendu(st, { exit, extra, trace });
+    if (verifs) a.verifs = verifs(a.verifs);
+    if (!a.trace.length) a.verifs = {};          // refusé avant tout : rien n'a été touché, `extra` dit quoi vérifier
+    tests.push({
+      nom, pilote, args: [...args, ...entrees],
+      agent: agent || { code: modes(st, 'code'), review: modes(st, 'review') },
+      forge: panneForge, jira: panneJira, env, attendu: a,
+    });
+  }
+  for (const { c, nom } of pris) test(`${nom}: ${nomDe(c)}`, c);
+
+  // Les échecs : un test par cas, sur le plus court chemin qui atteint le nœud, tout le reste « bien ».
+  const statutFin = (graphe.noeuds.find((n) => n.type === 'jira' && (n.params || {}).variante === 'statut') || { params: {} }).params.statut || '';
+  const echecsPris = new Set();
+  const impossibles = [];
+  for (const n of graphe.noeuds) {
+    const sc = scenarios[n.type];
+    if (!sc || estDecl(n)) continue;
+    const prm = n.params || {};
+    for (const cas of sc.cas || []) {
+      if (cas.issue !== 'echec') continue;
+      if (cas.impossible) { impossibles.push({ noeud: n.cle, issue: 'echec', raison: cas.impossible }); continue; }
+      if (cas.variantes && !cas.variantes.includes(prm.variante || (n.type === 'codage' ? (prm.mode || 'nouvelle') : ''))) continue;
+      if (cas.si === 'questions' && !(prm.questions && (prm.mode || 'nouvelle') === 'nouvelle')) continue;
+      if (cas.si === 'push' && !(prm.mode === 'suite' || prm.push !== false || (prm.mr || 'non') !== 'non')) continue;
+      if (cas.si === 'nouvelle' && (prm.mode || 'nouvelle') !== 'nouvelle') continue;
+      if (cas.si === 'mr' && !((prm.mode || 'nouvelle') === 'nouvelle' && ['brouillon', 'ouverte'].includes(prm.mr))) continue;
+      const base = utiles.find((c) => c.atteints.includes(n.cle)) || null;
+      if (!base) continue;
+      const st = simuler({ choix: (i) => (i < base.decisions.length && i < base.atteints.indexOf(n.cle) + 1 ? base.decisions[i] : null), echec: { cle: n.cle, cas } });
+      if (!st.fin || st.bloque) continue;
+      const occ = st.echecCas ? st.echecCas.occurrence : 0;
+      const panne = (x) => (x ? `${x}${occ ? `@${occ}` : ''}` : '');
+      echecsPris.add(`${n.cle} echec`);
+      test(`${n.cle} ${cas.nom} → ${st.fin}`, st, {
+        pilote: cas.pilote || 'simple', forge: panne(cas.forge), jira: panne(cas.jira), env: cas.env || {}, extra: cas.attendu || [],
+        verifs: (v) => ({ ...v, ...(cas.forge === 'push-refuse' ? { commits: v.commits } : {}) }),
+      });
+    }
+  }
+
+  // Les transverses, sur le chemin heureux.
+  if (heureux) {
+    const h = heureux;
+    const agents = h.passes.map((p, i) => ({ ...p, i }));
+    const premier = agents[0];
+    const second = agents.find((p) => premier && p.cle !== premier.cle);
+    if (second) {
+      const rang = h.appels[second.genre].indexOf(second.i);
+      const ag = { code: modes(h, 'code'), review: modes(h, 'review') };
+      ag[second.genre] = ag[second.genre].map((m, k) => (k === rang ? 'delai' : m));
+      ag[second.genre].splice(rang + 1, 0, modes(h, second.genre)[rang]);
+      test(`resume: stopped during ${second.cle}, then --reprendre`, h, {
+        pilote: 'arret-reprise', agent: ag, extra: [`arret=${second.genre}:${rang + 1}`],
+        verifs: (v) => ({ ...v, [`appels-${second.genre}`]: v[`appels-${second.genre}`] + 1 }),
+      });
+    }
+    if (premier) {
+      const ag = { code: modes(h, 'code'), review: modes(h, 'review') };
+      ag[premier.genre] = ['delai', ...ag[premier.genre]];
+      test('lock: a second launch is refused', h, { pilote: 'verrou', agent: ag, extra: [`arret=${premier.genre}:1`], exit: 1, trace: [] });
+    }
+    test(`AGENT=claude: ${nomDe(h)}`, h, { env: { AGENT: 'claude' }, extra: ['argv=claude', 'env-sans-jetons'] });
+    test(`AGENT=copilot: ${nomDe(h)}`, h, { env: { AGENT: 'copilot' }, extra: ['argv=copilot', 'env-sans-jetons'] });
+    test('--ui: launch and answer from the page', h, { pilote: 'ui', extra: ['post-sans-jeton-refuse'] });
+    for (const n of graphe.noeuds.filter((x) => x.type === 'codage' && (x.params || {}).questions && ((x.params || {}).mode || 'nouvelle') === 'nouvelle' && h.atteints.includes(x.cle))) {
+      const rang = h.appels.code.indexOf(h.passes.findIndex((p) => p.cle === n.cle));
+      const avec = (mode, suite = true) => { const m = modes(h, 'code'); m.splice(rang, 1, ...(suite ? [mode, m[rang]] : [mode])); return m; };
+      test(`${n.cle} question then done, answered from the page`, h, { pilote: 'reponses', agent: { code: avec('question'), review: modes(h, 'review') }, extra: ['reponses-dans-le-prompt'], verifs: (v) => ({ ...v, 'appels-code': v['appels-code'] + 1 }) });
+      const avantTrace = h.trace.slice(0, h.trace.findIndex((l) => l.startsWith(`${n.cle} `)));
+      test(`${n.cle} question without terminal nor --ui: exit 3, then --reprendre`, h, {
+        pilote: 'sans-terminal', agent: { code: avec('question'), review: modes(h, 'review') }, extra: ['questions-ecrites'],
+        trace: [...avantTrace, '#fin a_toi', ...h.trace.slice(avantTrace.length)], verifs: (v) => ({ ...v, 'appels-code': v['appels-code'] + 1 }),
+      });
+      for (const m of ['json-invalide', 'mauvais-nonce']) test(`${n.cle} ${m}: no question, the output is a result`, h, { agent: { code: avec(m, false), review: modes(h, 'review') } });
+    }
+    test('empty .env: every missing variable listed', h, { pilote: 'env-vide', exit: 1, trace: [], extra: ['variables-listees'] });
+    test('invalid AGENT', h, { env: { AGENT: 'autre' }, exit: 1, trace: [], extra: ['message=AGENT'] });
+    test('--verifier', h, { args: ['--verifier'], exit: 0, trace: [], extra: ['aucun-clone'], verifs: () => ({}) });
+    test('forge 401 at start: stop before any clone', h, { forge: '401', exit: 1, trace: [], extra: ['aucun-clone', 'message=FORGE_TOKEN'], verifs: () => ({}) });
+    if (ticket) test('Jira ticket-404: stop before any clone', h, { jira: 'ticket-404', exit: 1, trace: [], extra: ['aucun-clone'], verifs: () => ({}) });
+    const revue = h.passes.find((p) => p.genre === 'review');
+    if (revue) {
+      const rang = h.appels.review.indexOf(h.passes.indexOf(revue));
+      const m = modes(h, 'review');
+      const spec = m[rang];
+      const note = (String(spec).match(/note=([\d.]+)/) || [null, '9'])[1];
+      if (!/bloquants|majeurs|mineurs/.test(spec)) {
+        test(`${revue.cle} note-texte=${note}: the note of the text is taken`, h, { agent: { code: modes(h, 'code'), review: m.map((x, k) => (k === rang ? `note-texte=${note}` : x)) }, extra: ['journal=note-du-texte'] });
+        if (spec === 'bien' || spec === 'note=9') test(`${revue.cle} derive: nothing written by the review leaves`, h, { agent: { code: modes(h, 'code'), review: m.map((x, k) => (k === rang ? 'derive' : x)) }, extra: ['derive-absente'] });
+      }
+    }
+    const codageMr = graphe.noeuds.find((n) => n.type === 'codage' && ((n.params || {}).mode || 'nouvelle') === 'nouvelle' && ['brouillon', 'ouverte'].includes((n.params || {}).mr) && h.atteints.includes(n.cle));
+    if (codageMr && graphe.noeuds.filter((n) => n.type === 'codage' && ((n.params || {}).mode || 'nouvelle') === 'nouvelle').indexOf(codageMr) === 0) {
+      const s = simuler({ choix: (i) => h.decisions[i], variante: { mrExiste: true } });
+      test('forge mr-existe: the open merge request is reused', s, { forge: 'mr-existe', extra: ['mr-unique'] });
+    }
+    if (graphe.noeuds.some((n) => n.type === 'jira' && (n.params || {}).variante === 'statut' && h.atteints.includes(n.cle))) {
+      const s = simuler({ choix: (i) => h.decisions[i], variante: { statutVide: true } });
+      test('empty JIRA_STATUT_FIN: step skipped', s, { env: { JIRA_STATUT_FIN: '' }, extra: ['journal=statut-saute'] });
+    }
+    test('webhook down: logged, same exit code', h, { jira: 'webhook-500', extra: ['journal=webhook'] });
+  }
+
+  /* ---------- 4. Ce qui reste non prouvé ---------- */
+  const couvertes = new Set(tests.flatMap((x) => x.attendu.trace));
+  const nonProuves = [];
+  const nomNoeud = (cle) => (parCle.get(cle) || {}).nom || cle;
+  for (const n of graphe.noeuds) {
+    const issues = n.type === 'condition' ? ['oui', 'non'] : estDecl(n) ? ['fait'] : ['fait', 'echec'];
+    for (const issue of issues) {
+      if (couvertes.has(`${n.cle} ${issue}`)) continue;
+      const imp = impossibles.find((x) => x.noeud === n.cle && x.issue === issue);
+      if (imp) continue;                          // une exception du type, déclarée dans son scénario
+      const b = bloques.get(n.cle);
+      if (b) nonProuves.push({ noeud: n.cle, nom: nomNoeud(n.cle), issue, cleRaison: 'pl.code.nonprouve.sortie', vars: { sortie: b.sortie } });
+      else if (issue === 'echec' && !scenarios[n.type]) nonProuves.push({ noeud: n.cle, nom: nomNoeud(n.cle), issue, cleRaison: 'pl.code.nonprouve.sans-scenario', vars: {} });
+      else nonProuves.push({ noeud: n.cle, nom: nomNoeud(n.cle), issue, cleRaison: 'pl.code.nonprouve.inatteignable', vars: {} });
+    }
+  }
+  const { t } = require('../../core/i18n'); // eslint-disable-line global-require
+  return {
+    tests,
+    nonProuves: nonProuves.map((x) => ({ ...x, raison: t(x.cleRaison, x.vars) })),
+    exceptions: impossibles,
+    forge,
+    statutFin,
+  };
+}
+
+/* Le fichier `test/chemins.test.js` du livrable : les chemins en données, un `test()` par chemin. Requis par
+   `couverture.test.js` (qui vérifie que les traces attendues couvrent chaque issue), il ne joue alors rien. */
+function fichierChemins(chemins, graphe) {
+  const donnees = JSON.stringify(chemins.tests, null, 2);
+  return `'use strict';
+// Generated at export from the graph of ${JSON.stringify(graphe.nom)}: one test per path. See README.md, "The tests".
+// Each test plays the real program against the fakes of this folder and checks the outcome of every step.
+const PATHS = ${donnees};
+const STATUT_FIN = ${JSON.stringify(chemins.statutFin)};
+
+module.exports = { PATHS };
+
+if (require.main === module) {
+  const os = require('node:os');
+  const { describe, test } = require('node:test');
+  const { runPath } = require(${JSON.stringify('./harnais')});
+  describe('paths', { concurrency: Math.max(1, Math.min(4, os.availableParallelism() - 1)) }, () => {
+    for (const p of PATHS) test(p.nom, { timeout: 180000 }, () => runPath(p, { statutFin: STATUT_FIN }));
+  });
+}
+`;
+}
+
+module.exports = { genererChemins, fichierChemins, SORTIES_KIT, COMMUNES };

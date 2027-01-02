@@ -213,6 +213,7 @@ function plLignePipeline(p) {
       <button type="button" class="btn btn-sm" data-action="pl-modifier" data-uid="${esc(p.uid)}">${esc(tr(p.builtin ? 'plui.act.voir' : 'plui.act.modifier'))}</button>
       <button type="button" class="btn btn-sm" data-action="pl-dupliquer" data-uid="${esc(p.uid)}">${esc(tr('plui.act.dupliquer'))}</button>
       <button type="button" class="btn btn-sm btn-icon" data-action="pl-exporter" data-uid="${esc(p.uid)}" title="${esc(tr('plui.act.exporter'))}" aria-label="${esc(tr('plui.act.exporter'))}"><svg class="ico ico-sm"><use href="#i-download"/></svg></button>
+      <button type="button" class="btn btn-sm" data-action="pl-code" data-uid="${esc(p.uid)}" title="${esc(tr('plui.code.action-titre'))}">${esc(tr('plui.code.action'))}</button>
       ${p.builtin ? '' : `<button type="button" class="btn btn-sm btn-icon btn-danger" data-action="pl-supprimer" data-uid="${esc(p.uid)}" title="${esc(tr('ui.delete'))}" aria-label="${esc(tr('ui.delete'))}"><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>`}
     </div>
     ${deplie && p.finis ? plFinisDeHtml(p, deplie) : ''}

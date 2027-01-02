@@ -8,7 +8,7 @@ const demoMode = require('../../demo/mode');
 const { wrap } = require('../http');
 const politique = require('../../core/politique');
 
-const { catalogue, donnees, actions, declencheurs, modeles, moteur, stock, valeurs } = pipeline;
+const { catalogue, donnees, actions, declencheurs, modeles, moteur, stock, valeurs, exportCode } = pipeline;
 const introuvable = (cle) => Object.assign(new Error(t(cle)), { status: 404 });
 const exiger = (uid) => { const p = donnees.parUid(uid); if (!p) throw introuvable('pl.err.introuvable'); return p; };
 
@@ -120,6 +120,23 @@ app.get('/api/pipelines/:uid/export', wrap((req, res) => {
   const doc = donnees.exporter(exiger(req.params.uid).uid);
   res.setHeader('Content-Disposition', `attachment; filename="pipeline-${String(doc.name).replace(/[^\w.-]+/g, '-').slice(0, 60) || 'export'}.json"`);
   res.json(doc);
+}));
+/* L'export en code autonome (export-pipeline.md § 7.1) : une archive `<nom>.zip`, ou — `apercu=1` — ce que la modale
+   montre avant (nœuds retirés, chemins non prouvés, refus). Un GET, mais il distribue le pipeline hors de l'outil :
+   refusé comme les autres gestes quand la politique coupe les pipelines. */
+app.get('/api/pipelines/:uid/export-code', wrap((req, res) => {
+  if (politique.pipelinesCoupes()) {
+    politique.signalerRefus('pipelines', { route: `GET ${req.path}` });
+    res.status(403).json({ error: t('err.politique.pipelines'), code: 'POLITIQUE_PIPELINES' });
+    return;
+  }
+  const opts = { forge: String(req.query.forge || ''), langue: String(req.query.lang || '') };
+  const uid = exiger(req.params.uid).uid;
+  if (req.query.apercu === '1') { res.json(exportCode.apercu(uid, opts)); return; }
+  const { nom, zip } = exportCode.archiver(uid, opts);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${nom}.zip"`);
+  res.send(zip);
 }));
 app.post('/api/pipelines/:uid/simulate', wrap((req, res) => {
   const p = exiger(req.params.uid);

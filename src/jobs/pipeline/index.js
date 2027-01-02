@@ -85,8 +85,9 @@ function originesDesSessions() {
 }
 
 const suspendus = require('./suspendus');
+const exportCode = require('./export-code');
 
 module.exports = {
-  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles, noeudsPlugins, suspendus,
+  catalogue, modele, valeurs, donnees, stock, moteur, actions, declencheurs, modeles, noeudsPlugins, suspendus, exportCode,
   demarrer, arreter, tick, purgerJournaux, origine, originesDesSessions,
 };

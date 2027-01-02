@@ -4633,6 +4633,41 @@ Nothing fires in demo mode.
   and verifications they created are **never** deleted. A finished run's log follows the job log
   retention set in Settings.
 
+### Exporting as standalone code
+
+**`Export as standalone code`**, on each pipeline of the list (built-in models included), downloads a `.zip`: a
+**readable Node.js program**, with its tests, that replays the pipeline **without Mergerie** — at a customer's,
+in a CI, on a machine where the tool is not installed. The window asks for the **forge** (GitLab or GitHub: one
+forge client in the archive) and the **language** of the program (its messages, its instructions to the agent,
+its README; the texts of the nodes stay in the language they were written in). The export takes the **last saved
+version** and holds **no token**: secrets live in the recipient's `.env`.
+
+- **What the archive holds.** `pipeline.js`, generated from the graph — plain code, one `for` loop per bounded
+  arrow, one `if` per Condition — with the graph's numbers at the top (thresholds, numbers of rounds), tunable in
+  the `.env`; `etapes/` and `lib/` (forge, Jira, git, agent, state, log), `regles/` (the instructions given to
+  the agent), `ui/` (a local page: `--ui` shows the graph, the progress, the Launch button and the agent's
+  questions), `lancer.sh` / `lancer.cmd`, an `.env.example` commented variable by variable, and a `README.md` that
+  says what each step does, what the agent may do, and how to resume.
+- **Its tests.** `node --test "test/*.test.js"` in the folder: the program played end to end against a fake
+  forge, a fake Jira and a fake agent, without network. The paths are **generated from the graph**: every
+  outcome of every step is taken by at least one test (one failure per way its type can fail, a loop left at the
+  second round, the bound reached), plus resuming after a stop, the lock, `claude` and `copilot`, the questions,
+  the page, the `.env` checks. `test/couverture.test.js` fails when an outcome is taken by no test. An outcome no
+  fake can provoke does not prevent the export: it is named in the window, in the README and in
+  `test/non-prouve.json`.
+- **What is removed.** Verification, Tests, Diagnostic and Approval are not exported yet: the graph goes through
+  them by a single outcome ("green", "covered"; Diagnostic and Approval disappear), and the window and the README
+  list them.
+- **What is refused**, all refusals at once: a trigger other than manual, a node type other than coding, review,
+  condition, merge request (except Merge), Jira and the Notify output, an agent profile, context repositories,
+  "Plan first", a variable the program does not produce, parallel branches or tangled loops. The `Export` button
+  stays greyed out while a refusal holds.
+- **At the recipient's**: Node 22.9 or later and git, an agent installed and signed in (Claude Code or GitHub
+  Copilot CLI), a forge token and, when the pipeline touches Jira, a Jira token. `./lancer.sh --verifier` says
+  exactly what is missing. A security policy that turns pipelines off refuses the export too.
+- **What the tests do not prove**: the behaviour with a real agent binary and a real forge — a try on a test
+  repository is due before the first delivery.
+
 ### The nodes, one by one
 
 What follows restates each node's `?` card; this is where its `Guide` button leads. For each outcome,

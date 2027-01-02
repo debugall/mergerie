@@ -51,7 +51,8 @@ un verdict par critère rendu par un agent qui n'a pas codé — aussi depuis n'
 les tests à écrire — et une session couvre **N dépôts ou dossiers locaux**, chacun dans sa propre passe, qui
 sait quelle part est la sienne. Quand la chaîne qu'il te faut n'est pas celle-là, **dessine-la** dans
 **Pipelines** : des nœuds reliés par des flèches, lancés à la main, à heure fixe, sur un événement ou depuis
-un ticket, avec des approbations et des boucles bornées. La **Supervision** est la salle de contrôle : ce qui
+un ticket, avec des approbations et des boucles bornées — et exporte-le en programme Node.js autonome, avec
+ses tests, qui tourne sans Mergerie. La **Supervision** est la salle de contrôle : ce qui
 t'attend (un plan, une question, une vérification rouge, une erreur), ce qui tourne, ce qui a abouti.
 **Lancer ma journée** ouvre une session par ticket qui t'est assigné.
 

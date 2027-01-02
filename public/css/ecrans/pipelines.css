@@ -229,3 +229,20 @@ button.pl-finis-bascule[aria-expanded="true"] { border-color: var(--accent); col
 .pl-run-sous-lien:hover, .pl-run-sous-lien:focus-visible { border-color: var(--accent); }
 .pl-run-sous-nom { font-weight: 600; overflow-wrap: anywhere; }
 .pl-run-sous-fin { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* « Exporter en code » : le choix forge / langue, puis l'aperçu du serveur — refus en rouge, retirés et non prouvés
+   en texte atténué. Couleurs par variables du thème : clair et sombre. */
+.pl-code-boite { max-width: 640px; }
+.pl-code-intro { margin: 4px 0 12px; }
+.pl-code-choix { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 12px; }
+.pl-code-radios { border: 0; margin: 0; padding: 0; display: flex; gap: 14px; align-items: center; }
+.pl-code-radios legend { font-weight: 600; float: left; margin-right: 6px; padding: 0; }
+.pl-code-radios label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.pl-code-apercu { max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--border); padding-top: 10px; }
+.pl-code-nom { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 8px; }
+.pl-code-bloc h4 { margin: 10px 0 4px; font-size: 0.95em; }
+.pl-code-bloc ul { margin: 0; padding-left: 18px; }
+.pl-code-bloc li { margin: 2px 0; }
+.pl-code-refus h4, .pl-code-erreur { color: var(--danger-text, var(--danger)); }
+.pl-code-retires li, .pl-code-non-prouves li { color: var(--muted-text); }
+.pl-code-ok { color: var(--ok-text, var(--ok)); margin: 8px 0 0; }

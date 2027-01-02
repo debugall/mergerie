@@ -4868,6 +4868,41 @@ Rien ne se déclenche en mode démo.
   sessions, rapports et vérifications qu'ils ont créés ne sont **jamais** supprimés. Le journal d'un
   lancement terminé suit la rétention des journaux de jobs réglée dans Réglages.
 
+### Exporter en code autonome
+
+**`Exporter en code autonome`**, sur chaque pipeline de la liste (modèles livrés compris), télécharge un `.zip` :
+un **programme Node.js lisible**, avec ses tests, qui rejoue le pipeline **sans Mergerie** — chez un client, dans
+une CI, sur un poste où l'outil n'est pas installé. La modale demande la **forge** (GitLab ou GitHub : un seul
+client de forge dans l'archive) et la **langue** du programme (ses messages, ses consignes à l'agent, son README ;
+les textes des nœuds restent dans la langue où ils ont été écrits). L'export porte sur la **dernière version
+enregistrée** et ne contient **aucun jeton** : les secrets vivent dans le `.env` du destinataire.
+
+- **Ce que contient l'archive.** `pipeline.js`, généré depuis le graphe — du code direct, une boucle `for` par
+  flèche bornée, un `if` par Condition — avec en tête les nombres du graphe (seuils, nombres de tours), réglables
+  dans le `.env` ; `etapes/` et `lib/` (forge, Jira, git, agent, état, journal), `regles/` (les consignes
+  données à l'agent), `ui/` (une page locale : `--ui` montre le graphe, l'avancement, le bouton Lancer et les
+  questions de l'agent), `lancer.sh` / `lancer.cmd`, `.env.example` commenté variable par variable, et un
+  `README.md` qui dit ce que fait chaque étape, ce que l'agent a le droit de faire, et comment reprendre.
+- **Ses tests.** `node --test "test/*.test.js"` dans le dossier : le programme joué de bout en bout contre une
+  fausse forge, un faux Jira et un faux agent, sans réseau. Les chemins sont **générés depuis le graphe** :
+  chaque issue de chaque étape est prise par au moins un test (un échec par manière d'échouer de son type, la
+  sortie d'une boucle au deuxième tour, la borne atteinte), plus la reprise après un arrêt, le verrou, `claude`
+  et `copilot`, les questions, la page, les contrôles du `.env`. `test/couverture.test.js` échoue si une issue
+  n'est prise par aucun test. Une issue qu'aucune doublure ne sait provoquer n'empêche pas l'export : elle est
+  nommée dans la modale, dans le README et dans `test/non-prouve.json`.
+- **Ce qui est retiré.** Vérification, Tests, Diagnostic et Approbation ne s'exportent pas encore : le graphe
+  les traverse par une seule issue (« vert », « couvert » ; Diagnostic et Approbation disparaissent), et la
+  modale comme le README les listent.
+- **Ce qui est refusé**, tous les refus à la fois : un déclencheur autre que manuel, un type de nœud hors
+  codage, review, condition, merge request (sauf Merger), Jira et sortie Notifier, un profil d'agent, des dépôts
+  de contexte, « Planifier d'abord », une variable que le programme ne produit pas, des branches parallèles ou
+  des boucles emmêlées. Le bouton `Exporter` reste grisé tant qu'un refus tient.
+- **Chez le destinataire** : Node 22.9 ou plus et git, un agent installé et authentifié (Claude Code ou GitHub
+  Copilot CLI), un jeton de forge et, si le pipeline touche Jira, un jeton Jira. `./lancer.sh --verifier` dit
+  précisément ce qui manque. Une politique de sécurité qui coupe les pipelines refuse aussi l'export.
+- **Ce que les tests ne prouvent pas** : le comportement avec un vrai binaire d'agent et une vraie forge —
+  un essai sur un dépôt de test est à faire avant la première livraison.
+
 ### Les nœuds, un par un
 
 Ce qui suit reprend la fiche `?` de chaque nœud ; c'est là que mène son bouton `Guide`. Pour chaque issue,

@@ -1291,9 +1291,37 @@ de chacune de ses issues. Il ne charge `src/` que derrière un `MERGERIE_DATA_DI
 | `pipeline-ext.test.js` | les nœuds qui écrivent ailleurs (Merge request sur GitLab ET GitHub, Review « publier », Jira, Sortie, Git) et Agent, Pour chaque |
 | `pipeline-declencheurs.test.js` | horaire, événement, ticket ; plafonds, anti-emballement, écritures à cocher, Simuler, budget Jira |
 | `pipeline-demo.test.js` | le mode démo sème trois pipelines et un lancement dans chaque état, et rien ne s'y déclenche |
+| `export-code.test.js` | l'export en code autonome : archive, stabilité, aperçu, refus, politique, la modale dans les deux thèmes |
+| `export-kit.test.js` | le livrable extrait joue sa propre suite (chemins générés, couverture, unitaires), deux pipelines × deux forges |
 
 **Reportés** : les nœuds déclarés par un plugin, le codage hors dépôt (`local_task`), la review d'une
 branche sans merge request. Pas de partage d'équipe : export / import JSON.
+
+### L'export en code autonome (`export-code.js`, `export-kit/`)
+
+`GET /api/pipelines/:uid/export-code?forge=gitlab|github&lang=fr|en` (`apercu=1` : le JSON que la modale montre
+d'abord) rend un `.zip` : un programme Node.js sans dépendance qui rejoue le pipeline hors de Mergerie. Deux moitiés.
+
+- **Le kit** (`export-kit/`, à la racine, livré dans le paquet npm) : ce qui est copié tel quel — `lib/` (config,
+  état et verrou, journal masqué, agent et sa ligne de commande, git, forge GitLab et GitHub, Jira, questions,
+  verdict, données encadrées), `etapes/` (une par type de nœud exporté), `ui/` (la page locale), `regles/fr|en/`,
+  `textes/fr|en.json`, `gabarits/` (`.env.example`, README, lanceurs) et `test/` (fausse forge servant un dépôt nu
+  en HTTP, faux Jira, faux agent, le harnais qui joue un chemin, le filet de couverture, les unitaires, et un
+  `scenarios/<type>.js` par type : ses sorties que les doublures savent fixer, ses manières d'échouer). Le kit
+  n'importe que `node:*` et lui-même, ne nomme ni l'outil ni une licence : `scripts/check-export-kit.js`
+  (dans `npm run check`) y veille, avec la parité des textes et des gabarits fr/en.
+- **Le générateur** (`src/jobs/pipeline/`) : `export-code.js` lit la dernière version enregistrée, **réduit** le
+  graphe (Vérification, Tests, Diagnostic, Approbation traversés par une issue, lot 1), rassemble **tous** les
+  refus (§ 6.1 de `export-pipeline.md`), puis assemble l'archive (README, `.env.example`, `pipeline.json`,
+  `ui/graphe.svg`, le kit, la forge choisie) ; `export-code-js.js` écrit `pipeline.js` — du code direct, une
+  boucle `for (;;)` par flèche bornée avec sa borne testée avant le chemin droit qui y ramène, une fonction par
+  nœud de jonction, les nombres du graphe en constantes surchargeables ; `export-chemins.js` **simule** ce même
+  programme pour générer `test/chemins.test.js` : les chemins qui couvrent chaque (nœud, issue), les valeurs de
+  note et de constats qui orientent chaque Condition, un test par manière d'échouer, et les transverses (reprise,
+  verrou, claude / copilot, questions, page, `.env`). Sortie stable octet pour octet. `core/zip.js` porte un mode
+  Unix par entrée (`lancer.sh` en 0755).
+- **Les tests** : `export-code.test.js` (route, refus, politique, modale) et `export-kit.test.js` (l'archive
+  extraite joue sa propre suite, deux pipelines, deux forges).
 
 ## Prompts injectés & formats de sortie imposés (en dur)
 

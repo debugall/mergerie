@@ -1,0 +1,102 @@
+# {{NOM}}
+
+This folder is a standalone program: for a ticket, it chains the coding by an agent, the review, the feedback,
+the merge request and the Jira ticket, on **{{FORGE}}**. It is yours: read it, change it.
+
+## Requirements
+
+- **Node 22.9 or later** and **git**, nothing else: no library, no `npm install`.
+- An **agent** installed and signed in on this machine: Claude Code (`claude`) or GitHub Copilot CLI (`copilot`).
+- A forge token{{JIRA_PREREQUIS}}.
+
+## Getting started
+
+```sh
+cp .env.example .env        # then fill in .env
+./lancer.sh --verifier      # says exactly what is missing
+./lancer.sh PROJ-123        # runs on a ticket
+./lancer.sh --ui            # or: the local page (graph, progress, questions)
+```
+
+On Windows: `lancer.cmd` instead of `./lancer.sh`.
+
+Other forms: `--entree field=value` (a field of the form, one option per field), `--reprendre <id or ticket>`,
+`--aide`. A required field that is not given is asked in the terminal (or in the page).
+
+## The variables
+
+All are described in `.env.example`, with where to find each value and the rights each token needs. Secrets
+live only in `.env`, nowhere else in this folder; the program masks their values (`***`) in everything it writes.
+
+## What each step does
+
+In the order of the graph (`pipeline.json`, drawn in `ui/graphe.svg`):
+
+{{ETAPES}}
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | finished |
+| `2` | review threshold not reached: the merge request stays open as a draft, with its last report |
+| `3` | answers expected: the agent asked questions |
+| `1` | error (the message says which) |
+
+## Resuming
+
+Each run lives in `etat/<id>/`: `etat.json` (the state), `journal.log`, the review reports (`rapports/`) and the
+raw output of each agent pass (`agent/`). `./lancer.sh --reprendre <id or ticket>` resumes where the run
+stopped: finished steps are not played again, the current step starts over. A ticket designates its most
+recent unfinished run. One run at a time in this folder (`etat/verrou`). The clones are in `travail/`.
+
+When the agent asks questions: in a terminal, they are asked one by one; with `--ui`, the page shows them; with
+neither, the program writes `etat/<id>/questions.json` and exits with code `3` — put your answers in
+`etat/<id>/reponses.json` (`{ "q1": "…" }`) and run again with `--reprendre <id>`.
+
+## What the agent may do
+
+By default the agent is limited to the repository's clone, and it receives **neither** `FORGE_TOKEN` **nor**
+`JIRA_TOKEN`: its environment is a white list (`PATH`, `HOME`, the language, the terminal, and the agent's own
+variables: `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*`, `VERTEX_*` for Claude, `COPILOT_*`, `GH_*`, `GITHUB_*` for Copilot).
+The program, never the agent, commits, pushes and opens the merge request.
+
+| | `claude` | `copilot` |
+|---|---|---|
+| review (read) | `--permission-mode default --allowedTools Read,Glob,Grep --disallowedTools Bash,Edit,Write,MultiEdit,WebFetch,WebSearch` | `--deny-tool write --deny-tool shell(*)` |
+| coding (write) | `--permission-mode acceptEdits --allowedTools Read,Edit,Write,MultiEdit,Glob,Grep,Bash --disallowedTools WebFetch,WebSearch,Bash(git push:*),Bash(git remote:*),Bash(git config:*),Bash(curl:*),Bash(wget:*)` | `--allow-tool write --allow-tool shell(*) --deny-tool shell(git push*) --deny-tool shell(git remote*) --deny-tool shell(git config*) --deny-tool shell(curl*) --deny-tool shell(wget*)` |
+
+**`AGENT_ARGS`** is appended at the end of that command line: that is where you widen (one more tool, one more
+folder, an MCP server). What you put there applies to every pass, read and write alike; a refusal of the table
+stays a refusal unless `AGENT_ARGS` gives a mode that lifts them all.
+
+A review that writes in the clone it should only read: its changes are thrown away, never committed. Text coming
+from Jira or the forge (ticket, diff, report) enters the prompt **framed as data**, never as an instruction; that
+lowers the risk of a ticket dictating the agent's behaviour without removing it — what bounds the damage is the
+rights above.
+
+## Removed at export
+
+{{RETIRES}}
+
+## Paths not proved by the tests
+
+{{NON_PROUVES}}
+
+## The tests
+
+```sh
+node --test "test/*.test.js"
+```
+
+They play the program end to end against a fake forge, a fake Jira and a fake agent (`test/`), with no network
+and no real agent: every outcome of every step of the graph is taken by at least one test (`test/chemins.test.js`,
+generated from the graph), and `test/couverture.test.js` fails when one is not. They do not prove the behaviour
+with a real agent binary nor with your real forge: try it on a test repository before the first use.
+
+## Where to change what
+
+- `pipeline.js`: the chaining of the steps (generated once, yours afterwards), and the constants at its top.
+- `regles/`: the instructions given to the agent (`codage.md`, `review.md`, `retours.md`).
+- `etapes/`: the behaviour of each step; `lib/`: the forge, Jira, git, the agent, the state.
+- `lib/textes.json`: everything the program says.

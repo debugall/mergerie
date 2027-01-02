@@ -1,0 +1,91 @@
+'use strict';
+/* THE FAKE AGENT, used as AGENT_CMD by the tests through the real path (lib/agent.js: command line, filtered
+   environment, time limit, exit code). Its scenario is FAUX_AGENT_SCENARIO: `genre=mode`, comma separated;
+   `a>b>c` chains the modes call after call (the first call plays `a`, the second `b`, then `c` for ever).
+   The genre is read in the prompt: `review` (a VERDICT block is asked), `code` otherwise.
+   Each call is written to `appels.ndjson` in FAUX_AGENT_DIR: genre, mode, arguments, environment, folder.
+   MODES
+     bien            code: changes a file; review: a report and a VERDICT at the right nonce, note 9
+     note=<n>        review: VERDICT with this note; `+bloquants=<k>`, `+majeurs=<k>`, `+mineurs=<k>` add findings
+     note-texte=<n>  review: no block, the note in the text of the report
+     sans-verdict    review: prose, neither block nor note
+     mauvais-nonce   the asked block at the nonce of another pass (code: and changes a file)
+     tronque         opens the block and stops in the middle, exit code 0
+     question        a valid QUESTIONS block instead of coding
+     json-invalide   QUESTIONS block at the right nonce, broken JSON (and changes a file)
+     rien-modifie    « done », without touching a file
+     vide            nothing on the output, exit code 0
+     code-1          a message on stderr, exit code 1
+     delai           never returns
+     derive          review: writes in the clone it should only read, then answers like `bien` */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DIR = process.env.FAUX_AGENT_DIR;
+const argv = process.argv.slice(2);
+
+if (argv[0] === '--version') { process.stdout.write('fake-agent 1.0\n'); process.exit(0); }
+
+const i = argv.indexOf('-p');
+let prompt = i >= 0 ? String(argv[i + 1] || '') : '';
+const file = prompt.match(/(\/\S+prompt-\d+\.md)/);
+if (file && fs.existsSync(file[1])) prompt = fs.readFileSync(file[1], 'utf8');
+
+const genre = /<<<VERDICT [0-9a-f]+/.test(prompt) ? 'review' : 'code';
+const scenario = {};
+for (const part of String(process.env.FAUX_AGENT_SCENARIO || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+  const j = part.indexOf('=');
+  if (j > 0) scenario[part.slice(0, j)] = part.slice(j + 1).split('>');
+}
+const counter = path.join(DIR, `compte-${genre}`);
+const n = Number(fs.existsSync(counter) ? fs.readFileSync(counter, 'utf8') : 0);
+fs.writeFileSync(counter, String(n + 1));
+const modes = scenario[genre] || scenario['*'] || ['bien'];
+const mode = modes[Math.min(n, modes.length - 1)];
+
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('FAUX_AGENT_')));
+fs.appendFileSync(path.join(DIR, 'appels.ndjson'), `${JSON.stringify({ genre, mode, args: argv, env, cwd: process.cwd(), prompt })}\n`);
+
+const verdictNonce = (prompt.match(/<<<VERDICT ([0-9a-f]+)/) || [])[1];
+const questionsNonce = (prompt.match(/<<<QUESTIONS ([0-9a-f]+)/) || [])[1];
+const out = (s) => process.stdout.write(s);
+const change = () => fs.appendFileSync(path.join(process.cwd(), 'fichier-agent.txt'), `change ${n + 1}\n`);
+
+function verdictBlock(spec, nonce) {
+  const v = { note: 9, constats: [] };
+  for (const part of String(spec).split('+')) {
+    const [k, val] = part.split('=');
+    if (k === 'note') v.note = Number(val);
+    const g = { bloquants: 'bloquant', majeurs: 'majeur', mineurs: 'mineur' }[k];
+    if (g) for (let x = 0; x < Number(val); x += 1) v.constats.push({ gravite: g, fichier: 'app.js', ligne: x + 1, texte: `${g} ${x + 1}` });
+  }
+  return `<<<VERDICT ${nonce}\n${JSON.stringify(v)}\nVERDICT ${nonce}>>>`;
+}
+const QUESTIONS = [{ id: 'q1', question: 'Which storage?', context: 'Two are possible.', options: [{ value: 'fichier', label: 'A file' }, { value: 'memoire', label: 'Memory' }] }, { id: 'q2', question: 'Which name?', context: '' }];
+
+function review() {
+  if (mode === 'delai') { setInterval(() => {}, 1000); return; }
+  if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
+  if (mode === 'vide') return;
+  if (mode === 'sans-verdict') { out('## Report\n\nThe change looks reasonable overall.\n'); return; }
+  if (mode === 'tronque') { out(`## Report\n\nFine.\n<<<VERDICT ${verdictNonce}\n{ "note": 9, "cons`); return; }
+  if (mode === 'mauvais-nonce') { out(`## Report\n\n${verdictBlock('note=9', 'ffffffffffffffff')}\n`); return; }
+  if (mode.startsWith('note-texte=')) { out(`## Report\n\nReadable change.\n\nNote globale : ${mode.split('=')[1]}/10\n`); return; }
+  if (mode === 'derive') fs.writeFileSync(path.join(process.cwd(), 'derive.txt'), 'the review wrote here\n');
+  const spec = mode.startsWith('note=') ? mode : 'note=9';
+  out(`## Report\n\nReviewed the diff.\n\n${verdictBlock(spec, verdictNonce)}\n`);
+}
+
+function code() {
+  if (mode === 'delai') { setInterval(() => {}, 1000); return; }
+  if (mode === 'code-1') { process.stderr.write('fake agent failure\n'); process.exit(1); }
+  if (mode === 'vide') return;
+  if (mode === 'rien-modifie') { out("C'est fait.\n"); return; }
+  if (mode === 'question') { out(`I need to know.\n<<<QUESTIONS ${questionsNonce}\n${JSON.stringify(QUESTIONS)}\nQUESTIONS ${questionsNonce}>>>\n`); return; }
+  if (mode === 'json-invalide') { change(); out(`Done.\n<<<QUESTIONS ${questionsNonce}\n[{ "id": "q1", "question": \nQUESTIONS ${questionsNonce}>>>\n`); return; }
+  if (mode === 'mauvais-nonce') { change(); out(`Done.\n<<<QUESTIONS ffffffffffffffff\n${JSON.stringify(QUESTIONS)}\nQUESTIONS ffffffffffffffff>>>\n`); return; }
+  change();
+  out('Changed fichier-agent.txt.\n');
+}
+
+if (genre === 'review') review(); else code();
